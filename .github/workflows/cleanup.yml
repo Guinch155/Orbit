@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tags:
-        description: "étiquette=commit, séparées par des virgules"
+        description: "étiquette=commit, séparées par des virgules — ou PURGE pour supprimer toutes les releases et étiquettes"
         required: true
 
 jobs:
@@ -19,7 +19,21 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Purge des anciennes releases et étiquettes (après remise à neuf de l'historique)
+        if: ${{ inputs.tags == 'PURGE' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list -R "${{ github.repository }}" -L 1000 --json tagName -q '.[].tagName' | while read t; do
+            gh release delete "$t" -R "${{ github.repository }}" --cleanup-tag -y && echo "release supprimée : $t"
+          done
+          for t in $(git ls-remote --tags origin | grep -v '\^{}' | awk '{print $2}' | sed 's#refs/tags/##'); do
+            git push origin --delete "refs/tags/$t" && echo "étiquette supprimée : $t"
+          done
+          echo "releases restantes : $(gh release list -R "${{ github.repository }}" -L 1000 --json tagName -q 'length')"
+          echo "étiquettes restantes : $(git ls-remote --tags origin | wc -l)"
       - name: Étiquettes de version sur les nouveaux commits
+        if: ${{ inputs.tags != 'PURGE' }}
         run: |
           git config user.name Orbit; git config user.email orbit@local
           IFS=',' read -ra PAIRS <<< "${{ inputs.tags }}"
