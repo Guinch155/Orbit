@@ -1,0 +1,864 @@
+import { WINDOW_START, WINDOW_MAX, WINDOW_MIN } from "./node-scout";
+import { orRecord } from "../../services/errors";
+import { Dec } from "../../core/decimal/decimal";
+import type { Transaction } from "../../domain/types";
+import {
+  ConnectorError,
+  fetchJson,
+  UNDECODABLE,
+  sleep,
+  type BlockchainConnector,
+  type FetchFn,
+  type OnChainBalance,
+  type SyncContext,
+  type SyncResult,
+} from "../common/connector";
+import { isValidCosmosAddress } from "./bech32";
+import { BASE_DENOMS, COSMOS_CHAINS, HOME_CHAIN, parseCoins, type CosmosChain, type Coin } from "./chains";
+import { parseCosmosTx, decodeEvents, type DenomInfo, type TxResponse } from "./tx-parser";
+import { readDydx, DYDX_INTERNAL_MSGS } from "./dydx-indexer";
+
+/** Persistance des correspondances denom → actif (table asset_denoms). */
+export interface DenomStore {
+  load(network: string): Promise<Map<string, DenomInfo>>;
+  save(network: string, denom: string, info: DenomInfo, symbol: string): Promise<void>;
+}
+
+/** Chaînes dont les nœuds ne prennent pas en charge la recherche par hauteur (Cosmos SDK < 0.50). */
+const HEIGHT_QUERY_UNSUPPORTED = new Set<string>();
+/** Tranche de blocs la plus fine essayée avant de déclarer un serveur en panne. */
+const WINDOW_TINY = 2_000;
+/** Blocs « récents » (≈ 4 semaines) : tous les serveurs les ont, n'importe lequel peut les lire. */
+const RECENT_BLOCKS = 400_000; // ≈ 4 semaines à 6 s par bloc (ajusté par chaîne : `recentBlocks`)
+/** Temps consacré à l'historique ancien par synchro : le reste est lu aux synchros suivantes. */
+const DEEP_BUDGET_MS = 180_000;
+/** Tranches illisibles sautées au plus par lecture (au-delà : arrêt, reprise plus tard). */
+const MAX_GAPS = 30;
+/** Lecture par tranches interrompue : jusqu'où elle est allée (tout ce qui est au-dessus a été lu). */
+class WindowError extends ConnectorError {
+  constructor(message: string, readonly reached: number, readonly latest: number) { super(message, true); }
+}
+/** Chaînes encore en ibc-go < 8 (« denom_traces ») : essayé en premier ensuite. */
+const OLD_IBC_TRACES = new Set<string>();
+
+export class CosmosConnector implements BlockchainConnector {
+  readonly network: string;
+  private denomCache: Map<string, DenomInfo | null> | null = null;
+
+  constructor(
+    readonly chain: CosmosChain,
+    private fetchFn: FetchFn,
+    private store?: DenomStore,
+    private endpoints: string[] = chain.restEndpoints,
+    private pageSize = 100,
+    private maxPages = 200,
+  ) {
+    this.network = chain.network;
+  }
+
+  validateAddress(address: string): boolean {
+    return isValidCosmosAddress(address, this.chain.prefix);
+  }
+
+  private get<T>(path: string, signal?: AbortSignal, retries?: number) {
+    return fetchJson<T>(this.fetchFn, this.endpoints, path, { signal, retries });
+  }
+
+  /**
+   * Lecture de l'historique : on RESTE sur le même serveur du début à la fin. Avant,
+   * un « trop de requêtes » sur le nœud d'archive faisait passer à un serveur élagué,
+   * qui répondait « plus rien » : la lecture s'arrêtait en route (vers 2024).
+   * On ne change de serveur que si celui-ci échoue vraiment (après plusieurs essais).
+   */
+  private pinned = 0;
+  private async getPinned<T>(path: string, signal?: AbortSignal): Promise<T> {
+    let last: unknown;
+    for (let i = this.pinned; i < this.endpoints.length; i++) {
+      try {
+        const r = await fetchJson<T>(this.fetchFn, [this.endpoints[i]!], path, { signal, retries: 4 });
+        this.pinned = i;
+        return r;
+      } catch (e) {
+        if (signal?.aborted) throw e;
+        last = e;
+      }
+    }
+    throw last ?? new ConnectorError("aucun serveur n'a répondu", true);
+  }
+
+  // ─────────────────────────── Dénominations ─────────────────────────────
+
+  private async cache(): Promise<Map<string, DenomInfo | null>> {
+    if (!this.denomCache) {
+      this.denomCache = new Map();
+      if (this.store) for (const [k, v] of await this.store.load(this.network)) this.denomCache.set(k, v);
+    }
+    return this.denomCache;
+  }
+
+  /** Résout une dénomination (y compris ibc/HASH via la trace IBC). */
+  /**
+   * Métadonnées officielles d'un denom (module bank) : symbole et décimales.
+   * Indispensable pour les tokens « factory/… » créés par n'importe qui.
+   */
+  private async denomMetadata(denom: string): Promise<{ symbol: string; exponent: number } | null> {
+    type Meta = { metadata?: { symbol?: string; display?: string; name?: string; denom_units?: { denom: string; exponent: number }[] } };
+    let r: Meta | null = null;
+    try {
+      r = await this.get<Meta>(`/cosmos/bank/v1beta1/denoms_metadata_by_query_string?denom=${encodeURIComponent(denom)}`, undefined, 0);
+    } catch {
+      try {
+        r = await this.get<Meta>(`/cosmos/bank/v1beta1/denoms_metadata/${encodeURIComponent(denom)}`, undefined, 0);
+      } catch {
+        return null;
+      }
+    }
+    const m = r?.metadata;
+    if (!m?.denom_units?.length) return null;
+    const display = m.denom_units.find((u) => u.denom === m.display) ?? [...m.denom_units].sort((a, b) => b.exponent - a.exponent)[0]!;
+    // Description incomplète (fréquente pour les tokens IBC) : une seule unité, à
+    // 0 décimale. La croire ferait compter 1 000 000 CMDX pour 1. On l'ignore.
+    const maxExp = Math.max(...m.denom_units.map((u) => u.exponent ?? 0));
+    if (maxExp === 0) return null;
+    return { symbol: (m.symbol || m.display || m.name || display.denom).split("/").pop()!, exponent: display.exponent ?? maxExp };
+  }
+
+  /**
+   * Token CW20 (contrat CosmWasm, ex. sur Neutron ou Juno) arrivé par IBC.
+   * Requête standard { token_info: {} } → nom, symbole, décimales.
+   */
+  private async cw20Info(contract: string): Promise<DenomInfo> {
+    const prefix = contract.slice(0, contract.lastIndexOf("1"));
+    const chain = Object.values(COSMOS_CHAINS).find((c) => c.prefix === prefix);
+    const short = contract.slice(-6);
+    if (chain) {
+      try {
+        const b64 = btoa(JSON.stringify({ token_info: {} }));
+        const r = await fetchJson<{ data?: { symbol?: string; decimals?: number; name?: string } }>(
+          this.fetchFn,
+          chain.restEndpoints,
+          `/cosmwasm/wasm/v1/contract/${contract}/smart/${encodeURIComponent(b64)}`,
+          { retries: 0 },
+        );
+        if (r.data?.symbol && typeof r.data.decimals === "number") {
+          return { assetId: `cw20:${r.data.symbol.toLowerCase()}:${short}`, exponent: r.data.decimals, symbol: r.data.symbol.toUpperCase().slice(0, 16), uncertain: false };
+        }
+      } catch {
+        /* nœud injoignable : repli ci-dessous */
+      }
+    }
+    return { assetId: `cw20:token:${short}`, exponent: 6, symbol: "CW20", uncertain: true };
+  }
+
+  private channelChains = new Map<string, string | null>();
+  /** Chaîne (chain_id) à l'autre bout d'un canal IBC, vu depuis une chaîne donnée. */
+  private async counterpartyOn(endpoints: readonly string[], channel: string): Promise<string | null> {
+    const key = `${endpoints[0]}|${channel}`;
+    if (this.channelChains.has(key)) return this.channelChains.get(key)!;
+    let id: string | null = null;
+    try {
+      const r = await fetchJson<{ identified_client_state?: { client_state?: { chain_id?: string } } }>(
+        this.fetchFn,
+        endpoints,
+        `/ibc/core/channel/v1/channels/${channel}/ports/transfer/client_state`,
+        { retries: 0 },
+      );
+      id = r.identified_client_state?.client_state?.chain_id ?? null;
+    } catch {
+      id = null;
+    }
+    // un échec (nœud muet) n'est pas mémorisé : la vérification sera retentée
+    if (id) this.channelChains.set(key, id);
+    return id;
+  }
+
+  /**
+   * Faux token : nom d'un token connu (ex. « uatom ») dont l'origine réelle
+   * n'est pas sa chaîne officielle. La route IBC est suivie saut par saut
+   * (Hub ← Osmosis ← Akash…) en interrogeant chaque chaîne traversée.
+   * Origine invérifiable (chaîne inconnue, nœud injoignable) : on ne conclut
+   * pas au faux — mieux vaut afficher un vrai token que le cacher.
+   */
+  private async notCanonical(base: string, channels: string[]): Promise<DenomInfo | null> {
+    const home = HOME_CHAIN[base];
+    if (!home) return null;
+    const known = BASE_DENOMS[base]!;
+    const fake = (why: string): DenomInfo => ({
+      assetId: `fake:${known.assetId}:${(channels.join("-") || "x").replace(/channel-/g, "c")}`,
+      exponent: known.exponent,
+      symbol: `${known.assetId.toUpperCase()}?`,
+      uncertain: false,
+      fakeReason: why,
+    });
+    // Le token natif d'une chaîne n'y revient jamais sous forme IBC
+    if (this.chain.chainId === home) return fake(`se présente comme ${known.assetId.toUpperCase()} mais arrive par IBC sur sa propre chaîne`);
+    // Origine invérifiable (chemin non fourni, nœud injoignable, chaîne inconnue) : on ne
+    // croit PAS le nom sur parole — un faux « USDC » envoyé en masse se faisait compter
+    // comme 36 000 vrais USDC. Rangé à part, sans prix, et revérifié à la synchro suivante
+    // (ce résultat n'est pas mémorisé). Les vrais tokens les plus courants sont reconnus
+    // par leur adresse officielle (CANONICAL_IBC) même quand la vérification échoue.
+    const unverified = (why: string): DenomInfo => ({ ...fake(why), assetId: `unverified:${known.assetId}:${(channels.join("-") || "x").replace(/channel-/g, "c")}`, unverified: true });
+    if (channels.length === 0) return unverified("origine non vérifiable pour l'instant (chemin IBC non fourni)");
+    let endpoints: readonly string[] = this.endpoints;
+    let origin: string | null = null;
+    for (let i = 0; i < channels.length; i++) {
+      origin = await this.counterpartyOn(endpoints, channels[i]!);
+      if (!origin) return unverified("origine non vérifiable pour l'instant (nœud injoignable)");
+      if (i < channels.length - 1) {
+        const next = Object.values(COSMOS_CHAINS).find((c) => c.chainId === origin);
+        if (!next) return unverified(`origine non vérifiable (passe par la chaîne inconnue « ${origin} »)`);
+        endpoints = next.restEndpoints;
+      }
+    }
+    return origin === home ? null : fake(`vient de la chaîne « ${origin} », pas de ${home}`);
+  }
+
+  /** Token factory : factory/{créateur}/{sous-denom}. Identifiant unique par créateur. */
+  private async factoryInfo(denom: string): Promise<DenomInfo> {
+    const [, creator = "", ...rest] = denom.split("/");
+    const sub = rest.join("/") || "token";
+    const meta = await this.denomMetadata(denom).catch(orRecord("connector.ts:196", null));
+    // Sans métadonnées : 6 décimales, la convention quasi universelle sur Cosmos.
+    // Le nom brut est gardé tel quel (« USTARS ») pour ne pas le confondre
+    // avec un vrai token qu'il imite (STARS).
+    const guessedExp = knownFactoryExponent(denom) ?? 6;
+    const symbol = (meta?.symbol || sub).toUpperCase().slice(0, 24);
+    return {
+      assetId: `tf:${sub.toLowerCase()}:${creator.slice(-6)}`,
+      exponent: knownFactoryExponent(denom) ?? (meta ? meta.exponent : guessedExp),
+      symbol,
+      uncertain: !meta,
+    };
+  }
+
+  /** Résout une dénomination (y compris ibc/HASH et factory/…). */
+  async resolveDenom(denom: string): Promise<DenomInfo | null> {
+    const cache = await this.cache();
+    if (cache.has(denom)) {
+      const c = cache.get(denom)!;
+      // Un token natif connu garde toujours ses vraies décimales, même si une
+      // ancienne identification erronée est en cache.
+      const known = BASE_DENOMS[denom];
+      if (!c || !known || (c.assetId === known.assetId && c.exponent === known.exponent)) return c;
+    }
+    let info: DenomInfo | null = BASE_DENOMS[denom] ?? lsmInfo(denom) ?? CANONICAL_IBC[this.network]?.[denom] ?? null;
+    if (!info && denom.startsWith("ibc/")) {
+      const hash = denom.slice(4);
+      let base = null as string | null; // rempli par v1 / v2 ci-dessous
+      let channels: string[] = [];
+      // ibc-go v8+ (Cosmos Hub, Osmosis… aujourd'hui) : « denoms/<hash> » ; l'ancien
+      // « denom_traces » y répond 501 (non implémenté). On essaie d'abord le format qui a
+      // marché sur cette chaîne ; 501 n'est jamais réessayé.
+      const v2 = async () => {
+        const r = await this.get<{ denom?: { base: string; trace?: { port_id: string; channel_id: string }[] } }>(`/ibc/apps/transfer/v1/denoms/${hash}`, undefined, 1);
+        if (!r.denom?.base) throw new ConnectorError("denom inconnu", false);
+        base = r.denom.base;
+        channels = (r.denom.trace ?? []).map((t) => t.channel_id);
+      };
+      const v1 = async () => {
+        const r = await this.get<{ denom_trace?: { base_denom: string; path?: string } }>(`/ibc/apps/transfer/v1/denom_traces/${hash}`, undefined, 1);
+        if (!r.denom_trace?.base_denom) throw new ConnectorError("denom inconnu", false);
+        base = r.denom_trace.base_denom;
+        channels = [...(r.denom_trace.path ?? "").matchAll(/transfer\/(channel-\d+)/g)].map((m) => m[1]!);
+      };
+      const order = OLD_IBC_TRACES.has(this.network) ? [v1, v2] : [v2, v1];
+      try { await order[0]!(); }
+      catch {
+        try { await order[1]!(); if (order[1] === v1) OLD_IBC_TRACES.add(this.network); }
+        catch { base = null; }
+      }
+      if (base && lsmInfo(base)) info = lsmInfo(base);
+      else if (base) {
+        // Un token connu n'est authentique que s'il arrive en un saut depuis sa chaîne d'origine
+        const fake = BASE_DENOMS[base] ? await this.notCanonical(base, channels) : null;
+        if (fake) info = fake;
+        else if (BASE_DENOMS[base]) info = BASE_DENOMS[base]!;
+        else if (base.startsWith("factory/")) info = await this.factoryInfo(base);
+        else if (base.startsWith("cw20:")) info = await this.cw20Info(base.slice(5));
+        else {
+          const meta = await this.denomMetadata(denom).catch(orRecord("connector.ts:248", null));
+          info = impostor(baseInfo(base, meta), base, channels);
+        }
+      }
+    } else if (!info && denom.startsWith("factory/")) {
+      info = await this.factoryInfo(denom);
+    } else if (!info && denom.startsWith("cw20:")) {
+      info = await this.cw20Info(denom.slice(5));
+    } else if (!info && /^[a-z]/.test(denom) && !denom.includes("/")) {
+      // Denom natif non référencé (ex. "uakt", "stuluna" sur Stride)
+      const meta = await this.denomMetadata(denom).catch(orRecord("connector.ts:258", null));
+      info = impostor(baseInfo(denom, meta), denom, []);
+    }
+    // résultat provisoire (origine pas encore vérifiable) : jamais mémorisé
+    if (info?.unverified) return info;
+    cache.set(denom, info);
+    if (info && this.store) await this.store.save(this.network, denom, info, info.symbol ?? info.assetId.toUpperCase());
+    return info;
+  }
+
+  private async displayAmount(c: Coin): Promise<{ assetId: string | null; qty: string }> {
+    const info = await this.resolveDenom(c.denom);
+    const amount = c.amount.includes(".") ? Dec.from(c.amount) : Dec.from(BigInt(c.amount));
+    if (!info) return { assetId: null, qty: amount.toString() };
+    return { assetId: info.assetId, qty: amount.div(Dec.from(10n ** BigInt(info.exponent))).toString() };
+  }
+
+  // ─────────────────────────── Soldes ────────────────────────────────────
+
+  /** Dénominations de spam écartées lors de la dernière synchro (pour information). */
+  ignoredDenoms = new Set<string>();
+
+  async getBalances(address: string, opts: { trackUnsolicited?: boolean; acted?: Set<string> } = {}): Promise<OnChainBalance[]> {
+    const [bank, dels, unb, rew] = await Promise.all([
+      this.get<{ balances: Coin[] }>(`/cosmos/bank/v1beta1/balances/${address}?pagination.limit=500`),
+      this.get<{ delegation_responses: Array<{ balance: Coin }> }>(`/cosmos/staking/v1beta1/delegations/${address}`).catch(
+        () => ({ delegation_responses: [] }),
+      ),
+      this.get<{ unbonding_responses: Array<{ entries: Array<{ balance: string; completion_time?: string }> }> }>(
+        `/cosmos/staking/v1beta1/delegators/${address}/unbonding_delegations`,
+      ).catch(() => ({ unbonding_responses: [] })),
+      this.get<{ total?: Coin[] }>(`/cosmos/distribution/v1beta1/delegators/${address}/rewards`).catch(() => ({
+        total: [] as Coin[],
+      })),
+    ]);
+
+    // Tokens de tiers jamais utilisés par toi (ni dépensés, ni reçus lors d'une de
+    // tes opérations, ni déjà connus) : spam probable, ni identifié ni suivi.
+    const cache = await this.cache();
+    const keep = (d: string) => opts.trackUnsolicited || !(d.startsWith("factory/") || d.startsWith("cw20:")) || opts.acted?.has(d) || cache.has(d) || LEGIT_FACTORY.test(d);
+    if (bank.balances) bank.balances = bank.balances.filter((c) => keep(c.denom));
+    // Pré-identification en parallèle de toutes les dénominations rencontrées
+    const all = new Set<string>([
+      ...(bank.balances ?? []).map((c) => c.denom),
+      ...(dels.delegation_responses ?? []).map((d) => d.balance.denom),
+      ...(rew.total ?? []).map((c) => c.denom),
+    ]);
+    await mapLimit([...all], 6, (d) => this.resolveDenom(d).catch(orRecord("connector.ts:303", null)));
+    const rows = new Map<string, { liquid: Dec; staked: Dec; unbonding: Dec; pending: Dec; assetId: string | null; entries?: { quantity: string; until: string | null }[] }>();
+    const row = async (c: Coin) => {
+      const d = await this.displayAmount(c);
+      let r = rows.get(c.denom);
+      if (!r) rows.set(c.denom, (r = { liquid: Dec.ZERO, staked: Dec.ZERO, unbonding: Dec.ZERO, pending: Dec.ZERO, assetId: d.assetId }));
+      return { r, q: Dec.from(d.qty) };
+    };
+    for (const c of bank.balances ?? []) {
+      const { r, q } = await row(c);
+      r.liquid = r.liquid.add(q);
+    }
+    for (const d of dels.delegation_responses ?? []) {
+      const { r, q } = await row(d.balance);
+      r.staked = r.staked.add(q);
+    }
+    for (const u of unb.unbonding_responses ?? []) {
+      for (const e of u.entries) {
+        const { r, q } = await row({ denom: this.chain.nativeDenom, amount: e.balance });
+        r.unbonding = r.unbonding.add(q);
+        (r.entries ??= []).push({ quantity: q.toString(), until: e.completion_time ?? null });
+      }
+    }
+    for (const c of rew.total ?? []) {
+      // Les rewards non réclamés sont des décimaux ("123.45…") : on tronque.
+      const { r, q } = await row({ denom: c.denom, amount: c.amount.split(".")[0] ?? "0" });
+      r.pending = r.pending.add(q);
+    }
+    return [...rows.entries()].map(([denom, r]) => ({
+      denom,
+      assetId: r.assetId,
+      liquid: r.liquid.toString(),
+      staked: r.staked.toString(),
+      unbonding: r.unbonding.toString(),
+      pendingRewards: r.pending.toString(),
+      ...(r.entries?.length ? { unbondingEntries: r.entries } : {}),
+    }));
+  }
+
+  // ─────────────────────────── Transactions ──────────────────────────────
+
+  /**
+   * Récupère les transactions plus récentes que `sinceHeight`, par pages
+   * décroissantes : on s'arrête dès qu'on atteint la hauteur déjà connue
+   * (synchronisation incrémentale).
+   */
+  async fetchTxs(address: string, sinceHeight: number, ctx?: Pick<SyncContext, "signal" | "onProgress" | "deepBudgetMs">, deepFrom?: number, gaps: [number, number][] = []): Promise<TxResponse[]> {
+    const queries = [`message.sender='${address}'`, `transfer.recipient='${address}'`];
+    const byHash = new Map<string, TxResponse>();
+    this.deepStop = null;
+    this.gaps = [];
+    this.undecodable = [];
+    this.deadline = Date.now() + (ctx?.deepBudgetMs ?? DEEP_BUDGET_MS);
+    // les deux recherches (envoyées, reçues) sont indépendantes : menées en parallèle
+    await Promise.all(queries.map((q) => this.readQuery(q, address, sinceHeight, byHash, ctx, deepFrom)));
+    // tranches sautées lors des lectures précédentes : nouvel essai sur l'archive
+    for (const [lo, hi] of gaps) {
+      for (const q of queries) {
+        try { const stop = await this.readWindows(q, "anciennes", lo, byHash, ctx, 0, hi); if (stop !== null) { this.addGap(lo, stop); break; } }
+        catch (e) { if (ctx?.signal?.aborted) throw e; this.addGap(lo, hi); break; }
+      }
+    }
+    return [...byHash.values()].sort((a, b) => Number(a.height) - Number(b.height));
+  }
+
+  /** « Blocs récents » (que tout serveur a encore) : même durée sur chaque chaîne, quel que soit le rythme des blocs. */
+  private get recentBlocks() { return Math.round(RECENT_BLOCKS * 6 / (this.chain.blockSeconds ?? 6)); }
+
+  /** Bloc où la lecture de l'historique ancien s'est arrêtée (à reprendre), ou null. */
+  deepStop: number | null = null;
+  /** Blocs contenant une transaction que l'archive ne sait plus décoder (sautés). */
+  undecodable: number[] = [];
+  /** Tranches sautées (illisibles sur l'archive), à réessayer plus tard. */
+  gaps: [number, number][] = [];
+  private deadline = Number.POSITIVE_INFINITY;
+
+  private addGap(lo: number, hi: number) {
+    if (!this.gaps.some(([a, b]) => a <= lo && b >= hi)) this.gaps.push([lo, hi]);
+  }
+
+  private async readQuery(q: string, address: string, sinceHeight: number, byHash: Map<string, TxResponse>, ctx?: Pick<SyncContext, "signal" | "onProgress">, deepFrom?: number): Promise<void> {
+    void address;
+    {
+      const kind = q.startsWith("message") ? "envoyées" : "reçues";
+      let ok = false;
+      // 1) PAR TRANCHES DE BLOCS (« les transactions entre les blocs A et B ») : chaque requête ne
+      // charge que sa tranche. Sans borne basse, le nœud charge TOUT l'historique de l'adresse avant
+      // de trier : sur un nœud d'archive, ça dépasse son délai (erreur 500).
+      if (!HEIGHT_QUERY_UNSUPPORTED.has(this.chain.network)) {
+        try {
+          // les nouveautés (au-dessus du curseur), puis l'historique ancien resté à lire
+          await this.readSegment(q, kind, null, sinceHeight + 1, byHash, ctx);
+          if (deepFrom && deepFrom > 1) {
+            ctx?.onProgress?.(`${this.chain.displayName} : reprise de l'historique ancien (avant le bloc ${deepFrom.toLocaleString("fr-FR")})`);
+            await this.readSegment(q, kind, deepFrom, 1, byHash, ctx);
+          }
+          return;
+        } catch (e) {
+          if (ctx?.signal?.aborted || (e instanceof ConnectorError && e.message.includes("annulée"))) throw e;
+          // requête refusée comme mal formée (HTTP 400/501) : nœud trop ancien pour la recherche par
+          // hauteur. Un 403 / 404 / 429 ne dit rien de tel (serveur fermé, limite de débit…).
+          if (e instanceof ConnectorError && !e.retryable && /HTTP (400|501)/.test(e.message)) HEIGHT_QUERY_UNSUPPORTED.add(this.chain.network);
+          // le nœud sait chercher par hauteur, mais aucun serveur n'a répondu : la lecture « par pages »
+          // n'y arriverait pas mieux (sur le Cosmos Hub elle finit toujours en erreur 500) — échec
+          // franc, rien n'est remplacé, nouvel essai à la prochaine synchro
+          // (panne ou délai dépassé ; un refus 4xx ou une réponse inattendue laisse essayer l'ancien format)
+          else if (!(e instanceof ConnectorError) || e.retryable) throw e;
+        }
+      }
+      if (!HEIGHT_QUERY_UNSUPPORTED.has(this.chain.network)) try {
+        let maxH = Number.POSITIVE_INFINITY;
+        for (let i = 0; i < this.maxPages; i++) {
+          ctx?.onProgress?.(`${this.chain.displayName} : transactions ${kind}${Number.isFinite(maxH) ? ` avant le bloc ${maxH.toLocaleString("fr-FR")}` : ""}`);
+          const query = Number.isFinite(maxH) ? `${q} AND tx.height<=${maxH}` : q;
+          const res = await this.getPinned<{ tx_responses?: TxResponse[] }>(`/cosmos/tx/v1beta1/txs?query=${encodeURIComponent(query)}&order_by=ORDER_BY_DESC&page=1&limit=${this.pageSize}`, ctx?.signal);
+          const txs = res.tx_responses ?? [];
+          let added = 0, minH = Number.POSITIVE_INFINITY, reachedKnown = false;
+          for (const t of txs) {
+            const h = Number(t.height);
+            minH = Math.min(minH, h);
+            if (h <= sinceHeight) { reachedKnown = true; continue; }
+            if (!byHash.has(t.txhash)) { byHash.set(t.txhash, t); added++; }
+          }
+          if (!txs.length || reachedKnown) break;
+          const next = added > 0 ? minH : minH - 1;
+          if (next >= maxH || next <= sinceHeight || next < 1) break;
+          maxH = next;
+          await sleep(250);
+        }
+        ok = true;
+      } catch (e) {
+        if (e instanceof ConnectorError && e.message.includes("annulée")) throw e;
+        if (e instanceof ConnectorError && !e.retryable && /HTTP (400|501)/.test(e.message)) HEIGHT_QUERY_UNSUPPORTED.add(this.chain.network);
+      }
+      if (ok) return;
+      // Nœud ancien (Cosmos SDK < 0.50, recherche par hauteur non prise en charge) : par pages
+      for (let page = 1; page <= this.maxPages; page++) {
+        ctx?.onProgress?.(`${this.chain.displayName} : transactions ${kind}, page ${page}`);
+        const res = await this.searchTxs(q, page, ctx?.signal);
+        const txs = res.tx_responses ?? [];
+        let reachedKnown = false;
+        for (const t of txs) {
+          if (Number(t.height) <= sinceHeight) { reachedKnown = true; continue; }
+          byHash.set(t.txhash, t);
+        }
+        if (reachedKnown || !txs.length) break;
+        await sleep(60);
+      }
+    }
+  }
+
+  /**
+   * Lit une plage de blocs (de `top`, ou du dernier bloc, jusqu'à `floor`) en restant sur le
+   * serveur retenu (le plus profond). S'il cesse de répondre en route :
+   *  - dans les blocs récents, un autre serveur REPREND là où il s'est arrêté (tous les ont) ;
+   *  - dans l'historique ancien, on s'arrête et on retient le bloc atteint (`deepStop`) : la
+   *    prochaine synchro reprendra de là sur l'archive. Avant, un serveur ordinaire prenait le
+   *    relais, répondait « rien » (il n'a plus ces blocs)… et la lecture passait pour complète :
+   *    l'historique s'arrêtait en 2025 au lieu de 2022.
+   */
+  private async readSegment(q: string, kind: string, top: number | null, floor: number, byHash: Map<string, TxResponse>, ctx?: Pick<SyncContext, "signal" | "onProgress">): Promise<void> {
+    // le serveur le plus profond (classement) d'abord ; les suivants ne lisent que les blocs récents
+    const order = this.endpoints.map((_, i) => i).slice(0, 4);
+    const stopAt = (h: number) => {
+      this.deepStop = Math.max(this.deepStop ?? 0, h);
+      ctx?.onProgress?.(`${this.chain.displayName} : le serveur d'archive ne répond plus vers le bloc ${h.toLocaleString("fr-FR")} — la suite de l'historique sera lue à la prochaine synchro`);
+    };
+    let hi = top, last: unknown, refused = 0, useless = 0;
+    for (const [k, i] of order.entries()) {
+      try {
+        // un serveur précédent qui a refusé ou échoué d'emblée (rien lu) ne compte pas : le suivant devient
+        // le principal et lit tout l'historique (avant : il ne lisait que les blocs récents)
+        const stop = await this.readWindows(q, kind, floor, byHash, ctx, i, hi, k > useless);
+        if (stop !== null) stopAt(stop);
+        return;
+      } catch (e) {
+        if (ctx?.signal?.aborted || (e instanceof ConnectorError && e.message.includes("annulée"))) throw e;
+        last = e;
+        if (e instanceof WindowError) {
+          // refus net (403/404 : recherche désactivée) sans rien lire : ce serveur ne compte pas. Une
+          // panne passagère (503, délai) garde le suivant en lecture récente : un serveur élagué
+          // répondrait « rien » sur l'ancien historique, qui serait cru complet
+          if (e.reached >= (hi ?? e.latest) && /HTTP 4\d\d/.test(e.message)) useless++;
+          hi = e.reached;
+          // historique ancien : seule l'archive l'a — on s'arrête là, reprise à la prochaine synchro
+          if (e.latest - e.reached > this.recentBlocks) { stopAt(e.reached); return; }
+        } else if (e instanceof ConnectorError && !e.retryable && /HTTP (400|501)/.test(e.message)) { refused++; useless++; }
+        // (requête refusée comme mal formée par CE serveur : le suivant est essayé ; avant, un seul
+        // serveur trop ancien faisait passer toute la chaîne en lecture « par pages », qui échoue)
+      }
+    }
+    // tous refusent la recherche par hauteur : la chaîne ne la connaît pas (ancien format, par pages)
+    if (refused && refused === order.length) throw last;
+    throw last ?? new ConnectorError("aucun serveur n'a répondu", true);
+  }
+
+  /**
+   * Lecture par tranches de blocs, du plus récent au plus ancien. Tranche vide : la suivante est
+   * deux fois plus grande (8 M blocs au plus) ; tranche trop lourde (délai dépassé, erreur 500) :
+   * quatre fois plus petite, puis nouvel essai après une pause ; tranche pleine (100 transactions) :
+   * on continue dans la même tranche sous le bloc le plus bas vu. En cas d'échec définitif :
+   * `WindowError` avec le bloc atteint.
+   */
+  private async readWindows(q: string, kind: string, floor0: number, byHash: Map<string, TxResponse>, ctx?: Pick<SyncContext, "signal" | "onProgress">, at = this.pinned, top: number | null = null, recentOnly = false): Promise<number | null> {
+    const base = this.endpoints[at]!;
+    // Limite de débit (HTTP 429) : on ATTEND puis on redemande la même tranche, en ralentissant
+    let pace = 250;
+    const one = async <T>(path: string, retries = 1): Promise<T> => {
+      for (let wait = 0; ; wait++) {
+        try { return await fetchJson<T>(this.fetchFn, [base], path, { signal: ctx?.signal, retries, timeoutMs: 25000, noBreaker: true }); }
+        catch (e) {
+          if (!(e instanceof ConnectorError && /HTTP 429/.test(e.message)) || wait >= 8 || ctx?.signal?.aborted) throw e;
+          pace = Math.min(4000, pace * 2);
+          ctx?.onProgress?.(`${this.chain.displayName} : le serveur demande de ralentir, pause…`);
+          await sleep(Math.min(30000, 2000 * 2 ** wait));
+        }
+      }
+    };
+    const latest = Number((await one<{ block?: { header?: { height?: string } } }>("/cosmos/base/tendermint/v1beta1/blocks/latest", 2)).block?.header?.height);
+    if (!(latest > 0)) throw new ConnectorError("hauteur du dernier bloc illisible", false);
+    // serveur de secours (pas le plus profond) : seulement les blocs récents, qu'il a forcément ;
+    // plus bas, il répondrait « rien » faute de les avoir — la suite reste à lire sur l'archive
+    const floor = recentOnly ? Math.max(1, floor0, latest - this.recentBlocks) : Math.max(1, floor0);
+    let hi = Math.min(top ?? latest, latest);
+    const hiStart = hi;
+    let w = floor > 1 ? Math.max(WINDOW_MIN, Math.min(WINDOW_START, hi - floor + 1)) : WINDOW_START;
+    let failures = 0;
+    let skipped = 0, inARow = 0;
+    for (let n = 0; n < 6000 && hi >= floor; n++) {
+      // historique ancien : temps limité par synchro, la suite à la prochaine (rien n'est perdu)
+      if (latest - hi > this.recentBlocks && Date.now() > this.deadline) return hi;
+      const lo = Math.max(floor, hi - w + 1);
+      ctx?.onProgress?.(`${this.chain.displayName} : transactions ${kind}, blocs ${lo.toLocaleString("fr-FR")} → ${hi.toLocaleString("fr-FR")}`);
+      const query = `${q} AND tx.height>=${lo} AND tx.height<=${hi}`;
+      let txs: TxResponse[];
+      try {
+        txs = (await one<{ tx_responses?: TxResponse[] }>(`/cosmos/tx/v1beta1/txs?query=${encodeURIComponent(query)}&order_by=ORDER_BY_DESC&page=1&limit=${this.pageSize}`)).tx_responses ?? [];
+        failures = 0; inARow = 0;
+        if (w < WINDOW_MIN) w = Math.min(WINDOW_MIN, w * 4); // après une tranche fine réussie : on réélargit
+      } catch (e) {
+        if (ctx?.signal?.aborted) throw e;
+        if (e instanceof ConnectorError && !e.retryable && /HTTP (400|501)/.test(e.message)) throw e;
+        // une transaction de la tranche est indéchiffrable pour ce nœud (type de message retiré) : on
+        // resserre la tranche jusqu'au bloc fautif, on saute ce seul bloc et on continue en dessous
+        if (e instanceof ConnectorError && e.message.includes(UNDECODABLE) && this.undecodable.length < 300) {
+          if (w > 1) { w = Math.max(1, Math.floor(w / 4)); continue; }
+          this.undecodable.push(hi);
+          ctx?.onProgress?.(`${this.chain.displayName} : bloc ${hi.toLocaleString("fr-FR")} illisible sur ce serveur (ancien type de transaction), sauté`);
+          hi -= 1; w = 64; failures = 0;
+          continue;
+        }
+        // refus du serveur (403, 404…) : inutile d'insister, un autre serveur reprend d'ici
+        if (e instanceof ConnectorError && !e.retryable && !/HTTP 5\d\d/.test(e.message)) throw new WindowError(e.message, hi, latest);
+        if (w > WINDOW_MIN) { w = Math.max(WINDOW_MIN, Math.floor(w / 4)); continue; }
+        // même une petite tranche échoue : le serveur peine (archive chargée) — pause, tranche plus fine
+        if (++failures > 4) {
+          // historique ancien : cette tranche-là est illisible (l'archive bute toujours au même endroit) —
+          // on la saute, on la retient pour un nouvel essai plus tard, et on continue plus bas
+          // trois tranches illisibles d'affilée : ce n'est plus un endroit abîmé, l'archive est en panne —
+          // arrêt (la reprise se fera depuis la première d'entre elles)
+          if (inARow >= 2) {
+            const [g] = this.gaps.splice(this.gaps.length - 2, 2);
+            throw new WindowError((e as Error).message, g ? g[1] : hi, latest);
+          }
+          if (latest - hi > this.recentBlocks && w <= WINDOW_TINY && skipped < MAX_GAPS) {
+            this.addGap(lo, hi);
+            inARow++;
+            skipped++;
+            ctx?.onProgress?.(`${this.chain.displayName} : blocs ${lo.toLocaleString("fr-FR")} → ${hi.toLocaleString("fr-FR")} illisibles pour l'instant, réessayés plus tard`);
+            hi = lo - 1; failures = 0; w = WINDOW_TINY;
+            continue;
+          }
+          throw new WindowError((e as Error).message, hi, latest);
+        }
+        w = Math.max(WINDOW_TINY, Math.floor(w / 2));
+        await sleep(2500 * failures);
+        continue;
+      }
+      let added = 0, minH = Number.POSITIVE_INFINITY;
+      for (const t of txs) {
+        const h = Number(t.height);
+        minH = Math.min(minH, h);
+        if (h < floor) continue;
+        if (!byHash.has(t.txhash)) { byHash.set(t.txhash, t); added++; }
+      }
+      if (txs.length >= this.pageSize) {
+        // tranche pleine : la suite est sous le bloc le plus bas vu, dans la même tranche
+        const next = added > 0 ? minH : minH - 1;
+        if (!(next < hi)) throw new ConnectorError("le serveur ignore le filtre par hauteur", false);
+        hi = next;
+      } else {
+        hi = lo - 1;
+        if (!txs.length) w = Math.min(WINDOW_MAX, w * 2);
+      }
+      await sleep(pace); // 4 requêtes/s au plus (moins si le serveur a demandé de ralentir)
+    }
+    return recentOnly && floor > Math.max(1, floor0) ? Math.min(hiStart, floor - 1) : null;
+  }
+
+  private async searchTxs(query: string, page: number, signal?: AbortSignal): Promise<{ tx_responses?: TxResponse[] }> {
+    const q = encodeURIComponent(query);
+    const common = `order_by=ORDER_BY_DESC&page=${page}&limit=${this.pageSize}`;
+    try {
+      // Cosmos SDK ≥ 0.50
+      return await this.get(`/cosmos/tx/v1beta1/txs?query=${q}&${common}`, signal);
+    } catch (e) {
+      if (e instanceof ConnectorError && e.message.includes("annulée")) throw e;
+      // Cosmos SDK < 0.50
+      return await this.get(`/cosmos/tx/v1beta1/txs?events=${q}&${common}`, signal);
+    }
+  }
+
+  /** dYdX : USDC du sous-compte de trading principal (0), lus sur la chaîne (module subaccounts). */
+  private async dydxChainUsdc(address: string, signal?: AbortSignal): Promise<Dec | null> {
+    const r = await this.get<{ subaccount?: { asset_positions?: { asset_id?: number; quantums?: string }[] } }>(`/dydxprotocol/subaccounts/subaccount/${address}/0`, signal, 1);
+    const q = r.subaccount?.asset_positions?.find((p) => (p.asset_id ?? 0) === 0)?.quantums;
+    return q ? Dec.from(q).div("1000000") : null; // USDC : 6 décimales (« quantums »)
+  }
+
+  async sync(ctx: SyncContext): Promise<SyncResult> {
+    const since = ctx.cursor ? Number(ctx.cursor) : 0;
+    // Certains nœuds publics (souvent Injective) refusent la recherche de
+    // transactions : on garde quand même les soldes, qui eux répondent.
+    let raw: TxResponse[] = [];
+    let historyError: string | undefined;
+    let partialError: string | undefined;
+    try {
+      raw = await this.fetchTxs(ctx.address, since, ctx, since ? ctx.deepFrom : undefined, since ? ctx.gaps : []);
+    } catch (e) {
+      historyError = (e as Error).message;
+      ctx.onProgress?.(`${this.chain.displayName} : historique indisponible, lecture des soldes…`);
+    }
+
+    // Dénominations qui TE concernent : seulement les montants reçus ou dépensés
+    // par ton adresse (un airdrop groupé cite des milliers d'autres tokens/adresses).
+    const me = ctx.address;
+    const mine = new Set<string>();     // tous les tokens entrés/sortis de ton adresse
+    const acted = new Set<string>();    // tokens que tu as toi-même utilisés (dépensés, ou reçus lors d'une opération que tu as faite)
+    for (const t of raw) {
+      const recv: string[] = [];
+      let spentSomething = false;
+      for (const e of decodeEvents(t.events)) {
+        for (const a of e.attrs) {
+          if (e.type === "coin_received" && a.receiver === me) for (const c of parseCoins(a.amount ?? "")) (mine.add(c.denom), recv.push(c.denom));
+          if (e.type === "coin_spent" && a.spender === me) for (const c of parseCoins(a.amount ?? "")) (mine.add(c.denom), acted.add(c.denom), (spentSomething = true));
+        }
+      }
+      if (spentSomething) recv.forEach((d) => acted.add(d)); // ex. parts de vault reçues contre ton dépôt
+    }
+    // Tokens de tiers reçus sans aucune action de ta part : ignorés (sauf si demandé)
+    const isThirdParty = (d: string) => d.startsWith("factory/") || d.startsWith("cw20:");
+    // … sauf un token DÉJÀ connu (déjà identifié pour toi : tu le détiens ou l'as utilisé, ex. hATOM
+    // revenu d'un échange Skip dans une transaction signée par le relayeur) — avant, ces arrivées
+    // disparaissaient lors des synchros suivantes
+    const known = await this.cache();
+    const ignored = new Set([...mine].filter((d) => isThirdParty(d) && !acted.has(d) && !known.has(d) && !LEGIT_FACTORY.test(d) && !ctx.trackUnsolicited));
+    this.ignoredDenoms = ignored;
+    const denoms = new Set([...mine].filter((d) => !ignored.has(d)));
+    const resolved = new Map<string, DenomInfo | null>();
+    // Identification en parallèle (6 à la fois) : les spams multiplient les dénominations
+    let done = 0;
+    await mapLimit([...denoms], 6, async (d) => {
+      resolved.set(d, await this.resolveDenom(d).catch(orRecord("connector.ts:464", null)));
+      ctx.onProgress?.(`Identification des tokens ${++done}/${denoms.size}`);
+    });
+
+    const transactions: Transaction[] = [];
+    const unknown = new Set<string>();
+    for (const t of raw) {
+      const p = parseCosmosTx(t, {
+        network: this.network,
+        walletId: ctx.walletId,
+        address: ctx.address,
+        currency: ctx.currency,
+        ownedAccounts: ctx.ownedAddresses,
+        resolveDenom: (d) => resolved.get(d) ?? BASE_DENOMS[d] ?? null,
+      });
+      // les transactions qui ne portent QUE sur des tokens ignorés (spam) ne sont pas gardées
+      transactions.push(...p.transactions.filter((x) => !(x.asset.startsWith("unknown:") && ignored.has(x.asset.slice(8)))));
+      p.unknownDenoms.filter((d) => !ignored.has(d)).forEach((d) => unknown.add(d));
+    }
+    ctx.onProgress?.(`${this.chain.displayName} : lecture des soldes…`);
+    const balances = await this.getBalances(ctx.address, { trackUnsolicited: ctx.trackUnsolicited, acted });
+    const maxHeight = raw.reduce((m, t) => Math.max(m, Number(t.height)), since);
+    // Historique en échec : on ne fait pas avancer le curseur (nouvel essai la prochaine fois)
+    // dYdX : comptes de trading (sous-comptes) lus via l'indexer public
+    if (this.chain.network === "dydx") {
+      // dépôts / retraits entre l'adresse et ses propres sous-comptes : internes, pas des envois
+      const internal = new Set(raw.filter((t) => (t.tx?.body?.messages ?? []).some((m: { "@type"?: string }) => DYDX_INTERNAL_MSGS.test(m["@type"] ?? ""))).map((t) => t.txhash));
+      for (let i = transactions.length - 1; i >= 0; i--) {
+        const t = transactions[i]!;
+        if ((t.type === "TRANSFER_OUT" || t.type === "TRANSFER_IN") && t.externalId && [...internal].some((h) => t.externalId!.startsWith(h))) transactions.splice(i, 1);
+      }
+      try {
+        ctx.onProgress?.("dYdX : lecture des comptes de trading…");
+        const dx = await readDydx(this.fetchFn, ctx.address, ctx.walletId, ctx.currency, { history: ctx.perpHistory !== false, since: ctx.perpSince ?? null, signal: ctx.signal });
+        transactions.push(...dx.transactions);
+        for (const b of dx.balances) {
+          const same = balances.find((x) => x.assetId === b.assetId);
+          if (same) same.liquid = Dec.from(same.liquid).add(b.liquid).toString();
+          else balances.push(b);
+        }
+      } catch (e) {
+        if (ctx.signal?.aborted) throw e;
+        // indexer injoignable ou géobloqué : l'historique de la chaîne reste valable (progression
+        // enregistrée, pas de relecture complète à chaque synchro). Valeur du compte de trading lue
+        // sur la chaîne elle-même (USDC du sous-compte principal), qui n'est pas géobloquée.
+        const geo = /HTTP 403/.test((e as Error).message);
+        const usdc = await this.dydxChainUsdc(ctx.address, ctx.signal).catch(() => null);
+        if (usdc && usdc.gt("0.005")) {
+          const same = balances.find((x) => x.assetId === "usdc");
+          if (same) same.liquid = Dec.from(same.liquid).add(usdc).toString();
+          else balances.push({ denom: "dydx-subaccounts-usdc", assetId: "usdc", liquid: usdc.toString(), staked: "0", unbonding: "0", pendingRewards: "0" });
+        }
+        partialError = geo
+          ? `dYdX bloque l'accès à son service de comptes de trading depuis ce pays (géoblocage) : USDC du compte de trading lus sur la chaîne${usdc ? "" : " (illisibles)"}, résultat de trading non suivi`
+          : `comptes de trading dYdX indisponibles pour le moment (${(e as Error).message})${usdc ? " : USDC du compte lus sur la chaîne" : ""}`;
+      }
+    }
+    const oldestSeen = raw.reduce<string | undefined>((m, t) => { const d = t.timestamp ? new Date(t.timestamp).toISOString() : undefined; return d && (!m || d < m) ? d : m; }, undefined);
+    // historique ancien : bloc où reprendre (null = complet) ; inchangé si l'historique a échoué
+    const deepFrom = historyError ? (ctx.deepFrom ?? undefined) : this.deepStop;
+    const gaps = historyError ? ctx.gaps : this.gaps;
+    return { transactions, balances, cursor: historyError ? ctx.cursor : String(maxHeight), unknownDenoms: [...unknown], historyError, partialError, oldestSeen, deepFrom, gaps };
+  }
+}
+
+/**
+ * Dénomination de base → actif, symbole, décimales.
+ * Les métadonnées on-chain priment ; sinon conventions Cosmos :
+ *  - préfixe « u » = 6 décimales (uatom), « a » = 18 (aevmos, adydx), « inj » = 18 ;
+ *  - tokens de staking liquide Stride : « st » + denom sous-jacent
+ *    (stuluna → stLUNA, 6 déc. ; stinj → stINJ, 18 déc. ; staevmos → stEVMOS, 18 déc.).
+ */
+/**
+ * Adresses IBC officielles des tokens les plus courants, par chaîne : reconnus sans avoir à
+ * remonter leur route (qui peut échouer quand un nœud ne répond pas).
+ */
+export const CANONICAL_IBC: Record<string, Record<string, DenomInfo>> = {
+  cosmoshub: {
+    // USDC natif de Noble (canal Hub channel-536)
+    "ibc/F663521BF1836B00F5F177680F74BFB9A8B5654A694D0D2BC249E03CF2509013": { assetId: "usdc", exponent: 6, symbol: "USDC", uncertain: false },
+    // OSMO d'Osmosis (canal Hub channel-141)
+    "ibc/14F9BC3E44B8A9C1BE1FB08980FAB87034C9905EF17CF2F5008FC085218811CC": { assetId: "osmo", exponent: 6, symbol: "OSMO", uncertain: false },
+  },
+  neutron: {
+    // USDC natif de Noble (canal Neutron channel-30)
+    "ibc/B559A80D62249C8AA07A380E2A2BEA6E5CA9A6F079C912C3A9E9B494105E4F81": { assetId: "usdc", exponent: 6, symbol: "USDC", uncertain: false },
+  },
+  osmosis: {
+    // USDC natif de Noble (canal Osmosis channel-750)
+    "ibc/498A0751C798A0D9A389AA3691123DADA57DAA4FE165D5C75894505B876BA6E4": { assetId: "usdc", exponent: 6, symbol: "USDC", uncertain: false },
+    // ATOM du Cosmos Hub (canal Osmosis channel-0)
+    "ibc/27394FB092D2ECCD56123C74F36E4C1F926001CEADA9CA97EA622B25F41E5EB2": { assetId: "atom", exponent: 6, symbol: "ATOM", uncertain: false },
+  },
+};
+
+/** Identifiants des vrais tokens connus (natifs des chaînes du registre, et grands tokens). */
+const KNOWN_IDS = new Set([...Object.values(BASE_DENOMS).map((b) => b.assetId), "usdc", "usdt", "eth", "weth", "btc", "wbtc", "dai", "steth"]);
+
+/**
+ * Token inconnu qui porte le nom d'un vrai (« usdc », « uatom »…) sans en être un : rangé à
+ * part (jamais fusionné avec le vrai, jamais valorisé à son cours).
+ */
+function impostor(info: DenomInfo, base: string, channels: string[]): DenomInfo {
+  if (!KNOWN_IDS.has(info.assetId)) return info;
+  return { ...info, assetId: `fake:${info.assetId}:${(channels.join("-") || base).replace(/channel-/g, "c").slice(0, 40)}`, symbol: `${info.assetId.toUpperCase()}?`, fakeReason: `porte le nom de ${info.assetId.toUpperCase()} mais n'est pas le vrai token` };
+}
+
+export function baseInfo(base: string, meta: { symbol: string; exponent: number } | null): DenomInfo {
+  const st = /^st((?:u|a)[a-z]{2,}|inj)$/.exec(base);
+  if (st) {
+    const under = st[1]!;
+    const id = "st" + guessAssetId(under);
+    return { assetId: id, exponent: meta?.exponent ?? guessExponent(under), symbol: "st" + guessAssetId(under).toUpperCase(), uncertain: !meta };
+  }
+  const id = guessAssetId(base);
+  return { assetId: id, exponent: meta?.exponent ?? guessExponent(base), symbol: meta?.symbol?.toUpperCase() ?? id.toUpperCase(), uncertain: !meta };
+}
+
+/**
+ * Actions de délégation tokenisées du Cosmos Hub (module LSM) :
+ * « cosmosvaloper1…/123 » = des ATOM stakés chez ce validateur, transformés en
+ * token (staking liquide). 1 action ≈ 1 ATOM, 6 décimales.
+ */
+export function lsmInfo(denom: string): DenomInfo | null {
+  return /^cosmosvaloper1[02-9ac-hj-np-z]{38,}\/\d+$/.test(denom) ? { assetId: "atom", exponent: 6, symbol: "ATOM", uncertain: false } : null;
+}
+
+/** Exécute `fn` sur chaque élément avec au plus `limit` appels simultanés. */
+export async function mapLimit<T, R>(items: T[], limit: number, fn: (x: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let i = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (i < items.length) {
+      const k = i++;
+      out[k] = await fn(items[k]!);
+    }
+  });
+  await Promise.all(workers);
+  return out;
+}
+
+function guessAssetId(base: string): string {
+  // uatom → atom, aevmos → evmos, factory/…/xyz → xyz
+  const last = base.split("/").pop()!;
+  return last.replace(/^u(?=[a-z]{3,})/, "").replace(/^a(?=[a-z]{4,})/, "").toLowerCase();
+}
+function guessExponent(base: string): number {
+  if (base === "inj" || base === "wei") return 18; // Injective, EVM
+  if (/^a[a-z]/.test(base)) return 18; // atto (Evmos, dYdX, Dymension…)
+  return 6;
+}
+
+/**
+ * Décimales connues de tokens factory dont les métadonnées manquent souvent : les « alloyed »
+ * d'Osmosis (allETH 18, allBTC 8, allSOL 9…). Sans elles, 0,027 allETH s'affichait 27 milliards.
+ */
+export function knownFactoryExponent(denom: string): number | null {
+  const m = /\/alloyed\/all([a-z]+)$/i.exec(denom);
+  if (!m) return null;
+  return ({ eth: 18, btc: 8, sol: 9, usdc: 6, usdt: 6, trx: 6, ton: 9, op: 18, arb: 18, link: 18, pepe: 18, dot: 10, shib: 18, dog: 5, bnb: 18, avax: 18, near: 24, sui: 9 } as Record<string, number>)[m[1]!.toLowerCase()] ?? null;
+}
+
+/**
+ * Tokens factory reconnus (jamais du spam) : hATOM, le staking liquide d'ATOM de Hydro, souvent reçu
+ * en retour d'un échange Skip dans une transaction signée par le relayeur (donc « sans action » de toi).
+ */
+export const LEGIT_FACTORY = /^factory\/cosmos1uwn9dv2tqzw5kzqyvksjygukkguwdpqwyu5u0fn239jaeckczltq960spc\/hatom$/;

@@ -1,0 +1,53 @@
+import { test, describe } from "node:test";
+import assert from "node:assert/strict";
+import { CosmosConnector } from "../src/blockchain/cosmos/connector";
+import { COSMOS_CHAINS } from "../src/blockchain/cosmos/chains";
+import { PortfolioApp } from "../src/services/app";
+import { memoryDb } from "./sqlite-driver";
+import { createRepositories } from "../src/database/repositories";
+import "./helpers";
+
+const ADDR = "cosmos1sk7h3cvpp0kdj63kczf0xmaf7k6ul8vut6dcxn";
+const T0 = Date.parse("2022-05-01T00:00:00Z");
+const all = Array.from({ length: 1500 }, (_, i) => ({ height: String(i + 1), txhash: `H${i + 1}`, timestamp: new Date(T0 + i * 86400000).toISOString(), code: 0, tx: { body: { messages: [] } }, logs: [], events: [] }));
+const page = (u: URL, minHeight: number) => {
+  const q = u.searchParams.get("query") ?? "";
+  if (!q.includes("transfer.recipient")) return new Response(JSON.stringify({ tx_responses: [] }));
+  const m = q.match(/tx\.height<=(\d+)/);
+  const pool = all.filter((t) => Number(t.height) >= minHeight && (!m || Number(t.height) <= Number(m[1]))).sort((a, b) => Number(b.height) - Number(a.height));
+  return new Response(JSON.stringify({ tx_responses: pool.slice(0, 100) }));
+};
+
+describe("Lecture d'historique : on reste sur le même serveur", () => {
+  test("nœud d'archive limité (« trop de requêtes » par moments) : on attend et on continue, sans passer à un serveur élagué", async () => {
+    let n = 0;
+    const fetchFn = async (url: string) => {
+      const u = new URL(url);
+      if (u.host === "archive.example") { n++; if (n % 3 === 0) return new Response("", { status: 429 }); return page(u, 1); }
+      return page(u, 900); // serveur élagué : rien avant le bloc 900 (2024)
+    };
+    const c = new CosmosConnector(COSMOS_CHAINS.cosmoshub!, fetchFn as never, undefined, ["https://archive.example", "https://pruned.example"]);
+    const txs = await c.fetchTxs(ADDR, 0);
+    assert.equal(txs.length, 1500, `tout l'historique (${txs.length})`);
+    assert.equal(txs[0]!.timestamp.slice(0, 4), "2022");
+  });
+
+  test("pas de relecture complète à chaque lancement quand un serveur annonce plus loin que ce qu'on peut lire", async () => {
+    const fetchFn = async (url: string) => {
+      const u = new URL(url);
+      if (u.host === "raw.githubusercontent.com") return new Response(JSON.stringify({ apis: { rest: [] } }));
+      if (u.pathname === "/cosmos/tx/v1beta1/txs") return new Response(JSON.stringify({ tx_responses: [{ timestamp: "2022-05-01T00:00:00Z" }] }));
+      return new Response("", { status: 503 });
+    };
+    const app = new PortfolioApp({ repos: createRepositories(memoryDb()), fetchFn: fetchFn as never, priceProviders: () => [] });
+    const w = await app.addWallet({ name: "Mon Hub", network: "cosmoshub", address: ADDR });
+    await app.repos.wallets.markSynced(w.id, "100");
+    await app.repos.transactions.insertMany([{ id: "t", walletId: w.id, timestamp: "2024-03-01T00:00:00.000Z", type: "STAKING_REWARD", asset: "atom", quantity: "1", currency: "EUR", source: "sync:cosmoshub", externalId: "t", status: "OK" } as never]);
+    (app as unknown as { changed(): void }).changed();
+    await app.nodeRanking("cosmoshub", ADDR, true);
+    assert.equal((await app.settings())[`resync_needed:${w.id}`], "1", "1re fois : relecture complète demandée");
+    await app.repos.settings.set(`resync_needed:${w.id}`, ""); // la relecture a eu lieu, sans remonter plus loin
+    await app.nodeRanking("cosmoshub", ADDR, true);
+    assert.notEqual((await app.settings())[`resync_needed:${w.id}`], "1", "2e fois : pas de nouvelle relecture pour la même raison");
+  });
+});

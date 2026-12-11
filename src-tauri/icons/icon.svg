@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="512" height="512">
+<defs>
+<radialGradient id="obg" cx="0.5" cy="0.45" r="0.75"><stop offset="0" stop-color="#2a1458"/><stop offset="0.55" stop-color="#120a2e"/><stop offset="1" stop-color="#05040f"/></radialGradient>
+<linearGradient id="odisk" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff8a3d"/><stop offset="0.35" stop-color="#ff3d9a"/><stop offset="0.7" stop-color="#8a5cff"/><stop offset="1" stop-color="#3fd6ff"/></linearGradient>
+<filter id="oglow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2"/></filter>
+</defs>
+<rect width="64" height="64" rx="15" fill="url(#obg)"/>
+<circle cx="12" cy="50" r="0.7" fill="#fff" opacity="0.7"/><circle cx="52" cy="12" r="0.6" fill="#fff" opacity="0.6"/><circle cx="46" cy="54" r="0.5" fill="#fff" opacity="0.5"/>
+<g transform="rotate(-20 32 33)">
+<ellipse cx="32" cy="33" rx="24" ry="7.5" fill="none" stroke="url(#odisk)" stroke-width="5" opacity="0.55" filter="url(#oglow)"/>
+<path d="M8 33a24 7.5 0 0 1 48 0" fill="none" stroke="url(#odisk)" stroke-width="2.6" opacity="0.7"/>
+</g>
+<path d="M21.5 30a10.5 10.5 0 0 1 21 0" fill="none" stroke="#ffd2a8" stroke-width="1.6" opacity="0.85" filter="url(#oglow)"/>
+<circle cx="32" cy="33" r="10" fill="#020107"/>
+<circle cx="32" cy="33" r="10.6" fill="none" stroke="#ffe3c4" stroke-width="0.9" opacity="0.9"/>
+<g transform="rotate(-20 32 33)">
+<path d="M56 33a24 7.5 0 0 1 -48 0" fill="none" stroke="url(#odisk)" stroke-width="2.8"/>
+</g>
+<path d="M51 13.5l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1z" fill="#fff"/>
+</svg>

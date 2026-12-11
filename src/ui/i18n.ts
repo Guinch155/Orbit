@@ -1,0 +1,117 @@
+import { EN } from "./i18n-en";
+
+/**
+ * Langue de l'interface : français (texte source) ou anglais (US).
+ * Réglage `lang` : "auto" (langue de l'appareil, par défaut), "fr" ou "en".
+ * `tr("texte français", …valeurs)` renvoie la traduction anglaise si elle existe, sinon le
+ * français : un texte pas encore traduit reste lisible, jamais vide. `{0}`, `{1}`… reçoivent
+ * les valeurs (nombres, montants déjà formatés…). Les espaces autour du texte sont gardés.
+ */
+export type Lang = "fr" | "en";
+export type LangSetting = "auto" | Lang;
+
+export function deviceLang(): Lang {
+  // hors navigateur (tests, Node expose aussi `navigator`) : texte source, en français
+  if (typeof document === "undefined" || typeof navigator === "undefined") return "fr";
+  const l = navigator.languages?.[0] ?? navigator.language ?? "fr";
+  return /^fr\b/i.test(l) ? "fr" : "en";
+}
+export const resolveLang = (s: string | undefined | null): Lang => (s === "fr" || s === "en" ? s : deviceLang());
+
+let current: Lang = resolveLang(readStored());
+function readStored(): string | null {
+  try { return typeof localStorage !== "undefined" ? localStorage.getItem("orbit_lang") : null; } catch { return null; }
+}
+/** Langue active (lue au démarrage, avant les réglages, pour que le premier écran soit déjà juste). */
+export const lang = (): Lang => current;
+/** Locale des nombres et des dates. */
+export const locale = (): string => (current === "en" ? "en-US" : "fr-FR");
+
+const listeners = new Set<() => void>();
+export function onLangChange(f: () => void) { listeners.add(f); return () => { listeners.delete(f); }; }
+export function applyLang(setting: string | undefined | null) {
+  const next = resolveLang(setting);
+  try { if (typeof localStorage !== "undefined") localStorage.setItem("orbit_lang", setting ?? "auto"); } catch { /* sans importance */ }
+  if (typeof document !== "undefined") document.documentElement.lang = next;
+  if (next === current) return;
+  current = next;
+  for (const f of listeners) f();
+}
+
+/**
+ * Messages composés par les services (erreurs réseau, synchro) : ils arrivent en français dans
+ * les valeurs `{0}`… ; on en traduit les morceaux connus une fois le texte assemblé.
+ */
+const FRAGMENTS: [RegExp, string][] = [
+  [/Connexion impossible : pas d'internet, ou le navigateur bloque l'accès à ce service depuis un fichier ouvert sur le PC\./g, "Can't connect: no internet, or the browser is blocking this service from a file opened on the PC."],
+  [/Trop de requêtes : le service limite l'accès gratuit, réessaie dans une minute\./g, "Too many requests: the service limits free access, try again in a minute."],
+  [/Le service a refusé la requête \(/g, "The service refused the request ("],
+  [/Le service ne répond pas pour le moment \(/g, "The service isn't responding right now ("],
+  [/Explorateur Theta injoignable/g, "Theta explorer unreachable"],
+  [/ injoignable \(réessai dans 2 min\)/g, " unreachable (retrying in 2 min)"],
+  [/\binjoignable \(/g, "unreachable ("],
+  [/ — normal depuis la migration vers le Cosmos Hub/g, " — expected since the migration to the Cosmos Hub"],
+  // synchro : résultats
+  [/(\d+) nouvelle\(s\) transaction\(s\)/g, "$1 new transaction(s)"],
+  [/(\d+) antérieure\(s\) à ton solde d'ouverture \(visibles, hors calcul\)/g, "$1 before your opening balance (shown, not counted)"],
+  [/(\d+) token\(s\) reçu\(s\) sans ton action ignoré\(s\) \(spam\)/g, "$1 unsolicited token(s) ignored (spam)"],
+  [/(\d+) sans prix\b/g, "$1 without a price"],
+  [/soldes à jour ; historique des transactions indisponible sur ce serveur \(/g, "balances up to date; transaction history unavailable on this server ("],
+  [/soldes à jour, historique non lu \(/g, "balances up to date, history not read ("],
+  [/(\d+) transaction\(s\) ancienne\(s\) conservée\(s\) : les serveurs publics ne les fournissent plus/g, "$1 old transaction(s) kept: public servers no longer provide them"],
+  // synchro : étapes
+  [/Identification des tokens/g, "Identifying tokens"],
+  [/Lecture des soldes (\S+) et des tokens…/g, "Reading $1 balances and tokens…"],
+  [/ : historique indisponible, lecture des soldes…/g, ": history unavailable, reading balances…"],
+  [/ : lecture des soldes…/g, ": reading balances…"],
+  [/ : le serveur demande de ralentir, pause…/g, ": the server asks to slow down, pausing…"],
+  [/ : transactions envoyées/g, ": sent transactions"],
+  [/ : transactions reçues/g, ": received transactions"],
+  [/, blocs (\S+) → /g, ", blocks $1 → "],
+  [/ : blocs (\S+) → (\S+) illisibles pour l'instant, réessayés plus tard/g, ": blocks $1 → $2 unreadable for now, retried later"],
+  [/ : bloc (\S+) illisible sur ce serveur \(ancien type de transaction\), sauté/g, ": block $1 unreadable on this server (old transaction type), skipped"],
+  [/ : reprise de l'historique ancien \(avant le bloc /g, ": resuming old history (before block "],
+  [/ : le serveur d'archive ne répond plus vers le bloc (\S+) — la suite de l'historique sera lue à la prochaine synchro/g, ": the archive server stopped responding around block $1 — the rest of the history will be read at the next sync"],
+  [/Historique Solana : (\d+) transactions trouvées…/g, "Solana history: $1 transactions found…"],
+  [/Historique Solana : (\d+) \/ (\d+) transactions lues…/g, "Solana history: $1 / $2 transactions read…"],
+  [/Historique Solana : (\d+) transactions plus récentes restent à lire \(suite à la prochaine synchro\)/g, "Solana history: $1 newer transactions left to read (continued at the next sync)"],
+  [/Rewards de staking Solana : époque (\d+) \(jusqu'à (\d+)\)…/g, "Solana staking rewards: epoch $1 (up to $2)…"],
+  [/Theta : historique, page (\d+)…/g, "Theta: history, page $1…"],
+  [/Historique Arc : remonte au /g, "Arc history: back to "],
+  [/Historique (\S+) : nouveaux blocs \(/g, "$1 history: new blocks ("],
+  [/Bitcoin : (\d+) adresse\(s\) utilisée\(s\) trouvée\(s\)…/g, "Bitcoin: $1 used address(es) found…"],
+  [/dYdX bloque l'accès à son service de comptes de trading depuis ce pays \(géoblocage\) : USDC du compte de trading lus sur la chaîne/g, "dYdX blocks access to its trading-account service from this country (geoblocking): trading-account USDC read from the chain"],
+  [/ \(illisibles\), résultat de trading non suivi/g, " (unreadable), trading result not tracked"],
+  [/, résultat de trading non suivi/g, ", trading result not tracked"],
+  [/comptes de trading dYdX indisponibles pour le moment \(/g, "dYdX trading accounts unavailable right now ("],
+  [/ : USDC du compte lus sur la chaîne/g, ": account USDC read from the chain"],
+  [/Intérêts Aave : ton dépôt \((\S+)\) grossit chaque seconde avec les intérêts, sans transaction/g, "Aave interest: your deposit ($1) grows every second with interest, without a transaction"],
+  [/\[emprunt Aave\] Emprunté sur Aave \(à rembourser : la dette est déduite de ta valeur\)/g, "[emprunt Aave] Borrowed on Aave (to repay: the debt is deducted from your value)"],
+  // NFT
+  [/recherche des collections NFT : (\d+) \/ (\d+) programmes examinés…/g, "searching for NFT collections: $1 / $2 programs checked…"],
+  [/(\d+) \/ (\d+) collections vérifiées…/g, "$1 / $2 collections checked…"],
+  [/(\d+) collection\(s\) vérifiée\(s\)/g, "$1 collection(s) checked"],
+  [/ \(dont (\d+) dans un contrat : vente, staking…\)/g, " (including $1 in a contract: sale, staking…)"],
+  [/ — (\d+) sans réponse/g, " — $1 not responding"],
+  [/ (\d+) collection\(s\) sans réponse, NFT peut-être manquants \(« Relire » pour réessayer\)/g, " $1 collection(s) not responding, NFTs may be missing (“Reload” to retry)"],
+  [/ : recensement des collections impossible \(/g, ": collection census failed ("],
+  [/ : HTTP (\d+) sur /g, ": HTTP $1 on "],
+];
+const translateFragments = (s: string) => FRAGMENTS.reduce((a, [re, en]) => a.replace(re, en), s);
+
+/** Textes affichés sans traduction anglaise (contrôle : `window.__orbitMissing`). */
+const missing = new Set<string>();
+let enValues: Set<string> | null = null;
+if (typeof window !== "undefined") (window as unknown as { __orbitMissing?: Set<string> }).__orbitMissing = missing;
+
+export function tr(fr: string | null | undefined, ...vals: unknown[]): string {
+  if (fr == null) return "";
+  if (current !== "en") return vals.length ? fill(fr, vals) : fr;
+  const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(fr)!;
+  const en = EN[m[2]!];
+  if (en !== undefined && !vals.length) return m[1] + en + m[3];
+  if (en === undefined && /[A-Za-zÀ-ÿ]{2}/.test(m[2]!) && !(enValues ??= new Set(Object.values(EN))).has(m[2]!)) missing.add(m[2]!);
+  const out = en !== undefined ? m[1] + en + m[3] : fr;
+  return translateFragments(vals.length ? fill(out, vals) : out);
+}
+const fill = (s: string, vals: unknown[]) => s.replace(/\{(\d+)\}/g, (_, i: string) => String(vals[Number(i)] ?? ""));

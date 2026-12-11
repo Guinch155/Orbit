@@ -1,0 +1,24 @@
+// Page de l'ATOM : bloc « ATOM + hATOM ensemble » (exemple inventé).
+import { chromium } from "playwright";
+import { rmSync } from "node:fs";
+rmSync("/tmp/pxlstc", { recursive: true, force: true });
+const ctx = await chromium.launchPersistentContext("/tmp/pxlstc", { locale: "fr-FR",  viewport: { width: 1280, height: 900 } });
+await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
+const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
+const url = "file:///home/claude/portfoliox/dist-single/Orbit.html";
+await page.goto(url + "#/settings"); await page.waitForTimeout(1500);
+await page.evaluate(async () => { const a = window.__portfoliox.app, r = window.__portfoliox.repos; const H = "tf:hatom:960spc"; const now = new Date().toISOString();
+  await a.setSetting("onboarding_done", "1"); await a.setSetting("onboarding_active", ""); await a.setSetting("auto_sync_minutes", "0");
+  await r.assets.ensure(H, "hATOM");
+  await a.addTransaction({ walletId: null, timestamp: "2026-11-01T10:00:00.000Z", type: "BUY", asset: "atom", quantity: "10", fiatValue: "50", currency: "EUR" });
+  await a.addTransaction({ walletId: null, timestamp: "2026-11-10T10:00:00.000Z", type: "STAKING_REWARD", asset: "atom", quantity: "2", currency: "EUR" });
+  await a.addTransaction({ walletId: null, timestamp: "2026-12-01T10:00:00.000Z", type: "SWAP", asset: "atom", quantity: "4", counterAsset: H, counterQuantity: "4", currency: "EUR" });
+  await a.setSetting(`vault_meta:${H}`, JSON.stringify({ label: null, contract: "cosmos1contratinvente", depositAsset: "atom", underlyingPerShare: "1.05", method: "state (taux de change)", at: now, kind: "lst" }));
+  await r.prices.save([{ asset_id: "atom", timestamp: now, price: "6", currency: "EUR", source: "mock" }, { asset_id: H, timestamp: now, price: "6.3", currency: "EUR", source: "vault" }]); });
+await page.goto(url + "#/asset/atom"); await page.waitForTimeout(1500); await page.goto(url + "#/asset/atom"); await page.waitForTimeout(4000);
+const p = page.locator("section[aria-label*='ensemble']");
+const ok = (await p.count()) === 1 && /12,20/.test(await p.innerText());
+console.log(ok ? "✓ bloc ATOM + hATOM ensemble" : "✗ bloc absent ou faux", (await p.innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 200));
+await p.scrollIntoViewIfNeeded().catch(() => {}); await page.screenshot({ path: "/tmp/lstc.png" });
+console.log(errs.length ? errs : "aucune erreur JS"); await ctx.close();
+if (!ok || errs.length) process.exit(1);

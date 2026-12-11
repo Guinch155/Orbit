@@ -1,0 +1,5 @@
+"$schema" = "schemas/schema.json"
+
+[default]
+description = "Service qui garde la synchronisation active en arrière-plan, et copie d'une sauvegarde vers l'emplacement choisi (Android)."
+permissions = ["allow-start", "allow-stop", "allow-copy-to-uri"]

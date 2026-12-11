@@ -1,0 +1,166 @@
+# Fabrique automatiquement l'application Android d'Orbit (fichier .apk) sur les
+# serveurs de GitHub. Déclenchement à la main : onglet « Actions » → « Application
+# Android » → « Run workflow ». Le fichier se télécharge en bas de la page du résultat.
+#
+# L'APK est signé avec une clé de développement : installe-le sur ton téléphone en
+# autorisant « sources inconnues ». (Une publication sur le Play Store demanderait
+# une clé de signature personnelle, à ajouter plus tard.)
+name: Application Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # le paquet « tools » (installé par défaut par cette action) n'existe plus
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: NDK Android
+        run: sdkmanager --install "ndk;27.0.12077973"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Dépendances
+        run: npm install
+
+      - name: Tests du moteur financier
+        run: npm test
+
+      - name: Préparation du projet Android
+        env:
+          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
+        run: npx tauri android init --ci
+
+      # même logo que l'application Windows : icônes Android (mipmap-*) générées depuis
+      # src-tauri/icons/icon.png ; les icônes du PC sont remises telles quelles ensuite
+      - name: Logo Orbit pour Android
+        run: |
+          cp -r src-tauri/icons /tmp/icons-pc
+          npx tauri icon src-tauri/icons/icon.png
+          cp -r /tmp/icons-pc/. src-tauri/icons/
+          git checkout -- src-tauri/icons 2>/dev/null || true
+          ls -R src-tauri/gen/android/app/src/main/res | grep -E "mipmap|ic_launcher" | head -40
+
+      # signature FIXE : la même clé à chaque build → une nouvelle version s'installe par-dessus
+      # l'ancienne (sans désinstaller, données gardées). La clé n'est PAS dans le code : elle vient du
+      # secret GitHub ANDROID_DEBUG_KEYSTORE_B64 (personne d'autre ne peut signer un faux Orbit).
+      - name: Signature fixe
+        env:
+          KS: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KS" ]; then echo "::error::Secret ANDROID_DEBUG_KEYSTORE_B64 absent (Settings › Secrets and variables › Actions)"; exit 1; fi
+          mkdir -p ~/.android
+          echo "$KS" | base64 -d > ~/.android/debug.keystore
+          keytool -list -v -keystore ~/.android/debug.keystore -storepass android | grep -E "SHA256" | head -1
+
+      # Correctif de wry (moteur d'affichage de Tauri sur Android) : quand le téléphone est occupé
+      # plus de 10 s au démarrage, une demande à l'écran expire ; la réponse arrivée trop tard faisait
+      # planter l'application (« SendError », main_pipe.rs). Elle est maintenant simplement ignorée.
+      - name: Correctif wry (plus de plantage au démarrage)
+        run: |
+          cargo fetch --manifest-path src-tauri/Cargo.toml
+          V=$(grep -A1 '^name = "wry"$' src-tauri/Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p' | head -1)
+          SRC=$(ls -d ~/.cargo/registry/src/*/wry-$V | head -1)
+          echo "wry $V : $SRC"
+          rm -rf /tmp/wry-patched && cp -r "$SRC" /tmp/wry-patched
+          perl -0777 -pi -e 's/(tx\.send(\((?:[^()]++|(?2))*\)))\s*\.unwrap\(\)/$1.unwrap_or(())/g' /tmp/wry-patched/src/android/main_pipe.rs
+          N=$(grep -c "unwrap_or(())" /tmp/wry-patched/src/android/main_pipe.rs)
+          echo "réponses tardives désormais ignorées : $N"
+          test "$N" -ge 4
+          mkdir -p .cargo && printf '[patch.crates-io]\nwry = { path = "/tmp/wry-patched" }\n' >> .cargo/config.toml
+          cat .cargo/config.toml
+
+      - name: Construction de l'APK
+        env:
+          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
+        # aarch64 : les téléphones ; x86_64 : l'émulateur de vérification ci-dessous
+        run: npx tauri android build --apk --debug --target aarch64 --target x86_64
+
+      - name: Rassembler l'APK
+        run: |
+          mkdir livraison
+          cp "$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -n 1)" livraison/Orbit-${{ github.sha }}.apk
+          ls -la livraison
+
+      # Publication dans une « Release » GitHub (onglet Releases, sans limite de stockage) :
+      # les fichiers restent téléchargeables même quand le quota des artefacts est plein
+      - name: Publier dans les Releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(node -p "require('./package.json').version")
+          TAG="v$V"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Orbit V$V" --notes "Installeurs Windows et Android d'Orbit V$V (voir CHANGELOG.md)." --target "${GITHUB_SHA}" || true
+          gh release upload "$TAG" livraison/*.apk --clobber
+
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: Orbit-Android
+          path: livraison/*.apk
+          if-no-files-found: error
+          retention-days: 10
+
+      # VÉRIFICATION sur un vrai Android (émulateur) : installation, démarrage, erreurs
+      # JavaScript, texte affiché (guide, bouton de restauration), capture d'écran.
+      # l'image de l'émulateur demande plusieurs Go : on retire des outils inutiles ici
+      - name: Libérer de la place sur le disque
+        run: |
+          # (ne pas toucher à l'outillage Java installé plus haut : sdkmanager en a besoin)
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/share/swift /usr/local/lib/android/sdk/ndk
+          sudo docker image prune --all --force >/dev/null 2>&1 || true
+          rm -rf src-tauri/gen/android/app/build/intermediates ~/.gradle/caches
+          df -h /
+
+      - name: Activer KVM (émulateur rapide)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Essai sur émulateur Android
+        # un émulateur qui disparaît (« waiting for device ») ne bloque plus le build pendant 6 h
+        timeout-minutes: 30
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash scripts/android-smoke.sh livraison; s=$?; bash scripts/android-restore.sh; r=$?; exit $((s|r))
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: Orbit-Android-verification
+          path: verif/
+          if-no-files-found: ignore
+          retention-days: 10

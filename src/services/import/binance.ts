@@ -1,0 +1,328 @@
+import { Dec } from "../../core/decimal/decimal";
+import { isFiat, type FiatCurrency, type Transaction, type TxType } from "../../domain/types";
+import type { Cell } from "./importer";
+import { parseDate } from "./importer";
+
+/**
+ * IMPORT DU RELEVÉ BINANCE (« Historique des transactions » / Transaction History)
+ *
+ * Format : une ligne par variation de solde.
+ *   User_ID, UTC_Time, Account, Operation, Coin, Change, Remark
+ * Un achat produit plusieurs lignes à la même seconde (dépense, achat, frais).
+ *
+ * Méthode :
+ *  1. on regroupe les lignes par horodatage ;
+ *  2. dans un groupe, on additionne les variations par token, tous comptes
+ *     Binance confondus — les mouvements internes (Spot → Earn, Funding…)
+ *     s'annulent d'eux-mêmes ;
+ *  3. on classe ce qui reste : achat en euros, vente, swap crypto → crypto,
+ *     reward, airdrop, dépôt, retrait, frais.
+ * Tout ce qui est ambigu est marqué « à vérifier », jamais deviné.
+ */
+
+const STAKING = /interest|staking reward|reward|savings|earn.*(interest|reward)|eth 2\.0 staking reward|beth|commission rebate|cashback|launchpool|mining|dividend|apr/i;
+const AIRDROP = /airdrop|distribution|giveaway|referral/i;
+const IGNORE = /loan|repay|borrow|transfer between|inter-wallet|transfer_(in|out)|main and funding|subscription|redemption|purchase|to pool|from pool|isolated margin.*transfer|cross margin.*transfer|collateral/i;
+const FEE = /fee|margin interest|interest.*(margin|loan)/i;
+
+/** Achat par carte : le débit en euros et le crédit en crypto peuvent avoir quelques secondes d'écart. */
+const CARD = /buy crypto with fiat|credit card|card purchase/i;
+const CARD_WINDOW_MS = 10 * 60_000;
+/** Opérations dont les deux jambes peuvent être écrites à des instants différents. */
+const PAIRABLE = /binance convert|buy crypto with fiat|large otc|credit card|card purchase/i;
+const CONVERT_WINDOW_MS = 5_000;
+
+export interface BinanceRow {
+  time: string;
+  account: string;
+  operation: string;
+  coin: string;
+  change: Dec;
+  remark: string;
+  line: number;
+}
+
+export interface BinanceImport {
+  transactions: Transaction[];
+  stats: {
+    rows: number;
+    groups: number;
+    buys: number;
+    sells: number;
+    swaps: number;
+    rewards: number;
+    deposits: number;
+    withdrawals: number;
+    review: number;
+  };
+  /** deposited = euros arrivés sur le compte (virements, dépôts). cardPayments = achats « carte » payés depuis ce solde. */
+  fiat: {
+    deposited: Dec;
+    withdrawn: Dec;
+    spentOnCrypto: Dec;
+    receivedFromSales: Dec;
+    cardPayments: Dec;
+    /** Dépôts en euros par libellé Binance (« Fiat Deposit » 2022-2023, « Deposit » depuis 2024) */
+    byLabel: { label: string; total: string; count: number; first: string; last: string }[];
+  };
+  unknownOperations: string[];
+}
+
+/** Repère un relevé Binance à partir de son en-tête. */
+export function isBinanceStatement(headers: Cell[]): boolean {
+  const h = headers.map((x) => String(x ?? "").trim().toLowerCase());
+  return ["utc_time", "operation", "coin", "change"].every((k) => h.includes(k));
+}
+
+/** Symbole Binance → identifiant d'actif PortfolioX. */
+export function binanceAsset(coin: string): string {
+  const c = coin.trim().toLowerCase();
+  const map: Record<string, string> = { beth: "steth", wbeth: "steth", ldbtc: "btc", ldeth: "eth" };
+  if (map[c]) return map[c]!;
+  // Produits « Earn » (LDATOM…) = le token sous-jacent
+  if (/^ld[a-z]{2,}$/.test(c)) return c.slice(2);
+  return c;
+}
+
+export function parseBinance(
+  grid: Cell[][],
+  opts: { walletId: string; currency: FiatCurrency; batchId?: string; /** décalage horaire du relevé (PDF Binance : UTC+2 → 2) */ tzOffsetHours?: number },
+): BinanceImport {
+  const head = grid[0]!.map((x) => String(x ?? "").trim().toLowerCase());
+  const col = (n: string) => head.indexOf(n);
+  const [cT, cA, cO, cC, cV, cR] = ["utc_time", "account", "operation", "coin", "change", "remark"].map(col) as [number, number, number, number, number, number];
+  const rows: BinanceRow[] = [];
+  grid.slice(1).forEach((r, i) => {
+    let time = parseDate(r[cT] instanceof Date ? r[cT] : String(r[cT] ?? "").replace(" ", "T") + "Z");
+    if (time && opts.tzOffsetHours) time = new Date(Date.parse(time) - opts.tzOffsetHours * 3600_000).toISOString();
+    const change = Dec.tryFrom(String(r[cV] ?? "").replace(",", "."));
+    if (!time || !change || change.isZero()) return;
+    rows.push({ time, account: String(r[cA] ?? ""), operation: String(r[cO] ?? ""), coin: String(r[cC] ?? ""), change, remark: cR >= 0 ? String(r[cR] ?? "") : "", line: i + 2 });
+  });
+
+  // Conversions et achats par carte : la jambe payée et la jambe reçue sont
+  // souvent écrites à 1 seconde d'écart (Convert) ou quelques minutes (carte).
+  // Chaque jambe REÇUE isolée est rattachée à la jambe PAYÉE la plus proche.
+  const key = new Map<BinanceRow, string>();
+  const used = new Set<BinanceRow>();
+  const pairable = rows.filter((r) => PAIRABLE.test(r.operation));
+  for (const r of pairable) {
+    if (!r.change.isPos()) continue;
+    const sameTimeOpposite = rows.some((x) => x !== r && x.time === r.time && x.change.isNeg() && x.coin !== r.coin && !IGNORE.test(x.operation) && !FEE.test(x.operation));
+    if (sameTimeOpposite) continue;
+    const t = Date.parse(r.time);
+    const win = CARD.test(r.operation) ? CARD_WINDOW_MS : CONVERT_WINDOW_MS;
+    const partner = rows
+      .filter((x) => !used.has(x) && x.change.isNeg() && x.coin !== r.coin && Math.abs(Date.parse(x.time) - t) <= win)
+      // même opération, ou (achat carte) une ligne en euros de type dépôt
+      .filter((x) => x.operation === r.operation || (CARD.test(r.operation) && isFiat(x.coin) && /deposit|fiat/i.test(x.operation)))
+      .sort((a, b) => Math.abs(Date.parse(a.time) - t) - Math.abs(Date.parse(b.time) - t))[0];
+    if (partner) {
+      used.add(partner);
+      key.set(r, partner.time);
+      // l'euro d'un achat carte payé via une ligne « Deposit » a déjà été compté comme dépôt
+      if (!CARD.test(partner.operation)) void 0; // jambe en euros issue d'un dépôt déjà compté
+    }
+  }
+  const groups = new Map<string, BinanceRow[]>();
+  for (const r of rows) {
+    const k = key.get(r) ?? r.time;
+    (groups.get(k) ?? groups.set(k, []).get(k)!).push(r);
+  }
+
+  const batch = opts.batchId ?? "binance";
+  const out: Transaction[] = [];
+  const unknown = new Set<string>();
+  const fiat = { deposited: Dec.ZERO, withdrawn: Dec.ZERO, spentOnCrypto: Dec.ZERO, receivedFromSales: Dec.ZERO, cardPayments: Dec.ZERO, byLabel: [] as BinanceImport["fiat"]["byLabel"] };
+  const labels = new Map<string, { total: Dec; count: number; first: string; last: string }>();
+  const stats = { rows: rows.length, groups: groups.size, buys: 0, sells: 0, swaps: 0, rewards: 0, deposits: 0, withdrawals: 0, review: 0 };
+  let n = 0;
+
+  const base = (type: TxType, asset: string, qty: Dec, time: string, ops: string, extra: Partial<Transaction> = {}): Transaction => {
+    const id = `binance:${batch}:${n++}`;
+    return {
+      id,
+      walletId: opts.walletId,
+      timestamp: time,
+      type,
+      asset,
+      quantity: qty.abs().toString(),
+      currency: opts.currency,
+      // Source fixe : une opération présente dans deux relevés qui se
+      // chevauchent n'est insérée qu'une fois (clé source + externalId)
+      source: "import:binance",
+      externalId: `binance:${time}:${asset}:${type}:${qty.abs().toString()}`,
+      status: "OK",
+      notes: `Binance · ${ops}`,
+      importBatchId: batch,
+      ...extra,
+    };
+  };
+
+  for (const [time, g] of [...groups].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const ops = [...new Set(g.map((r) => r.operation))].join(", ");
+    // Lignes de frais et lignes « métier », séparées
+    const feeRows = g.filter((r) => FEE.test(r.operation) && r.change.isNeg() && !STAKING.test(r.operation));
+    const main = g.filter((r) => !feeRows.includes(r) && !IGNORE.test(r.operation));
+    const net = new Map<string, Dec>();
+    for (const r of main) net.set(r.coin.toUpperCase(), (net.get(r.coin.toUpperCase()) ?? Dec.ZERO).add(r.change));
+    const fees = new Map<string, Dec>();
+    for (const r of feeRows) fees.set(r.coin.toUpperCase(), (fees.get(r.coin.toUpperCase()) ?? Dec.ZERO).add(r.change.abs()));
+    const legs = [...net].filter(([, v]) => !v.isZero());
+    const outs = legs.filter(([, v]) => v.isNeg());
+    const ins = legs.filter(([, v]) => v.isPos());
+    const fiatOf = (legsList: [string, Dec][]) => legsList.find(([c]) => isFiat(c));
+    const feeExtra = (): Partial<Transaction> => {
+      const [fc, fv] = [...fees][0] ?? [];
+      if (!fc || !fv) return {};
+      return { feeAsset: isFiat(fc) ? fc : binanceAsset(fc), feeAmount: fv.toString(), feeKind: "TRADING" };
+    };
+
+    // ── Opérations à un seul token ──────────────────────────────────────
+    if (outs.length + ins.length === 1) {
+      const [coin, v] = legs[0]!;
+      const op = g.find((r) => r.coin.toUpperCase() === coin)?.operation ?? ops;
+      if (isFiat(coin)) {
+        if (/deposit|fiat/i.test(op) && v.isPos()) {
+          fiat.deposited = fiat.deposited.add(v);
+          const e = labels.get(op) ?? { total: Dec.ZERO, count: 0, first: time, last: time };
+          labels.set(op, { total: e.total.add(v), count: e.count + 1, first: e.first < time ? e.first : time, last: e.last > time ? e.last : time });
+        }
+        else if (/withdraw/i.test(op) && v.isNeg()) fiat.withdrawn = fiat.withdrawn.add(v.abs());
+        continue; // le cash n'est pas suivi comme un actif
+      }
+      const asset = binanceAsset(coin);
+      if (v.isPos() && STAKING.test(op)) {
+        out.push(base("STAKING_REWARD", asset, v, time, op));
+        stats.rewards++;
+      } else if (v.isPos() && AIRDROP.test(op)) {
+        out.push(base("AIRDROP", asset, v, time, op));
+        stats.rewards++;
+      } else if (v.isPos() && /deposit/i.test(op)) {
+        out.push(base("TRANSFER_IN", asset, v, time, op, { status: "NEEDS_REVIEW", reviewReason: "Dépôt sur Binance depuis l'extérieur : sera rapproché de tes wallets ; sinon indique son coût d'acquisition." }));
+        stats.deposits++;
+      } else if (v.isNeg() && /withdraw/i.test(op)) {
+        out.push(base("TRANSFER_OUT", asset, v, time, op, { ...feeExtra(), status: "NEEDS_REVIEW", reviewReason: "Retrait de Binance : sera rapproché de tes wallets on-chain." }));
+        stats.withdrawals++;
+      } else if (v.isNeg() && FEE.test(op)) {
+        out.push(base("FEE", asset, v, time, op));
+      } else {
+        unknown.add(op);
+        out.push(base(v.isPos() ? "TRANSFER_IN" : "TRANSFER_OUT", asset, v, time, op, { status: "NEEDS_REVIEW", reviewReason: `Opération Binance non reconnue : « ${op} »` }));
+        stats.review++;
+      }
+      continue;
+    }
+
+    // ── Échanges ────────────────────────────────────────────────────────
+    if (outs.length === 1 && ins.length === 1) {
+      const [oc, ov] = outs[0]!;
+      const [ic, iv] = ins[0]!;
+      if (isFiat(oc)) {
+        // Achat payé en euros : frais en euros ajoutés au coût
+        out.push(base("BUY", binanceAsset(ic), iv, time, ops, { fiatValue: ov.abs().toString(), priceAtTransaction: ov.abs().div(iv).toString(), ...feeExtra() }));
+        fiat.spentOnCrypto = fiat.spentOnCrypto.add(ov.abs()).add(isFiat([...fees.keys()][0]) ? [...fees.values()][0]! : Dec.ZERO);
+        // Achat « par carte » : montant noté pour information. Il n'est PAS
+        // ajouté aux euros versés : sur Binance, la ligne en euros négative
+        // montre qu'il est débité du solde (déjà alimenté par un virement).
+        if (CARD.test(ops)) fiat.cardPayments = fiat.cardPayments.add(ov.abs());
+        stats.buys++;
+      } else if (isFiat(ic)) {
+        out.push(base("SELL", binanceAsset(oc), ov, time, ops, { fiatValue: iv.toString(), priceAtTransaction: iv.div(ov.abs()).toString(), ...feeExtra() }));
+        fiat.receivedFromSales = fiat.receivedFromSales.add(iv);
+        stats.sells++;
+      } else {
+        // Swap crypto → crypto : valeur de marché ajoutée ensuite (prix historiques)
+        out.push(base("SWAP", binanceAsset(oc), ov, time, ops, { counterAsset: binanceAsset(ic), counterQuantity: iv.toString(), ...feeExtra() }));
+        stats.swaps++;
+      }
+      continue;
+    }
+
+    // ── Conversions multiples (petits soldes → BNB…) ou cas complexes ───
+    if (ins.length === 1 && outs.length > 1 && !fiatOf(outs)) {
+      const [ic, iv] = ins[0]!;
+      const share = iv.div(outs.length);
+      for (const [oc, ov] of outs) {
+        out.push(base("SWAP", binanceAsset(oc), ov, time, ops, {
+          counterAsset: binanceAsset(ic),
+          counterQuantity: share.toString(),
+          status: "NEEDS_REVIEW",
+          reviewReason: "Conversion de plusieurs tokens en une fois : la quantité reçue est répartie à parts égales (petits montants en général).",
+        }));
+        stats.swaps++;
+        stats.review++;
+      }
+      continue;
+    }
+    for (const [c, v] of legs) {
+      if (isFiat(c)) continue;
+      unknown.add(ops);
+      out.push(base(v.isPos() ? "TRANSFER_IN" : "TRANSFER_OUT", binanceAsset(c), v, time, ops, { status: "NEEDS_REVIEW", reviewReason: `Groupe d'opérations Binance complexe (${ops}) : à classer manuellement.` }));
+      stats.review++;
+    }
+  }
+  fiat.byLabel = [...labels].map(([label, e]) => ({ label, total: e.total.toString(), count: e.count, first: e.first, last: e.last })).sort((a, b) => (a.first < b.first ? -1 : 1));
+  return { transactions: out, stats, fiat, unknownOperations: [...unknown] };
+}
+
+/**
+ * RECONNAISSANCE PAR LE CONTENU — quelle que soit la langue de l'export.
+ *
+ * Binance traduit les en-têtes (« Opération », « Jeton », « Modification »,
+ * « Heure »…) mais pas les opérations (« Deposit », « Transaction Buy »…).
+ * On identifie donc chaque colonne d'après ses valeurs, puis on reconstruit
+ * un relevé au format standard. Le décalage horaire est lu dans l'en-tête
+ * (« UTC+2 ») s'il y figure.
+ */
+const KNOWN_OPS = /^(deposit|withdraw|fiat deposit|fiat withdraw|transaction (buy|spend|fee|sold|revenue|related)|buy|sell|fee|binance convert|simple earn|staking|eth 2\.0|distribution|airdrop|small assets|inter-wallet|transfer between|isolated margin|cross margin|buy crypto|launchpool|commission|cashback|savings|asset recovery|large otc|pos savings|liquid swap|referral)/i;
+const ACCOUNTS = /^(spot|earn|funding|isolated margin|cross margin|pool|savings|card|futures|usd[sⓈ]-m futures|coin-m futures|options|margin|wallet)/i;
+const STD = ["User_ID", "UTC_Time", "Account", "Operation", "Coin", "Change", "Remark"];
+
+function toIsoLike(v: Cell): string | null {
+  if (v instanceof Date) return v.toISOString().replace("T", " ").slice(0, 19);
+  const s = String(v ?? "").trim();
+  let m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/.exec(s);
+  if (m) return `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}:${m[6] ?? "00"}`;
+  m = /^(\d{2})\/(\d{2})\/(\d{2,4})[ T](\d{2}):(\d{2})(?::(\d{2}))?/.exec(s); // format français JJ/MM/AAAA
+  if (m) return `${m[3]!.length === 2 ? "20" + m[3] : m[3]}-${m[2]}-${m[1]} ${m[4]}:${m[5]}:${m[6] ?? "00"}`;
+  return null;
+}
+const num = (v: Cell) => (typeof v === "number" ? v : Number(String(v ?? "").trim().replace(/\s/g, "").replace(",", ".")));
+
+export function normalizeBinanceStatement(grid: Cell[][]): { grid: Cell[][]; tzOffsetHours: number } | null {
+  if (grid.length < 2) return null;
+  const head = grid[0]!;
+  const sample = grid.slice(1, 400).filter((r) => r.some((c) => String(c ?? "").trim()));
+  if (sample.length === 0) return null;
+  const n = Math.max(...grid.slice(0, 50).map((r) => r.length));
+  const share = (i: number, ok: (v: Cell) => boolean) => sample.filter((r) => ok(r[i])).length / sample.length;
+  const cols = Array.from({ length: n }, (_, i) => i);
+  const pick = (ok: (v: Cell) => boolean, min: number, exclude: number[] = []) => {
+    let best = -1, score = min;
+    for (const i of cols) if (!exclude.includes(i)) { const sc = share(i, ok); if (sc >= score) (best = i), (score = sc); }
+    return best;
+  };
+  const op = pick((v) => KNOWN_OPS.test(String(v ?? "").trim()), 0.6);
+  if (op < 0) return null;
+  const time = pick((v) => toIsoLike(v) !== null, 0.9, [op]);
+  const change = pick((v) => String(v ?? "").trim() !== "" && Number.isFinite(num(v)), 0.95, [op, time]);
+  if (time < 0 || change < 0 || !sample.some((r) => num(r[change]) < 0)) return null; // un relevé contient des sorties
+  const coin = pick((v) => /^[A-Z0-9]{2,12}$/.test(String(v ?? "").trim()), 0.9, [op, time, change]);
+  if (coin < 0) return null;
+  const account = pick((v) => ACCOUNTS.test(String(v ?? "").trim()), 0.8, [op, time, change, coin]);
+  // Remarque : la colonne restante la plus remplie (hors identifiant utilisateur, purement numérique)
+  const rest = cols.filter((i) => ![op, time, change, coin, account].includes(i) && share(i, (v) => /^\d{5,}$/.test(String(v ?? "").trim())) < 0.9);
+  const remark = rest.sort((a, b) => share(b, (v) => String(v ?? "").trim() !== "") - share(a, (v) => String(v ?? "").trim() !== ""))[0] ?? -1;
+  // Fuseau horaire indiqué dans l'en-tête (« Heure (UTC+2) », « UTC_Time »…)
+  const h = String(head[time] ?? "");
+  const tz = /utc\s*([+-])\s*(\d{1,2})/i.exec(h);
+  const tzOffsetHours = tz ? (tz[1] === "-" ? -1 : 1) * Number(tz[2]) : 0;
+  const rows: Cell[][] = [STD];
+  for (const r of grid.slice(1)) {
+    const t = toIsoLike(r[time]);
+    if (!t || String(r[change] ?? "").trim() === "") continue;
+    rows.push(["", t, account >= 0 ? String(r[account] ?? "") : "Spot", String(r[op] ?? "").trim(), String(r[coin] ?? "").trim(), String(num(r[change])), remark >= 0 ? String(r[remark] ?? "") : ""]);
+  }
+  return { grid: rows, tzOffsetHours };
+}

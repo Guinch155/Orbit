@@ -1,0 +1,355 @@
+import { useState } from "react";
+import { saveFile } from "../save-file";
+import { Dec } from "../../core/decimal/decimal";
+import { useApp, useData } from "../context";
+import { PageSkeleton, Spinner } from "../components";
+import { HowLink } from "./Methode";
+import { money, date, qty } from "../format";
+import { openExternal } from "../open-external";
+import { tr } from "../i18n";
+
+/** Pages officielles (vérifiées) */
+const LINKS = {
+  faq: "https://www.impots.gouv.fr/particulier/questions/comment-declarer-les-plus-ou-moins-values-sur-cessions-dactifs-numeriques",
+  form2086: "https://www.service-public.gouv.fr/particuliers/vosdroits/R70452",
+  espace: "https://www.impots.gouv.fr/",
+};
+
+/** Année fiscale proposée par défaut selon la date du jour. */
+function defaultYear(now = new Date()) {
+  // janvier → juin : saison de déclaration des revenus de l'année précédente
+  return now.getMonth() < 6 ? now.getFullYear() - 1 : now.getFullYear();
+}
+
+/** Étape du calendrier fiscal pour les revenus de `year`. */
+function phase(year: number, now = new Date()): { step: 0 | 1 | 2 | 3; label: string } {
+  const y = now.getFullYear();
+  const m = now.getMonth(); // 0 = janvier
+  if (y <= year) return { step: 0, label: tr("Année {0} en cours : les opérations s'accumulent, rien à déclarer pour l'instant.", year) };
+  if (y === year + 1 && m < 3) return { step: 1, label: tr("Préparation : la déclaration des revenus {0} ouvre généralement en avril {1}.", year, year + 1) };
+  if (y === year + 1 && m < 6) return { step: 2, label: tr("C'est le moment : déclaration des revenus {0} en ligne (dates limites selon ton département, entre fin mai et début juin).", year) };
+  return { step: 3, label: tr("Déclaration des revenus {0} passée. Un oubli ? Le service de correction en ligne ouvre généralement d'août à décembre {1}.", year, year + 1) };
+}
+
+export function Taxes() {
+  const { app, toast } = useApp();
+  // La fiscalité française se déclare en euros, quelle que soit l'unité d'affichage
+  const currency = "EUR";
+  const [year, setYear] = useState(defaultYear());
+  const [tmi, setTmi] = useState(30);
+  const [busy, setBusy] = useState(false);
+  const r = useData(() => app.taxReport(year, { fetchMissing: true }), [year]);
+  const s = useData(() => app.settings());
+  const txs = useData(() => app.transactions());
+
+  if (!r.data) return r.error ? <div className="page"><div className="notice error">{tr(r.error.message)}</div></div> : <PageSkeleton label={tr("Calcul de ta situation fiscale…")} />;
+  const d = r.data;
+  const ph = phase(year);
+  const firstYear = Math.min(new Date().getFullYear(), ...(txs.data ?? []).map((t) => Number(t.timestamp.slice(0, 4))));
+  const years = Array.from({ length: new Date().getFullYear() - firstYear + 1 }, (_, i) => new Date().getFullYear() - i);
+  const ratePct = (x: Dec) => `${x.mul(100).toFixed(1).replace(".", ",").replace(",0", "")} %`;
+  const isDone = (id: string) => s.data?.[`tax_todo:${year}:${id}`] === "1";
+  const toggle = (id: string) => app.setSetting(`tax_todo:${year}:${id}`, isDone(id) ? "0" : "1");
+  const bareme = d.bareme(tmi);
+  const best = d.pfu.lte(bareme) ? "pfu" : "bareme";
+
+  // ── Verdict ─────────────────────────────────────────────────────────
+  const verdict =
+    d.lines.length === 0
+      ? { tone: "gain", title: tr("Aucune vente contre des euros en {0}", year), text: tr("Aucune plus-value à déclarer et rien à payer sur tes cryptos. Tes swaps crypto → crypto ne sont pas imposables (sursis d'imposition).") }
+      : d.exempt
+        ? { tone: "gain", title: tr("Exonéré : cessions sous le seuil de 305 €"), text: tr("Tu as cédé {0} au total en {1} : sous le seuil de 305 €, pas d'impôt sur ces plus-values.", money(d.totalCessions, currency), year) }
+        : d.net.isPos()
+          ? { tone: "loss", title: tr("Plus-value nette : {0}", money(d.net, currency)), text: tr("Impôt estimé : {0} au prélèvement forfaitaire unique ({1} : {2} d'impôt + {3} de prélèvements sociaux).", money(d.pfu, currency), ratePct(d.rates.total), ratePct(d.rates.ir), ratePct(d.rates.ps)) }
+          : { tone: "gain", title: tr("Moins-value nette : {0}", money(d.net.neg(), currency)), text: tr("Rien à payer. Attention : une moins-value ne s'impute que sur les plus-values de la même année et ne se reporte pas sur les années suivantes.") };
+
+  // ── To-do intelligente, construite selon ta situation ────────────────
+  type Todo = { id: string; title: string; why: string; when: "now" | "declaration" | "always"; actions?: { label: string; run: () => void | Promise<void> }[] };
+  const todos: Todo[] = [];
+  if (d.exchanges.length) {
+    todos.push({
+      id: "3916",
+      title: tr("Déclarer {0} {1} (formulaire 3916-bis)", d.exchanges.length > 1 ? tr("tes comptes") : tr("ton compte"), d.exchanges.map((e) => e.name).join(", ")),
+      why: tr("Tout compte d'actifs numériques ouvert, détenu, utilisé ou clos auprès d'une plateforme étrangère pendant l'année doit être déclaré, même sans vente ni plus-value. L'oubli est sanctionné par une amende par compte. En cas de doute sur le pays de la plateforme, déclare-le : c'est gratuit. Tes wallets Keplr (que tu contrôles toi-même) ne sont pas concernés."),
+      when: "declaration",
+      actions: [{ label: tr("Comment déclarer (impots.gouv) ↗"), run: () => openExternal(LINKS.faq) }],
+    });
+  }
+  if (d.lines.length && !d.exempt) {
+    todos.push({
+      id: "2086",
+      title: tr("Remplir l'annexe 2086 : {0} cession{1} à reporter", d.lines.length, d.lines.length > 1 ? "s" : ""),
+      why: tr("Chaque vente contre des euros se déclare sur une colonne de l'annexe 2086 (en ligne : étape 3 de la déclaration). Les montants ligne par ligne sont calculés ci-dessous : il suffit de les recopier."),
+      when: "declaration",
+      actions: [
+        { label: tr("Télécharger les lignes 2086 (CSV)"), run: async () => download(`annexe-2086-${year}.csv`, await app.exportForm2086Csv(year), "text/csv") },
+        { label: tr("Fiche officielle 2086 ↗"), run: () => openExternal(LINKS.form2086) },
+      ],
+    });
+    todos.push({
+      id: "3an",
+      title: d.net.isPos() ? tr("Vérifier {0} en case 3AN", money(d.net, currency)) : tr("Vérifier {0} en case 3BN", money(d.net.neg(), currency)),
+      why: tr("En ligne, l'annexe 2086 remplit automatiquement la case 3AN (plus-value) ou 3BN (moins-value) de la déclaration 2042-C. Vérifie simplement le montant reporté."),
+      when: "declaration",
+    });
+    if (d.net.isPos()) {
+      todos.push({
+        id: "3cn",
+        title: tr("Choisir : flat tax ({0}) ou barème ({1} avec ta tranche à {2} %)", money(d.pfu, currency), money(bareme, currency), tmi),
+        why: tr("Par défaut, la plus-value est taxée à {0}. Si ta tranche d'imposition est basse, le barème progressif peut coûter moins cher : cocher la case 3CN. Attention, cette option vaut pour tous tes revenus du capital de l'année. Ici, {1}.", ratePct(d.rates.total), best === "pfu" ? "la flat tax est la plus avantageuse" : tr("le barème semble plus avantageux")),
+        when: "declaration",
+      });
+    }
+  }
+  if (d.lines.length && d.exempt) {
+    todos.push({ id: "305", title: tr("Rien à payer : cessions sous 305 €"), why: tr("Tes ventes de l'année restent sous le seuil d'exonération. Conserve tout de même le détail de ces opérations."), when: "declaration" });
+  }
+  if (d.derivatives.events) {
+    todos.push({
+      id: "derivatives",
+      title: tr("Trading de contrats perpétuels en {0} : {1} d'environ {2} USDC{3}", year, d.derivatives.net.isNeg() ? tr("perte") : tr("gain"), qty(d.derivatives.net.abs()), d.derivatives.byPlatform.length > 1 || d.derivatives.byPlatform[0]?.platform ? ` (${d.derivatives.byPlatform.map((p) => `${p.platform} ${p.net.isNeg() ? "−" : "+"}${qty(p.net.abs())}`).join(" · ")})` : ""),
+      why: tr("Positions, frais et financement compris. Ces produits dérivés ne relèvent pas des ventes de cryptos (annexe 2086) : ils ne sont pas inclus ci-dessus. Leur régime fiscal est différent et dépend de ta situation (activité occasionnelle ou habituelle) : vérifie-le avec un professionnel ou sur impots.gouv.fr avant de les déclarer."),
+      when: "declaration",
+      actions: [{ label: tr("Page officielle (impots.gouv) ↗"), run: () => openExternal(LINKS.faq) }],
+    });
+  }
+  if (d.rewards.count) {
+    todos.push({
+      id: "staking",
+      title: tr("{0} rewards de staking/airdrops reçus en {1}{2}", d.rewards.count, year, d.rewards.value.isPos() ? tr(" (environ {0} à réception)", money(d.rewards.value, currency)) : ""),
+      why: tr("L'app retient l'approche la plus courante pour un particulier : les rewards ne sont pas imposés à la réception, ils entrent à 0 € dans ton prix d'acquisition et sont donc taxés lors d'une future vente en euros. L'administration n'a pas tranché tous les cas (certains les traitent en BNC à la réception) : pour des montants importants, demande l'avis d'un professionnel."),
+      when: "always",
+    });
+  }
+  todos.push({
+    id: "proofs",
+    title: tr("Garder tes justificatifs"),
+    why: tr("Conserve tes relevés d'exchange (ex. CSV Binance), et un export de Orbit, au moins jusqu'à la fin de la période où l'administration peut contrôler (en général 3 ans, davantage en cas de compte étranger non déclaré). Depuis 2026, les plateformes européennes transmettent tes opérations au fisc (directive DAC8) : tes chiffres doivent concorder."),
+    when: "always",
+    actions: [{ label: tr("Exporter mes transactions (CSV)"), run: async () => download(tr("portfoliox-transactions-{0}.csv", new Date().toISOString().slice(0, 10)), await app.exportCsv(), "text/csv") }],
+  });
+
+  const missing = d.lines.filter((l) => l.l224 === null);
+  const done = todos.filter((t) => isDone(t.id)).length;
+
+  return (
+    <div className="page tax-page">
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">{tr("Fiscalité")}</h1>
+          <p className="page-sub">{tr("Revenus ")}{year}{tr(" · à déclarer au printemps ")}{year + 1}{tr(" · règles françaises (art. 150 VH bis du CGI) · ")}<HowLink to="fiscalite" /></p>
+        </div>
+        <div className="btn-row no-print">
+          <select className="input" style={{ width: "auto" }} value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label={tr("Année fiscale")}>
+            {years.map((y) => <option key={y} value={y}>{tr("Revenus ")}{y}</option>)}
+          </select>
+          <button className="btn" onClick={() => window.print()}>{tr("Imprimer le récapitulatif")}</button>
+          <button className="btn btn-primary" onClick={() => openExternal(LINKS.espace)}>{tr("impots.gouv.fr ↗")}</button>
+        </div>
+      </div>
+
+      <DossierPanel year={year} />
+
+      {/* Calendrier : où en es-tu ? */}
+      <section className="panel" style={{ marginBottom: 16 }}>
+        <div className="tax-steps" role="list" aria-label={tr("Calendrier fiscal")}>
+          {[tr("Année en cours"), tr("Préparation"), tr("Déclaration"), tr("Correction")].map((l, i) => (
+            <div key={l} role="listitem" className={"tax-step" + (i === ph.step ? " current" : i < ph.step ? " past" : "")}>
+              <span className="dot" />{l}
+            </div>
+          ))}
+        </div>
+        <p className="muted" style={{ margin: "10px 0 0", fontSize: 14 }}>{tr(ph.label)}</p>
+      </section>
+
+      {/* Verdict */}
+      <section className="panel hero" style={{ marginBottom: 16 }}>
+        <div className={"big-number " + verdict.tone} style={{ fontSize: 24 }}>{tr(verdict.title)}</div>
+        <p style={{ margin: "8px 0 0" }}>{tr(verdict.text)}</p>
+        {!d.complete && missing.length > 0 && (
+          <div className="notice compact" style={{ marginTop: 12 }}>
+            <span>{tr("La valeur de ton portefeuille au moment de ")}{missing.length}{tr(" vente")}{missing.length > 1 ? "s" : ""}{tr(" n'a pas pu être calculée (prix historiques manquants) : indique-la plus bas pour finaliser le calcul.")}</span>
+          </div>
+        )}
+      </section>
+
+      {/* To-do */}
+      <section className="panel" style={{ marginBottom: 16 }}>
+        <h2 className="panel-title">{tr("Ta liste à faire ")}<small>{done}/{todos.length}{tr(" fait")}{done > 1 ? "s" : ""}</small></h2>
+        <div className="rows">
+          {todos.map((t) => (
+            <div className="row tax-todo" key={t.id} style={{ alignItems: "flex-start", opacity: isDone(t.id) ? 0.6 : 1 }}>
+              <input type="checkbox" checked={isDone(t.id)} onChange={() => toggle(t.id)} aria-label={tr("Marquer « {0} » comme fait", t.title)} style={{ marginTop: 4 }} />
+              <div className="grow" style={{ whiteSpace: "normal" }}>
+                <strong style={{ textDecoration: isDone(t.id) ? "line-through" : undefined }}>{tr(t.title)}</strong>
+                {t.when === "declaration" && ph.step === 2 && !isDone(t.id) && <span className="chip review" style={{ marginLeft: 8 }}>{tr("à faire maintenant")}</span>}
+                <p className="muted" style={{ margin: "4px 0 0", fontSize: 13 }}>{t.why}</p>
+                {t.actions && (
+                  <div className="btn-row no-print" style={{ marginTop: 8 }}>
+                    {t.actions.map((a) => (
+                      <button key={a.label} className="btn btn-sm" disabled={busy} onClick={async () => { setBusy(true); try { await a.run(); } catch (e) { toast((e as Error).message, true); } finally { setBusy(false); } }}>
+                        {busy ? <Spinner /> : a.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Flat tax ou barème */}
+      {d.lines.length > 0 && !d.exempt && d.net.isPos() && (
+        <section className="panel" style={{ marginBottom: 16 }}>
+          <h2 className="panel-title">{tr("Flat tax ou barème ?")}</h2>
+          <div className="btn-row" style={{ marginBottom: 10 }}>
+            <span className="muted">{tr("Ta tranche marginale d'imposition :")}</span>
+            <select className="input" style={{ width: "auto" }} value={tmi} onChange={(e) => setTmi(Number(e.target.value))}>
+              {[0, 11, 30, 41, 45].map((x) => <option key={x} value={x}>{x} %</option>)}
+            </select>
+          </div>
+          <dl className="kv">
+            <dt>{tr("Flat tax (")}{ratePct(d.rates.total)})</dt><dd style={{ fontWeight: best === "pfu" ? 700 : 400 }}>{money(d.pfu, currency)}{best === "pfu" ? " " : ""}</dd>
+            <dt>{tr("Barème (")}{tmi} % + {ratePct(d.rates.ps)}{tr(" de prélèvements sociaux)")}</dt><dd style={{ fontWeight: best === "bareme" ? 700 : 400 }}>{money(bareme, currency)}{best === "bareme" ? " " : ""}</dd>
+          </dl>
+          <p className="faint" style={{ fontSize: 12, margin: "8px 0 0" }}>{tr("Estimation simplifiée (sans la part de CSG déductible ni tes autres revenus du capital).")}</p>
+        </section>
+      )}
+
+      {/* Détail 2086 */}
+      {d.lines.length > 0 && (
+        <section className="panel" style={{ marginBottom: 16 }}>
+          <h2 className="panel-title">{tr("Annexe 2086 — tes cessions de ")}{year}</h2>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr><th>{tr("Case")}</th>{d.lines.map((_, i) => <th key={i} className="right">{tr("Cession ")}{i + 1}</th>)}</tr>
+              </thead>
+              <tbody>
+                {([
+                  ["211 · Date", (l) => date(l.l211)],
+                  [tr("212 · Valeur globale du portefeuille"), (l) => l.l212 ? <>{money(l.l212, currency)}<div className="asset-sub">{l.portfolioValueSource}</div></> : <VgpInput txId={l.txId} />],
+                  [tr("213 · Prix de cession"), (l) => money(l.l213, currency)],
+                  [tr("214 · Frais de cession"), (l) => money(l.l214, currency)],
+                  [tr("215 · Prix net de frais"), (l) => money(l.l215, currency)],
+                  [tr("220 · Prix total d'acquisition"), (l) => money(l.l220, currency)],
+                  [tr("221 · Fractions déjà imputées"), (l) => money(l.l221, currency)],
+                  [tr("223 · Prix total d'acquisition net"), (l) => money(l.l223, currency)],
+                  [tr("224 · Plus ou moins-value"), (l) => l.l224 ? <strong className={l.l224.isNeg() ? "loss" : "gain"}>{money(l.l224, currency, { sign: true })}</strong> : "—"],
+                ] as [string, (l: (typeof d.lines)[number]) => React.ReactNode][]).map(([label, f]) => (
+                  <tr key={label}><td className="muted">{tr(label)}</td>{d.lines.map((l, i) => <td key={i} className="right">{f(l)}</td>)}</tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="faint" style={{ fontSize: 12, margin: "8px 0 0" }}>{tr("Soultes (cases 216, 217, 222) : non suivies, laissées à 0. La valeur globale du portefeuille (212) est calculée avec les prix du marché juste avant chaque vente ; tu peux la corriger.")}</p>
+        </section>
+      )}
+
+      <TipsPanel year={year} />
+
+      <p className="faint" style={{ fontSize: 12 }}>{tr("Estimation indicative, pas un conseil fiscal. Les règles évoluent : vérifie sur")}{" "}
+        <a href={LINKS.faq} onClick={(e) => { e.preventDefault(); void openExternal(LINKS.faq); }}>{tr("la page officielle d'impots.gouv.fr")}</a>{tr(". Pour une activité de trading habituelle ou des montants importants, consulte un professionnel.")}</p>
+    </div>
+  );
+}
+
+/** Saisie de la valeur globale du portefeuille quand elle ne peut pas être calculée. */
+function VgpInput({ txId }: { txId: string }) {
+  const { app } = useApp();
+  const [v, setV] = useState("");
+  return (
+    <span className="btn-row no-print" style={{ justifyContent: "flex-end", gap: 6 }}>
+      <input className="input" style={{ width: 110, padding: "4px 6px" }} inputMode="decimal" placeholder={tr("valeur €")} value={v} onChange={(e) => setV(e.target.value)} />
+      <button className="btn btn-sm" disabled={!v.trim()} onClick={() => app.setTaxPortfolioValue(txId, Dec.from(v.replace(/\s/g, "").replace(",", ".")).toString())}>{tr("OK")}</button>
+    </span>
+  );
+}
+
+function download(name: string, content: string, type: string) {
+  void saveFile(new Blob(["\ufeff" + content], { type: `${type};charset=utf-8` }), name);
+}
+
+/** Le dossier de justificatifs de l'année : tout ce qu'un contrôle peut demander, en un ZIP. */
+function DossierPanel({ year }: { year: number }) {
+  const { app, toast } = useApp();
+  const [busy, setBusy] = useState<"pdf" | "zip" | null>(null);
+  // adresses masquées par défaut : une adresse publique dévoile tout ton historique
+  const [masked, setMasked] = useState(true);
+  async function run(kind: "pdf" | "zip") {
+    setBusy(kind);
+    try {
+      const { buildTaxDossier } = await import("../../services/tax-dossier");
+      const r = await buildTaxDossier(app, year, { anonymize: masked });
+      const saved = await saveFile(kind === "pdf" ? new Blob([r.pdf], { type: "application/pdf" }) : new Blob([r.zip], { type: "application/zip" }), kind === "pdf" ? `Orbit-rapport-fiscal-${year}${masked ? "-adresses-masquees" : ""}.pdf` : r.name);
+      if (!saved) return;
+      toast(kind === "pdf" ? tr("Rapport {0} téléchargé", year) : tr("Dossier {0} téléchargé ({1} fichiers)", year, r.files.length));
+    } catch (e) {
+      toast(tr("Impossible de préparer le document : {0}", (e as Error).message), true);
+    } finally {
+      setBusy(null);
+    }
+  }
+  const items = [
+    [tr("Récapitulatif imprimable"), tr("totaux, cessions 2086, comptes à déclarer, méthode")],
+    ["Annexe 2086", tr("ligne par ligne (cases 211 à 224)")],
+    [tr("Cessions et échanges"), tr("ventes en euros et swaps (y compris vers des stablecoins), marqués imposables ou non")],
+    [tr("Journal des transactions"), tr("tous tes wallets, avec adresse, hash et lien explorateur")],
+    [tr("Euros versés"), tr("chaque euro sorti de ta banque, base du prix d'acquisition")],
+    [tr("Comptes 3916-bis"), tr("plateformes utilisées, première et dernière opération")],
+    [tr("Wallets et adresses"), tr("auto-garde et plateformes, période d'activité")],
+    [tr("Soldes au 31/12/{0}", year), tr("token par token, au prix de ce jour-là")],
+    [tr("Produits dérivés"), tr("trading de contrats perpétuels, jour par jour")],
+    [tr("Relevés d'origine"), tr("tes fichiers Binance, SwissBorg, Ledger… tels qu'importés")],
+  ];
+  return (
+    <section className="panel" style={{ marginBottom: 16 }}>
+      <div className="panel-title">
+        <span>{tr("Ton rapport fiscal ")}{year} <small>{tr("ce qu'il faut déclarer, et ce que l'administration peut demander lors d'un contrôle · ")}<HowLink to="dossier" /></small></span>
+        <span className="btn-row">
+          <span className="seg" role="group" aria-label={tr("Mes adresses publiques")} title={tr("Une adresse publique permet à n'importe qui de voir tout ton historique sur la blockchain")}>
+            <button className={masked ? "on" : ""} onClick={() => setMasked(true)}>{tr("Adresses masquées")}</button>
+            <button className={masked ? "" : "on"} onClick={() => setMasked(false)}>{tr("Adresses visibles")}</button>
+          </span>
+          <button className="btn btn-primary" disabled={!!busy} onClick={() => run("pdf")}>{busy === "pdf" ? <Spinner /> : tr("Rapport PDF {0}", year)}</button>
+          <button className="btn" disabled={!!busy} onClick={() => run("zip")} title={tr("Le rapport PDF + les tableaux détaillés (pour un comptable) + tes relevés d'origine")}>{busy === "zip" ? <Spinner /> : tr("Dossier complet (.zip)")}</button>
+        </span>
+      </div>
+      <div className="dossier-grid">
+        {items.map(([k, v]) => <div key={k}><strong>{tr(k)}</strong><span className="muted"> · {v}</span></div>)}
+      </div>
+      <p className="faint" style={{ fontSize: 12, marginBottom: 0 }}>
+        <strong>{tr("Rapport PDF")}</strong>{tr(" : ce que tu dois déclarer et les justificatifs, expliqués simplement — à lire, imprimer ou montrer.")}<strong>{tr(" Dossier complet")}</strong>{tr(" : le même PDF, plus les tableaux détaillés (pour un comptable ou si l'administration demande les données) et tes relevés d'origine.")}{masked
+          ? <> <strong>{tr("Adresses masquées")}</strong>{tr(" : tes adresses deviennent « Adresse n°… », sans hash ni lien d'explorateur, et tes relevés d'origine ne sont pas joints. Idéal pour partager un document.")}</>
+          : <> <strong>{tr("Adresses visibles")}</strong>{tr(" : version complète, avec tes adresses, les hashes et tes relevés d'origine. Ta meilleure preuve en cas de contrôle : garde-la pour toi.")}</>}
+        {" "}{tr("Tes wallets personnels (Keplr, Ledger, MetaMask…) n'ont pas à être déclarés : seuls tes comptes sur des plateformes le sont (3916-bis). Conserve ces documents au moins 3 ans. Pour que tes relevés y soient joints : Transactions → Importer un relevé → Tes imports → « Joindre le fichier d'origine ».")}</p>
+    </section>
+  );
+}
+
+/** Tips reçus sur un wallet de tips (dons) : total de l'année et détail, pour la déclaration. */
+function TipsPanel({ year }: { year: number }) {
+  const { app, currency } = useApp();
+  const t = useData(() => app.tipsReceived());
+  const dash = useData(() => app.dashboard());
+  const y = t.data?.find((x) => x.year === String(year));
+  if (!y) return null;
+  const S = (a: string) => dash.data?.symbols.get(a) ?? a.toUpperCase();
+  return (
+    <section className="panel" style={{ marginBottom: 16 }} aria-label={tr("Tips reçus")}>
+      <h2 className="panel-title">{tr("Tips reçus en ")}{year} <small>{tr("dons reçus sur ton wallet de tips")}</small></h2>
+      <p style={{ margin: "0 0 8px" }}><strong>{money(y.total, currency)}</strong> <span className="muted">· {y.rows.length}{tr(" tip")}{y.rows.length > 1 ? "s" : ""}{tr(", valeur le jour de la réception")}{y.unpriced ? tr(" · {0} encore sans cours (en cours)", y.unpriced) : ""}</span></p>
+      <details>
+        <summary className="muted" style={{ cursor: "pointer" }}>{tr("Détail")}</summary>
+        <div className="table-wrap" style={{ marginTop: 8 }}>
+          <table>
+            <thead><tr><th>{tr("Date")}</th><th>{tr("Token")}</th><th className="right">{tr("Quantité")}</th><th className="right">{tr("Valeur à réception")}</th></tr></thead>
+            <tbody>{y.rows.map((r) => <tr key={r.id}><td>{date(r.timestamp)}</td><td>{S(r.asset)}</td><td className="right">{qty(Dec.from(r.quantity))}</td><td className="right">{r.value ? money(r.value, currency) : "—"}</td></tr>)}</tbody>
+          </table>
+        </div>
+      </details>
+      <p className="faint" style={{ fontSize: 12, margin: "8px 0 0" }}>{tr("À déclarer selon leur nature — revenus non commerciaux (BNC) ou dons manuels — pour leur valeur à réception ; leur valeur à réception entre dans ton prix total d'acquisition (annexe 2086, case 220) pour tes ventes suivantes. Vérifie ton cas auprès de ton centre des impôts.")}</p>
+    </section>
+  );
+}

@@ -1,0 +1,26 @@
+// Restaurer une sauvegarde chiffrée (.orbit) : mot de passe demandé, faux refusé, bon accepté.
+import { chromium } from "playwright";
+import { rmSync } from "node:fs";
+const URL0 = "file:///home/claude/portfoliox/dist-single/Orbit-app-sim.html";
+const dir = "/tmp/pxenc"; rmSync(dir, { recursive: true, force: true });
+const ctx = await chromium.launchPersistentContext(dir, { locale: "fr-FR",  viewport: { width: 1400, height: 900 } });
+await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
+const page = await ctx.newPage();
+const errs = []; page.on("pageerror", (e) => errs.push(e.message));
+page.on("dialog", (d) => d.accept());
+await page.goto(URL0); await page.waitForTimeout(2500);
+await page.locator('input[type="file"]').first().setInputFiles("/tmp/claude-0/app-backup-rich.json");
+await page.waitForSelector(".restored-banner", { timeout: 60000 }).catch(() => {});
+await page.evaluate(() => { try { sessionStorage.clear(); } catch {} });
+await page.goto(URL0 + "#/settings"); await page.evaluate(() => window.__portfoliox?.flush?.()).catch(() => {}); await page.reload(); await page.waitForTimeout(4000);
+const toasts = async () => (await page.locator(".toast").allInnerTexts()).join(" | ");
+await page.locator('input[type="file"][accept*=".orbit"]').setInputFiles(process.env.ENC ?? "/tmp/claude-0/test.orbit");
+await page.waitForTimeout(800);
+const pw = page.getByLabel("Mot de passe de la sauvegarde");
+console.log("champ mot de passe :", await pw.count());
+await pw.fill("faux"); await pw.press("Enter"); await page.waitForTimeout(4000);
+console.log("faux :", await toasts());
+await pw.fill("motdepasse123"); await pw.press("Enter");
+await page.waitForSelector(".restored-banner", { timeout: 60000 }).catch(() => {});
+console.log("restauré :", await page.locator(".restored-banner").innerText().catch(() => "NON"));
+console.log("erreurs JS", errs); await ctx.close();

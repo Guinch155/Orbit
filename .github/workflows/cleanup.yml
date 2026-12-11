@@ -1,0 +1,45 @@
+# Nettoyage après réécriture de l'historique : remet les étiquettes de version sur les
+# nouveaux commits et efface les journaux des anciennes exécutions (ils montraient des adresses).
+name: Nettoyage de l'historique
+
+on:
+  workflow_dispatch:
+    inputs:
+      tags:
+        description: "étiquette=commit, séparées par des virgules"
+        required: true
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Étiquettes de version sur les nouveaux commits
+        run: |
+          git config user.name Orbit; git config user.email orbit@local
+          IFS=',' read -ra PAIRS <<< "${{ inputs.tags }}"
+          for p in "${PAIRS[@]}"; do
+            [ -z "$p" ] && continue
+            t="${p%%=*}"; s="${p#*=}"
+            git cat-file -e "$s^{commit}" || { echo "commit absent : $s"; exit 1; }
+            git tag -f "$t" "$s" && git push -f origin "refs/tags/$t"
+          done
+      - name: Branches autres que main supprimées (anciens historiques)
+        run: |
+          for b in $(git ls-remote --heads origin | awk '{print $2}' | sed 's#refs/heads/##' | grep -vx main); do
+            git push origin --delete "$b" && echo "branche supprimée : $b"
+          done
+      - name: Journaux des anciennes exécutions effacés
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run list -R "${{ github.repository }}" -L 1000 --json databaseId,status -q '.[] | select(.status=="completed") | .databaseId' | while read id; do
+            [ "$id" = "${{ github.run_id }}" ] && continue
+            gh run delete "$id" -R "${{ github.repository }}" >/dev/null 2>&1 || gh api -X DELETE "repos/${{ github.repository }}/actions/runs/$id" >/dev/null 2>&1 || echo "non effacé : $id"
+          done
+          echo "restantes : $(gh run list -R "${{ github.repository }}" -L 1000 --json databaseId -q 'length')"

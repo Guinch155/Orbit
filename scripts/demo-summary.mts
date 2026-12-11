@@ -1,0 +1,14 @@
+import { createDemoApp } from "../src/services/demo";
+const t0 = performance.now();
+const app = await createDemoApp(Date.parse("2026-10-04T12:00:00Z"));
+const t1 = performance.now();
+const d = await app.dashboard();
+const s = d.report.summary;
+const f = (x: any) => x?.toFixed(2);
+console.log("seed ms", Math.round(t1 - t0), "dashboard ms", Math.round(performance.now() - t1));
+console.log({ value: f(s.currentValue), capitalIn: f(s.capitalIn), netInv: f(s.netInvested), total: f(s.totalPnl), realized: f(s.realizedPnl), unreal: f(s.unrealizedPnl), fees: f(s.feeCost), stakingQty: f(s.staking.totalQuantity), stakingRecv: f(s.staking.totalValueAtReceipt), stakingContrib: f(s.staking.contribution), price: f(s.priceContribution), complete: s.complete, review: d.needsReview });
+for (const p of d.report.positions) console.log(p.asset, p.quantity.toFixed(4), f(p.averageCost), f(p.currentValue), f(p.unrealizedPnl), p.allocation?.mul(100).toFixed(1));
+const t2 = performance.now();
+const h = await app.history("1Y");
+console.log("history pts", h.points.length, "incomplete", h.points.filter(p => !p.complete).length, "ms", Math.round(performance.now()-t2), "twr", h.twr?.toFixed(4));
+console.log(d.report.warnings.map(w => w.code));

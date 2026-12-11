@@ -1,0 +1,24 @@
+// Dashboard : revenus de staking affichés en tokens accumulés (l'euro en second).
+import { chromium } from "playwright";
+import { rmSync } from "node:fs";
+rmSync("/tmp/pxst", { recursive: true, force: true });
+const ctx = await chromium.launchPersistentContext("/tmp/pxst", { locale: "fr-FR",  viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 });
+await ctx.route(/^https:\/\//, async (route) => { const u = new URL(route.request().url()); if (u.pathname.includes("/simple/price")) return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ cosmos: { eur: 2.3 }, "injective-protocol": { eur: 6.4 } }) }); return route.fulfill({ status: 503, body: "" }); });
+const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
+const url = "file:///home/claude/portfoliox/dist-single/Orbit.html";
+await page.goto(url); await page.waitForTimeout(1500);
+await page.evaluate(async () => { const r = window.__portfoliox.repos; const now = new Date(); const iso = now.toISOString();
+  await r.settings.set("last_backup_at", iso);
+  await r.wallets.insert({ id: "okx", name: "OKX", network: "manual", address: null, isOwned: true, createdAt: iso, lastSync: null, syncCursor: null });
+  await r.settings.set("exchange_active:okx", "1");
+  const d = (n) => new Date(now.getFullYear(), now.getMonth(), 1 + n, 12).toISOString();
+  const txs = [{ id: "b", walletId: "okx", timestamp: "2026-01-01T10:00:00Z", type: "BUY", asset: "atom", quantity: "8000", fiatValue: "20000", currency: "EUR", source: "manual", externalId: "b", status: "OK" }];
+  for (let i = 0; i < 12; i++) txs.push({ id: "r" + i, walletId: "okx", timestamp: d(i % 2), type: "STAKING_REWARD", asset: i % 3 ? "atom" : "inj", quantity: i % 3 ? "3.5" : "0.4", fiatValue: i % 3 ? "8" : "2.6", currency: "EUR", source: "manual", externalId: "r" + i, status: "OK" });
+  await r.transactions.insertMany(txs); });
+await page.waitForTimeout(800);
+await page.evaluate(async () => { const a = window.__portfoliox.app; await a.setSetting("onboarding_done", "1"); await a.setSetting("onboarding_active", ""); });
+await page.waitForTimeout(1200); await page.goto(url + "#/dashboard"); await page.evaluate(() => window.__portfoliox?.flush?.()).catch(() => {}); await page.reload(); await page.waitForTimeout(4000);
+const card = page.locator("section.panel", { hasText: "Revenus de staking" }).first();
+console.log((await card.textContent()).replace(/\s+/g, " "));
+await card.screenshot({ path: "/tmp/claude-0/stk.png" });
+console.log(errs.length ? errs : "aucune erreur JS"); await ctx.close();

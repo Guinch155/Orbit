@@ -1,0 +1,16 @@
+// Tokens « sans prix » : CoinGecko a-t-il un cours ? Osmosis (SQS) ? Pool LP 1 d'Osmosis.
+async function j(url: string) { const r = await fetch(url, { signal: AbortSignal.timeout(20000) }); const t = await r.text(); try { return { s: r.status, b: JSON.parse(t) }; } catch { return { s: r.status, b: t.slice(0, 200) }; } }
+const ids = ["stride-staked-osmo", "stride-staked-juno", "stride-staked-stars", "stride-staked-luna", "stride-staked-evmos", "stride-staked-umee", "stride-staked-comdex", "stride-staked-sommelier", "stargaze", "white-whale", "elys-network", "elys", "photon", "atomone", "alloyed-eth"];
+const r = await j(`https://api.coingecko.com/api/v3/simple/price?vs_currencies=eur&include_last_updated_at=true&ids=${ids.join(",")}`);
+console.log("== CoinGecko simple/price", r.s); for (const id of ids) console.log("  ", id, JSON.stringify(r.b?.[id] ?? "—"));
+for (const id of ["stride-staked-osmo", "stride-staked-sommelier", "white-whale"]) { const c = await j(`https://api.coingecko.com/api/v3/coins/${id}?localization=false&tickers=false&community_data=false&developer_data=false`); console.log("  fiche", id, c.s, JSON.stringify({ st: c.b?.status, upd: c.b?.last_updated, p: c.b?.market_data?.current_price?.eur }).slice(0, 200)); await new Promise((x) => setTimeout(x, 2500)); }
+for (const q of ["elys", "photon", "spice", "white whale", "hava", "cosmowarp", "alloyed eth", "stride staked"]) { const s = await j(`https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(q)}`); console.log("  recherche", q, "→", (s.b?.coins ?? []).slice(0, 8).map((c: { id: string; symbol: string }) => `${c.id}(${c.symbol})`).join(", ")); await new Promise((x) => setTimeout(x, 2500)); }
+console.log("== DefiLlama coingecko:");
+const ll = await j(`https://coins.llama.fi/prices/current/${ids.map((i) => "coingecko:" + i).join(",")}`); for (const [k, v] of Object.entries(ll.b?.coins ?? {})) console.log("  ", k, JSON.stringify(v).slice(0, 150));
+console.log("== Osmosis SQS (prix en USDC)");
+const den = { photon: "ibc/D6E02C5AE8A37FC2E3AB1FC8AC168878ADB870549383DFFEA9FD020C234520A7", whale: "ibc/EDD6F0D66BCD49C1084FB2C35353B4ACD7B9191117CE63671B61320548F7C89D", hava: "ibc/884EBC228DFCE8F1304D917A712AA9611427A6C1ECC3179B2E91D7468FB091A2", spice: "factory/osmo13yggqe75pe2krxg83krqw65vzf3z7l6v5cmddc/uspice", alleth: "factory/osmo1k6c8jln7ejuqwtqmay3yvzrg3kueaczl96pk067ldg8u835w0yhsw27twm/alloyed/allETH", elys: "ibc/643EBFFC9D4533E93A5CF144FE786A6FB326F4C0C6224F7CB7563CC374EE56EE", stosmo: "ibc/D176154B0C63D1F9C6DCFB4F70349EBF2E2B5A87A05902F57A6AE92B863E9AEC", atom: "ibc/27394FB092D2ECCD56123C74F36E4C1F926001CEADA9CA97EA622B25F41E5EB2" };
+const sq = await j(`https://sqs.osmosis.zone/tokens/prices?base=${Object.values(den).join(",")}`); console.log("  ", sq.s);
+for (const [k, d] of Object.entries(den)) console.log("  ", k, JSON.stringify(sq.b?.[d] ?? "—").slice(0, 200));
+const meta = await j(`https://sqs.osmosis.zone/tokens/metadata?denoms=${encodeURIComponent(den.alleth)}`); console.log("  métadonnées allETH", JSON.stringify(meta.b).slice(0, 400));
+console.log("== Pool 1 Osmosis");
+const p = await j("https://lcd.osmosis.zone/osmosis/gamm/v1beta1/pools/1"); console.log("  ", p.s, JSON.stringify(p.b?.pool ? { shares: p.b.pool.total_shares, assets: p.b.pool.pool_assets?.map((a: { token: unknown }) => a.token) } : p.b).slice(0, 500));

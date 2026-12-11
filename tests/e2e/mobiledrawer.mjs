@@ -1,0 +1,22 @@
+// Téléphone : barre du haut (☰, logo, cloche), menu latéral avec toutes les pages.
+import { chromium, devices } from "playwright";
+import { rmSync } from "node:fs";
+const URL0 = "file:///home/claude/portfoliox/dist-single/Orbit-app-sim.html";
+const dir = "/tmp/pxmd"; rmSync(dir, { recursive: true, force: true });
+const ctx = await chromium.launchPersistentContext(dir, { locale: "fr-FR",  ...devices["Pixel 7"] });
+await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
+const page = await ctx.newPage();
+const errs = []; page.on("pageerror", (e) => errs.push(e.message));
+await page.goto(URL0); await page.waitForTimeout(2500);
+await page.locator('input[type="file"]').first().setInputFiles("/tmp/claude-0/app-backup-rich.json");
+await page.waitForSelector(".restored-banner", { timeout: 60000 }).catch(() => {});
+await page.evaluate(() => { try { sessionStorage.clear(); } catch {} });
+await page.goto(URL0 + "#/dashboard"); await page.evaluate(() => window.__portfoliox?.flush?.()).catch(() => {}); await page.reload(); await page.waitForTimeout(5000);
+await page.evaluate(() => document.documentElement.classList.add("app-android"));
+await page.screenshot({ path: "/tmp/claude-0/md-top.png" });
+await page.locator(".menu-btn").click(); await page.waitForTimeout(500);
+console.log("pages dans le menu :", (await page.locator(".drawer .nav-label").allInnerTexts()).join(", "));
+await page.screenshot({ path: "/tmp/claude-0/md-drawer.png" });
+await page.locator(".drawer .nav-item", { hasText: "Wallets" }).click(); await page.waitForTimeout(800);
+console.log("page :", page.url().split("#")[1], "| menu fermé :", !(await page.locator(".drawer.on").count()));
+console.log("erreurs JS", errs); await ctx.close();

@@ -1,0 +1,14 @@
+node_modules/
+dist/
+dist-single/
+src-tauri/target/
+src-tauri/gen/
+*.log
+node_modules
+
+# Tests sur TES vraies données (fichiers réels, montants réels) : uniquement sur cette machine
+tests/local/
+
+# clés de signature : jamais dans le dépôt
+*.keystore
+*.jks

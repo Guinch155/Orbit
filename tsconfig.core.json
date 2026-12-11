@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "lib": ["ES2022", "DOM"], "types": [] },
+  "include": ["src/core", "src/domain", "src/blockchain", "src/prices", "src/services", "src/database"]
+}

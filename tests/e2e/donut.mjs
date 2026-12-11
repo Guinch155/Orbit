@@ -1,0 +1,27 @@
+// Anneau de répartition : rendu (captures) avec logos, survol.
+import { chromium } from "playwright";
+import { rmSync } from "node:fs";
+rmSync("/tmp/pxdn", { recursive: true, force: true });
+const ctx = await chromium.launchPersistentContext("/tmp/pxdn", { locale: "fr-FR",  viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 });
+const svg = (c, t) => "data:image/svg+xml," + encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='16' fill='${c}'/><text x='16' y='21' font-size='13' text-anchor='middle' fill='#fff' font-family='Arial' font-weight='bold'>${t}</text></svg>`);
+await ctx.route(/^https:\/\//, async (route) => { const u = new URL(route.request().url()); if (u.pathname.includes("/simple/price")) return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ cosmos: { eur: 2.3 }, "staked-ether": { eur: 2900 }, "injective-protocol": { eur: 6.4 }, chainlink: { eur: 12 }, "theta-token": { eur: 0.6 }, bittensor: { eur: 300 } }) }); return route.fulfill({ status: 503, body: "" }); });
+const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
+const url = "file:///home/claude/portfoliox/dist-single/Orbit.html";
+await page.goto(url); await page.waitForTimeout(1500);
+await page.evaluate(async (logos) => { const r = window.__portfoliox.repos; const now = new Date().toISOString();
+  await r.settings.set("last_backup_at", now);
+  await r.wallets.insert({ id: "okx", name: "OKX", network: "manual", address: null, isOwned: true, createdAt: now, lastSync: null, syncCursor: null });
+  await r.settings.set("exchange_active:okx", "1");
+  const buys = [["atom", 8700], ["steth", 1.8], ["inj", 670], ["link", 30], ["theta", 330], ["tao", 0.29]];
+  await r.transactions.insertMany(buys.map(([a, q], i) => ({ id: "b" + i, walletId: "okx", timestamp: "2026-01-01T10:00:00Z", type: "BUY", asset: a, quantity: String(q), fiatValue: "100", currency: "EUR", source: "manual", externalId: "b" + i, status: "OK" })));
+  for (const [id, l] of Object.entries(logos)) await r.settings.set(`logo:${id}`, l);
+}, { atom: svg("#2e3148", "A"), steth: svg("#00a3ff", "st"), inj: svg("#0082fa", "I"), link: svg("#2a5ada", "L") });
+await page.waitForTimeout(800);
+await page.evaluate(async () => { const a = window.__portfoliox.app; await a.setSetting("onboarding_done", "1"); await a.setSetting("onboarding_active", ""); });
+await page.waitForTimeout(1200); await page.goto(url + "#/dashboard"); await page.evaluate(() => window.__portfoliox?.flush?.()).catch(() => {}); await page.reload(); await page.waitForTimeout(4000);
+const panel = page.locator("section[aria-label='Répartition']").first();
+await panel.scrollIntoViewIfNeeded();
+await panel.screenshot({ path: "/tmp/claude-0/donut.png" });
+const seg = page.locator(".donut3d-seg").nth(1); await seg.hover(); await page.waitForTimeout(400);
+await panel.screenshot({ path: "/tmp/claude-0/donut-hover.png" });
+console.log(errs.length ? errs : "aucune erreur JS"); await ctx.close();

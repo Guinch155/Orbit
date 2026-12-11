@@ -1,0 +1,95 @@
+# Fabrique automatiquement l'installeur Windows d'Orbit sur les serveurs de GitHub
+# (gratuit, rien à installer sur ton PC). Déclenchement : à chaque envoi de fichiers,
+# ou à la main (onglet « Actions » → « Installeur Windows » → « Run workflow »).
+name: Installeur Windows
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      # versions figées : si le dépôt contient package-lock.json, exactement ces versions (npm ci) ;
+      # sinon (premier passage) résolues puis enregistrées dans le dépôt pour les builds suivants
+      - name: Dépendances
+        shell: bash
+        run: if [ -f package-lock.json ]; then npm ci; else npm install; fi
+
+      - name: Vérification du code et tests du moteur financier
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Construction de l'installeur (.exe et .msi)
+        run: npm run app:build
+
+      - name: Version sans installation (fichier unique)
+        run: npm run build:single
+
+      # tout à plat dans le zip téléchargé : l'installeur, le .msi et la version HTML côte à côte
+      - name: Rassembler les fichiers
+        shell: bash
+        run: |
+          mkdir livraison
+          cp src-tauri/target/release/bundle/nsis/*.exe src-tauri/target/release/bundle/msi/*.msi dist-single/Orbit.html livraison/
+          # empreintes SHA-256 : vérifier que le fichier installé est bien celui construit ici
+          (cd livraison && sha256sum * > SHA256.txt)
+          sha256sum src-tauri/target/release/portfoliox.exe | tee -a livraison/SHA256.txt
+          cat livraison/SHA256.txt
+
+      - name: Figer les versions des dépendances dans le dépôt (une fois)
+        shell: bash
+        run: |
+          git config user.name "Orbit (build)"
+          git config user.email "orbit@local"
+          git add -f package-lock.json src-tauri/Cargo.lock
+          if ! git diff --cached --quiet; then
+            git commit -m "Versions exactes des dépendances figées (build Windows) [skip ci]"
+            git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" || echo "verrous non poussés (sans gravité)"
+          fi
+
+      # Publication dans une « Release » GitHub (onglet Releases, sans limite de stockage) :
+      # les fichiers restent téléchargeables même quand le quota des artefacts est plein
+      - name: Publier dans les Releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(node -p "require('./package.json').version")
+          TAG="v$V"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Orbit V$V" --notes "Installeurs Windows et Android d'Orbit V$V (voir CHANGELOG.md)." --target "${GITHUB_SHA}" || true
+          gh release upload "$TAG" livraison/* --clobber
+
+      # versions exactes des dépendances utilisées pour ce build
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: verrous-dependances
+          path: |
+            package-lock.json
+            src-tauri/Cargo.lock
+          retention-days: 10
+
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: Orbit-Windows
+          path: livraison/*
+          if-no-files-found: error
+          retention-days: 10

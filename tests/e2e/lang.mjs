@@ -1,0 +1,31 @@
+// LANGUE : un appareil en anglais ouvre Orbit en anglais (« Automatique ») ; Réglages → Langue →
+// Français bascule tout en français et le choix est retenu après rechargement ; retour à Automatique.
+import { chromium } from "playwright";
+import { cpSync, rmSync } from "node:fs";
+const PROFILE = "/tmp/pxlang";
+rmSync(PROFILE, { recursive: true, force: true });
+cpSync(process.env.SRC ?? "/tmp/pxvs2", PROFILE, { recursive: true });
+const URL = "file:///home/claude/portfoliox/dist-single/Orbit-app-sim.html";
+const fails = [];
+const check = (ok, msg) => { if (!ok) fails.push(msg); console.log((ok ? "✓ " : "✗ ") + msg); };
+const ctx = await chromium.launchPersistentContext(PROFILE, { locale: "en-US", viewport: { width: 1280, height: 900 } });
+await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
+const page = await ctx.newPage();
+const errs = []; page.on("pageerror", (e) => errs.push(e.message));
+await page.goto(URL + "#/settings");
+await page.waitForSelector("text=Language", { timeout: 90000 });
+const nav = () => page.locator("nav").first().innerText();
+check(/Settings/.test(await nav()) && !/Réglages/.test(await nav()), "appareil en anglais : menu en anglais");
+check(await page.locator("html").getAttribute("lang") === "en", "html lang = en");
+await Promise.all([page.waitForEvent("load"), page.getByRole("button", { name: "Français", exact: true }).click()]);
+await page.waitForSelector("text=Langue", { timeout: 90000 });
+check(/Réglages/.test(await nav()), "Français choisi : menu en français");
+await page.reload(); await page.waitForSelector("text=Langue", { timeout: 90000 });
+check(/Réglages/.test(await nav()), "choix retenu après rechargement");
+await Promise.all([page.waitForEvent("load"), page.getByRole("button", { name: "Automatique", exact: true }).click()]);
+await page.waitForSelector("text=Language", { timeout: 90000 });
+check(/Settings/.test(await nav()), "Automatique : retour à la langue de l'appareil");
+check(errs.length === 0, "aucune erreur JavaScript " + errs.join(" | "));
+await ctx.close();
+console.log(fails.length ? `LANGUE : ${fails.length} échec(s)` : "LANGUE OK");
+process.exit(fails.length ? 1 : 0);

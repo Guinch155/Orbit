@@ -1,0 +1,32 @@
+// Graphiques : barres mensuelles lisibles (mois, année, survol) ; évolution : cliquer-glisser
+// pour choisir une période, « Toute la période » pour revenir (plus de curseur sous la courbe).
+import { chromium } from "playwright";
+const b = await chromium.launch(); const page = await b.newPage({ locale: "fr-FR", viewport: { width: 1280, height: 900 } });
+const errs = []; page.on("pageerror", (e) => errs.push(e.message));
+await page.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
+const base = "file:///home/claude/portfoliox/dist-single/Orbit.html?demo";
+await page.goto(base + "#/performance"); await page.waitForTimeout(3000);
+const bars = page.locator(".mbars").first();
+await bars.scrollIntoViewIfNeeded();
+console.log("mois sous les barres :", (await bars.locator(".mbar-m").allTextContents()).join(""), "| années :", (await bars.locator(".mbar-y").allTextContents()).join(", "));
+await bars.locator(".mbar").nth(20).hover();
+console.log("survol :", (await bars.locator(".mbar-tip").textContent()));
+await bars.screenshot({ path: "/tmp/claude-0/mbars.png" });
+await page.goto(base + "#/dashboard"); await page.waitForTimeout(3500);
+console.log("curseur sous la courbe :", await page.locator(".brush").count());
+const svg = page.locator('svg[aria-label="Évolution du portefeuille"]');
+const box = await svg.boundingBox();
+const before = (await page.locator(".chart").locator("div").last().textContent());
+await page.mouse.move(box.x + box.width * 0.55, box.y + box.height * 0.5);
+await page.mouse.down();
+await page.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.5, { steps: 8 });
+await page.screenshot({ path: "/tmp/claude-0/chart-drag.png" });
+await page.mouse.move(box.x + box.width * 0.85, box.y + box.height * 0.5, { steps: 8 });
+await page.mouse.up();
+await page.waitForTimeout(600);
+console.log("après glissé :", (await page.locator('section[aria-label="Évolution"] .panel-title').textContent()).replace(/\s+/g, " "));
+await page.screenshot({ path: "/tmp/claude-0/chart-zoom.png" });
+await page.getByRole("button", { name: "Toute la période" }).click();
+await page.waitForTimeout(400);
+console.log("retour :", (await page.locator('section[aria-label="Évolution"] .panel-title').textContent()).replace(/\s+/g, " "), "| bouton visible :", await page.getByRole("button", { name: "Toute la période" }).count());
+console.log(errs.length ? errs : "aucune erreur JS"); await b.close();

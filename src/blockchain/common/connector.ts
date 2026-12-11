@@ -1,0 +1,189 @@
+import type { Transaction } from "../../domain/types";
+
+/**
+ * Abstraction commune à tous les réseaux. Un connecteur :
+ *  - ne manipule QUE des adresses publiques (jamais de seed / clé privée) ;
+ *  - reçoit `fetch` en injection (plugin HTTP Tauri dans l'app, mock en test) ;
+ *  - produit des transactions NORMALISÉES ; il ne calcule jamais de P&L.
+ */
+export type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
+
+export interface OnChainBalance {
+  /** Dénomination native (uatom, ibc/…, sats…) */
+  denom: string;
+  assetId: string | null;
+  /** Quantités en unités d'affichage (ATOM, pas uatom). */
+  liquid: string;
+  staked: string;
+  unbonding: string;
+  pendingRewards: string;
+  /** Déstakings en cours : quantité et date de retour (fin de la période de déblocage) */
+  unbondingEntries?: { quantity: string; until: string | null }[];
+  /** Informations sur le token (ERC-20 : nom, décimales, logo, prix USD, spam) */
+  meta?: {
+    symbol: string;
+    name: string;
+    decimals: number;
+    contract: string;
+    coingeckoId: string | null;
+    logo: string | null;
+    usdRate: string | null;
+    spam: boolean;
+  };
+}
+
+export interface SyncContext {
+  walletId: string;
+  address: string;
+  /** Curseur renvoyé par la sync précédente (hauteur de bloc, txid…). */
+  cursor: string | null;
+  /** Adresses détenues par l'utilisateur (tous réseaux) → transferts internes. */
+  ownedAddresses: ReadonlyMap<string, string>; // adresse exacte → walletId
+  currency: Transaction["currency"];
+  onProgress?: (msg: string) => void;
+  signal?: AbortSignal;
+  /** Relire tout l'historique de trading (dYdX…) ; sinon seulement la valeur du compte. Défaut : oui. */
+  perpHistory?: boolean;
+  /** dYdX : date du dernier résultat de trading déjà enregistré (lecture incrémentale) */
+  perpSince?: string | null;
+  /**
+   * Suivre aussi les tokens de tiers (factory, CW20) reçus sans aucune action
+   * de ta part — airdrops non sollicités, presque toujours du spam. Défaut : non.
+   */
+  trackUnsolicited?: boolean;
+  /**
+   * Historique ancien encore à lire : la lecture précédente s'est arrêtée à ce bloc (serveur
+   * d'archive qui ne répondait plus). On reprend de là vers le passé, en plus des nouveautés.
+   */
+  deepFrom?: number;
+  /** temps accordé à l'historique ancien pour cette synchro (ms) ; 3 min par défaut */
+  deepBudgetMs?: number;
+  /** Tranches de blocs que l'archive a refusées lors des lectures précédentes : réessayées. */
+  gaps?: [number, number][];
+}
+
+export interface SyncResult {
+  transactions: Transaction[];
+  balances: OnChainBalance[];
+  cursor: string | null;
+  /** Dénominations non reconnues : prix impossible tant qu'elles ne sont pas mappées. */
+  unknownDenoms: string[];
+  /** Historique indisponible (les soldes, eux, ont été lus) */
+  historyError?: string;
+  /** Source annexe indisponible (ex. comptes de trading dYdX) : l'historique de la chaîne, lui, est
+   *  complet — la progression est enregistrée, seule cette partie manque (signalée). */
+  partialError?: string;
+  /** Date de la plus ancienne transaction renvoyée par le serveur (même écartée comme spam) : début de la période encore couverte */
+  oldestSeen?: string;
+  /**
+   * Historique ancien incomplet : la lecture s'est arrêtée à ce bloc (à reprendre à la prochaine
+   * synchro, `SyncContext.deepFrom`) ; null = tout l'historique demandé a été lu.
+   */
+  deepFrom?: number | null;
+  /** Tranches de blocs [début, fin] encore illisibles (sautées, à réessayer) ; [] = aucune. */
+  gaps?: [number, number][];
+  /** Tokens rencontrés dans l'historique (même ceux qui ne sont plus détenus) : fiche et prix */
+  tokens?: { assetId: string; symbol: string; name: string; decimals: number; contract: string }[];
+}
+
+export interface BlockchainConnector {
+  readonly network: string;
+  validateAddress(address: string): boolean;
+  getBalances(address: string): Promise<OnChainBalance[]>;
+  sync(ctx: SyncContext): Promise<SyncResult>;
+}
+
+/** Marqueur d'erreur : une transaction de la plage demandée est indéchiffrable pour ce nœud. */
+export const UNDECODABLE = "transaction indéchiffrable par ce nœud";
+
+export class ConnectorError extends Error {
+  constructor(
+    message: string,
+    readonly retryable: boolean,
+  ) {
+    super(message);
+  }
+}
+
+/** fetch JSON avec timeout, retry exponentiel et bascule d'endpoint. */
+/**
+ * Disjoncteur : un serveur qui ne répond pas 3 fois de suite (injoignable, délai dépassé) est mis
+ * de côté 5 minutes ; les requêtes vont directement vers les autres. Avant, chaque
+ * requête le retentait plusieurs fois avec des attentes — une chaîne en panne pouvait
+ * coûter une minute de synchro. S'il ne reste que des serveurs mis de côté, on essaie quand même.
+ */
+const tripped = new Map<string, { fails: number; until: number }>();
+const BREAK_AFTER = 3, BREAK_MS = 5 * 60_000;
+function healthyFirst(endpoints: readonly string[]): string[] {
+  const now = Date.now();
+  const ok = endpoints.filter((b) => (tripped.get(b)?.until ?? 0) <= now);
+  return ok.length ? ok : [...endpoints];
+}
+function noteFailure(base: string) {
+  const t = tripped.get(base) ?? { fails: 0, until: 0 };
+  t.fails++;
+  if (t.fails >= BREAK_AFTER) { t.until = Date.now() + BREAK_MS; t.fails = 0; }
+  tripped.set(base, t);
+}
+/** Pour les tests : remet tous les serveurs en service. */
+export function resetCircuitBreaker() {
+  tripped.clear();
+}
+
+export async function fetchJson<T>(
+  fetchFn: FetchFn,
+  endpoints: readonly string[],
+  path: string,
+  opts: { retries?: number; timeoutMs?: number; signal?: AbortSignal; noBreaker?: boolean } = {},
+): Promise<T> {
+  const retries = opts.retries ?? 2;
+  let lastErr: unknown;
+  const tried = healthyFirst(endpoints);
+  // tous mis de côté : on les essaie quand même (avant, la boucle sortait aussitôt sans
+  // aucune requête et l'erreur affichée était « undefined »)
+  const allTripped = tried.every((b) => (tripped.get(b)?.until ?? 0) > Date.now());
+  for (const base of tried) {
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      // mis de côté pendant la boucle : on passe au suivant, s'il en reste un en service
+      if (!allTripped && (tripped.get(base)?.until ?? 0) > Date.now() && endpoints.length > 1) break;
+      if (opts.signal?.aborted) throw new ConnectorError("Synchronisation annulée", false);
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? 20000);
+      try {
+        const res = await fetchFn(base.replace(/\/$/, "") + path, { signal: ctrl.signal });
+        // 501 « non implémenté » : ce serveur ne connaît pas cette route, réessayer ne sert à rien
+        if (res.status === 501) throw new ConnectorError(`HTTP 501 sur ${path}`, false);
+        if (res.status >= 500 && res.status !== 503) {
+          // transaction que ce nœud ne sait plus décoder (type de message retiré du Cosmos SDK, ex.
+          // MsgWithdrawAllTokenizeShareRecordReward) : erreur permanente, inutile de réessayer
+          const body = await res.text().catch(() => "");
+          if (/unable to resolve type URL/i.test(body)) throw new ConnectorError(`HTTP ${res.status} · ${UNDECODABLE}`, false);
+        }
+        if (res.status === 429 || res.status >= 500) throw new ConnectorError(`HTTP ${res.status}`, true);
+        if (!res.ok) throw new ConnectorError(`HTTP ${res.status} sur ${path}`, false);
+        tripped.delete(base); // il répond : compteur remis à zéro
+        return (await res.json()) as T;
+      } catch (e) {
+        lastErr = e;
+        if (e instanceof ConnectorError && !e.retryable) break; // endpoint suivant
+        // seul un serveur qui NE RÉPOND PAS (injoignable, délai dépassé) est mis de côté : un
+        // serveur qui répond par une erreur peut très bien servir d'autres requêtes (soldes…)
+        if (!(e instanceof ConnectorError) && !opts.noBreaker) noteFailure(base);
+        // « trop de requêtes » : le serveur limite le débit, on attend nettement plus longtemps
+        const throttled = e instanceof ConnectorError && e.message === "HTTP 429";
+        await sleep((throttled ? 1500 : 400) * 2 ** attempt * retryDelayScale);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new ConnectorError(lastErr === undefined ? "aucun serveur n'a répondu" : String(lastErr), true);
+}
+
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Attente entre deux essais (1 = normal). Réduite à 0 uniquement par les tests. */
+let retryDelayScale = 1;
+export function setRetryDelayScale(scale: number): void {
+  retryDelayScale = scale;
+}

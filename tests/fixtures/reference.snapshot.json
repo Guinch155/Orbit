@@ -1,0 +1,99 @@
+{
+  "global": {
+    "value": "659.9200",
+    "versed": "1518.5000",
+    "result": "-858.5800"
+  },
+  "positions": {
+    "atom": {
+      "quantity": "69.990000",
+      "costBasis": "607.4727",
+      "averageCost": "8.679421",
+      "price": "8.000000",
+      "currentValue": "559.9200",
+      "realizedPnl": "0.0000",
+      "unrealizedPnl": "-47.5527",
+      "payé": "8.679421",
+      "revient": "8.679421"
+    },
+    "bnb": {
+      "quantity": "0.000000",
+      "costBasis": "0.0000",
+      "averageCost": null,
+      "price": "230.000000",
+      "currentValue": "0.0000",
+      "realizedPnl": "0.0000",
+      "unrealizedPnl": "0.0000",
+      "payé": null,
+      "revient": null
+    },
+    "eth": {
+      "quantity": "0.000000",
+      "costBasis": "0.0000",
+      "averageCost": null,
+      "price": "2000.000000",
+      "currentValue": "0.0000",
+      "realizedPnl": "247.7500",
+      "unrealizedPnl": "0.0000",
+      "payé": null,
+      "revient": null
+    },
+    "osmo": {
+      "quantity": "200.000000",
+      "costBasis": "50.2500",
+      "averageCost": "0.251250",
+      "price": "0.500000",
+      "currentValue": "100.0000",
+      "realizedPnl": "0.0000",
+      "unrealizedPnl": "49.7500",
+      "payé": "0.251250",
+      "revient": "0.251250"
+    },
+    "tokenx": {
+      "quantity": "50.000000",
+      "costBasis": "0.0000",
+      "averageCost": "0.000000",
+      "price": null,
+      "currentValue": null,
+      "realizedPnl": "0.0000",
+      "unrealizedPnl": null,
+      "payé": null,
+      "revient": "0.000000"
+    }
+  },
+  "adjustments": [
+    "TRANSFER_IN atom 15 coût=0",
+    "WITHDRAWAL atom 40",
+    "WITHDRAWAL bnb 0.04",
+    "WITHDRAWAL eth 0.5"
+  ],
+  "activeTypes": [
+    "2023-01-10 BUY atom 100",
+    "2023-01-15 BUY bnb 0.05",
+    "2023-02-01 BUY eth 1",
+    "2023-03-01 INTERNAL_TRANSFER atom 59.99",
+    "2023-04-01 STAKING_REWARD atom 2",
+    "2023-05-01 STAKING_REWARD atom 3",
+    "2023-06-01 INTERNAL_TRANSFER atom 10",
+    "2023-07-01 SWAP atom→osmo 10",
+    "2023-08-01 SELL eth 0.5",
+    "2023-09-01 AIRDROP tokenx 50"
+  ],
+  "tax2023": {
+    "lines": [
+      {
+        "C": "1000.00",
+        "V": "2744.11",
+        "PTA": "2517.50",
+        "PV": "81.58"
+      }
+    ],
+    "net": "81.58"
+  },
+  "staking": {
+    "count": 2,
+    "total": null,
+    "last12": "0.00",
+    "unpriced": 0
+  }
+}

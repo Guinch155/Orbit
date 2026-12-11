@@ -1,0 +1,116 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import type { PortfolioApp } from "../services/app";
+import { tr } from "./i18n";
+
+export interface Toast { id: number; text: string; error?: boolean }
+interface Ctx {
+  app: PortfolioApp;
+  demo: boolean;
+  version: number;
+  navigate: (path: string) => void;
+  route: string[];
+  toast: (text: string, error?: boolean, sticky?: boolean) => void;
+  currency: string;
+  setCurrency: (c: string) => void;
+}
+const AppCtx = createContext<Ctx | null>(null);
+
+export function useApp(): Ctx {
+  const c = useContext(AppCtx);
+  if (!c) throw new Error(tr("AppProvider manquant"));
+  return c;
+}
+
+const parseHash = () => (location.hash.replace(/^#\/?/, "") || "dashboard").split("/").map(decodeURIComponent);
+
+export function AppProvider({ app, demo, children }: { app: PortfolioApp; demo: boolean; children: (toasts: Toast[], closeToast: (id: number) => void) => ReactNode }) {
+  const [version, setVersion] = useState(0);
+  const [route, setRoute] = useState(parseHash);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [currency, setCurrency] = useState("EUR");
+  const seq = useRef(0);
+
+  useEffect(() => app.subscribe(() => setVersion((v) => v + 1)), [app]);
+  useEffect(() => {
+    const on = () => setRoute(parseHash());
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  useEffect(() => {
+    app.settings().then((s) => {
+      setCurrency(s.display_unit || "EUR");
+      document.documentElement.dataset.theme = s.theme;
+    });
+  }, [app, version]);
+
+  const toast = useCallback((raw: string, error = false, sticky = error) => {
+    // jamais de message vide (une erreur sans texte affichait une notification vide)
+    const text = (typeof raw === "string" ? raw : String(raw ?? "")).trim() || (error ? tr("Une erreur s'est produite (sans détail).") : "");
+    if (!text) return;
+    const id = ++seq.current;
+    // même message déjà affiché : pas de doublon empilé
+    setToasts((t) => (t.some((x) => x.text === text) ? t : [...t, { id, text, error }]));
+    // une erreur reste affichée jusqu'à ce qu'on la ferme (le temps de la lire, même sur téléphone)
+    if (!sticky) setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), error ? 9000 : 3500);
+  }, []);
+  const closeToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
+  const navigate = useCallback((p: string) => { location.hash = "/" + p; }, []);
+
+  return <AppCtx.Provider value={{ app, demo, version, navigate, route, toast, currency, setCurrency }}>{children(toasts, closeToast)}</AppCtx.Provider>;
+}
+
+/** Progression de la synchronisation / des prix (mise à jour légère, sans recharger les pages). */
+export function useProgress() {
+  const { app } = useApp();
+  const [p, setP] = useState(app.progress);
+  useEffect(() => {
+    const off = app.onProgress(setP);
+    return () => { off(); };
+  }, [app]);
+  return p;
+}
+
+/** Charge des données asynchrones et les recharge à chaque écriture. */
+/**
+ * `heavy` : calcul coûteux (courbe, détails…). Pendant une synchro, il garde son affichage
+ * et ne se recalcule qu'à la fin — la page reste fluide.
+ */
+/**
+ * Dernier résultat de chaque calcul de page (en mémoire) : en revenant sur une page, elle
+ * s'affiche AUSSITÔT avec ce qu'elle montrait, puis se met à jour quand le nouveau calcul est
+ * prêt — au lieu d'un squelette « Chargement… » à chaque navigation (lent sur téléphone).
+ */
+const lastResults = new Map<string, unknown>();
+function cacheKey(load: () => unknown, deps: unknown[]): string | null {
+  try { return String(load) + "\u0000" + JSON.stringify(deps); } catch { return null; }
+}
+
+export function useData<T>(load: () => Promise<T>, deps: unknown[] = [], opts: { heavy?: boolean } = {}): { data: T | null; error: Error | null; loading: boolean; reload: () => void } {
+  const { version, app } = useApp();
+  const key = cacheKey(load, deps);
+  const [state, setState] = useState<{ data: T | null; error: Error | null; loading: boolean }>(() => ({ data: key && lastResults.has(key) ? (lastResults.get(key) as T) : null, error: null, loading: true }));
+  const [nonce, setNonce] = useState(0);
+  // Numéro de chaque calcul lancé, et du dernier affiché : un calcul terminé
+  // s'affiche s'il est plus récent que ce qui est à l'écran, même si un autre
+  // est déjà relancé (pendant une synchro, les mises à jour sont continues).
+  const seq = useRef(0);
+  const shown = useRef(0);
+  useEffect(() => {
+    if (opts.heavy && state.data !== null && app.progress.running) return; // recalcul à la fin de la synchro
+    const mine = ++seq.current;
+    // autre élément affiché (ex. autre token) dont un résultat est connu : montré tout de suite
+    const known = key && lastResults.has(key) ? (lastResults.get(key) as T) : undefined;
+    setState((s) => ({ ...s, ...(known !== undefined ? { data: known } : {}), loading: true }));
+    load().then(
+      (data) => {
+        if (mine < shown.current) return; // un résultat plus récent est déjà affiché
+        shown.current = mine;
+        if (key) { lastResults.delete(key); lastResults.set(key, data); if (lastResults.size > 150) lastResults.delete(lastResults.keys().next().value!); }
+        setState({ data, error: null, loading: mine !== seq.current });
+      },
+      (error: Error) => mine === seq.current && setState((s) => ({ data: s.data, error, loading: false })),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [version, nonce, ...deps]);
+  return { ...state, reload: () => setNonce((n) => n + 1) };
+}

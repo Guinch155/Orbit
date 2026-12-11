@@ -1,0 +1,342 @@
+import { Dec } from "../core/decimal/decimal";
+import type { Transaction } from "../domain/types";
+
+/**
+ * RAPPROCHEMENT DES TRANSFERTS ENTRE TES WALLETS
+ *
+ * Un retrait Binance qui arrive sur ton wallet Cosmos apparaît deux fois :
+ * une sortie côté Binance, une entrée côté blockchain. Pris séparément, ce
+ * seraient une « vente » et un « achat » — faux. On les apparie :
+ *   même token, wallets différents, entrée ≤ sortie (frais de retrait),
+ *   écart ≤ 3 % (ou ≤ 1 unité pour les petits montants), entrée dans les
+ *   72 h qui suivent la sortie.
+ * La sortie devient un INTERNAL_TRANSFER (frais = différence), l'entrée est
+ * retirée (supprimée logiquement, donc récupérable).
+ */
+export interface TransferMatch {
+  out: Transaction;
+  in: Transaction;
+  fee: Dec;
+}
+
+const OUT_TYPES = new Set(["TRANSFER_OUT", "WITHDRAWAL"]);
+const IN_TYPES = new Set(["TRANSFER_IN", "DEPOSIT"]);
+const H = 3600_000;
+/**
+ * Tolérance d'horloge : une réception on-chain peut apparaître jusqu'à 3 h AVANT la sortie
+ * enregistrée par l'exchange (relevé Binance décalé d'environ 2 h sur l'heure de la blockchain,
+ * ex. : retrait noté 09:05, arrivé on-chain à 07:03).
+ */
+const SKEW = 3 * H;
+
+export function matchTransfers(txs: readonly Transaction[], opts: { windowHours?: number; maxFeeRatio?: string } = {}): TransferMatch[] {
+  const window = (opts.windowHours ?? 72) * H;
+  const maxRatio = Dec.from(opts.maxFeeRatio ?? "0.03");
+  const outs = txs.filter((t) => OUT_TYPES.has(t.type)).sort((a, b) => (a.timestamp < b.timestamp ? -1 : 1));
+  const ins = txs.filter((t) => IN_TYPES.has(t.type) && !t.externalId?.startsWith("snapshot:"));
+  const used = new Set<string>();
+  const matches: TransferMatch[] = [];
+  for (const o of outs) {
+    const gross = Dec.from(o.quantity).add(o.feeAsset === o.asset && o.feeAmount ? o.feeAmount : "0");
+    const tOut = Date.parse(o.timestamp);
+    let best: { t: Transaction; score: number } | null = null;
+    for (const i of ins) {
+      if (used.has(i.id) || i.asset !== o.asset || i.walletId === o.walletId) continue;
+      const dt = Date.parse(i.timestamp) - tOut;
+      if (dt < -SKEW || dt > window) continue; // l'entrée suit la sortie (tolérance d'horloge : SKEW)
+      const q = Dec.from(i.quantity);
+      if (q.gt(gross)) continue;
+      const diff = gross.sub(q);
+      if (diff.gt(Dec.max(gross.mul(maxRatio), Dec.ONE.mul(Dec.min(gross, Dec.ONE))))) continue;
+      const score = Math.abs(dt) / H + diff.div(gross.isZero() ? Dec.ONE : gross).toNumber() * 1000;
+      if (!best || score < best.score) best = { t: i, score };
+    }
+    if (best) {
+      used.add(best.t.id);
+      matches.push({ out: o, in: best.t, fee: gross.sub(best.t.quantity) });
+    }
+  }
+  return matches;
+}
+
+/** Transaction de sortie réécrite en transfert interne. */
+export function toInternal(m: TransferMatch): Transaction {
+  return {
+    ...m.out,
+    type: "INTERNAL_TRANSFER",
+    quantity: m.in.quantity,
+    counterWalletId: m.in.walletId,
+    feeAsset: m.fee.isPos() ? m.out.asset : null,
+    feeAmount: m.fee.isPos() ? m.fee.toString() : null,
+    feeKind: m.fee.isPos() ? "NETWORK" : null,
+    status: "OK",
+    reviewReason: null,
+    notes: [m.out.notes, `Rapproché de la réception du ${m.in.timestamp.slice(0, 10)}${m.in.txHash ? ` (${m.in.txHash.slice(0, 10)}…)` : ""}`].filter(Boolean).join(" — "),
+  };
+}
+
+/**
+ * SWAPS CROSS-CHAIN (Keplr / Skip)
+ * Un envoi marqué [swap-ibc] (token A part vers un contrat de routage) suivi,
+ * dans les 2 heures, de l'arrivée d'un AUTRE token sur un de tes wallets =
+ * un swap A → B. On le propose comme SWAP « à vérifier » : quantités exactes,
+ * classification à confirmer d'un clic.
+ */
+export interface CrossSwapMatch {
+  out: Transaction;
+  in: Transaction;
+  /** lien certain (paquet IBC) : rien à vérifier */
+  exact?: boolean;
+}
+
+export function matchCrossChainSwaps(txs: readonly Transaction[], windowHours = 2, arrivals: ReadonlyMap<string, string> = new Map()): CrossSwapMatch[] {
+  const outs = txs.filter((t) => t.type === "TRANSFER_OUT" && t.notes?.includes("[swap-ibc]")).sort((a, b) => (a.timestamp < b.timestamp ? -1 : 1));
+  // Toute réception externe peut être l'arrivée d'un swap (même déjà classée automatiquement)
+  const ins = txs.filter((t) => t.type === "TRANSFER_IN" && !t.source.startsWith("adjust") && !t.source.startsWith("import:"));
+  const used = new Set<string>();
+  const res: CrossSwapMatch[] = [];
+  // 1) lien EXACT par le paquet IBC : la transaction qui accuse réception de l'envoi livre le token
+  //    acheté (numéro de paquet noté à la synchro, ou transaction d'arrivée retrouvée sur la chaîne)
+  const seqOf = (o: Transaction) => (/\[ibc-seq:([^\]]+)\]/.exec(o.notes ?? "")?.[1] ?? "").split(",").filter(Boolean);
+  const ackOf = (i: Transaction) => (/\[ibc-ack:([^\]]+)\]/.exec(i.notes ?? "")?.[1] ?? "").split(",").filter(Boolean);
+  const exact = (o: Transaction): Transaction[] | null => {
+    const seqs = seqOf(o);
+    const hash = o.txHash ? arrivals.get(o.txHash.toUpperCase()) : undefined;
+    if (!seqs.length && !hash) return null;
+    return ins.filter((i) => i.asset !== o.asset && i.walletId === o.walletId && ((hash && i.txHash?.toUpperCase() === hash) || (seqs.length && ackOf(i).some((k) => seqs.includes(k)))));
+  };
+  const reserved = new Set<string>();
+  const exactOf = new Map<string, Transaction[]>();
+  for (const o of outs) {
+    const c = exact(o);
+    if (c) { exactOf.set(o.id, c); for (const i of c) reserved.add(i.id); }
+  }
+  for (const o of outs) {
+    const c = exactOf.get(o.id);
+    if (c) {
+      // l'arrivée = la plus grosse réception d'un autre token dans cette transaction (un petit reste peut l'accompagner)
+      const cand = c.filter((i) => !used.has(i.id)).sort((a, b) => Dec.from(b.quantity).cmp(Dec.from(a.quantity)))[0];
+      if (cand) { used.add(cand.id); res.push({ out: o, in: cand, exact: true }); }
+      continue; // lien connu : jamais d'appariement « à l'heure près » avec l'arrivée d'un autre envoi
+    }
+    // 2) sinon : la première réception d'un autre token dans les `windowHours` heures (hors arrivées liées à un autre envoi)
+    const t0 = Date.parse(o.timestamp);
+    const cand = ins
+      .filter((i) => !used.has(i.id) && !reserved.has(i.id) && i.asset !== o.asset && Date.parse(i.timestamp) >= t0 - 60_000 && Date.parse(i.timestamp) - t0 <= windowHours * H)
+      .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp))[0];
+    if (cand) {
+      used.add(cand.id);
+      res.push({ out: o, in: cand });
+    }
+  }
+  return res;
+}
+
+export function toCrossSwap(m: CrossSwapMatch): Transaction {
+  return {
+    ...m.out,
+    type: "SWAP",
+    counterAsset: m.in.asset,
+    counterQuantity: m.in.quantity,
+    counterWalletId: m.in.walletId,
+    status: m.exact ? "OK" : "NEEDS_REVIEW",
+    reviewReason: m.exact ? null : `Swap via Keplr détecté : ${m.out.quantity} ${m.out.asset.toUpperCase()} → ${m.in.quantity} ${m.in.asset.toUpperCase()} (arrivé ${new Date(m.in.timestamp).toISOString().slice(0, 16).replace("T", " ")}). Valide si c'est correct.`,
+    notes: (m.out.notes ?? "").replace("[swap-ibc]", "[swap-ibc:apparié]"),
+  };
+}
+
+/**
+ * Réceptions déjà couvertes : après une resynchronisation, une réception
+ * on-chain peut réapparaître alors qu'un transfert interne (ex. retrait
+ * Binance rapproché) l'explique déjà. Elle ne doit pas être comptée deux fois.
+ */
+export function coveredReceptions(txs: readonly Transaction[], windowHours = 72): Transaction[] {
+  // un échange inter-chaînes déjà enregistré (ex. stETH sur Ethereum → ATOM livrés sur un wallet Cosmos)
+  // explique aussi la réception de son résultat : vue comme un transfert du résultat vers ce wallet
+  const internals = [
+    ...txs.filter((t) => t.type === "INTERNAL_TRANSFER" && t.counterWalletId),
+    ...txs.filter((t) => t.type === "SWAP" && t.counterWalletId && t.counterWalletId !== t.walletId && t.counterAsset && t.counterQuantity)
+      .map((t) => ({ ...t, asset: t.counterAsset!, quantity: t.counterQuantity! })),
+  ];
+  const used = new Set<string>();
+  const out: Transaction[] = [];
+  for (const i of txs.filter((t) => t.type === "TRANSFER_IN")) {
+    const t = Date.parse(i.timestamp);
+    const m = internals.find(
+      (x) =>
+        !used.has(x.id) &&
+        x.counterWalletId === i.walletId &&
+        x.asset === i.asset &&
+        // reçu ≤ envoyé, écart de frais de relais IBC (ex. quelques millièmes d'écart)
+        Dec.from(x.quantity).sub(i.quantity).gte("-0.000001") &&
+        Dec.from(x.quantity).sub(i.quantity).lte(Dec.max(Dec.from(x.quantity).mul("0.001"), Dec.from("0.000001"))) &&
+        t - Date.parse(x.timestamp) >= -SKEW &&
+        t - Date.parse(x.timestamp) <= windowHours * H,
+    );
+    if (m) {
+      used.add(m.id);
+      out.push(i);
+    }
+  }
+  return out;
+}
+
+/**
+ * Retraits « en attente » (transfert interne vers un de tes wallets pas encore
+ * identifié) qu'une réception on-chain vient expliquer : on les relie.
+ */
+export function relinkParked(txs: readonly Transaction[], windowHours = 72): TransferMatch[] {
+  const parked = txs.filter((t) => t.type === "INTERNAL_TRANSFER" && !t.counterWalletId && t.walletId).sort((a, b) => (a.timestamp < b.timestamp ? -1 : 1));
+  const ins = txs.filter((t) => t.type === "TRANSFER_IN");
+  const used = new Set<string>();
+  const out: TransferMatch[] = [];
+  for (const p of parked) {
+    const gross = Dec.from(p.quantity);
+    const t0 = Date.parse(p.timestamp);
+    const cand = ins.find((i) => {
+      if (used.has(i.id) || i.asset !== p.asset || i.walletId === p.walletId) return false;
+      const dt = Date.parse(i.timestamp) - t0;
+      const q = Dec.from(i.quantity);
+      return dt >= -SKEW && dt <= windowHours * H && q.lte(gross) && gross.sub(q).lte(Dec.max(gross.mul("0.03"), Dec.min(gross, Dec.ONE)));
+    });
+    if (cand) {
+      used.add(cand.id);
+      out.push({ out: p, in: cand, fee: gross.sub(cand.quantity) });
+    }
+  }
+  return out;
+}
+
+/**
+ * Swap Keplr / Skip dont l'arrivée n'est pas visible (adresse de destination
+ * non suivie) : on l'enregistre quand même comme SWAP, avec la quantité
+ * MINIMALE garantie par le mémo, marquée « estimée ». Réception retrouvée plus
+ * tard : la quantité réelle remplace l'estimation.
+ */
+export function estimateSwapFromIntent(o: Transaction, asset: string, exponent: number, destWalletId: string | null): Transaction | null {
+  const intent = readIntentLocal(o.notes);
+  if (!intent?.minAmount) return null;
+  const q = Dec.from(BigInt(intent.minAmount)).div(Dec.from(10n ** BigInt(exponent)));
+  if (!q.isPos()) return null;
+  return {
+    ...o,
+    type: "SWAP",
+    counterAsset: asset,
+    counterQuantity: q.toString(),
+    counterWalletId: destWalletId,
+    status: "OK",
+    reviewReason: null,
+    notes: (o.notes ?? "").replace("[swap-ibc]", "[swap-ibc:estimé]") + ` — Swap via Keplr : au moins ${q.toString()} ${asset.toUpperCase()} reçus (quantité minimale garantie ; réception non visible${destWalletId ? "" : ", adresse de destination non suivie"})`,
+  };
+}
+function readIntentLocal(notes: string | null | undefined) {
+  const m = /\[swap-out:([^:\]]+):([^:\]]*):([^\]]*)\]/.exec(notes ?? "");
+  return m ? { denomOut: m[1]!, minAmount: m[2] || null, to: m[3] || null } : null;
+}
+
+/**
+ * Achat par carte (MoonPay, Transak, Swaap…) saisi ou importé, ET sa livraison
+ * vue sur la blockchain : c'est UNE opération. L'achat garde son prix en euros,
+ * la réception est absorbée. Même wallet, même token, quantité à 2 % près
+ * (frais de réseau), à 48 h près.
+ */
+export function matchPurchaseDeliveries(txs: readonly Transaction[]): { buy: Transaction; delivery: Transaction }[] {
+  const buys = txs.filter((t) => t.type === "BUY" && t.walletId && !t.txHash && (t.source === "manual" || t.source.startsWith("import:")) && !t.source.startsWith("import:binance"));
+  const ins = txs.filter((t) => t.type === "TRANSFER_IN" && t.source.startsWith("sync:"));
+  const used = new Set<string>();
+  const out: { buy: Transaction; delivery: Transaction }[] = [];
+  for (const b of buys) {
+    const q = Dec.from(b.quantity);
+    const hit = ins.find((i) => !used.has(i.id) && i.walletId === b.walletId && i.asset === b.asset && Math.abs(Date.parse(i.timestamp) - Date.parse(b.timestamp)) <= 48 * H && Dec.from(i.quantity).sub(q).abs().lte(q.mul("0.02")));
+    if (hit) {
+      used.add(hit.id);
+      out.push({ buy: b, delivery: hit });
+    }
+  }
+  return out;
+}
+
+/**
+ * Swap d'une blockchain à l'autre (service d'échange, bridge) : un ENVOI d'un
+ * token vers une adresse inconnue, puis l'ARRIVÉE d'un autre token depuis une
+ * adresse inconnue, sur un autre de tes wallets, dans l'heure, pour une valeur
+ * équivalente (à 15 % près : frais du service et glissement de prix compris). Les deux valeurs doivent
+ * être connues et atteindre 5 € (sous 50 €, dans les 10 minutes).
+ */
+export function matchValueSwaps(txs: readonly Transaction[]): { out: Transaction; in: Transaction }[] {
+  const val = (t: Transaction) => (t.fiatValue ? Dec.from(t.fiatValue) : null);
+  // dès 5 € ; sous 50 €, la réception doit suivre l'envoi de 10 minutes au plus (moins de coïncidences)
+  const outs = txs.filter((t) => t.type === "TRANSFER_OUT" && val(t)?.gte(5));
+  const ins = txs.filter((t) => t.type === "TRANSFER_IN" && val(t)?.gte(5) && !t.source.startsWith("adjust"));
+  const used = new Set<string>();
+  const res: { out: Transaction; in: Transaction }[] = [];
+  for (const o of outs.sort((a, b) => (a.timestamp < b.timestamp ? -1 : 1))) {
+    const t0 = Date.parse(o.timestamp), v = val(o)!;
+    // envoi qui démarre un échange entre chaînes (Skip, Squid… : passage par Axelar, jusqu'à quelques
+    // heures) : fenêtre de 3 h et 25 % d'écart (frais de pont et de gaz), sinon 1 h (10 min sous 50 €)
+    const bridged = (o.notes ?? "").includes("[swap-ibc]");
+    const win = bridged ? 3 * H : v.lt(50) ? H / 6 : 1 * H;
+    const tol = bridged ? "0.25" : "0.15";
+    const cands = ins.filter((i) => !used.has(i.id) && i.asset !== o.asset && i.walletId !== o.walletId && Date.parse(i.timestamp) >= t0 && Date.parse(i.timestamp) - t0 <= win && val(i)!.sub(v).abs().lte(v.mul(tol)));
+    const best = cands.sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp))[0];
+    if (best) {
+      used.add(best.id);
+      res.push({ out: o, in: best });
+    }
+  }
+  return res;
+}
+
+/** Swap estimé + réception réelle retrouvée ensuite : la quantité réelle remplace le minimum. */
+export function refineEstimatedSwaps(txs: readonly Transaction[], windowHours = 2): { swap: Transaction; in: Transaction }[] {
+  // swaps estimés (minimum garanti) ou exacts (paquet IBC lu) dont le token part vers une autre adresse
+  const est = txs.filter((t) => t.type === "SWAP" && /\[swap-ibc:(estimé|exact)\]/.test(t.notes ?? ""));
+  const ins = txs.filter((t) => t.type === "TRANSFER_IN" && !t.source.startsWith("adjust") && !t.source.startsWith("import:"));
+  const used = new Set<string>();
+  const out: { swap: Transaction; in: Transaction }[] = [];
+  for (const s of est) {
+    const t0 = Date.parse(s.timestamp);
+    const exact = (s.notes ?? "").includes("[swap-ibc:exact]");
+    const hit = ins.find(
+      (i) =>
+        !used.has(i.id) &&
+        i.walletId !== s.walletId &&
+        (!s.counterWalletId || i.walletId === s.counterWalletId) &&
+        i.asset === s.counterAsset &&
+        Date.parse(i.timestamp) >= t0 - 60_000 &&
+        Date.parse(i.timestamp) - t0 <= windowHours * H &&
+        // exact : même quantité (à 1 % près) ; estimé : au moins 98 % du minimum garanti
+        (exact ? Dec.from(i.quantity).sub(s.counterQuantity ?? "0").abs().lte(Dec.from(s.counterQuantity ?? "0").mul("0.01")) : Dec.from(i.quantity).gte(Dec.from(s.counterQuantity ?? "0").mul("0.98"))),
+    );
+    if (hit) {
+      used.add(hit.id);
+      out.push({ swap: s, in: hit });
+    }
+  }
+  return out;
+}
+
+/**
+ * Dépôts sur un exchange « depuis un wallet inconnu » (relevé : transfert interne sans wallet
+ * d'origine) qu'un envoi on-chain d'un de TES wallets explique : l'envoi devient le transfert vers
+ * l'exchange, le dépôt orphelin est retiré. Exemple : des BTC envoyés d'un Ledger et notés « Dépôt »
+ * par Binance 2 h plus tard.
+ */
+export function matchOrphanDeposits(txs: readonly Transaction[], windowHours = 72): { out: Transaction; deposit: Transaction }[] {
+  const orphans = txs.filter((t) => t.type === "INTERNAL_TRANSFER" && !t.walletId && t.counterWalletId);
+  const outs = txs.filter((t) => t.type === "TRANSFER_OUT" && t.walletId && !t.counterWalletId).sort((a, b) => (a.timestamp < b.timestamp ? -1 : 1));
+  const used = new Set<string>();
+  const res: { out: Transaction; deposit: Transaction }[] = [];
+  for (const o of outs) {
+    const q = Dec.from(o.quantity);
+    const t0 = Date.parse(o.timestamp);
+    const d = orphans.find((x) => {
+      if (used.has(x.id) || x.asset !== o.asset || x.counterWalletId === o.walletId) return false;
+      const dt = Date.parse(x.timestamp) - t0;
+      const xq = Dec.from(x.quantity);
+      return dt >= -SKEW && dt <= windowHours * H && xq.lte(q.add("0.00000001")) && q.sub(xq).lte(Dec.max(q.mul("0.03"), Dec.from("0.00000001")));
+    });
+    if (d) { used.add(d.id); res.push({ out: o, deposit: d }); }
+  }
+  return res;
+}

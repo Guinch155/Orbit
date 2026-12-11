@@ -1,0 +1,30 @@
+# Diagnostic de lecture d'historique d'une adresse (lancé à la main, résultat dans le journal)
+name: Diagnostic historique
+
+on:
+  workflow_dispatch:
+    inputs:
+      network:
+        default: cosmoshub
+      address:
+        required: true
+      since:
+        default: ""
+      mode:
+        default: app
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - env:
+          DIAG_SINCE: ${{ inputs.since }}
+          DIAG_ARCHIVE: ${{ inputs.mode == 'archive' && '1' || '' }}
+        run: |
+          if [ "${{ inputs.mode }}" = "script" ]; then npx tsx "scripts/${{ inputs.network }}.mts" "${{ inputs.address }}"; elif [ "${{ inputs.mode }}" = "archtest" ]; then npx tsx scripts/diag-archtest.mts "${{ inputs.address }}"; elif [ "${{ inputs.mode }}" = "archives" ]; then npx tsx scripts/diag-archives.mts "${{ inputs.address }}"; elif [ "${{ inputs.mode }}" = "btc" ]; then npx tsx scripts/diag-btc.mts "${{ inputs.address }}"; elif [ "${{ inputs.mode }}" = "tx" ]; then npx tsx scripts/diag-tx.mts "cosmos1sk7h3cvpp0kdj63kczf0xmaf7k6ul8vut6dcxn" "${{ inputs.address }}"; elif [ "${{ inputs.mode }}" = "accounts" ]; then npx tsx scripts/diag-accounts.mts "${{ inputs.address }}"; elif [ "${{ inputs.mode }}" = "sources" ]; then npx tsx scripts/diag-sources.mts "${{ inputs.network }}" "${{ inputs.address }}"; elif [ "${{ inputs.mode }}" != "history" ]; then npx tsx scripts/diag-app.mts "${{ inputs.network }}" "${{ inputs.address }}" 4; else npx tsx scripts/diag-history.mts "${{ inputs.network }}" "${{ inputs.address }}"; fi

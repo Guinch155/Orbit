@@ -1,0 +1,354 @@
+import { orRecord } from "./errors";
+import { Dec } from "../core/decimal/decimal";
+import { computePortfolio } from "../core/index";
+import type { Transaction } from "../domain/types";
+import { isPerpPnl, perpPlatform, type PortfolioApp } from "./app";
+import { explorerTxUrl } from "./explorers";
+import { makeZip, type ZipEntry } from "./zip";
+import { yearBounds, yearEnd } from "../core/dates";
+import { ratesFor } from "../core/tax/france";
+import { PdfDoc } from "./pdf";
+
+/**
+ * DOSSIER DE JUSTIFICATIFS FISCAUX d'une année : ce que l'administration peut
+ * demander lors d'un contrôle, en un seul fichier ZIP. Tout est recalculé à
+ * partir des données d'Orbit ; les relevés d'origine sont joints tels quels.
+ */
+
+const STABLES = new Set(["usdc", "usdt", "dai", "fdusd", "busd", "eurc", "eure", "usde", "pyusd", "tusd", "usdp", "noble-usdc"]);
+const n2 = (d: Dec | null | undefined) => (d ? d.toFixed(2).replace(".", ",") : "");
+const nq = (d: Dec | string | null | undefined) => (d === null || d === undefined || d === "" ? "" : Dec.from(d).toString().replace(".", ","));
+const day = (iso: string) => new Date(iso).toLocaleString("fr-FR", { timeZone: "Europe/Paris" });
+/** CSV au format français (séparateur « ; », virgule décimale), avec BOM pour Excel. */
+const csv = (rows: (string | number)[][]) => "\uFEFF" + rows.map((r) => r.map((x) => `"${String(x).replace(/"/g, '""')}"`).join(";")).join("\r\n");
+/** Quantité lisible : au plus 6 chiffres significatifs, sans zéros inutiles (ex. 0,086300 → 0,0863). */
+const nice = (d: Dec | string | null | undefined) => {
+  if (d === null || d === undefined || d === "") return "";
+  const x = Number(Dec.from(d).toString());
+  const r = Math.abs(x) >= 1000 ? x.toFixed(2) : x.toPrecision(6);
+  return Number(r).toLocaleString("fr-FR", { maximumFractionDigits: 6 }).replace(/\u202f/g, " ");
+};
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+
+interface Gathered {
+  year: number;
+  report: Awaited<ReturnType<PortfolioApp["taxReport"]>>;
+  swaps: { date: string; out: string; in: string; value: Dec | null; where: string; stable: boolean }[];
+  fiat: { date: string; label: string; amount: Dec; cumul: Dec; where: string }[];
+  fiatCumul: Dec;
+  yearEnd: { token: string; where: string; qty: string; price: Dec | null; value: Dec | null }[];
+  yearEndTotal: Dec;
+  wallets: { name: string; kind: string; address: string; period: string }[];
+  perpMonths: { month: string; platform: string; usdc: string }[];
+  usdc: (d: Dec) => string;
+  anon: boolean;
+}
+
+export interface DossierOptions {
+  /**
+   * Adresses masquées : chaque adresse devient « Adresse n°k (réseau) », les
+   * hashes et liens d'explorateur sont retirés (un hash suffit à retrouver une
+   * adresse), les notes sont nettoyées, les relevés d'origine ne sont pas joints.
+   */
+  anonymize?: boolean;
+}
+/** Adresses (bech32 Cosmos, 0x EVM) et hashes de transaction dans un texte libre. */
+const ADDR_RE = /\b[a-z]{2,12}1[02-9ac-hj-np-z]{38,90}\b|\b0x[0-9a-fA-F]{40}\b/g;
+const HASH_RE = /\b(0x)?[0-9a-fA-F]{64}\b/g;
+export const scrub = (s: string) => s.replace(HASH_RE, "[hash masqué]").replace(ADDR_RE, "[adresse masquée]");
+
+/** Rapport PDF lisible : ce qu'il faut déclarer, puis les justificatifs, en langage simple. */
+function taxPdf(x: Gathered): Uint8Array {
+  const { year, report } = x;
+  const Y = String(year);
+  const eur = (d: Dec | null | undefined) => (d ? `${d.toFixed(2).replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, " ")} €` : "—");
+  const doc = new PdfDoc(`Orbit · dossier fiscal ${Y}${x.anon ? " · adresses masquées" : ""} · établi le ${new Date().toLocaleDateString("fr-FR")}`);
+  doc.h1(`Dossier fiscal ${Y} — cryptomonnaies`);
+  if (x.anon) doc.p("Version aux adresses masquées : tes adresses publiques sont remplacées par « Adresse n°… », sans hash ni lien d'explorateur. Tes wallets personnels (auto-garde) n'ont pas à être déclarés ; seuls tes comptes sur des plateformes le sont (3916-bis).", { size: 9, color: "#3b2f8f" });
+  doc.p(`Revenus ${Y}, à déclarer au printemps ${year + 1}. Document établi par Orbit à partir de tes adresses publiques et de tes relevés de plateformes. Il t'aide à déclarer et à justifier, mais ne remplace pas l'avis d'un professionnel.`, { color: "#555560" });
+
+  // ── En résumé ──
+  const taxable = report.lines.length;
+  const r = ratesFor(year);
+  const rateLabel = `${(Number(r.total.mul(1000).toFixed(0)) / 10).toLocaleString("fr-FR")} % (prélèvement forfaitaire unique : ${(Number(r.ir.mul(1000).toFixed(0)) / 10).toLocaleString("fr-FR")} % d'impôt + ${(Number(r.ps.mul(1000).toFixed(0)) / 10).toLocaleString("fr-FR")} % de prélèvements sociaux)`;
+  const summary = [
+    taxable
+      ? `Ventes imposables : ${taxable} cession${taxable > 1 ? "s" : ""}. Résultat net : ${eur(report.net)} — ${report.net.isNeg() ? "une moins-value (case 3BN)" : "une plus-value (case 3AN), imposée à " + rateLabel}.`
+      : "Ventes imposables : aucune. Tu n'as rien vendu contre des euros cette année : rien à reporter sur l'annexe 2086.",
+    `Échanges entre cryptos : ${x.swaps.length} (dont ${x.swaps.filter((r) => r.stable).length} vers des stablecoins). Ils ne sont PAS imposables : rien à déclarer pour eux.`,
+    report.exchanges.length ? `Comptes à déclarer (formulaire 3916-bis) : ${report.exchanges.map((e) => e.name).join(", ")}. Un formulaire par compte, même sans aucune vente.` : "Comptes à déclarer (3916-bis) : aucun.",
+    report.derivatives.events ? `Trading de contrats perpétuels : ${report.derivatives.net.isNeg() ? "perte" : "gain"} d'environ ${x.usdc(report.derivatives.net.abs())} USDC. Régime différent des ventes de cryptos : à vérifier avec un professionnel.` : "Trading de contrats perpétuels : aucun cette année.",
+    `Euros versés depuis le début (fin ${Y}) : ${eur(x.fiatCumul)}. C'est la base de ton prix d'acquisition.`,
+  ];
+  doc.box("En résumé", summary.map((l) => `•  ${l}`));
+
+  // ── Ce que tu dois reporter ──
+  doc.h2("Ce que tu dois reporter sur ta déclaration");
+  if (taxable) {
+    doc.p("1. Formulaire 2086 (annexe) : une colonne par vente, avec les montants du tableau « Tes ventes imposables » ci-dessous (cases 211 à 224).", { indent: 6 });
+    doc.p(`2. Déclaration de revenus (2042 C) : ${report.net.isNeg() ? `case 3BN, ${eur(report.net.abs())} de moins-value` : `case 3AN, ${eur(report.net)} de plus-value`}.`, { indent: 6 });
+  } else doc.p("Formulaire 2086 et cases 3AN / 3BN : rien à remplir pour cette année.", { indent: 6 });
+  doc.p(report.exchanges.length ? `${taxable ? "3" : "1"}. Formulaire 3916-bis : un par compte — ${report.exchanges.map((e) => e.name).join(", ")}. Indique le nom et l'adresse de la plateforme, et ton identifiant de compte.` : "Formulaire 3916-bis : aucun compte à déclarer.", { indent: 6 });
+  if (report.derivatives.events) doc.p("Produits dérivés (contrats perpétuels) : leur déclaration dépend de ta situation. Montre la page « Ton trading » à un professionnel.", { indent: 6 });
+
+  // ── Ventes imposables ──
+  doc.h2("Tes ventes imposables");
+  if (taxable) {
+    doc.table(
+      [{ title: "Date", width: 70 }, { title: "Prix de vente", width: 80, align: "right" }, { title: "Valeur de tout ton portefeuille", width: 110, align: "right" }, { title: "Prix d'acquisition", width: 90, align: "right" }, { title: "Plus ou moins-value", width: 95, align: "right" }],
+      report.lines.map((l) => [new Date(l.l211).toLocaleDateString("fr-FR"), eur(l.l213), eur(l.l212), eur(l.l223), eur(l.l224)]),
+      { totalRow: ["Total", "", "", "", eur(report.net)] },
+    );
+    doc.p("En France, la plus-value se calcule sur l'ensemble de ton portefeuille : prix de vente − (prix d'acquisition total × prix de vente ÷ valeur de tout ton portefeuille au moment de la vente).", { size: 8.5, color: "#666670" });
+  } else doc.p("Aucune vente contre des euros (ni achat d'un bien ou d'un service avec des cryptos) en " + Y + ".");
+
+  // ── Échanges non imposables ──
+  doc.h2("Tes échanges entre cryptos (non imposables)");
+  doc.p("Échanger une crypto contre une autre — y compris contre un stablecoin comme l'USDC ou l'USDT — n'est pas imposable en France (sursis d'imposition, article 150 VH bis du CGI). Ils sont listés ici pour le prouver en cas de contrôle.", { size: 9.5 });
+  if (x.swaps.length) doc.table(
+    [{ title: "Date", width: 70 }, { title: "Cédé", width: 120 }, { title: "Reçu", width: 120 }, { title: "Valeur", width: 70, align: "right" }, { title: "Où", width: 90 }],
+    x.swaps.map((r) => [r.date, r.out, r.in + (r.stable ? " *" : ""), eur(r.value), r.where]),
+  );
+  if (x.swaps.some((r) => r.stable)) doc.p("* reçu en stablecoin (USDC, USDT…) : échange entre cryptos, non imposable.", { size: 8.5, color: "#666670" });
+  else doc.p("Aucun échange cette année.");
+
+  // ── Euros versés ──
+  doc.h2("Les euros que tu as versés");
+  doc.p("Chaque achat payé en euros (frais compris) depuis le début. Leur total forme ton « prix d'acquisition » : c'est lui qui réduit l'impôt le jour où tu vends.", { size: 9.5 });
+  doc.table(
+    [{ title: "Date", width: 70 }, { title: "Opération", width: 150 }, { title: "Montant", width: 80, align: "right" }, { title: "Total versé", width: 85, align: "right" }, { title: "Plateforme", width: 85 }],
+    x.fiat.map((r) => [r.date, r.label, eur(r.amount), eur(r.cumul), r.where]),
+    { totalRow: ["", "Total versé", "", eur(x.fiatCumul), ""] },
+  );
+
+  // ── Soldes au 31/12 ──
+  doc.h2(`Ce que tu détenais au 31 décembre ${Y}`);
+  doc.table(
+    [{ title: "Token", width: 70 }, { title: "Où", width: 150 }, { title: "Quantité", width: 95, align: "right" }, { title: "Prix ce jour-là", width: 85, align: "right" }, { title: "Valeur", width: 85, align: "right" }],
+    x.yearEnd.map((r) => [r.token, r.where, r.qty, r.price ? eur(r.price) : "inconnu", eur(r.value)]),
+    { totalRow: ["Total", "", "", "", eur(x.yearEndTotal)] },
+  );
+
+  // ── Wallets et comptes ──
+  doc.h2("Tes wallets et comptes");
+  doc.table(
+    [{ title: "Nom", width: 95 }, { title: "Type", width: 110 }, { title: "Adresse publique", width: 170 }, { title: "Activité", width: 110 }],
+    x.wallets.map((w) => [w.name, w.kind, w.address || "—", w.period]),
+  );
+
+  // ── Produits dérivés ──
+  if (x.perpMonths.length) {
+    doc.h2("Ton trading de contrats perpétuels");
+    doc.p("Résultat de tes positions (gains et pertes, frais, financement), tel que calculé par chaque plateforme, regroupé par mois.", { size: 9.5 });
+    doc.table([{ title: "Mois", width: 90 }, { title: "Plateforme", width: 120 }, { title: "Résultat (USDC)", width: 110, align: "right" }], x.perpMonths.map((m) => [m.month, m.platform, m.usdc]));
+  }
+
+  // ── Méthode et lexique ──
+  doc.h2("Comment c'est calculé");
+  doc.p("Les données viennent directement des blockchains (lecture de tes adresses publiques) et des relevés de tes plateformes, joints au dossier complet tels qu'importés. Les valeurs en euros utilisent le cours du jour de chaque opération.", { size: 9.5 });
+  doc.p("Lexique — Cession : vente contre des euros, ou achat d'un bien ou d'un service avec des cryptos. Prix d'acquisition : total des euros versés. Stablecoin : crypto dont le cours suit le dollar ou l'euro (USDC, USDT…). Staking : rémunération reçue pour bloquer des cryptos ; reçue gratuitement, elle n'augmente pas ton prix d'acquisition.", { size: 9 });
+  return doc.render();
+}
+
+export async function buildTaxDossier(app: PortfolioApp, year: number, opts: DossierOptions = {}): Promise<{ name: string; zip: Uint8Array; pdf: Uint8Array; files: string[] }> {
+  const anon = !!opts.anonymize;
+  const Y = String(year);
+  const { start, end } = yearBounds(year);
+  const inYear = (t: { timestamp: string }) => t.timestamp >= start && t.timestamp < end;
+  const [report, all, wallets, d, settings] = await Promise.all([app.taxReport(year), app.activeTransactions(), app.repos.wallets.all(), app.dashboard(), app.settings()]);
+  const W = new Map(wallets.map((w) => [w.id, w]));
+  const sym = (a: string | null | undefined) => (a ? d.symbols.get(a) ?? a.toUpperCase() : "");
+  const wName = (id: string | null | undefined) => (id ? W.get(id)?.name ?? "" : "");
+  // version masquée : une étiquette neutre par adresse, stable dans tout le dossier
+  const alias = new Map(wallets.filter((w) => w.address).map((w, i) => [w.id, `Adresse n°${i + 1} (${w.network})`]));
+  const wAddr = (id: string | null | undefined) => (id ? (anon ? (W.get(id)?.address ? alias.get(id)! : "") : W.get(id)?.address ?? "") : "");
+  const hashOf = (t: Transaction) => (anon ? "" : t.txHash ?? "");
+  const noteOf = (t: Transaction) => { const n = (t.notes ?? "").replace(/\s+/g, " "); return anon ? scrub(n) : n; };
+  const net = (t: Transaction) => (t.source.startsWith("sync:") ? t.source.slice(5) : t.walletId ? W.get(t.walletId)?.network ?? "" : "");
+  const link = (t: Transaction) => (!anon && t.txHash && net(t) ? explorerTxUrl(net(t), t.txHash) ?? "" : "");
+  const origin = (t: Transaction) => t.source === "manual" ? "saisie manuelle" : t.source.startsWith("import:binance") ? "relevé Binance" : t.source.startsWith("import:swissborg") ? "relevé SwissBorg" : t.source.startsWith("import:ledger") ? "export Ledger Live" : t.source.startsWith("import:chain") ? "export d'adresse" : t.source.startsWith("import") ? "import" : t.source.startsWith("sync:") ? "blockchain (lecture directe)" : isPerpPnl(t) ? `résultat de trading (${perpPlatform(t)})` : t.source;
+  const files: ZipEntry[] = [];
+  const yearTx = all.filter(inYear);
+
+  // 02 · annexe 2086, ligne par ligne
+  files.push({ name: `02_annexe-2086-${Y}.csv`, data: await app.exportForm2086Csv(year) });
+
+  // 03 · toutes les cessions et tous les échanges de l'année, imposables ou non
+  const disposals = yearTx.filter((t) => t.type === "SELL" || t.type === "SWAP");
+  files.push({
+    name: `03_cessions-et-echanges-${Y}.csv`,
+    data: csv([
+      ["Date (heure de Paris)", "Nature", "Imposable (annexe 2086)", "Token cédé", "Quantité cédée", "Token reçu", "Quantité reçue", "Valeur en € au moment de l'opération", "Wallet / plateforme", "Adresse", "Hash", "Lien explorateur", "Source de la donnée"],
+      ...disposals.map((t) => {
+        const perp = isPerpPnl(t);
+        const toStable = t.type === "SWAP" && STABLES.has(t.counterAsset ?? "");
+        const nature = perp ? "Résultat de trading de produits dérivés" : t.type === "SELL" ? "Vente contre des euros" : toStable ? "Échange contre un stablecoin (crypto → crypto)" : "Échange crypto → crypto";
+        const taxable = perp ? "Non (produits dérivés, régime distinct)" : t.type === "SELL" ? "Oui" : "Non (sursis d'imposition, art. 150 VH bis)";
+        return [day(t.timestamp), nature, taxable, sym(t.asset), nq(t.quantity), t.type === "SWAP" ? sym(t.counterAsset) : t.type === "SELL" ? "EUR" : "", t.type === "SWAP" ? nq(t.counterQuantity) : t.type === "SELL" ? n2(t.fiatValue ? Dec.from(t.fiatValue) : null) : "", n2(t.fiatValue ? Dec.from(t.fiatValue) : null), wName(t.walletId), wAddr(t.walletId), hashOf(t), link(t), origin(t)];
+      }),
+    ]),
+  });
+
+  // 04 · journal complet de l'année, tous wallets confondus
+  files.push({
+    name: `04_journal-des-transactions-${Y}.csv`,
+    data: csv([
+      ["Date (heure de Paris)", "Type", "Token", "Quantité", "Token reçu (échange)", "Quantité reçue", "Valeur en €", "Frais", "Token des frais", "Wallet", "Réseau", "Adresse", "Vers / depuis (wallet)", "Hash", "Lien explorateur", "Source de la donnée", "Note"],
+      ...yearTx.map((t) => [day(t.timestamp), t.type, sym(t.asset), nq(t.quantity), sym(t.counterAsset), nq(t.counterQuantity), n2(t.fiatValue ? Dec.from(t.fiatValue) : null), nq(t.feeAmount), t.feeAsset ? (/^[A-Z]{3}$/.test(t.feeAsset) ? t.feeAsset : sym(t.feeAsset)) : "", wName(t.walletId), net(t), wAddr(t.walletId), wName(t.counterWalletId), hashOf(t), link(t), origin(t), noteOf(t)]),
+    ]),
+  });
+
+  // 05 · euros versés et récupérés depuis le début (base du prix total d'acquisition)
+  const fiat = all.filter((t) => t.timestamp < end && t.fiatValue && !isPerpPnl(t) && (t.type === "BUY" || t.type === "SELL") && (t.currency ?? "EUR") === "EUR");
+  let cum = Dec.ZERO;
+  files.push({
+    name: `05_versements-en-euros-jusqu-a-fin-${Y}.csv`,
+    data: csv([
+      ["Date (heure de Paris)", "Sens", "Montant en € (frais compris)", "Cumul versé net", "Token", "Quantité", "Plateforme", "Source de la donnée"],
+      ...fiat.map((t) => {
+        const fee = t.feeAsset === "EUR" && t.feeAmount ? Dec.from(t.feeAmount) : Dec.ZERO;
+        const v = t.type === "BUY" ? Dec.from(t.fiatValue!).add(fee) : Dec.from(t.fiatValue!).sub(fee).neg();
+        cum = cum.add(v);
+        return [day(t.timestamp), t.type === "BUY" ? "Achat (euros versés)" : "Vente (euros récupérés)", n2(v.abs()), n2(cum), sym(t.asset), nq(t.quantity), wName(t.walletId), origin(t)];
+      }),
+    ]),
+  });
+
+  // 06 · comptes ouverts auprès de plateformes (formulaire 3916-bis)
+  const accountRows = report.exchanges.map((e) => {
+    const own = all.filter((t) => t.walletId === e.id || t.counterWalletId === e.id).map((t) => t.timestamp).sort();
+    return [e.name, own[0] ? day(own[0]) : "", own[own.length - 1] ? day(own[own.length - 1]!) : "", own.filter((x) => x.startsWith(Y)).length, "à compléter (raison sociale et adresse de la plateforme)", "à compléter (identifiant de ton compte)"];
+  });
+  files.push({ name: `06_comptes-3916-bis-${Y}.csv`, data: csv([["Plateforme", "Première opération", "Dernière opération", `Opérations en ${Y}`, "Organisme gestionnaire", "Numéro / identifiant de compte"], ...accountRows]) });
+
+  // 07 · wallets et adresses (auto-garde et plateformes)
+  files.push({
+    name: "07_wallets-et-adresses.csv",
+    data: csv([
+      ["Nom", "Type", "Réseau", "Adresse publique", "Première activité connue", "Dernière activité connue", `Opérations en ${Y}`],
+      ...wallets.map((w) => {
+        const own = all.filter((t) => t.walletId === w.id || t.counterWalletId === w.id).map((t) => t.timestamp).sort();
+        return [w.name, w.address ? "Auto-garde (adresse publique)" : /ledger/i.test(w.name) ? "Auto-garde (Ledger)" : "Compte sur une plateforme", w.network, anon ? (w.address ? alias.get(w.id)! : "") : w.address ?? "", own[0] ? day(own[0]) : "", own[own.length - 1] ? day(own[own.length - 1]!) : "", own.filter((x) => x.startsWith(Y)).length];
+      }),
+    ]),
+  });
+
+  // 08 · soldes au 31 décembre, au prix de ce jour-là
+  const ye = yearEnd(year);
+  const ledger = computePortfolio(all.filter((t) => t.timestamp <= ye), new Map(), app.engineOpts(settings));
+  const yeRows: (string | number)[][] = [];
+  const yeData: { token: string; where: string; qty: Dec; price: Dec | null; value: Dec | null }[] = [];
+  let yeTotal = Dec.ZERO;
+  for (const p of ledger.positions.filter((x) => x.quantity.gt("0.000001"))) {
+    const pr = await app.repos.prices.nearest(p.asset, settings.currency, ye, 5 * 86400000).catch(orRecord("tax-dossier.ts:248", null));
+    for (const b of p.byWallet.filter((x) => x.quantity.gt("0.000001"))) {
+      const v = pr ? b.quantity.mul(pr.price) : null;
+      if (v) yeTotal = yeTotal.add(v);
+      const where = wName(b.walletId) || (b.walletId === "__unassigned__" ? "retiré d'une plateforme vers ton adresse" : "");
+      yeRows.push([sym(p.asset), where, nq(b.quantity), pr ? n2(Dec.from(pr.price)) : "prix inconnu", n2(v)]);
+      yeData.push({ token: sym(p.asset), where, qty: b.quantity, price: pr ? Dec.from(pr.price) : null, value: v });
+    }
+  }
+  files.push({ name: `08_soldes-au-31-12-${Y}.csv`, data: csv([["Token", "Wallet", "Quantité", `Prix au 31/12/${Y} (€)`, "Valeur (€)"], ...yeRows, ["", "", "", "Total", n2(yeTotal)]]) });
+
+  // 09 · produits dérivés (contrats perpétuels), jour par jour
+  const perps = yearTx.filter(isPerpPnl);
+  files.push({
+    name: `09_produits-derives-${Y}.csv`,
+    data: csv([["Date (heure de Paris)", "Plateforme", "Résultat (USDC)", "Détail", "Wallet"], ...perps.map((t) => [day(t.timestamp), perpPlatform(t), nq(t.type === "SELL" ? Dec.from(t.quantity).neg() : Dec.from(t.quantity)), noteOf(t), wName(t.walletId)])]),
+  });
+
+  // relevés d'origine, tels qu'importés
+  const imports = await app.repos.imports.all();
+  const originals: string[] = [];
+  for (const b of anon ? [] : imports.filter((x) => !x.undone_at)) {
+    const f = await app.getImportFile(b.id);
+    if (!f) continue;
+    const bin = atob(f.data);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const name = `releves/${f.name}`;
+    files.push({ name: originals.includes(name) ? `releves/${b.id}-${f.name}` : name, data: bytes });
+    originals.push(name);
+  }
+  const missingOriginals = anon ? 0 : imports.filter((x) => !x.undone_at).length - originals.length;
+
+  // 01 · récapitulatif lisible et imprimable
+  const derivNet = report.derivatives.net;
+  const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Récapitulatif fiscal ${Y}</title>
+<style>body{font:14px/1.5 system-ui,sans-serif;max-width:860px;margin:32px auto;color:#111;padding:0 16px}h1{font-size:22px}h2{font-size:16px;margin-top:28px;border-bottom:1px solid #ccc;padding-bottom:4px}table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid #ddd;padding:4px 6px;text-align:left}th{background:#f4f4f4}.r{text-align:right}.muted{color:#666;font-size:12px}@media print{body{margin:0}}</style></head><body>
+<h1>Récapitulatif fiscal ${Y} — actifs numériques</h1>
+<p class="muted">Établi par Orbit le ${new Date().toLocaleString("fr-FR")}. Document de travail : il ne remplace pas ta déclaration ni l'avis d'un professionnel.</p>
+<h2>Plus-values de cession (formulaire 2086, régime de l'article 150 VH bis)</h2>
+<p>${report.lines.length} cession${report.lines.length > 1 ? "s" : ""} imposable${report.lines.length > 1 ? "s" : ""} (vente contre des euros ou paiement d'un bien/service). Résultat net : <strong>${esc(n2(report.net))} €</strong> ${report.net.isNeg() ? "(moins-value, case 3BN)" : "(plus-value, case 3AN)"}.</p>
+${report.lines.length ? `<table><tr><th>Date</th><th class="r">Prix de cession</th><th class="r">Valeur globale du portefeuille</th><th class="r">Prix total d'acquisition net</th><th class="r">Plus ou moins-value</th></tr>${report.lines.map((l) => `<tr><td>${new Date(l.l211).toLocaleDateString("fr-FR")}</td><td class="r">${n2(l.l213)}</td><td class="r">${n2(l.l212)}</td><td class="r">${n2(l.l223)}</td><td class="r">${n2(l.l224)}</td></tr>`).join("")}</table>` : "<p>Aucune cession imposable cette année : rien à reporter sur l'annexe 2086.</p>"}
+<p class="muted">Les échanges entre actifs numériques, y compris contre des stablecoins, sont en sursis d'imposition : ils figurent dans le fichier 03 pour justification, sans être imposés.</p>
+<h2>Comptes d'actifs numériques ouverts à l'étranger (formulaire 3916-bis)</h2>
+${report.exchanges.length ? `<ul>${report.exchanges.map((e) => `<li>${esc(e.name)}</li>`).join("")}</ul><p class="muted">À compléter avec la raison sociale, l'adresse de chaque plateforme et ton identifiant de compte (fichier 06).</p>` : "<p>Aucun compte de plateforme utilisé.</p>"}
+<h2>Produits dérivés (contrats perpétuels)</h2>
+<p>${report.derivatives.events ? `${report.derivatives.events} jours de résultat · net ${derivNet.isNeg() ? "−" : "+"}${esc(n2(derivNet.abs()))} USDC (${report.derivatives.byPlatform.map((p) => `${esc(p.platform)} ${p.net.isNeg() ? "−" : "+"}${n2(p.net.abs())}`).join(" · ")}). Régime distinct des cessions d'actifs numériques : à vérifier avec un professionnel.` : "Aucun cette année."}</p>
+<h2>Méthode</h2>
+<p class="muted">Prix total d'acquisition : somme des euros réellement versés (fichier 05). Valeur globale du portefeuille : valeur de l'ensemble des actifs numériques détenus juste avant chaque cession, au cours du jour. Données lues directement sur les blockchains (adresses publiques) et dans les relevés des plateformes, joints tels qu'importés (dossier « releves »).</p>
+<h2>Contenu du dossier</h2>
+<table>${[["02", "Annexe 2086 ligne par ligne"], ["03", "Toutes les cessions et tous les échanges de l'année, imposables ou non"], ["04", "Journal complet des transactions de l'année, tous wallets confondus"], ["05", "Euros versés et récupérés depuis le début"], ["06", "Comptes de plateformes (3916-bis)"], ["07", "Wallets et adresses"], ["08", `Soldes au 31/12/${Y}`], ["09", "Produits dérivés, jour par jour"], ["releves/", `Relevés d'origine (${originals.length} fichier${originals.length > 1 ? "s" : ""})`]].map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join("")}</table>
+</body></html>`;
+  files.unshift({ name: `01_recapitulatif-fiscal-${Y}.html`, data: html });
+
+  files.push({
+    name: "LISEZMOI.txt",
+    data: [
+      `Dossier de justificatifs fiscaux ${Y} — établi par Orbit le ${new Date().toLocaleString("fr-FR")}`,
+      "",
+      `À LIRE EN PREMIER : Orbit-rapport-fiscal-${Y}.pdf — ce que tu dois déclarer, expliqué simplement.`,
+      ...(anon ? ["", "VERSION AUX ADRESSES MASQUÉES : adresses remplacées par « Adresse n°… », hashes et liens d'explorateur retirés,", "relevés d'origine non joints. Garde la version complète pour toi : c'est ta meilleure preuve en cas de contrôle."] : []),
+      "",
+      "Dans « donnees-detaillees » (tableaux pour un comptable ou en cas de demande de l'administration) :",
+      "01  Récapitulatif lisible : ouvre-le dans un navigateur, puis Imprimer > Enregistrer en PDF.",
+      "02  Annexe 2086, ligne par ligne (cases 211 à 224).",
+      "03  Toutes les cessions et tous les échanges de l'année, avec la colonne « Imposable ».",
+      "    Les échanges crypto → crypto (y compris vers des stablecoins) sont en sursis d'imposition.",
+      "04  Journal complet de l'année : date, type, quantités, valeur, frais, wallet, adresse, hash, lien explorateur.",
+      "05  Euros versés et récupérés depuis le début : base du prix total d'acquisition.",
+      "06  Comptes de plateformes à déclarer (3916-bis) : complète la raison sociale, l'adresse et ton identifiant.",
+      "07  Tes wallets et adresses publiques, avec leur période d'activité.",
+      `08  Tes soldes au 31/12/${Y}, au prix de ce jour-là.`,
+      "09  Produits dérivés (contrats perpétuels), résultat jour par jour.",
+      `releves/  Tes relevés d'origine, tels qu'importés (${originals.length} fichier(s)).`,
+      ...(missingOriginals > 0 ? [`          ${missingOriginals} relevé(s) importé(s) avec une ancienne version ne sont pas joints : Importer > Tes imports > « Joindre le fichier d'origine ».`] : []),
+      "",
+      "Fichiers CSV : séparateur « ; », virgule décimale (ouverture directe dans Excel ou LibreOffice).",
+      "Conserve ce dossier au moins jusqu'à la fin du délai de contrôle (en général 3 ans ; davantage en cas de compte étranger non déclaré).",
+    ].join("\r\n"),
+  });
+
+  // Données pour le PDF (mêmes chiffres que les tableaux)
+  const short = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" });
+  let cumP = Dec.ZERO;
+  const g: Gathered = {
+    year, report,
+    swaps: disposals.filter((t) => t.type === "SWAP").map((t) => ({ date: short(t.timestamp), out: `${nice(t.quantity)} ${sym(t.asset)}`, in: `${nice(t.counterQuantity)} ${sym(t.counterAsset)}`, value: t.fiatValue ? Dec.from(t.fiatValue) : null, where: wName(t.walletId) || "—", stable: STABLES.has(t.counterAsset ?? "") })),
+    fiat: fiat.map((t) => {
+      const fee = t.feeAsset === "EUR" && t.feeAmount ? Dec.from(t.feeAmount) : Dec.ZERO;
+      const v = t.type === "BUY" ? Dec.from(t.fiatValue!).add(fee) : Dec.from(t.fiatValue!).sub(fee).neg();
+      cumP = cumP.add(v);
+      return { date: short(t.timestamp), label: t.type === "BUY" ? `Achat de ${sym(t.asset)}` : `Vente de ${sym(t.asset)} (euros récupérés)`, amount: v, cumul: cumP, where: wName(t.walletId) || origin(t) };
+    }),
+    fiatCumul: cumP,
+    yearEnd: yeData.map((r) => ({ token: r.token, where: r.where, qty: nice(r.qty), price: r.price, value: r.value })),
+    yearEndTotal: yeTotal,
+    wallets: wallets.map((w) => {
+      const own = all.filter((t) => t.walletId === w.id || t.counterWalletId === w.id).map((t) => t.timestamp).sort();
+      return { name: w.name, kind: w.address ? "Adresse personnelle (auto-garde)" : /ledger/i.test(w.name) ? "Ledger (auto-garde)" : "Compte sur une plateforme", address: anon ? (w.address ? `masquée (${alias.get(w.id)})` : "") : w.address ?? "", period: own.length ? `${short(own[0]!)} -> ${short(own[own.length - 1]!)}` : "—" };
+    }),
+    perpMonths: [...perps.reduce((m, t) => { const k = `${t.timestamp.slice(0, 7)}|${perpPlatform(t)}`; m.set(k, (m.get(k) ?? Dec.ZERO).add(t.type === "SELL" ? Dec.from(t.quantity).neg() : Dec.from(t.quantity))); return m; }, new Map<string, Dec>())]
+      .sort().map(([k, v]) => ({ month: new Date(k.slice(0, 7) + "-15").toLocaleDateString("fr-FR", { month: "long", year: "numeric" }), platform: k.split("|")[1]!, usdc: (v.isNeg() ? "-" : "+") + v.abs().toFixed(2).replace(".", ",") })),
+    anon,
+    usdc: (d: Dec) => d.toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, " "),
+  };
+  const pdf = taxPdf(g);
+  // Le PDF en tête du dossier ; les tableaux détaillés rangés à part (pour un comptable)
+  const finalFiles: ZipEntry[] = [{ name: `Orbit-rapport-fiscal-${Y}.pdf`, data: pdf }, ...files.map((f) => (/^\d\d_/.test(f.name) ? { ...f, name: `donnees-detaillees/${f.name}` } : f))];
+  const suffix = anon ? "-adresses-masquees" : "";
+  if (anon) finalFiles[0] = { ...finalFiles[0]!, name: `Orbit-rapport-fiscal-${Y}${suffix}.pdf` };
+  return { name: `Orbit-dossier-fiscal-${Y}${suffix}.zip`, zip: makeZip(finalFiles), pdf, files: finalFiles.map((f) => f.name) };
+}

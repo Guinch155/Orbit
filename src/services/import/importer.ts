@@ -1,0 +1,579 @@
+import { Dec } from "../../core/decimal/decimal";
+import { TX_TYPES, type FiatCurrency, type Transaction, type TxType } from "../../domain/types";
+
+/**
+ * IMPORT EXCEL / CSV
+ *
+ * Indépendant du format : l'UI lit le fichier (SheetJS pour .xlsx, texte pour
+ * .csv) et fournit une grille de cellules. Ce module :
+ *  1. trouve la ligne d'en-tête (les fichiers perso ont souvent un titre avant) ;
+ *  2. propose un mapping colonnes → champs (synonymes FR/EN) ;
+ *  3. parse nombres (« 1 234,56 € ») et dates (JJ/MM/AAAA, ISO, série Excel) ;
+ *  4. produit un APERÇU ligne par ligne : erreurs, avertissements, doublons ;
+ *  5. ne crée les transactions qu'à la validation, rattachées à un lot
+ *     d'import annulable. Rien n'est jamais écrasé.
+ */
+
+export type Cell = string | number | boolean | Date | null | undefined;
+
+export const IMPORT_FIELDS = [
+  "date",
+  "type",
+  "asset",
+  "quantity",
+  "price",
+  "total",
+  "fee",
+  "feeAsset",
+  "wallet",
+  "counterAsset",
+  "counterQuantity",
+  "txHash",
+  "notes",
+] as const;
+export type ImportField = (typeof IMPORT_FIELDS)[number];
+export type ColumnMapping = Partial<Record<ImportField, number>>;
+
+export const FIELD_LABELS: Record<ImportField, string> = {
+  date: "Date",
+  type: "Type d'opération",
+  asset: "Actif (token)",
+  quantity: "Quantité",
+  price: "Prix unitaire",
+  total: "Montant total (investi / reçu)",
+  fee: "Frais",
+  feeAsset: "Devise des frais",
+  wallet: "Wallet / plateforme",
+  counterAsset: "Actif reçu (swap)",
+  counterQuantity: "Quantité reçue (swap)",
+  txHash: "Hash de transaction",
+  notes: "Notes",
+};
+
+const SYNONYMS: Record<ImportField, string[]> = {
+  date: ["date", "date d'achat", "date achat", "jour", "timestamp", "time", "datetime", "date operation", "date de l'operation", "heure", "temps", "utc time", "date utc", "horodatage"],
+  type: ["type", "operation", "opération", "nature", "sens", "transaction type", "kind", "type d'operation"],
+  asset: ["token", "actif", "asset", "crypto", "coin", "symbole", "symbol", "cryptomonnaie", "devise crypto", "ticker", "jeton"],
+  quantity: ["quantite", "quantité", "nombre de tokens", "nb tokens", "nombre", "qty", "quantity", "amount", "montant tokens", "tokens", "nb"],
+  price: ["prix", "prix d'achat", "prix achat", "prix unitaire", "cours", "price", "unit price", "prix au moment"],
+  total: ["montant investi", "investi", "montant", "total", "cout", "coût", "cost", "valeur", "montant eur", "montant €", "invested", "total eur", "somme"],
+  fee: ["frais", "fee", "fees", "commission"],
+  feeAsset: ["devise frais", "frais devise", "fee currency", "fee asset"],
+  wallet: ["wallet", "portefeuille", "plateforme", "exchange", "compte", "broker", "source"],
+  counterAsset: ["actif recu", "actif reçu", "received asset", "token recu", "vers"],
+  counterQuantity: ["quantite recue", "quantité reçue", "received quantity", "qte recue"],
+  txHash: ["hash", "tx hash", "txhash", "transaction id", "txid", "id de transaction", "hash de transaction", "id transaction"],
+  notes: ["notes", "note", "commentaire", "commentaires", "remarque", "description"],
+};
+
+/** Colonnes calculées d'un tableur perso : jamais importées comme données. */
+const COMPUTED_HINTS = [
+  "prix moyen",
+  "pru",
+  "pmp",
+  "valeur actuelle",
+  "prix actuel",
+  "cours actuel",
+  "plus-value",
+  "plus value",
+  "benefice",
+  "bénéfice",
+  "perte",
+  "p&l",
+  "pnl",
+  "performance",
+  "%",
+  "rendement",
+  "roi",
+];
+
+const TYPE_WORDS: Array<[RegExp, TxType]> = [
+  [/^(achat|buy|purchase|acquisition|achat cb|dca)/i, "BUY"],
+  [/^(vente|sell|sale|cession)/i, "SELL"],
+  [/(staking|stake reward|reward|récompense|recompense|rewards|intérêts|interets|interest)/i, "STAKING_REWARD"],
+  [/airdrop/i, "AIRDROP"],
+  [/(swap|échange|echange|conversion|convert)/i, "SWAP"],
+  [/(transfert interne|internal)/i, "INTERNAL_TRANSFER"],
+  [/(dépôt|depot|deposit|réception|reception|receive)/i, "DEPOSIT"],
+  [/(retrait|withdraw|envoi|send)/i, "WITHDRAWAL"],
+  [/(frais|fee)/i, "FEE"],
+  [/(délégation|delegation|delegate)/i, "DELEGATE"],
+];
+
+const norm = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[\u2019\u2018`´]/g, "'")
+    .replace(/\((?:€|eur|euros?|\$|usd|%)\)|€/g, " ")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[_\-.:()]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+// ─────────────────────────── CSV ─────────────────────────────────────────
+
+export function parseCsv(text: string): string[][] {
+  const t = text.replace(/^\uFEFF/, "");
+  const firstLine = t.split(/\r?\n/, 1)[0] ?? "";
+  const counts = [";", ",", "\t"].map((d) => [d, firstLine.split(d).length] as const);
+  const delim = counts.sort((a, b) => b[1] - a[1])[0]![0];
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let q = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i]!;
+    if (q) {
+      if (c === '"') {
+        if (t[i + 1] === '"') (cell += '"'), i++;
+        else q = false;
+      } else cell += c;
+    } else if (c === '"') q = true;
+    else if (c === delim) row.push(cell), (cell = "");
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && t[i + 1] === "\n") i++;
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = "";
+    } else cell += c;
+  }
+  if (cell !== "" || row.length) row.push(cell), rows.push(row);
+  // Les lignes vides sont conservées : les numéros de ligne de l'aperçu
+  // correspondent ainsi exactement à ceux du fichier ouvert dans Excel.
+  while (rows.length && rows[rows.length - 1]!.every((c) => c.trim() === "")) rows.pop();
+  return rows;
+}
+
+// ─────────────────────────── Nombres & dates ────────────────────────────
+
+export type DecimalSep = "," | ".";
+
+export function detectDecimalSeparator(values: Cell[]): DecimalSep {
+  let comma = 0,
+    dot = 0;
+  for (const v of values) {
+    if (typeof v !== "string") continue;
+    const s = v.replace(/\s|\u00a0|\u202f/g, "");
+    if (/\d,\d{1,2}$|\d,\d{4,}$/.test(s) || /\.\d{3},\d/.test(s)) comma++;
+    if (/\d\.\d{1,2}$|\d\.\d{4,}$/.test(s) || /,\d{3}\.\d/.test(s)) dot++;
+  }
+  return comma > dot ? "," : ".";
+}
+
+export function parseNumber(v: Cell, sep: DecimalSep): Dec | null {
+  if (v === null || v === undefined || v === "") return null;
+  if (typeof v === "number") return Number.isFinite(v) ? Dec.from(v) : null;
+  if (typeof v !== "string") return null;
+  let s = v.replace(/[\s\u00a0\u202f€$£]|eur|usd|EUR|USD/g, "");
+  if (s === "" || s === "-") return null;
+  let neg = false;
+  if (/^\(.*\)$/.test(s)) (neg = true), (s = s.slice(1, -1));
+  if (sep === ",") s = s.replace(/\./g, "").replace(",", ".");
+  else s = s.replace(/,/g, "");
+  const d = Dec.tryFrom(s);
+  return d && neg ? d.neg() : d;
+}
+
+/** Série Excel (jours depuis 1899-12-30) ou texte → ISO UTC. */
+export function parseDate(v: Cell): string | null {
+  if (v === null || v === undefined || v === "") return null;
+  if (v instanceof Date) return isNaN(v.getTime()) ? null : v.toISOString();
+  if (typeof v === "number") {
+    if (v < 20000 || v > 80000) return null;
+    return new Date(Date.UTC(1899, 11, 30) + Math.round(v * 86400000)).toISOString();
+  }
+  if (typeof v !== "string") return null;
+  const s = v.trim();
+  let m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(s);
+  if (m) {
+    const y = m[3]!.length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+    const d = new Date(Date.UTC(y, Number(m[2]) - 1, Number(m[1]), Number(m[4] ?? 12), Number(m[5] ?? 0), Number(m[6] ?? 0)));
+    return d.getUTCMonth() === Number(m[2]) - 1 ? d.toISOString() : null;
+  }
+  m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(s);
+  if (m) {
+    if (/[zZ]|[+-]\d{2}:?\d{2}$/.test(s)) {
+      const d = new Date(s);
+      return isNaN(d.getTime()) ? null : d.toISOString();
+    }
+    return new Date(Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, Number(m[4] ?? 12), Number(m[5] ?? 0), Number(m[6] ?? 0))).toISOString();
+  }
+  return null;
+}
+
+export function parseType(v: Cell, fallback: TxType): TxType | null {
+  if (v === null || v === undefined || v === "") return fallback;
+  const s = String(v).trim();
+  if ((TX_TYPES as readonly string[]).includes(s.toUpperCase())) return s.toUpperCase() as TxType;
+  for (const [re, t] of TYPE_WORDS) if (re.test(s)) return t;
+  return null;
+}
+
+// ─────────────────────────── En-tête & mapping ──────────────────────────
+
+export function findHeaderRow(grid: Cell[][]): number {
+  let best = 0,
+    bestScore = -1;
+  for (let i = 0; i < Math.min(grid.length, 25); i++) {
+    const score = grid[i]!.reduce<number>((acc, c) => acc + (typeof c === "string" && guessField(c) ? 1 : 0), 0);
+    if (score > bestScore) (best = i), (bestScore = score);
+  }
+  return best;
+}
+
+const UPDATE_DATE = /mise a jour|maj|updated|derniere actualisation/;
+
+function guessField(header: string): ImportField | null {
+  const h = norm(header);
+  if (!h || UPDATE_DATE.test(h)) return null;
+  if (COMPUTED_HINTS.some((k) => h.includes(norm(k)))) return null;
+  for (const f of IMPORT_FIELDS) if (SYNONYMS[f].some((s) => h === norm(s))) return f;
+  // Ensuite, des MOTS entiers (« id de transaction » ne contient pas le mot « action »)
+  const words = ` ${h.replace(/[^a-z0-9]+/g, " ").trim()} `;
+  for (const f of IMPORT_FIELDS) if (SYNONYMS[f].some((s) => norm(s).length > 3 && words.includes(` ${norm(s).replace(/[^a-z0-9]+/g, " ").trim()} `))) return f;
+  return null;
+}
+
+export function suggestMapping(headers: Cell[]): { mapping: ColumnMapping; ignored: number[] } {
+  const mapping: ColumnMapping = {};
+  const ignored: number[] = [];
+  headers.forEach((h, i) => {
+    const f = typeof h === "string" ? guessField(h) : null;
+    if (f && mapping[f] === undefined) mapping[f] = i;
+    else ignored.push(i);
+  });
+  return { mapping, ignored };
+}
+
+// ─────────────────────────── Aperçu ─────────────────────────────────────
+
+export interface ImportOptions {
+  currency: FiatCurrency;
+  defaultType: TxType;
+  defaultWalletId: string | null;
+  /** nom de wallet/plateforme dans le fichier → walletId */
+  walletAliases?: Record<string, string>;
+  /** symbole du fichier → id d'actif (sinon symbole en minuscules) */
+  assetAliases?: Record<string, string>;
+  decimalSeparator?: DecimalSep;
+}
+
+export interface PreviewRow {
+  line: number; // numéro de ligne dans le fichier (1-based)
+  tx: Transaction | null;
+  errors: string[];
+  warnings: string[];
+  duplicate: boolean;
+  skipped: boolean;
+}
+
+export interface ImportPreview {
+  headerRow: number;
+  rows: PreviewRow[];
+  stats: { detected: number; valid: number; warnings: number; errors: number; duplicates: number; skipped: number };
+  decimalSeparator: DecimalSep;
+}
+
+export const fingerprint = (t: Pick<Transaction, "timestamp" | "asset" | "quantity" | "type">) =>
+  `${t.timestamp.slice(0, 10)}|${t.asset}|${Dec.from(t.quantity).toFixed(8)}|${t.type}`;
+
+export function buildPreview(
+  grid: Cell[][],
+  mapping: ColumnMapping,
+  opts: ImportOptions,
+  headerRow = findHeaderRow(grid),
+  existing: ReadonlySet<string> = new Set(),
+  batchId = "preview",
+): ImportPreview {
+  const dataRows = grid.slice(headerRow + 1);
+  const numericCols = (["quantity", "price", "total", "fee", "counterQuantity"] as const)
+    .map((f) => mapping[f])
+    .filter((x): x is number => x !== undefined);
+  const sep = opts.decimalSeparator ?? detectDecimalSeparator(dataRows.flatMap((r) => numericCols.map((c) => r[c])));
+  const get = (r: Cell[], f: ImportField) => (mapping[f] === undefined ? undefined : r[mapping[f]!]);
+  const seen = new Set<string>();
+  const rows: PreviewRow[] = [];
+
+  dataRows.forEach((r, k) => {
+    const line = headerRow + 2 + k;
+    const errors: string[] = [];
+    const warnings: string[] = [];
+    const rawDate = get(r, "date");
+    const rawAsset = get(r, "asset");
+    const empty = (c: Cell) => c === undefined || c === null || String(c).trim() === "";
+    const timestamp = parseDate(rawDate);
+    if (empty(rawAsset) && (empty(rawDate) || !timestamp)) {
+      rows.push({ line, tx: null, errors, warnings: ["Ligne sans actif ignorée (total, sous-titre, ligne vide…)"], duplicate: false, skipped: true });
+      return;
+    }
+    const num = (f: ImportField, label: string) => {
+      const raw = get(r, f);
+      const v = parseNumber(raw, sep);
+      if (!v && !empty(raw)) errors.push(`${label} illisible : « ${String(raw)} »`);
+      return v;
+    };
+    if (!timestamp) errors.push(`Date illisible : « ${String(rawDate ?? "")} »`);
+    const symbol = String(rawAsset ?? "").trim();
+    if (!symbol) errors.push("Actif manquant");
+    const asset = opts.assetAliases?.[symbol] ?? symbol.toLowerCase();
+
+    let qty = parseNumber(get(r, "quantity"), sep);
+    if (!qty) errors.push(`Quantité illisible : « ${String(get(r, "quantity") ?? "")} »`);
+    let type = parseType(get(r, "type"), opts.defaultType);
+    if (!type) {
+      errors.push(`Type inconnu : « ${String(get(r, "type"))} »`);
+      type = "OTHER";
+    }
+    if (qty?.isNeg()) {
+      if (type === "BUY" && mapping.type === undefined) {
+        type = "SELL";
+        warnings.push("Quantité négative interprétée comme une vente");
+      }
+      qty = qty.abs();
+    }
+    const price = num("price", "Prix")?.abs() ?? null;
+    let total = num("total", "Montant")?.abs() ?? null;
+    if (qty && price && total && qty.isPos()) {
+      const implied = qty.mul(price);
+      const gap = implied.sub(total).abs().div(Dec.max(total, Dec.from("0.01")));
+      if (gap.gt("0.02")) warnings.push(`Incohérence : ${qty} × ${price} = ${implied.toFixed(2)} ≠ montant ${total.toFixed(2)} (montant retenu)`);
+    }
+    if (!total && qty && price) total = qty.mul(price);
+    if (type === "BUY" && !total) warnings.push("Achat sans prix ni montant : cost basis inconnu");
+    if (type === "STAKING_REWARD" && !total) warnings.push("Reward sans prix : il sera recherché automatiquement");
+
+    const fee = num("fee", "Frais")?.abs() ?? null;
+    const feeAssetRaw = String(get(r, "feeAsset") ?? "").trim();
+    const walletName = String(get(r, "wallet") ?? "").trim();
+    const walletId = (walletName && opts.walletAliases?.[walletName]) || opts.defaultWalletId;
+    const counterSym = String(get(r, "counterAsset") ?? "").trim();
+    const counterQty = num("counterQuantity", "Quantité reçue");
+    if (type === "SWAP" && (!counterSym || !counterQty)) errors.push("Swap sans actif/quantité reçus");
+
+    if (errors.length || !timestamp || !qty) {
+      rows.push({ line, tx: null, errors, warnings, duplicate: false, skipped: false });
+      return;
+    }
+    const t: Transaction = {
+      id: `imp:${batchId}:${line}`,
+      walletId,
+      timestamp,
+      type,
+      asset,
+      quantity: qty.toString(),
+      priceAtTransaction: price?.toString() ?? null,
+      fiatValue: total?.toString() ?? null,
+      currency: opts.currency,
+      counterAsset: counterSym ? (opts.assetAliases?.[counterSym] ?? counterSym.toLowerCase()) : null,
+      counterQuantity: counterQty?.toString() ?? null,
+      feeAsset: fee ? (feeAssetRaw ? (feeAssetRaw.length === 3 && feeAssetRaw === feeAssetRaw.toUpperCase() ? feeAssetRaw : feeAssetRaw.toLowerCase()) : opts.currency) : null,
+      feeAmount: fee?.toString() ?? null,
+      feeKind: fee ? "TRADING" : null,
+      txHash: (get(r, "txHash") as string) || null,
+      source: `import:${batchId}`,
+      externalId: `line:${line}`,
+      status: "OK",
+      notes: [String(get(r, "notes") ?? "").trim(), walletName && !opts.walletAliases?.[walletName] ? `Plateforme : ${walletName}` : ""]
+        .filter(Boolean)
+        .join(" — ") || null,
+      importBatchId: batchId,
+    };
+    const fp = fingerprint(t);
+    const duplicate = existing.has(fp) || seen.has(fp);
+    if (duplicate) warnings.push(existing.has(fp) ? "Doublon probable d'une transaction déjà présente" : "Doublon dans le fichier");
+    seen.add(fp);
+    rows.push({ line, tx: t, errors, warnings, duplicate, skipped: false });
+  });
+
+  const stats = {
+    detected: rows.filter((r) => !r.skipped).length,
+    valid: rows.filter((r) => r.tx && !r.duplicate).length,
+    warnings: rows.filter((r) => r.warnings.length && !r.skipped).length,
+    errors: rows.filter((r) => r.errors.length).length,
+    duplicates: rows.filter((r) => r.duplicate).length,
+    skipped: rows.filter((r) => r.skipped).length,
+  };
+  return { headerRow, rows, stats, decimalSeparator: sep };
+}
+
+/** Transactions à insérer : valides, non dupliquées (sauf choix contraire). */
+export function transactionsToImport(p: ImportPreview, includeDuplicates = false): Transaction[] {
+  return p.rows.filter((r) => r.tx && (includeDuplicates || !r.duplicate)).map((r) => r.tx!);
+}
+
+// ═══════════════════════════ IMPORT D'UN TABLEAU DE POSITIONS ═══════════════
+//
+// Beaucoup de tableurs perso ne contiennent pas de journal daté mais un
+// instantané : une ligne par actif avec quantité et prix de revient (PRU).
+// On le convertit en « soldes d'ouverture » (type DEPOSIT, cost basis =
+// quantité × PRU) à une date choisie. Les synchronisations de wallets
+// ignorent ensuite tout ce qui précède cette date (setting history_start),
+// sinon l'historique on-chain serait compté une seconde fois.
+
+/** Noms complets fréquents → identifiant d'actif. */
+export const ASSET_NAME_ALIASES: Record<string, string> = {
+  bitcoin: "btc",
+  ethereum: "eth",
+  ether: "eth",
+  steth: "steth",
+  "lido staked ether": "steth",
+  cosmos: "atom",
+  "cosmos hub": "atom",
+  osmosis: "osmo",
+  celestia: "tia",
+  stride: "strd",
+  neutron: "ntrn",
+  akash: "akt",
+  chainlink: "link",
+  "theta network": "theta",
+  atomone: "atone",
+  "atom one": "atone",
+  elys: "elys",
+  dydx: "dydx",
+  usdc: "usdc",
+};
+export const assetIdFor = (name: string, aliases: Record<string, string> = {}) => {
+  const raw = name.trim();
+  if (aliases[raw]) return aliases[raw]!;
+  const k = norm(raw);
+  return ASSET_NAME_ALIASES[k] ?? k.replace(/\s+/g, "");
+};
+
+const SNAPSHOT_SYNONYMS = {
+  asset: [...SYNONYMS.asset, "nom de la crypto", "nom", "actif"],
+  quantity: [...SYNONYMS.quantity, "nombre d'actifs", "nombre d actifs", "nombre d'actions", "detention", "solde"],
+  avgCost: ["prix unitaire moyen", "prix de revient", "pru", "pmp", "pum", "prix moyen", "prix moyen d'achat", "cout moyen", "average cost"],
+  cost: ["valeur cumulee par actif", "investissement initial", "cout total", "montant investi", "investi", "cost basis"],
+} as const;
+
+export interface SnapshotMapping {
+  asset?: number;
+  quantity?: number;
+  avgCost?: number;
+  cost?: number;
+}
+
+/** Vrai si l'en-tête ressemble à un tableau de positions (pas de date, un PRU). */
+export function detectSnapshot(headers: Cell[]): SnapshotMapping | null {
+  const m: SnapshotMapping = {};
+  let hasDate = false;
+  headers.forEach((h, i) => {
+    if (typeof h !== "string") return;
+    const n = norm(h);
+    if (!UPDATE_DATE.test(n) && SYNONYMS.date.some((s) => n === norm(s) || (norm(s).length > 3 && n.startsWith(norm(s))))) hasDate = true;
+    for (const f of ["avgCost", "cost", "asset", "quantity"] as const) {
+      if (m[f] === undefined && SNAPSHOT_SYNONYMS[f].some((s) => n === norm(s))) {
+        m[f] = i;
+        return;
+      }
+    }
+  });
+  return !hasDate && m.asset !== undefined && m.quantity !== undefined && (m.avgCost !== undefined || m.cost !== undefined) ? m : null;
+}
+
+export interface SnapshotOptions {
+  date: string; // ISO — date à laquelle le tableau était à jour
+  currency: FiatCurrency;
+  walletId: string | null;
+  assetAliases?: Record<string, string>;
+  /** Coût total à utiliser pour un actif à la place de quantité × PRU (ex. calcul exact). */
+  costOverrides?: Record<string, string>;
+  decimalSeparator?: DecimalSep;
+}
+
+export interface SnapshotRow {
+  line: number;
+  name: string;
+  assetId: string | null;
+  quantity: Dec | null;
+  avgCost: Dec | null;
+  cost: Dec | null;
+  tx: Transaction | null;
+  notes: string[];
+  status: "import" | "closed" | "skipped" | "error";
+}
+
+export function buildSnapshotPreview(grid: Cell[][], headerRow: number, m: SnapshotMapping, o: SnapshotOptions, batchId = "preview") {
+  const rows: SnapshotRow[] = [];
+  const numCols = [m.quantity, m.avgCost, m.cost].filter((x): x is number => x !== undefined);
+  const sep = o.decimalSeparator ?? detectDecimalSeparator(grid.slice(headerRow + 1).flatMap((r) => numCols.map((c) => r[c])));
+  grid.slice(headerRow + 1).forEach((r, k) => {
+    const line = headerRow + 2 + k;
+    const name = String(r[m.asset!] ?? "").trim();
+    const quantity = parseNumber(r[m.quantity!], sep);
+    const avgCost = m.avgCost !== undefined ? parseNumber(r[m.avgCost], sep) : null;
+    const costCol = m.cost !== undefined ? parseNumber(r[m.cost], sep) : null;
+    // Ligne de total, note libre, ligne vide : pas une position
+    if (!name || quantity === null || name.length > 40 || /^total/i.test(name)) {
+      if (name) rows.push({ line, name, assetId: null, quantity, avgCost, cost: null, tx: null, notes: ["Ligne ignorée (total ou note)"], status: "skipped" });
+      return;
+    }
+    const assetId = assetIdFor(name, o.assetAliases);
+    const notes: string[] = [];
+    if (quantity.isZero()) {
+      rows.push({ line, name, assetId, quantity, avgCost, cost: null, tx: null, notes: ["Position soldée : non importée (son P&L réalisé n'est pas dans le fichier)"], status: "closed" });
+      return;
+    }
+    if (quantity.isNeg()) {
+      rows.push({ line, name, assetId, quantity, avgCost, cost: null, tx: null, notes: ["Quantité négative"], status: "error" });
+      return;
+    }
+    let cost: Dec | null = null;
+    const override = o.costOverrides?.[assetId];
+    if (override) {
+      cost = Dec.from(override);
+      notes.push(`Coût exact utilisé (${cost.toFixed(2)})`);
+    } else if (avgCost) cost = quantity.mul(avgCost);
+    else if (costCol) cost = costCol;
+    if (cost && costCol && !override && cost.sub(costCol).abs().gt("0.01")) notes.push(`Quantité × PRU = ${cost.toFixed(2)} ≠ coût indiqué ${costCol.toFixed(2)}`);
+    if (!cost) notes.push("Coût inconnu : cost basis 0 provisoire");
+    const tx: Transaction = {
+      id: `snap:${batchId}:${line}`,
+      walletId: o.walletId,
+      timestamp: o.date,
+      type: "DEPOSIT",
+      asset: assetId,
+      quantity: quantity.toString(),
+      costBasisOverride: (cost ?? Dec.ZERO).toString(),
+      fiatValue: null,
+      currency: o.currency,
+      source: `import:${batchId}`,
+      externalId: `snapshot:${assetId}`,
+      status: cost ? "OK" : "NEEDS_REVIEW",
+      reviewReason: cost ? null : "Solde d'ouverture sans coût d'acquisition",
+      notes: `Solde d'ouverture importé (${name}, PRU ${avgCost?.toString() ?? "?"})`,
+      importBatchId: batchId,
+    };
+    rows.push({ line, name, assetId, quantity, avgCost, cost, tx, notes, status: "import" });
+  });
+  return {
+    rows,
+    transactions: rows.filter((r) => r.tx).map((r) => r.tx!),
+    totalCost: Dec.sum(rows.filter((r) => r.cost).map((r) => r.cost!)),
+    decimalSeparator: sep,
+  };
+}
+
+
+/**
+ * Exports PARTIELS de Binance (dépôts, retraits, trades, conversions, achats
+ * par carte) : ils ne contiennent qu'une partie de l'historique, déjà présente
+ * dans le relevé complet « Historique des transactions ». Les importer en plus
+ * compterait ces opérations deux fois.
+ */
+export function detectBinancePartialExport(headers: Cell[], fileName = ""): { kind: string } | null {
+  const h = headers.map((x) => norm(String(x ?? "")));
+  const has = (...alts: string[]) => h.some((x) => alts.some((a) => x === a || x.startsWith(a)));
+  const f = norm(fileName);
+  const binance = /binance/.test(f);
+  // historique des dépôts / retraits : jeton + réseau + adresse + txid
+  if (has("coin", "jeton", "crypto") && has("network", "reseau") && has("txid", "id de transaction", "transaction id") && (has("address", "adresse") || binance)) {
+    return { kind: /retrait|withdraw/.test(f) ? "retraits" : /depot|deposit/.test(f) ? "dépôts" : "dépôts ou retraits" };
+  }
+  if (has("pair", "paire") && has("side", "sens", "type") && has("executed", "execute", "filled", "rempli")) return { kind: "trades (Spot)" };
+  if (binance && has("from", "de") && has("to", "vers") && (has("wallet", "portefeuille") || /convert|conversion/.test(f))) return { kind: "conversions (Convert)" };
+  if (binance && /buy|achat|card|carte|fiat/.test(f) && has("method", "methode", "moyen de paiement", "payment method")) return { kind: "achats par carte" };
+  return null;
+}

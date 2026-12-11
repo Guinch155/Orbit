@@ -1,0 +1,2 @@
+La clé de signature Android d'Orbit n'est pas dans le code : le build la lit dans le secret GitHub ANDROID_DEBUG_KEYSTORE_B64.
+Pour construire ton propre APK, génère ta propre clé (keytool) et place-la dans ~/.android/debug.keystore.

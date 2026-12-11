@@ -1,0 +1,167 @@
+import { isAaveSupply } from "./aave";
+import { Dec } from "./decimal/decimal";
+import type { Transaction } from "../domain/types";
+import { monthKey, monthStart } from "./dates";
+
+/** Solde d'un token sur un wallet, tel que lu sur la chaîne. */
+export interface StakingBalance {
+  wallet_id: string;
+  asset_id: string;
+  liquid: string;
+  staked: string;
+  unbonding: string;
+  pending_rewards: string | null;
+}
+
+/**
+ * REVENUS DE STAKING — uniquement les rewards réels (datés), à leur valeur le jour de la
+ * réception : par mois, par année, sur 12 mois ; rendement mesuré par token (seulement sur
+ * les wallets où le token est staké, et seulement s'il y a assez de données).
+ */
+export function aggregateStakingIncome(input: { transactions: readonly Transaction[]; balances: readonly StakingBalance[]; now: number; rebasing: ReadonlySet<string> }) {
+const { balances, rebasing } = input;
+const rewards = input.transactions.filter((t) => t.type === "STAKING_REWARD" && t.source !== "adjust");
+const now = new Date(input.now);
+  const thisMonth = monthKey(now);
+  const prev = monthStart(now, -1);
+  const yearAgo = input.now - 365 * 86400000;
+  const months = new Map<string, Dec>();
+  const years = new Map<string, Dec>();
+  // Quantité qui travaille aujourd'hui, wallet par wallet (stakée, en retour, ou token qui grossit tout seul)
+  const stakedIn = new Map<string, Map<string, Dec>>(); // token → wallet → quantité
+  for (const b of balances) {
+    const q = rebasing.has(b.asset_id) ? Dec.from(b.liquid).add(b.staked) : Dec.from(b.staked).add(b.unbonding);
+    if (!q.isPos()) continue;
+    const m = stakedIn.get(b.asset_id) ?? new Map<string, Dec>();
+    m.set(b.wallet_id, (m.get(b.wallet_id) ?? Dec.ZERO).add(q));
+    stakedIn.set(b.asset_id, m);
+  }
+  const per = new Map<string, { qty12: Dec; value12: Dec; qtyAll: Dec; valueAll: Dec; count: number; first12: number | null; last12: number | null; n12: number; aprQty: Dec; aprWallets: Set<string> }>();
+  let unpriced = 0, monthCount = 0, monthUnpriced = 0;
+  for (const t of rewards) {
+    const v = t.fiatValue ? Dec.from(t.fiatValue) : null;
+    if (!v) unpriced++;
+    const k = monthKey(t.timestamp);
+    if (k === thisMonth) { monthCount++; if (!v) monthUnpriced++; }
+    if (v) {
+      months.set(k, (months.get(k) ?? Dec.ZERO).add(v));
+      years.set(k.slice(0, 4), (years.get(k.slice(0, 4)) ?? Dec.ZERO).add(v));
+    }
+    const r = per.get(t.asset) ?? { qty12: Dec.ZERO, value12: Dec.ZERO, qtyAll: Dec.ZERO, valueAll: Dec.ZERO, count: 0, first12: null, last12: null, n12: 0, aprQty: Dec.ZERO, aprWallets: new Set<string>() };
+    const q = Dec.from(t.quantity);
+    r.qtyAll = r.qtyAll.add(q);
+    r.valueAll = r.valueAll.add(v ?? Dec.ZERO);
+    r.count++;
+    if (Date.parse(t.timestamp) >= yearAgo) {
+      // Rendement : seulement les rewards reçus par un wallet où ce token est réellement staké
+      // (pas un reward Binance comparé à des stETH sur un Ledger, par exemple)
+      if (t.walletId && stakedIn.get(t.asset)?.has(t.walletId)) {
+        const ms = Date.parse(t.timestamp);
+        if (r.first12 === null || ms < r.first12) r.first12 = ms;
+        if (r.last12 === null || ms > r.last12) r.last12 = ms;
+        r.n12++;
+        r.aprQty = r.aprQty.add(q);
+        r.aprWallets.add(t.walletId);
+      }
+      r.qty12 = r.qty12.add(q);
+      r.value12 = r.value12.add(v ?? Dec.ZERO);
+    }
+    per.set(t.asset, r);
+  }
+  // Quantité qui travaille aujourd'hui (stakée, en retour, ou token qui grossit tout seul)
+  const base = new Map<string, Dec>();
+  for (const b of balances) {
+    const q = rebasing.has(b.asset_id) ? Dec.from(b.liquid).add(b.staked) : Dec.from(b.staked).add(b.unbonding);
+    if (q.isPos()) base.set(b.asset_id, (base.get(b.asset_id) ?? Dec.ZERO).add(q));
+  }
+  const perAsset = [...per].map(([asset, r]) => {
+    const b = base.get(asset) ?? Dec.ZERO;
+    // Rendement mesuré UNIQUEMENT sur la période couverte par l'historique (du premier
+    // reward visible des 12 derniers mois à aujourd'hui), puis ramené à l'année :
+    // un historique qui ne remonte qu'à 5 mois ne doit pas diviser le rendement par 2,4.
+    // n rewards régulièrement espacés couvrent (dernier − premier) × n ÷ (n − 1) :
+    // le premier reward paie déjà la période qui le précède
+    const spanDays = r.first12 !== null && r.last12 !== null && r.n12 > 1 ? Math.min(365, Math.max(30, ((r.last12 - r.first12) / 86400000) * r.n12 / (r.n12 - 1))) : 365;
+    // base : uniquement ce qui est staké sur les wallets qui ont reçu ces rewards
+    const wallets = stakedIn.get(asset);
+    const aprBase = Dec.sum([...r.aprWallets].map((w) => wallets?.get(w) ?? Dec.ZERO));
+    // Quantité qui a VRAIMENT travaillé : moyenne dans le temps de la quantité stakée sur la
+    // période mesurée, reconstituée à rebours depuis aujourd'hui avec les délégations et
+    // retraits (des ATOM ajoutés en cours d'année n'ont pas rapporté toute l'année : les
+    // compter dès le début ferait paraître le rendement bien plus bas qu'il n'est).
+    // Sans aucune délégation dans l'historique : ancienne estimation (aujourd'hui − moitié des rewards).
+    const avg = timeWeightedStake(input.transactions, asset, r.aprWallets, aprBase, input.now - spanDays * 86400000, input.now)
+      ?? Dec.max(aprBase.sub(r.aprQty.div(2)), Dec.ZERO);
+    const measurable = r.n12 >= 3 && r.first12 !== null && r.last12 !== null && r.last12 - r.first12 >= 25 * 86400000 && !!wallets;
+    const apr = measurable && avg.isPos() && r.aprQty.isPos() ? r.aprQty.div(avg).mul(365).div(Math.round(spanDays)) : null;
+    return { asset, ...r, staked: b, apr, coveredMonths: Math.max(1, Math.round(spanDays / 30.4)) };
+  }).sort((x, y) => y.value12.cmp(x.value12));
+  const last12 = [...months].filter(([k]) => k > monthKey(new Date(yearAgo))).reduce((a, [, v]) => a.add(v), Dec.ZERO);
+  const series: { month: string; value: Dec }[] = [];
+  // tout l'historique : du premier mois avec un revenu (24 mois au minimum) jusqu'à ce mois-ci
+  const firstKey = [...months.keys()].filter((k) => (months.get(k) ?? Dec.ZERO).isPos()).sort()[0];
+  let back = 23;
+  if (firstKey) {
+    const [fy, fm] = firstKey.split("-").map(Number) as [number, number];
+    const [ny, nm] = monthKey(now).split("-").map(Number) as [number, number];
+    back = Math.max(23, Math.min(240, (ny - fy) * 12 + (nm - fm)));
+  }
+  for (let i = back; i >= 0; i--) {
+    const m = monthKey(monthStart(now, -i));
+    series.push({ month: m, value: months.get(m) ?? Dec.ZERO });
+  }
+  return {
+    thisMonth: months.get(thisMonth) ?? Dec.ZERO,
+    lastMonth: months.get(monthKey(prev)) ?? Dec.ZERO,
+    last12,
+    avgMonthly: last12.div(12),
+    allTime: [...months.values()].reduce((a, v) => a.add(v), Dec.ZERO),
+    years: [...years].sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(([year, value]) => ({ year, value })),
+    series,
+    perAsset,
+    // rewards à réclamer en quantité, par token (lus à chaque synchro)
+    pendingQuantities: (() => {
+      const m = new Map<string, Dec>();
+      for (const b of balances) { const q = Dec.from(b.pending_rewards || "0"); if (q.isPos()) m.set(b.asset_id, (m.get(b.asset_id) ?? Dec.ZERO).add(q)); }
+      return [...m].map(([asset, quantity]) => ({ asset, quantity }));
+    })(),
+    monthCount,
+    monthUnpriced,
+    unpriced,
+    count: rewards.length,
+    since: rewards[0]?.timestamp.slice(0, 4) ?? null,
+  };
+}
+
+/**
+ * Moyenne dans le temps de la quantité stakée entre `from` et `to`, reconstituée à rebours
+ * depuis la quantité stakée aujourd'hui : avant une délégation il y en avait moins, avant un
+ * retrait (undelegate) il y en avait plus. null s'il n'y a aucune délégation ni aucun
+ * retrait dans la période (rien pour reconstituer : l'appelant garde son estimation).
+ */
+export function timeWeightedStake(transactions: readonly Transaction[], asset: string, wallets: ReadonlySet<string>, stakedNow: Dec, from: number, to: number): Dec | null {
+  const moves = transactions
+    .filter((t) => t.asset === asset && t.walletId && wallets.has(t.walletId) && (t.type === "DELEGATE" || t.type === "UNDELEGATE"))
+    .map((t) => ({ ms: Date.parse(t.timestamp), q: Dec.from(t.quantity).abs(), up: t.type === "DELEGATE" }))
+    .filter((m) => m.ms > from && m.ms <= to && m.q.isPos())
+    .sort((a, b) => b.ms - a.ms);
+  if (!moves.length || to <= from) return null;
+  let level = stakedNow, t = to, area = Dec.ZERO;
+  for (const m of moves) {
+    area = area.add(level.mul((t - m.ms) / 86400000));
+    level = m.up ? level.sub(m.q) : level.add(m.q);
+    if (level.isNeg()) level = Dec.ZERO; // historique incomplet : jamais une quantité négative
+    t = m.ms;
+  }
+  area = area.add(level.mul((t - from) / 86400000));
+  const avg = area.div((to - from) / 86400000);
+  return avg.isPos() ? avg : null;
+}
+
+/**
+ * Tokens qui ne se stakent pas (preuve de travail, stablecoins…) : ce qu'ils « rapportent »
+ * sur un exchange (Binance Simple Earn, intérêts…) est un INTÉRÊT de prêt, pas du staking.
+ * Même traitement (revenu à coût 0), autre nom à l'écran.
+ */
+export const NOT_STAKABLE = new Set(["btc", "wbtc", "bitcoin", "ltc", "bch", "doge", "xrp", "xlm", "etc", "zec", "xmr", "usdt", "usdc", "fdusd", "busd", "tusd", "usdp", "dai", "eur", "eurc", "eurt", "eure", "pyusd", "usde", "tether", "usd-coin"]);
+export const rewardKind = (asset: string): "Staking" | "Intérêts" => (NOT_STAKABLE.has(asset.toLowerCase()) || isAaveSupply(asset) ? "Intérêts" : "Staking");

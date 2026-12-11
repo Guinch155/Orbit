@@ -1,0 +1,138 @@
+import { Dec } from "../../core/decimal/decimal";
+import type { Transaction } from "../../domain/types";
+import { fetchJson, type FetchFn, type SyncContext } from "../common/connector";
+import { knownToken, tokenAssetId, EVM_CHAINS } from "./connector";
+
+/**
+ * HISTORIQUE EVM (Ethereum, Arbitrum, Base…) via l'explorateur public Blockscout,
+ * gratuit et sans clé :
+ *   /api/v2/addresses/{a}/transactions           ETH envoyés / reçus, frais payés
+ *   /api/v2/addresses/{a}/token-transfers        tokens ERC-20 envoyés / reçus
+ *   /api/v2/addresses/{a}/internal-transactions  ETH reçus d'un contrat (ex. retrait Lido)
+ * Une sortie et une entrée de tokens différents dans la même transaction = un échange
+ * (ETH → stETH chez Lido, swap Uniswap…). Transferts de 0 (empoisonnement d'adresse)
+ * et tokens signalés comme spam ignorés. Incrémental : on s'arrête au dernier bloc lu.
+ */
+
+type Page<T> = { items?: T[]; next_page_params?: Record<string, string | number> | null };
+interface BsTx { hash: string; timestamp: string; block_number?: number; block?: number; from?: { hash?: string }; to?: { hash?: string } | null; value?: string; fee?: { value?: string }; status?: string; result?: string }
+interface BsTokenTransfer { transaction_hash?: string; tx_hash?: string; timestamp: string; block_number?: number; from?: { hash?: string }; to?: { hash?: string }; token?: { address?: string; address_hash?: string; symbol?: string; decimals?: string; type?: string; reputation?: string }; total?: { value?: string; decimals?: string } }
+interface BsInternal { transaction_hash?: string; timestamp: string; block_number?: number; from?: { hash?: string }; to?: { hash?: string }; value?: string; success?: boolean }
+
+const WEI = 10n ** 18n;
+const lc = (s?: string | null) => (s ?? "").toLowerCase();
+const blockOf = (x: { block_number?: number; block?: number }) => Number(x.block_number ?? x.block ?? 0);
+
+async function pages<T extends { block_number?: number; block?: number }>(fetchFn: FetchFn, base: string, path: string, stopAtBlock: number, maxPages = 40): Promise<T[]> {
+  const out: T[] = [];
+  let params: Record<string, string | number> | null = null;
+  for (let i = 0; i < maxPages; i++) {
+    const q: string = params ? (path.includes("?") ? "&" : "?") + new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString() : "";
+    const r: Page<T> = await fetchJson<Page<T>>(fetchFn, [base], path + q, { retries: 1 });
+    const items = r.items ?? [];
+    out.push(...items);
+    // les résultats arrivent du plus récent au plus ancien : on s'arrête au dernier bloc déjà lu
+    if (!items.length || !r.next_page_params || items.some((x: T) => blockOf(x) && blockOf(x) <= stopAtBlock)) break;
+    params = r.next_page_params;
+  }
+  return out.filter((x) => !blockOf(x) || blockOf(x) > stopAtBlock);
+}
+
+export async function readEvmHistory(fetchFn: FetchFn, base: string, network: string, ctx: SyncContext): Promise<{ transactions: Transaction[]; cursor: string | null; tokens: { assetId: string; symbol: string; name: string; decimals: number; contract: string }[] }> {
+  const me = lc(ctx.address);
+  const since = Number(ctx.cursor ?? 0) || 0;
+  const native = EVM_CHAINS[network]?.native ?? "eth";
+  ctx.onProgress?.("Historique : transactions…");
+  const [txs, tokens, internals] = await Promise.all([
+    pages<BsTx>(fetchFn, base, `/api/v2/addresses/${ctx.address}/transactions`, since),
+    pages<BsTokenTransfer>(fetchFn, base, `/api/v2/addresses/${ctx.address}/token-transfers?type=ERC-20`, since),
+    pages<BsInternal>(fetchFn, base, `/api/v2/addresses/${ctx.address}/internal-transactions`, since).catch(() => [] as BsInternal[]),
+  ]);
+
+  // Regroupement par transaction : ce qui sort, ce qui entre, les frais payés
+  const byHash: TxGroups = new Map();
+  const slot = (hash: string, ts: string, block: number) => {
+    const k = lc(hash);
+    const e = byHash.get(k) ?? { ts, block, outs: [], ins: [], fee: Dec.ZERO, failed: false };
+    byHash.set(k, e);
+    return e;
+  };
+  for (const t of txs) {
+    const e = slot(t.hash, t.timestamp, blockOf(t));
+    const failed = (t.status && t.status !== "ok") || (t.result && t.result !== "success");
+    if (lc(t.from?.hash) === me && t.fee?.value) e.fee = e.fee.add(Dec.from(BigInt(t.fee.value)).div(Dec.from(WEI)));
+    if (failed) { e.failed = true; continue; }
+    const v = t.value ? BigInt(t.value) : 0n;
+    if (v > 0n) {
+      const q = Dec.from(v).div(Dec.from(WEI));
+      if (lc(t.from?.hash) === me) e.outs.push({ asset: native, qty: q, other: lc(t.to?.hash) });
+      if (lc(t.to?.hash) === me) e.ins.push({ asset: native, qty: q, other: lc(t.from?.hash) });
+    }
+  }
+  const tokensSeen = new Map<string, { assetId: string; symbol: string; name: string; decimals: number; contract: string }>();
+  for (const t of tokens) {
+    const hash = t.transaction_hash ?? t.tx_hash;
+    const contract = lc(t.token?.address_hash ?? t.token?.address);
+    const raw = t.total?.value ? BigInt(t.total.value) : 0n;
+    if (!hash || !contract || raw === 0n) continue; // transferts de 0 : empoisonnement d'adresse
+    const known = knownToken(network, contract);
+    if (!known && t.token?.reputation && t.token.reputation !== "ok") continue; // spam signalé
+    const dec = known?.decimals ?? Number(t.total?.decimals ?? t.token?.decimals ?? 18);
+    const q = Dec.from(raw).div(Dec.from(10n ** BigInt(dec)));
+    const asset = tokenAssetId(network, contract, known?.symbol ?? (t.token?.symbol || "ERC20"));
+    if (!tokensSeen.has(contract)) tokensSeen.set(contract, { assetId: asset, symbol: (known?.symbol ?? t.token?.symbol ?? "ERC20").slice(0, 16), name: (t.token as { name?: string } | undefined)?.name ?? known?.name ?? t.token?.symbol ?? "ERC20", decimals: dec, contract });
+    const e = slot(hash, t.timestamp, blockOf(t));
+    if (lc(t.from?.hash) === me) e.outs.push({ asset, qty: q, other: lc(t.to?.hash) });
+    if (lc(t.to?.hash) === me) e.ins.push({ asset, qty: q, other: lc(t.from?.hash) });
+  }
+  for (const t of internals) {
+    const hash = t.transaction_hash;
+    const v = t.value ? BigInt(t.value) : 0n;
+    if (!hash || v === 0n || t.success === false || lc(t.to?.hash) !== me || lc(t.from?.hash) === me) continue;
+    slot(hash, t.timestamp, blockOf(t)).ins.push({ asset: native, qty: Dec.from(v).div(Dec.from(WEI)), other: lc(t.from?.hash) });
+  }
+
+  // curseur = dernier bloc VU, spam et transferts ignorés compris : avant, les tokens de spam reçus
+  // après ta dernière vraie transaction étaient relus à CHAQUE synchro (jusqu'à 40 pages par liste —
+  // la synchro Ethereum semblait ne jamais finir)
+  let maxBlock = Math.max(since, ...[...txs, ...tokens, ...internals].map(blockOf));
+  for (const e of byHash.values()) maxBlock = Math.max(maxBlock, e.block);
+  const out = emitEvmTransactions(network, ctx, byHash);
+  return { transactions: out, cursor: maxBlock > since ? String(maxBlock) : ctx.cursor, tokens: [...tokensSeen.values()] };
+}
+
+export type EvmMove = { asset: string; qty: Dec; other: string };
+/** Mouvements d'une adresse regroupés par transaction (hash en minuscules). */
+export type TxGroups = Map<string, { ts: string; block: number; outs: EvmMove[]; ins: EvmMove[]; fee: Dec; failed: boolean }>;
+
+/**
+ * Transactions Orbit à partir des mouvements regroupés : une sortie + une entrée de tokens
+ * différents = échange ; sinon envois / réceptions ; une transaction sans mouvement = frais seuls.
+ */
+export function emitEvmTransactions(network: string, ctx: Pick<SyncContext, "walletId" | "currency">, byHash: TxGroups): Transaction[] {
+  const native = EVM_CHAINS[network]?.native ?? "eth";
+  const label = EVM_CHAINS[network]?.label ?? network;
+  const out: Transaction[] = [];
+  for (const [hash, e] of byHash) {
+    const base = (k: string) => ({ id: `evm:${network}:${hash}:${k}`, walletId: ctx.walletId, timestamp: new Date(e.ts).toISOString(), currency: ctx.currency, source: `sync:${network}`, externalId: `${hash}:${k}`, txHash: hash, status: "OK" as const });
+    const fee = e.fee.isPos() ? { feeAsset: native, feeAmount: e.fee.toString() } : {};
+    // même token entrant et sortant dans une transaction (rare) : seul le solde net compte
+    const net = new Map<string, Dec>();
+    for (const m of e.outs) net.set(m.asset, (net.get(m.asset) ?? Dec.ZERO).sub(m.qty));
+    for (const m of e.ins) net.set(m.asset, (net.get(m.asset) ?? Dec.ZERO).add(m.qty));
+    const outs = [...net].filter(([, q]) => q.isNeg()).map(([asset, q]) => ({ asset, qty: q.neg() }));
+    const ins = [...net].filter(([, q]) => q.isPos()).map(([asset, q]) => ({ asset, qty: q }));
+    const other = (list: EvmMove[]) => list.find((m) => m.other)?.other ?? "";
+    if (outs.length === 1 && ins.length === 1) {
+      out.push({ ...base("swap"), type: "SWAP", asset: outs[0]!.asset, quantity: outs[0]!.qty.toString(), counterAsset: ins[0]!.asset, counterQuantity: ins[0]!.qty.toString(), ...fee, notes: `Échange sur ${label} (même transaction)` });
+      continue;
+    }
+    let feeUsed = false;
+    const takeFee = () => (feeUsed ? {} : ((feeUsed = true), fee));
+    outs.forEach((m, i) => out.push({ ...base(`out:${i}`), type: "TRANSFER_OUT", asset: m.asset, quantity: m.qty.toString(), ...takeFee(), notes: other(e.outs) ? `Vers ${other(e.outs)}` : null }));
+    ins.forEach((m, i) => out.push({ ...base(`in:${i}`), type: "TRANSFER_IN", asset: m.asset, quantity: m.qty.toString(), notes: other(e.ins) ? `Depuis ${other(e.ins)}` : null }));
+    // transaction sans mouvement pour toi (approbation, échec, vote…) : seuls les frais
+    if (!feeUsed && e.fee.isPos()) out.push({ ...base("fee"), type: "FEE", asset: native, quantity: e.fee.toString(), notes: e.failed ? "Frais d'une transaction échouée" : "Frais de réseau" });
+  }
+  return out;
+}

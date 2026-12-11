@@ -1,0 +1,41 @@
+# Vérification sur émulateur Android d'un APK DÉJÀ publié (Releases) : démarrage, puis
+# restauration d'une sauvegarde par le sélecteur du téléphone. Sans reconstruire l'APK.
+name: Essai Android (APK publié)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Version publiée (ex. v1.17.1)"
+        required: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: APK de la version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: mkdir -p livraison && gh release download "${{ inputs.tag }}" -p "*.apk" -D livraison -R "${{ github.repository }}" && ls -la livraison
+      - name: Activer KVM (émulateur rapide)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Essai sur émulateur Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash scripts/android-smoke.sh livraison; s=$?; bash scripts/android-restore.sh; r=$?; exit $((s|r))
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: verification
+          path: verif/
+          retention-days: 3
