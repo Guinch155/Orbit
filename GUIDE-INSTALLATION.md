@@ -1,27 +1,36 @@
-# Obtenir Orbit pour Windows et Android
+# Installer Orbit
 
-GitHub fabrique les installateurs pour toi, gratuitement : rien à installer sur ton PC.
+Toutes les versions se téléchargent ici : **https://github.com/Guinch155/Orbit/releases/latest**
+(rubrique **Assets** en bas de la page de la version).
 
-## 1. Mettre le code sur GitHub (une seule fois)
-1. Crée un compte sur https://github.com (gratuit).
-2. Clique sur **New repository**, nomme-le `orbit`, choisis **Private**, puis **Create repository**.
-3. Sur la page du dépôt : **uploading an existing file**, puis glisse-dépose **tout le contenu** du dossier `portfoliox`
-   (décompresse d'abord `orbit-source.zip`). Valide avec **Commit changes**.
+## Windows
+1. Télécharge `Orbit_x.y.z_x64-setup.exe`.
+2. Lance-le. Si Windows affiche « Windows a protégé votre ordinateur » (l'application n'est pas signée par un éditeur payant) : **Informations complémentaires** → **Exécuter quand même**.
+3. Orbit s'ouvre ; un message de bienvenue explique les premiers pas.
 
-## 2. Windows (.exe)
-- La fabrication démarre toute seule après chaque envoi de fichiers.
-- Onglet **Actions** → **Installeur Windows** → le dernier passage (pastille verte, ~10 à 15 min).
-- En bas de la page, **Artifacts** → **Orbit-Windows** : tu y trouves `Orbit_x.y.z_x64-setup.exe`.
-- Lance-le. Windows peut afficher « Windows a protégé votre ordinateur » (l'app n'est pas signée par un éditeur) :
-  **Informations complémentaires** → **Exécuter quand même**.
+**Mise à jour** : lance le nouvel installeur, il remplace l'ancienne version. Tes données sont conservées.
 
-## 3. Android (.apk)
-- Onglet **Actions** → **Application Android** → **Run workflow** (~20 min).
-- **Artifacts** → **Orbit-Android** → télécharge l'`.apk` sur ton téléphone.
-- Ouvre-le et autorise l'installation depuis cette source (« sources inconnues »).
+## Android
+1. Sur le téléphone, télécharge `Orbit-….apk`.
+2. Ouvre-le. Android demande d'autoriser l'installation depuis ton navigateur (« sources inconnues ») : accepte pour cette fois.
+3. Installe, puis ouvre Orbit.
+
+**Mise à jour** : installe le nouvel APK **par-dessus** l'ancien. **Ne désinstalle pas** Orbit avant : ça efface tes données. Par précaution, fais une sauvegarde juste avant.
+
+> **Passage à la V1.21.12 (une seule fois)** — l'application est maintenant signée avec une nouvelle clé de sécurité. Si tu viens d'une version plus ancienne, Android refuse l'installation par-dessus (« Application non installée ») :
+> 1. dans Orbit : **Réglages → Tes données → Sauvegarder** ;
+> 2. désinstalle Orbit ;
+> 3. installe la V1.21.12 ;
+> 4. **Réglages → Tes données → Restaurer** avec ta sauvegarde.
+>
+> Les mises à jour suivantes s'installeront de nouveau par-dessus.
+
+## Navigateur (sans installation)
+Télécharge `Orbit.html` et ouvre-le dans Chrome, Edge ou Firefox. Les données restent dans ce navigateur : fais des sauvegardes régulières (**Réglages → Tes données → Sauvegarder**).
 
 ## Tes données
-- **App Windows / Android** : dans un fichier sur l'appareil. Sauvegarde : Réglages → Tes données.
-- **Version navigateur (`Orbit.html`)** : dans le navigateur. Télécharge une sauvegarde régulièrement
-   : Réglages → Tes données → « Télécharger une sauvegarde ».
-- Pour passer d'une version à l'autre : sauvegarde dans l'une, puis importe tes relevés dans l'autre.
+- Elles restent **sur ton appareil** : pas de compte, pas de serveur Orbit.
+- La **sauvegarde** est un fichier (chiffrable par mot de passe) que tu gardes où tu veux ; elle se restaure sur PC comme sur téléphone.
+
+## Fabriquer Orbit toi-même (développeurs)
+Les installateurs sont construits par GitHub Actions (`.github/workflows`). Pour Android, le build lit la clé de signature dans le secret `ANDROID_DEBUG_KEYSTORE_B64` : avec ta propre copie du code, génère ta propre clé (`keytool`) et ajoute-la dans tes secrets.
