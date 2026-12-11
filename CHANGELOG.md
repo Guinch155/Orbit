@@ -1,5 +1,8 @@
 # Changelog
 
+## V1.21.13 — Installeur Windows (11/12/2026)
+- Windows : l'installeur retrouve de nouveau l'ancienne version et la remplace normalement (la V1.21.12 affichait « Impossible de désinstaller le programme »).
+
 ## V1.21.12 — Sécurité (11/12/2026)
 - Nouvelle clé de signature Android, conservée hors du code (secret GitHub). Une seule fois : sauvegarde dans Orbit, désinstalle, installe cette version, restaure ta sauvegarde. Ensuite, les mises à jour s'installent de nouveau par-dessus.
 - Dépôt remis à neuf : un seul point de départ propre, sans ancien historique.

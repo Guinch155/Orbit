@@ -27,7 +27,7 @@ Tu ajoutes tes wallets par leurs **adresses publiques** — lecture seule : jama
 
 **Mettre à jour** : installe simplement la nouvelle version **par-dessus** l'ancienne — tes données sont conservées. Sur Android, **ne désinstalle pas** Orbit avant : ça efface tout. Par précaution, fais une sauvegarde juste avant.
 
-> ⚠️ **Une seule fois, pour passer à la V1.21.12 sur Android** (nouvelle clé de sécurité) : sauvegarde dans Orbit → désinstalle → installe la nouvelle version → restaure ta sauvegarde. Ensuite, les mises à jour s'installent de nouveau par-dessus.
+> ⚠️ **Une seule fois, pour passer à la V1.21.12 ou plus récente sur Android** (nouvelle clé de sécurité) : sauvegarde dans Orbit → désinstalle → installe la nouvelle version → restaure ta sauvegarde. Ensuite, les mises à jour s'installent de nouveau par-dessus.
 
 Pas à pas détaillé : [GUIDE-INSTALLATION.md](GUIDE-INSTALLATION.md).
 
