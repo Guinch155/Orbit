@@ -116,7 +116,7 @@ jobs:
         run: |
           V=$(node -p "require('./package.json').version")
           TAG="v$V"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Orbit V$V" --notes "Installeurs Windows et Android d'Orbit V$V (voir CHANGELOG.md)." --target "${GITHUB_SHA}" || true
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Orbit V$V" --notes "Orbit V$V pour Windows, Android et Linux (voir CHANGELOG.md)." --target "${GITHUB_SHA}" || true
           gh release upload "$TAG" livraison/*.apk --clobber
 
       - uses: actions/upload-artifact@v4

@@ -1,6 +1,7 @@
 # Changelog
 
-## V1.21.13 — Installeur Windows (11/12/2026)
+## V1.21.13 — Installeur Windows, version Linux (11/12/2026)
+- Nouveau : Orbit pour Linux — AppImage (toutes distributions, sans installation) et paquet .deb (Ubuntu, Debian, Mint…).
 - Windows : l'installeur retrouve de nouveau l'ancienne version et la remplace normalement (la V1.21.12 affichait « Impossible de désinstaller le programme »).
 
 ## V1.21.12 — Sécurité (11/12/2026)

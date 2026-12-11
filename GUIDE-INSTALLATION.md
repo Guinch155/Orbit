@@ -25,6 +25,16 @@ Toutes les versions se téléchargent ici : **https://github.com/Guinch155/Orbit
 >
 > Les mises à jour suivantes s'installeront de nouveau par-dessus.
 
+## Linux
+Deux formats, au choix :
+- **AppImage** (`Orbit_…_amd64.AppImage`) — un seul fichier, sans installation, pour presque toutes les distributions :
+  1. télécharge-le, puis clic droit → **Propriétés** → **Permissions** → coche **Autoriser l'exécution** (ou `chmod +x Orbit_*.AppImage`) ;
+  2. double-clic pour lancer Orbit.
+  Si rien ne se passe sur une distribution récente, installe FUSE 2 : `sudo apt install libfuse2` (Ubuntu 22.04) ou `sudo apt install libfuse2t64` (Ubuntu 24.04 et plus).
+- **.deb** (`Orbit_…_amd64.deb`) — pour Ubuntu, Debian, Linux Mint, Pop!_OS… : double-clic pour l'installer, ou `sudo apt install ./Orbit_*.deb`. Orbit apparaît ensuite dans le menu des applications.
+
+**Mise à jour** : AppImage → remplace simplement l'ancien fichier par le nouveau ; .deb → installe le nouveau paquet par-dessus. Tes données sont conservées (dans `~/.local/share/app.portfoliox.desktop`).
+
 ## Navigateur (sans installation)
 Télécharge `Orbit.html` et ouvre-le dans Chrome, Edge ou Firefox. Les données restent dans ce navigateur : fais des sauvegardes régulières (**Réglages → Tes données → Sauvegarder**).
 

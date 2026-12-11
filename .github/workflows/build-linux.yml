@@ -1,0 +1,67 @@
+# Fabrique la version Linux d'Orbit sur les serveurs de GitHub :
+# - AppImage : un seul fichier, fonctionne sur presque toutes les distributions, sans installation ;
+# - .deb : paquet pour Ubuntu, Debian, Linux Mint, Pop!_OS…
+# Déclenchement à la main (onglet « Actions » → « Version Linux » → « Run workflow »).
+name: Version Linux
+
+on:
+  workflow_dispatch:
+
+jobs:
+  linux:
+    # Ubuntu 22.04 : AppImage compatible avec les distributions plus anciennes comme plus récentes
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bibliothèques système (WebKitGTK…)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev patchelf file
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Dépendances
+        run: if [ -f package-lock.json ]; then npm ci; else npm install; fi
+
+      - name: Vérification du code et tests du moteur financier
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Construction (AppImage et .deb)
+        run: npm run app:build -- --bundles appimage,deb
+
+      - name: Rassembler les fichiers
+        run: |
+          mkdir livraison
+          cp src-tauri/target/release/bundle/appimage/*.AppImage src-tauri/target/release/bundle/deb/*.deb livraison/
+          (cd livraison && sha256sum * > SHA256-linux.txt)
+          cat livraison/SHA256-linux.txt
+
+      - name: Publier dans les Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(node -p "require('./package.json').version")
+          TAG="v$V"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Orbit V$V" --notes "Orbit V$V pour Windows, Android et Linux (voir CHANGELOG.md)." --target "${GITHUB_SHA}" || true
+          gh release upload "$TAG" livraison/* --clobber
+
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: Orbit-Linux
+          path: livraison/*
+          if-no-files-found: error
+          retention-days: 10

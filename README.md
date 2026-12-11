@@ -3,11 +3,11 @@
 # 🪐 Orbit
 
 **Ton portefeuille crypto, chez toi.**
-Suivi personnel et local — Windows · Android · navigateur.
+Suivi personnel et local — Windows · Android · Linux · navigateur.
 
 [![Dernière version](https://img.shields.io/github/v/release/Guinch155/Orbit?label=version&color=7c5cff)](https://github.com/Guinch155/Orbit/releases/latest)
 [![Licence](https://img.shields.io/badge/licence-PolyForm%20Noncommercial-2ea44f)](LICENSE.md)
-![Plateformes](https://img.shields.io/badge/plateformes-Windows%20%C2%B7%20Android%20%C2%B7%20HTML-555)
+![Plateformes](https://img.shields.io/badge/plateformes-Windows%20%C2%B7%20Android%20%C2%B7%20Linux%20%C2%B7%20HTML-555)
 
 ### [⬇️ Télécharger la dernière version](https://github.com/Guinch155/Orbit/releases/latest)
 
@@ -23,6 +23,7 @@ Tu ajoutes tes wallets par leurs **adresses publiques** — lecture seule : jama
 |---|---|---|
 | **Windows** | `Orbit_x.y.z_x64-setup.exe` | Si Windows affiche « Windows a protégé votre ordinateur » : *Informations complémentaires* → *Exécuter quand même*. |
 | **Android** | `Orbit-….apk` | Ouvre-le sur le téléphone et autorise l'installation (« sources inconnues »). |
+| **Linux** | `Orbit_…_amd64.AppImage` (toutes distributions) ou `Orbit_…_amd64.deb` (Ubuntu, Debian, Mint…) | AppImage : clic droit → *Propriétés* → *Autoriser l'exécution*, puis double-clic. .deb : double-clic pour l'installer. |
 | **Navigateur** | `Orbit.html` | Sans installation : ouvre-le dans Chrome, Edge ou Firefox. |
 
 **Mettre à jour** : installe simplement la nouvelle version **par-dessus** l'ancienne — tes données sont conservées. Sur Android, **ne désinstalle pas** Orbit avant : ça efface tout. Par précaution, fais une sauvegarde juste avant.
