@@ -1472,9 +1472,9 @@ tr.selected > td { background: color-mix(in srgb, var(--accent) 10%, transparent
   .mtabs { backdrop-filter: none; -webkit-backdrop-filter: none; background: color-mix(in srgb, var(--bg) 97%, transparent); }
 }
 
-/* Téléphone : la poignée laisse défiler la page ; il faut la tenir 1,5 s pour déplacer le bloc.
+/* Téléphone : la poignée garde le doigt ; il faut la tenir 1,5 s pour déplacer le bloc (glisser avant fait défiler la page).
    Pendant l'appui, la barre s'allonge et se colore : on voit que ça arrive. */
-.home-widgets.touch .home-grip, .wl-grip { touch-action: pan-y; -webkit-touch-callout: none; }
+.home-widgets.touch .home-grip, .wl-grip { touch-action: none; -webkit-touch-callout: none; }
 .home-widgets.touch .home-grip.holding::before { background: var(--accent); animation: grip-hold 1.5s linear forwards; }
 .wl-grip.holding { color: var(--accent); animation: grip-pulse 1.5s linear forwards; }
 @keyframes grip-hold { from { width: 40px; margin-left: -20px; opacity: .55; } to { width: 88px; margin-left: -44px; opacity: 1; } }

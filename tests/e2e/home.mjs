@@ -95,10 +95,10 @@ async function open(viewport, touch) {
   {
     const o = await order(page); const s0 = await scrollY(); const { x, y } = await gb();
     await T("touchStart", x, y);
-    for (let k = 1; k <= 8; k++) { await T("touchMove", x, y - 30 * k); await page.waitForTimeout(16); }
+    for (let k = 1; k <= 8; k++) { await T("touchMove", x, y + 30 * k); await page.waitForTimeout(16); }
     await T("touchEnd"); await page.waitForTimeout(700);
     check((await order(page)).join() === o.join() && await page.locator(".home-widget.dragging").count() === 0, "défiler depuis la poignée : aucun bloc embarqué");
-    // (le défilement natif au doigt ne se simule pas dans ce navigateur de test : vérifié sur téléphone)
+    check(Math.abs((await scrollY()) - s0) > 40, `défiler depuis la poignée : la page défile (${Math.round((await scrollY()) - s0)} px)`);
   }
   await al.scrollIntoViewIfNeeded(); await page.waitForTimeout(400);
   // 2) appui trop court (0,8 s) puis glisser : rien ne bouge

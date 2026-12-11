@@ -73,7 +73,11 @@ jobs:
         run: |
           V=$(node -p "require('./package.json').version")
           TAG="v$V"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Orbit V$V" --notes "Orbit V$V pour Windows, Android et Linux (voir CHANGELOG.md)." --target "${GITHUB_SHA}" || true
+          # note de la release = la partie du CHANGELOG de cette version (ce qu'elle apporte, ce qu'elle corrige)
+          awk -v v="## V$V " 'index($0, v) == 1 { on = 1; next } on && /^## V/ { exit } on' CHANGELOG.md > notes.md
+          printf '\n---\n**Installer** : Windows → `Orbit_%s_x64-setup.exe` · Android → `Orbit-….apk` · Linux → `.AppImage` ou `.deb`. Mise à jour : installe par-dessus, tes données restent. Guide : [GUIDE-INSTALLATION.md](https://github.com/Guinch155/Orbit/blob/main/GUIDE-INSTALLATION.md)\n' "$V" >> notes.md
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Orbit V$V" --notes-file notes.md --target "${GITHUB_SHA}" || true
+          gh release edit "$TAG" --notes-file notes.md || true
           gh release upload "$TAG" livraison/* --clobber
 
       # versions exactes des dépendances utilisées pour ce build

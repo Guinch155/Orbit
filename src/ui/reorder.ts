@@ -174,8 +174,30 @@ export function useReorder(opts: {
       if (!el) return;
       let hold: { x: number; y: number; timer: ReturnType<typeof setTimeout> } | null = null;
       let y = 0;
+      // la poignée garde le doigt (« touch-action: none ») : Android ne peut pas le reprendre pendant
+      // le déplacement. Un doigt qui glisse AVANT la fin de l'appui fait défiler la page, par Orbit
+      // lui-même, avec l'élan d'un défilement normal.
+      let pan: { y: number; sc: HTMLElement; v: number; t: number } | null = null;
+      let fling = 0;
       const cancel = () => { if (hold) { clearTimeout(hold.timer); hold = null; } el.classList.remove("holding"); };
+      const endPan = () => {
+        if (!pan) return;
+        const p = pan; pan = null;
+        let v = Math.abs(p.v) > 0.05 ? p.v : 0; // px/ms
+        let last = performance.now();
+        const step = (now: number) => {
+          const dt = Math.min(32, now - last); last = now;
+          if (Math.abs(v) < 0.02) { fling = 0; return; }
+          p.sc.scrollTop -= v * dt;
+          v *= Math.pow(0.95, dt / 16);
+          fling = requestAnimationFrame(step);
+        };
+        if (v) fling = requestAnimationFrame(step);
+      };
+      const release = () => { cancel(); endPan(); };
       const ts = (e: TouchEvent) => {
+        if (fling) { cancelAnimationFrame(fling); fling = 0; } // un nouveau contact arrête l'élan
+        pan = null;
         if (drag.current || e.touches.length !== 1) return cancel();
         const t = e.touches[0]!;
         y = t.clientY;
@@ -193,13 +215,25 @@ export function useReorder(opts: {
         if (!t) return;
         y = t.clientY;
         if (drag.current) { e.preventDefault(); return; } // le bloc suit le doigt, la page ne défile pas
-        if (hold && (Math.abs(t.clientY - hold.y) > 8 || Math.abs(t.clientX - hold.x) > 8)) cancel(); // c'était un défilement
+        if (hold && (Math.abs(t.clientY - hold.y) > 8 || Math.abs(t.clientX - hold.x) > 8)) {
+          cancel(); // c'était un défilement : la page suit le doigt
+          pan = { y: t.clientY, sc: scroller(el), v: 0, t: performance.now() };
+          return;
+        }
+        if (pan) {
+          e.preventDefault();
+          const now = performance.now(), dy = t.clientY - pan.y;
+          pan.sc.scrollTop -= dy;
+          const dt = Math.max(1, now - pan.t);
+          pan.v = 0.8 * (dy / dt) + 0.2 * pan.v; // vitesse lissée pour l'élan au lâcher
+          pan.y = t.clientY; pan.t = now;
+        }
       };
       el.addEventListener("touchstart", ts, { passive: true });
       el.addEventListener("touchmove", tm, { passive: false });
-      el.addEventListener("touchend", cancel, { passive: true });
-      el.addEventListener("touchcancel", cancel, { passive: true });
-      off = () => { cancel(); el.removeEventListener("touchstart", ts); el.removeEventListener("touchmove", tm); el.removeEventListener("touchend", cancel); el.removeEventListener("touchcancel", cancel); };
+      el.addEventListener("touchend", release, { passive: true });
+      el.addEventListener("touchcancel", release, { passive: true });
+      off = () => { cancel(); pan = null; if (fling) cancelAnimationFrame(fling); el.removeEventListener("touchstart", ts); el.removeEventListener("touchmove", tm); el.removeEventListener("touchend", release); el.removeEventListener("touchcancel", release); };
     };
     refs.current.set(id, cb);
     return cb;

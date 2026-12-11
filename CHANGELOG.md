@@ -1,5 +1,11 @@
 # Changelog
 
+## V1.21.14 — Déplacer les blocs sur Android (11/12/2026)
+- **Corrigé — Android** : après l'appui de 1,5 s sur la barre d'un bloc, le bloc s'allumait mais glisser faisait défiler la page au lieu de le déplacer. Le bloc suit maintenant bien le doigt jusqu'à ce que tu le lâches.
+- Glisser sur la barre d'un bloc sans attendre fait toujours défiler la page normalement, avec l'élan habituel : aucun bloc n'est embarqué par erreur.
+- Même correction pour l'ordre des wallets (poignée ⠿).
+- Chaque version publiée sur GitHub affiche désormais ses nouveautés et corrections directement dans sa note de version.
+
 ## V1.21.13 — Installeur Windows, version Linux (11/12/2026)
 - Nouveau : Orbit pour Linux — AppImage (toutes distributions, sans installation) et paquet .deb (Ubuntu, Debian, Mint…).
 - Windows : l'installeur retrouve de nouveau l'ancienne version et la remplace normalement (la V1.21.12 affichait « Impossible de désinstaller le programme »).
