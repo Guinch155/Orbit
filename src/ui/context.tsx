@@ -1,4 +1,4 @@
-import { applyTheme } from "./theme";
+import { applyTheme, type ThemeSettings } from "./theme";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { PortfolioApp } from "../services/app";
 import { tr } from "./i18n";
@@ -40,7 +40,7 @@ export function AppProvider({ app, demo, children }: { app: PortfolioApp; demo: 
   useEffect(() => {
     app.settings().then((s) => {
       setCurrency(s.display_unit || "EUR");
-      applyTheme(s as { theme?: string; wallpaper_custom?: string; wallpaper_dim?: string });
+      applyTheme(s as ThemeSettings);
     });
   }, [app, version]);
 

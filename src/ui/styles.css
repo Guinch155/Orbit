@@ -1647,10 +1647,26 @@ h1.page-title { font-weight: 500; letter-spacing: -0.01em; }
 
 /* Thème personnalisé : l'image de l'utilisateur en fond, sous l'interface sombre, avec un voile
    réglable ; les cartes laissent deviner le fond (sans flou : coûteux à chaque image affichée) */
-:root[data-theme="custom"] body::before {
-  background: linear-gradient(rgba(7, 8, 13, var(--wall-dim, 0.45)), rgba(7, 8, 13, var(--wall-dim, 0.45))), var(--wallpaper-custom) center / cover no-repeat;
-  background-size: auto, cover; opacity: 1;
-}
+/* le fond perso est un calque à part (#orbit-wall), qu'on peut déplacer, zoomer et tourner */
+:root[data-theme="custom"] body::before { display: none; }
+#orbit-wall { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: var(--bg-deep); }
+#orbit-wall > i { position: absolute; inset: 0; background: var(--wallpaper-custom) center / cover no-repeat;
+  transform: translate(var(--wx, 0), var(--wy, 0)) rotate(var(--wr, 0deg)) scale(var(--ws, 1)); will-change: transform; }
+#orbit-wall::after { content: ""; position: absolute; inset: 0; background: rgba(7, 8, 13, var(--wall-dim, 0.45)); }
+/* mode « Ajuster » : l'interface s'efface, on manipule l'image directement */
+:root.wall-editing .shell { opacity: 0; pointer-events: none; transition: opacity .2s var(--ease); }
+:root.wall-editing #orbit-wall::after { background: rgba(7, 8, 13, calc(var(--wall-dim, 0.45) * 0.5)); }
+.wall-edit-surface { position: fixed; inset: 0; z-index: 900; cursor: grab; touch-action: none; }
+.wall-edit-surface:active { cursor: grabbing; }
+.wall-edit-panel { position: fixed; left: 50%; bottom: calc(16px + var(--sab, 0px)); transform: translateX(-50%); z-index: 901; width: min(560px, calc(100vw - 24px));
+  background: color-mix(in srgb, var(--surface) 94%, transparent); border: 1px solid var(--line-strong); border-radius: 14px; padding: 14px 16px; display: grid; gap: 10px; }
+.wall-edit-panel h3 { margin: 0; font-size: 14px; font-weight: 500; }
+.wall-edit-panel .hint { font-size: 12px; color: var(--faint); margin: -4px 0 2px; }
+.wall-edit-row { display: grid; grid-template-columns: 76px 1fr 54px; align-items: center; gap: 10px; font-size: 13px; }
+.wall-edit-row input[type=range] { width: 100%; accent-color: var(--accent); }
+.wall-edit-row .val { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.wall-edit-foot { display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
+.wall-edit-foot .btn-row { gap: 8px; }
 :root[data-theme="custom"] body { background: var(--bg-deep); }
 :root[data-theme="custom"] .panel { background: color-mix(in srgb, var(--surface) 84%, transparent); }
 :root[data-theme="custom"] .sidebar { background: color-mix(in srgb, var(--bg-deep) 88%, transparent); }

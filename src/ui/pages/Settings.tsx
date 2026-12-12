@@ -13,7 +13,8 @@ import { Segmented, Spinner } from "../components";
 import { DustToggle } from "../dust";
 import { isPrivate, setPrivate, relative } from "../format";
 import { tr, locale, applyLang } from "../i18n";
-import { applyTheme, dimOf, imageToDataUrl } from "../theme";
+import { applyTheme, dimOf, imageToDataUrl, tfOf, type ThemeSettings } from "../theme";
+import { WallEditor } from "../wall-editor";
 
 function download(name: string, content: string, type: string) {
   void saveFile(new Blob([content], { type }), name);
@@ -25,12 +26,13 @@ export function Settings() {
   const s = useData(() => app.settings());
   const [key, setKey] = useState<string | null>(null);
   // thème personnalisé : appliqué tout de suite (réglage d'affichage seul, sans recalcul)
-  const [themeLive, setThemeLive] = useState<{ theme?: string; wallpaper_custom?: string; wallpaper_dim?: string } | null>(null);
+  const [themeLive, setThemeLive] = useState<ThemeSettings | null>(null);
+  const [wallEdit, setWallEdit] = useState(false);
   if (!s.data) return <div className="page"><p className="muted">{tr("Chargement…")}</p></div>;
   const set = async (k: string, v: string) => {
     await app.setSetting(k, v);
   };
-  const th = { theme: s.data.theme, wallpaper_custom: s.data.wallpaper_custom, wallpaper_dim: s.data.wallpaper_dim, ...themeLive };
+  const th: ThemeSettings = { theme: s.data.theme, wallpaper_custom: s.data.wallpaper_custom, wallpaper_dim: s.data.wallpaper_dim, wallpaper_tf: s.data.wallpaper_tf, ...themeLive };
   const setTheme = async (patch: Record<string, string>) => {
     const next = { ...th, ...patch };
     setThemeLive(next); applyTheme(next);
@@ -40,7 +42,7 @@ export function Settings() {
     const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*";
     inp.onchange = async () => {
       const f = inp.files?.[0]; if (!f) return;
-      try { await setTheme({ theme: "custom", wallpaper_custom: await imageToDataUrl(f) }); }
+      try { await setTheme({ theme: "custom", wallpaper_custom: await imageToDataUrl(f), wallpaper_tf: "" }); setWallEdit(true); }
       catch { toast(tr("Cette image n'a pas pu être lue. Essaie un fichier JPG ou PNG."), true); }
     };
     inp.click();
@@ -91,11 +93,15 @@ export function Settings() {
               <span className="wall-thumb" style={{ backgroundImage: `url("${th.wallpaper_custom}")` }} aria-hidden="true" />
               <div className="wall-ctl">
                 <label className="wall-dim">{tr("Voile")} <input type="range" min={0} max={85} step={5} value={dimOf(th.wallpaper_dim)} onChange={(e) => void setTheme({ wallpaper_dim: e.target.value })} /> <span className="muted">{dimOf(th.wallpaper_dim)} %</span></label>
-                <div className="btn-row"><button type="button" className="btn" onClick={pickWallpaper}>{tr("Changer l'image")}</button><button type="button" className="btn btn-ghost" onClick={() => void setTheme({ theme: "dark", wallpaper_custom: "" })}>{tr("Retirer")}</button></div>
+                <div className="btn-row"><button type="button" className="btn btn-primary" onClick={() => setWallEdit(true)}>{tr("Ajuster")}</button><button type="button" className="btn" onClick={pickWallpaper}>{tr("Changer l'image")}</button><button type="button" className="btn btn-ghost" onClick={() => void setTheme({ theme: "dark", wallpaper_custom: "" })}>{tr("Retirer")}</button></div>
               </div>
             </div>
           )}
-          <small>{tr("Personnalisé : ton image en fond d'écran, sous l'interface sombre. Le voile garde les chiffres lisibles.")}</small>
+          {wallEdit && th.wallpaper_custom && (
+            <WallEditor initial={tfOf(th.wallpaper_tf)} dim={dimOf(th.wallpaper_dim)} onCancel={() => setWallEdit(false)}
+              onDone={(tf, dim) => { setWallEdit(false); void setTheme({ wallpaper_tf: JSON.stringify(tf), wallpaper_dim: String(dim) }); }} />
+          )}
+          <small>{tr("Personnalisé : ton image en fond d'écran, sous l'interface sombre. « Ajuster » pour la déplacer, la zoomer ou la tourner ; le voile garde les chiffres lisibles.")}</small>
         </div>
         <div className="field" style={{ marginTop: 14 }}>
           <span>{tr("Petits montants")}</span>
