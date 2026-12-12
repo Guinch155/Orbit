@@ -150,7 +150,7 @@ jobs:
 
       - name: Essai sur émulateur Android
         # un émulateur qui disparaît (« waiting for device ») ne bloque plus le build pendant 6 h
-        timeout-minutes: 30
+        timeout-minutes: 15
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
