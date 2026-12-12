@@ -1638,19 +1638,6 @@ h1.page-title { font-weight: 500; letter-spacing: -0.01em; }
   .dash-kpis > .panel:nth-child(3), .dash-kpis > .panel:nth-child(4) { grid-column: 1 / -1; }
   .dash-kpis .hero-value, .dash-kpis .big-number { font-size: 22px; }
 }
-/* Répartition en système planétaire (moment de l'écran) */
-.orbits { display: block; margin: 0 auto; overflow: visible; }
-.orbit-line { stroke: var(--line-strong); stroke-width: 1; transition: stroke .15s var(--ease); }
-.orbit-line.on { stroke: color-mix(in srgb, var(--accent) 70%, transparent); }
-.orbit-label { fill: var(--muted); font-size: 12px; font-weight: 500; }
-.orbit-pct { fill: var(--faint); font-weight: 400; }
-.orbits-wrap { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 1.2 1 320px; }
-.alloc-compact .orbits-wrap { flex: none; }
-.orbit-total { color: var(--muted); font-size: 13px; }
-.orbit-total strong { color: var(--text); font-weight: 500; margin-left: 4px; }
-.planet-dot { cursor: pointer; }
-.planet-dot circle { transition: opacity .15s var(--ease); }
-.planet-dot.on .orbit-label { fill: var(--text); }
 .dash-kpis .kpi-chip { background: none !important; padding: 0 !important; }
 .tip-link { color: var(--faint); animation: none; }
 .tip-link:hover, .tip-link:focus-visible { color: var(--muted); transform: none; }

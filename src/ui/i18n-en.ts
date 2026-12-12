@@ -2001,7 +2001,6 @@ export const EN: Record<string, string> = {
   "{0} wallet(s) ajouté(s) — lance « Tout synchroniser » pour lire leur historique": "{0} wallet(s) added — run “Sync all” to read their history",
   "← Ajouter une adresse": "← Add an address",
   "Garde le doigt 1,5 s ici, puis glisse pour déplacer « {0} »": "Hold your finger here for 1.5 s, then drag to move “{0}”",
-  "Répartition : {0}": "Allocation: {0}",
   "Synchronisation {0} %": "Syncing {0}%",
   "Synchronisation…": "Syncing…",
 };
