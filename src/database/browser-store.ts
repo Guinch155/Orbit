@@ -75,8 +75,15 @@ async function writeParts(s: MemoryState, parts: readonly Part[] = PARTS): Promi
     // enregistrement direct (le navigateur copie lui-même) ; copie texte seulement si refusé
     try { await put(false); }
     catch (e) { if ((e as Error)?.name === "DataCloneError") await put(true); else throw e; }
-  } catch {
-    localStorage.setItem(DB + ":" + KEY, JSON.stringify(s));
+  } catch (e) {
+    try { localStorage.setItem(DB + ":" + KEY, JSON.stringify(s)); }
+    catch {
+      // ni IndexedDB ni le repli n'ont pu écrire : presque toujours un disque plein
+      const why = String((e as Error)?.name ?? "") + " " + String((e as Error)?.message ?? e);
+      throw new Error(/Quota|space|disk|112|ENOSPC/i.test(why)
+        ? "Disque plein : Orbit n'a pas pu enregistrer tes données. Libère de la place sur ton PC (Corbeille, Téléchargements…) puis recommence."
+        : `Enregistrement des données impossible : ${why.trim()}`);
+    }
   }
 }
 const writeState = (s: MemoryState) => writeParts(s);
@@ -105,7 +112,12 @@ export async function openBrowserRepositories(seed: Asset[]): Promise<{ repos: P
       const parts = PARTS.filter((p) => dirtyParts.has(p));
       dirtyParts.clear();
       const state = repos.dump();
-      writing = writing.catch(() => undefined).then(() => writeParts(state, parts.length ? parts : PARTS));
+      writing = writing.catch(() => undefined).then(() => writeParts(state, parts.length ? parts : PARTS)).catch((e) => {
+        // échec (disque plein…) : ces parties restent à enregistrer au prochain essai
+        for (const p of parts.length ? parts : PARTS) dirtyParts.add(p);
+        dirty = true;
+        throw e;
+      });
     }
     await writing;
   };

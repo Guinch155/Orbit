@@ -2011,4 +2011,11 @@ export const EN: Record<string, string> = {
   "Retirer": "Remove",
   "Personnalisé : ton image en fond d'écran, sous l'interface sombre. Le voile garde les chiffres lisibles.": "Custom: your own image as the background, under the dark interface. The dim keeps numbers readable.",
   "Cette image n'a pas pu être lue. Essaie un fichier JPG ou PNG.": "This image couldn't be read. Try a JPG or PNG file.",
+  "disque plein ({0}) : libère de la place sur ton PC (Corbeille, Téléchargements…) puis réessaie. Tes données dans Orbit ne sont pas touchées.": "disk full ({0}): free up space on your PC (Recycle Bin, Downloads…) then try again. Your data in Orbit is untouched.",
+  "Sauvegarde non réglée": "Backup not set up",
+  "copie sur le PC : {0}": "PC copy: {0}",
+  "copie chiffrée : {0}": "encrypted copy: {0}",
+  "Sauvegarde impossible — {0}": "Backup failed — {0}",
+  "Sauvegarde faite ({0} Mo) : {1}": "Backup done ({0} MB): {1}",
+  " — mais {0}": " — but {0}",
 };

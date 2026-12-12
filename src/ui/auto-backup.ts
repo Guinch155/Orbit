@@ -5,6 +5,8 @@ import { encryptBackup } from "./backup-crypto";
 import { ORBIT_BUILD } from "./backup-guard";
 import { orRecord } from "../services/errors";
 import { tr } from "./i18n";
+import { isDiskFull } from "../services/disk";
+export { isDiskFull };
 
 /**
  * SAUVEGARDE (application Windows) — quand tu cliques « Sauvegarder », ou si tu réponds « Oui » à
@@ -70,47 +72,67 @@ async function keepLatest(dir: string, re: RegExp, keep: number) {
   const { readDir, remove } = await import("@tauri-apps/plugin-fs");
   const { join } = await import("@tauri-apps/api/path");
   const files = (await readDir(dir)).filter((e) => e.isFile && re.test(e.name)).map((e) => e.name).sort().reverse();
-  for (const f of files.slice(keep)) await remove(await join(dir, f)).catch(orRecord("auto-backup:remove", undefined));
+  for (const f of files.slice(Math.max(0, keep))) await remove(await join(dir, f)).catch(orRecord("auto-backup:remove", undefined));
+}
+
+/** Message lisible pour une écriture refusée. */
+function explain(msg: string, where: string): string {
+  if (isDiskFull(msg)) return tr("disque plein ({0}) : libère de la place sur ton PC (Corbeille, Téléchargements…) puis réessaie. Tes données dans Orbit ne sont pas touchées.", where);
+  return msg;
+}
+
+/**
+ * Écrit un fichier de sauvegarde sans jamais laisser de copie à moitié écrite :
+ * les anciennes copies en trop sont supprimées AVANT (place libérée d'abord), puis le fichier
+ * est écrit ; en cas d'échec (disque plein…), le morceau écrit est supprimé.
+ */
+async function writeBackup(dir: string, name: string, text: string, rotate: { re: RegExp; keep: number } | null) {
+  const { writeTextFile, mkdir, exists, remove } = await import("@tauri-apps/plugin-fs");
+  const { join } = await import("@tauri-apps/api/path");
+  if (!(await exists(dir))) await mkdir(dir, { recursive: true });
+  if (rotate) await keepLatest(dir, rotate.re, rotate.keep - 1);
+  const path = await join(dir, name);
+  try { await writeTextFile(path, text); }
+  catch (e) { await remove(path).catch(() => undefined); throw e; }
 }
 
 /** Fait la sauvegarde maintenant (copie chiffrée + copie en clair). Renvoie un résumé. */
 export async function runAutoBackup(app: PortfolioApp): Promise<string> {
   const c = autoBackupConfig();
-  if (!c.driveDir && !c.localDir) return tr("Sauvegarde automatique non réglée");
+  if (!c.driveDir && !c.localDir) return tr("Sauvegarde non réglée");
   const repos = browserRepos();
   if (!repos) return tr("Données indisponibles");
   const { exportBackup } = await import("../database/browser-store");
-  const { writeTextFile, mkdir, exists } = await import("@tauri-apps/plugin-fs");
-  const { join } = await import("@tauri-apps/api/path");
   const json = await exportBackup(repos, ORBIT_BUILD);
   const stamp = backupStamp();
+  const mo = (new Blob([json]).size / 1048576).toFixed(1).replace(".", ",");
   const done: string[] = [];
-  try {
-    if (c.localDir) {
-      if (!(await exists(c.localDir))) await mkdir(c.localDir, { recursive: true });
-      await writeTextFile(await join(c.localDir, `Orbit-donnees-${stamp}.json`), json);
-      await keepLatest(c.localDir, /^Orbit-donnees-.*\.json$/, c.keep * 2);
+  const failed: string[] = [];
+  // chaque copie est indépendante : si l'une échoue (disque plein…), l'autre est quand même faite
+  if (c.localDir) {
+    try {
+      await writeBackup(c.localDir, `Orbit-donnees-${stamp}.json`, json, { re: /^Orbit-donnees-.*\.json$/, keep: c.keep * 2 });
       done.push(tr("copie en clair sur le PC"));
-    }
-    const pw = ls.get(K.pw);
-    if (c.driveDir && pw) {
-      if (!(await exists(c.driveDir))) await mkdir(c.driveDir, { recursive: true });
+    } catch (e) { failed.push(tr("copie sur le PC : {0}", explain((e as Error).message || String(e), c.localDir.slice(0, 2)))); }
+  }
+  const pw = ls.get(K.pw);
+  if (c.driveDir && pw) {
+    try {
       const enc = await encryptBackup(json, pw);
-      await writeTextFile(await join(c.driveDir, "Orbit-sauvegarde.orbit"), enc);
-      await writeTextFile(await join(c.driveDir, `Orbit-sauvegarde-${stamp}.orbit`), enc);
-      await keepLatest(c.driveDir, /^Orbit-sauvegarde-\d.*\.orbit$/, c.keep);
+      await writeBackup(c.driveDir, `Orbit-sauvegarde-${stamp}.orbit`, enc, { re: /^Orbit-sauvegarde-\d.*\.orbit$/, keep: c.keep });
+      await writeBackup(c.driveDir, "Orbit-sauvegarde.orbit", enc, null);
       done.push(tr("copie chiffrée dans le dossier synchronisé"));
-    }
+    } catch (e) { failed.push(tr("copie chiffrée : {0}", explain((e as Error).message || String(e), c.driveDir.slice(0, 2)))); }
+  }
+  if (done.length) {
     const now = new Date().toISOString();
-    ls.set(K.last, now); ls.set(K.lastErr, "");
+    ls.set(K.last, now);
     // écrit sans « modification » (sinon la sauvegarde se relancerait elle-même sans fin)
     await app.repos.settings.set("last_backup_at", now);
-    return tr("Sauvegarde faite : {0}", done.join(" et "));
-  } catch (e) {
-    const msg = (e as Error).message || String(e);
-    ls.set(K.lastErr, msg);
-    throw new Error(tr("Sauvegarde automatique impossible : {0}", msg));
   }
+  ls.set(K.lastErr, failed.join(" · "));
+  if (!done.length) throw new Error(tr("Sauvegarde impossible — {0}", failed.join(" · ")));
+  return tr("Sauvegarde faite ({0} Mo) : {1}", mo, done.join(" et ")) + (failed.length ? tr(" — mais {0}", failed.join(" · ")) : "");
 }
 
 /**
