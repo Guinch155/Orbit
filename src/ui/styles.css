@@ -753,8 +753,11 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
 @media (max-height: 760px) { .nav-item { padding: 6px 10px; font-size: 14px; } .nav-orb { width: 26px; height: 26px; } .brand { padding-bottom: 6px; } }
 
 /* Liens utiles : ajout, mode modification */
-.link-add { display: grid; grid-template-columns: 1fr 1.4fr 1fr auto; gap: 8px; margin-bottom: 14px; }
-@media (max-width: 900px) { .link-add { grid-template-columns: 1fr 1fr; } }
+.link-add { display: grid; grid-template-columns: 1.4fr 1fr 1fr auto auto; gap: 8px; margin: 12px auto 8px; max-width: 920px; width: 100%; }
+@media (max-width: 900px) { .link-add { grid-template-columns: 1fr 1fr; } .link-add .input:first-child { grid-column: 1 / -1; } }
+.link-add-toggle { text-align: center; margin: 8px 0; font-size: 13px; }
+.link-add-toggle .linklike { color: var(--faint); }
+.link-add-toggle .linklike:hover { color: var(--text); }
 
 /* le panneau des notifications s'ouvre À CÔTÉ de la barre latérale (sans la faire défiler) */
 .bell-panel { position: fixed; z-index: 200; left: calc(var(--sidebar) + 10px); bottom: 16px; width: min(440px, calc(100vw - var(--sidebar) - 30px)); max-height: 70vh; }
@@ -1641,3 +1644,18 @@ h1.page-title { font-weight: 500; letter-spacing: -0.01em; }
 .dash-kpis .kpi-chip { background: none !important; padding: 0 !important; }
 .tip-link { color: var(--faint); animation: none; }
 .tip-link:hover, .tip-link:focus-visible { color: var(--muted); transform: none; }
+
+/* Thème personnalisé : l'image de l'utilisateur en fond, sous l'interface sombre, avec un voile
+   réglable ; les cartes laissent deviner le fond (sans flou : coûteux à chaque image affichée) */
+:root[data-theme="custom"] body::before {
+  background: linear-gradient(rgba(7, 8, 13, var(--wall-dim, 0.45)), rgba(7, 8, 13, var(--wall-dim, 0.45))), var(--wallpaper-custom) center / cover no-repeat;
+  background-size: auto, cover; opacity: 1;
+}
+:root[data-theme="custom"] body { background: var(--bg-deep); }
+:root[data-theme="custom"] .panel { background: color-mix(in srgb, var(--surface) 84%, transparent); }
+:root[data-theme="custom"] .sidebar { background: color-mix(in srgb, var(--bg-deep) 88%, transparent); }
+.wall-custom { display: flex; gap: 14px; align-items: center; margin-top: 10px; }
+.wall-thumb { width: 112px; height: 64px; border-radius: 8px; border: 1px solid var(--line-strong); background: center / cover no-repeat; flex: none; }
+.wall-ctl { display: grid; gap: 8px; }
+.wall-dim { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.wall-dim input { width: 160px; accent-color: var(--accent); }

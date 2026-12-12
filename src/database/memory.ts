@@ -31,6 +31,10 @@ export function createMemoryRepositories(seed: { assets?: Asset[]; settings?: Pa
   let txs: (Transaction & { deleted?: boolean })[] = [];
   let wallets: (Wallet & { archived?: boolean })[] = [];
   const assets = new Map<string, Asset>((seed.assets ?? []).map((a) => [a.id, a]));
+  // liste triée gardée en mémoire : le tri alphabétique (localeCompare, lent) n'est refait
+  // qu'après un changement, et non à chaque lecture (des centaines de ms à chaque recalcul)
+  let assetsSorted: Asset[] | null = null;
+  let settingsCopy: Readonly<Record<string, string>> | null = null;
   const denoms = new Map<string, { assetId: string; exponent: number }>();
   const snapshots: PortfolioSnapshotRow[] = [];
   const settings: Record<string, string> = {
@@ -66,7 +70,7 @@ export function createMemoryRepositories(seed: { assets?: Asset[]; settings?: Pa
     load(st: MemoryState) {
       txs = st.txs as typeof txs;
       wallets = st.wallets as typeof wallets;
-      assets.clear();
+      assets.clear(); assetsSorted = null;
       for (const a of st.assets as Asset[]) assets.set(a.id, a);
       // Une sauvegarde ancienne ne connaît pas les tokens ajoutés depuis
       // (ex. INJ) : on les ajoute, et on complète un identifiant de prix manquant.
@@ -84,7 +88,7 @@ export function createMemoryRepositories(seed: { assets?: Asset[]; settings?: Pa
         (priceIdx.get(k) ?? priceIdx.set(k, new Map()).get(k)!).set(`${r.timestamp}|${r.source}`, r);
       }
       snapshots.splice(0, snapshots.length, ...(st.snapshots as PortfolioSnapshotRow[]));
-      Object.assign(settings, st.settings);
+      Object.assign(settings, st.settings); settingsCopy = null;
       batches.splice(0, batches.length, ...(st.batches as typeof batches));
       balances = st.balances as BalanceRow[];
     },
@@ -218,13 +222,15 @@ export function createMemoryRepositories(seed: { assets?: Asset[]; settings?: Pa
     },
     assets: {
       async all() {
-        return [...assets.values()].sort((a, b) => a.symbol.localeCompare(b.symbol));
+        if (!assetsSorted) { const coll = new Intl.Collator(); assetsSorted = [...assets.values()].sort((a, b) => coll.compare(a.symbol, b.symbol)); }
+        return [...assetsSorted];
       },
       async upsert(a) {
+        assetsSorted = null;
         assets.set(a.id, { ...assets.get(a.id), ...a, coingeckoId: a.coingeckoId ?? assets.get(a.id)?.coingeckoId ?? null });
       },
       async ensure(id, symbol = id.toUpperCase()) {
-        if (!assets.has(id)) assets.set(id, { id, symbol, name: symbol, network: null, contractAddress: null, coingeckoId: null, decimals: 6 });
+        if (!assets.has(id)) (assetsSorted = null), assets.set(id, { id, symbol, name: symbol, network: null, contractAddress: null, coingeckoId: null, decimals: 6 });
       },
       async denoms(network) {
         const m = new Map<string, { assetId: string; exponent: number }>();
@@ -301,11 +307,16 @@ export function createMemoryRepositories(seed: { assets?: Asset[]; settings?: Pa
       },
     },
     settings: {
+      // copie figée gardée tant que rien ne change : lue des dizaines de fois par recalcul,
+      // et les réglages comptent des milliers de clés (logos, alertes…)
       async all() {
-        return { ...settings } as Settings;
+        if (!settingsCopy) settingsCopy = Object.freeze({ ...settings });
+        return settingsCopy as Settings;
       },
       async set(k, v) {
+        if (settings[k] === v) return;
         settings[k] = v;
+        settingsCopy = null;
       },
     },
     imports: {

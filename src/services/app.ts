@@ -277,7 +277,7 @@ export class PortfolioApp {
    * calcul. Les enregistrer ne doit PAS vider les caches ni tout recalculer (c'était la cause des
    * petits gels après avoir déplacé un bloc ou changé de vue, surtout sur téléphone).
    */
-  private static UI_ONLY = /^(home_order|wallet_order|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all|wallet_sort|welcome_seen|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*)$/;
+  private static UI_ONLY = /^(home_order|wallet_order|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all|wallet_sort|welcome_seen|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*|theme|wallpaper_custom|wallpaper_dim)$/;
   /** `silent` : l'écran qui enregistre affiche déjà la nouvelle valeur, inutile de prévenir les autres. */
   async setSetting(key: string, value: string, opts: { silent?: boolean } = {}) {
     await this.repos.settings.set(key, value);
@@ -3131,7 +3131,7 @@ export class PortfolioApp {
       await this.rebuildReconciliation().catch(orRecord("app.ts:1436", 0));
       await this.autoClassify().catch(orRecord("app.ts:1437", 0));
       await this.scheduleArchiveRereads().catch(orRecord("app.ts:archiveReread", 0));
-      void this.refreshLogos().catch(orRecord("app.ts:1438", 0)); // logos des nouveaux tokens, sans attendre
+      void this.refreshLogos(false, true).catch(orRecord("app.ts:1438", 0)); // logos des nouveaux tokens, sans attendre
       // NFT relus avec la synchro (en arrière-plan) : la Collection est à jour sans l'ouvrir
       // prix rafraîchis avec la synchro (plus de bouton « Actualiser » : ils se mettent aussi à jour seuls)
       if (!signal?.aborted) void this.refreshPricesIfDue(true).catch(orRecord("app.ts:syncPrices", false));
@@ -3260,6 +3260,8 @@ export class PortfolioApp {
    * chain-registry Cosmos pour les autres. Ne bloque jamais l'affichage.
    */
   private logosRunning = false;
+  private logosAt = 0;
+  private logosVersion = -1;
 
   /**
    * Logos officiels, cherchés AUTOMATIQUEMENT pour tout token détenu (historique
@@ -3270,8 +3272,13 @@ export class PortfolioApp {
    *  3. Blockscout pour les ERC-20 (déjà fourni à la synchronisation).
    * Chaque token n'est tenté qu'une fois, puis de nouveau 24 h après un échec.
    */
-  async refreshLogos(force = false): Promise<number> {
+  async refreshLogos(force = false, afterSync = false): Promise<number> {
     if (this.logosRunning) return 0;
+    // relu à chaque affichage du tableau de bord : parcourir tout l'historique au plus toutes les
+    // 10 min (les nouveaux tokens d'une synchro passent par force=true)
+    // (données inchangées depuis le dernier passage, il y a moins de 10 min : rien de neuf à chercher)
+    if (!force && !afterSync && this.version === this.logosVersion && Date.now() - this.logosAt < 600_000) return 0;
+    this.logosAt = Date.now(); this.logosVersion = this.version;
     this.logosRunning = true;
     try {
       const s = await this.settings();

@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { applyTheme } from "./theme";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { PortfolioApp } from "../services/app";
 import { tr } from "./i18n";
 
@@ -39,7 +40,7 @@ export function AppProvider({ app, demo, children }: { app: PortfolioApp; demo: 
   useEffect(() => {
     app.settings().then((s) => {
       setCurrency(s.display_unit || "EUR");
-      document.documentElement.dataset.theme = s.theme;
+      applyTheme(s as { theme?: string; wallpaper_custom?: string; wallpaper_dim?: string });
     });
   }, [app, version]);
 
@@ -87,7 +88,10 @@ function cacheKey(load: () => unknown, deps: unknown[]): string | null {
 
 export function useData<T>(load: () => Promise<T>, deps: unknown[] = [], opts: { heavy?: boolean } = {}): { data: T | null; error: Error | null; loading: boolean; reload: () => void } {
   const { version, app } = useApp();
-  const key = cacheKey(load, deps);
+  // clé recalculée seulement quand les dépendances changent (et non à chaque affichage :
+  // texte de la fonction + JSON des dépendances, coûteux sur les pages riches)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const key = useMemo(() => cacheKey(load, deps), deps);
   const [state, setState] = useState<{ data: T | null; error: Error | null; loading: boolean }>(() => ({ data: key && lastResults.has(key) ? (lastResults.get(key) as T) : null, error: null, loading: true }));
   const [nonce, setNonce] = useState(0);
   // Numéro de chaque calcul lancé, et du dernier affiché : un calcul terminé

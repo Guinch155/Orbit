@@ -513,7 +513,7 @@ export class SnapshotRepository {
 
 export type Settings = {
   currency: FiatCurrency;
-  theme: "dark" | "light";
+  theme: "dark" | "light" | "custom";
   price_provider: string;
   auto_sync_minutes: string;
   cost_basis_method: "AVERAGE_COST" | "FIFO" | "LIFO";

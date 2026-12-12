@@ -2003,4 +2003,12 @@ export const EN: Record<string, string> = {
   "Garde le doigt 1,5 s ici, puis glisse pour déplacer « {0} »": "Hold your finger here for 1.5 s, then drag to move “{0}”",
   "Synchronisation {0} %": "Syncing {0}%",
   "Synchronisation…": "Syncing…",
+  "Titre (facultatif)": "Title (optional)",
+  "+ Ajouter un lien": "+ Add a link",
+  "Personnalisé": "Custom",
+  "Voile": "Dim",
+  "Changer l'image": "Change image",
+  "Retirer": "Remove",
+  "Personnalisé : ton image en fond d'écran, sous l'interface sombre. Le voile garde les chiffres lisibles.": "Custom: your own image as the background, under the dark interface. The dim keeps numbers readable.",
+  "Cette image n'a pas pu être lue. Essaie un fichier JPG ou PNG.": "This image couldn't be read. Try a JPG or PNG file.",
 };

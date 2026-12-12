@@ -13,6 +13,7 @@ import { Segmented, Spinner } from "../components";
 import { DustToggle } from "../dust";
 import { isPrivate, setPrivate, relative } from "../format";
 import { tr, locale, applyLang } from "../i18n";
+import { applyTheme, dimOf, imageToDataUrl } from "../theme";
 
 function download(name: string, content: string, type: string) {
   void saveFile(new Blob([content], { type }), name);
@@ -23,10 +24,26 @@ export function Settings() {
   const { app, toast, demo, setCurrency, navigate } = useApp();
   const s = useData(() => app.settings());
   const [key, setKey] = useState<string | null>(null);
+  // thème personnalisé : appliqué tout de suite (réglage d'affichage seul, sans recalcul)
+  const [themeLive, setThemeLive] = useState<{ theme?: string; wallpaper_custom?: string; wallpaper_dim?: string } | null>(null);
   if (!s.data) return <div className="page"><p className="muted">{tr("Chargement…")}</p></div>;
   const set = async (k: string, v: string) => {
     await app.setSetting(k, v);
-    if (k === "theme") document.documentElement.dataset.theme = v;
+  };
+  const th = { theme: s.data.theme, wallpaper_custom: s.data.wallpaper_custom, wallpaper_dim: s.data.wallpaper_dim, ...themeLive };
+  const setTheme = async (patch: Record<string, string>) => {
+    const next = { ...th, ...patch };
+    setThemeLive(next); applyTheme(next);
+    for (const [k, v] of Object.entries(patch)) await app.setSetting(k, v, { silent: true });
+  };
+  const pickWallpaper = () => {
+    const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*";
+    inp.onchange = async () => {
+      const f = inp.files?.[0]; if (!f) return;
+      try { await setTheme({ theme: "custom", wallpaper_custom: await imageToDataUrl(f) }); }
+      catch { toast(tr("Cette image n'a pas pu être lue. Essaie un fichier JPG ou PNG."), true); }
+    };
+    inp.click();
   };
   const stamp = new Date().toISOString().slice(0, 10);
 
@@ -67,7 +84,18 @@ export function Settings() {
         </div>
         <div className="field" style={{ marginTop: 14 }}>
           <span>{tr("Thème")}</span>
-          <Segmented label={tr("Thème")} options={["Sombre", "Clair"] as const} value={s.data.theme === "light" ? "Clair" : "Sombre"} onChange={(v) => set("theme", v === "Clair" ? "light" : "dark")} />
+          <Segmented label={tr("Thème")} options={["Sombre", "Clair", "Personnalisé"] as const} value={th.theme === "light" ? "Clair" : th.theme === "custom" && th.wallpaper_custom ? "Personnalisé" : "Sombre"}
+            onChange={(v) => { if (v === "Personnalisé") { if (th.wallpaper_custom) void setTheme({ theme: "custom" }); else pickWallpaper(); } else void setTheme({ theme: v === "Clair" ? "light" : "dark" }); }} />
+          {th.theme === "custom" && th.wallpaper_custom && (
+            <div className="wall-custom">
+              <span className="wall-thumb" style={{ backgroundImage: `url("${th.wallpaper_custom}")` }} aria-hidden="true" />
+              <div className="wall-ctl">
+                <label className="wall-dim">{tr("Voile")} <input type="range" min={0} max={85} step={5} value={dimOf(th.wallpaper_dim)} onChange={(e) => void setTheme({ wallpaper_dim: e.target.value })} /> <span className="muted">{dimOf(th.wallpaper_dim)} %</span></label>
+                <div className="btn-row"><button type="button" className="btn" onClick={pickWallpaper}>{tr("Changer l'image")}</button><button type="button" className="btn btn-ghost" onClick={() => void setTheme({ theme: "dark", wallpaper_custom: "" })}>{tr("Retirer")}</button></div>
+              </div>
+            </div>
+          )}
+          <small>{tr("Personnalisé : ton image en fond d'écran, sous l'interface sombre. Le voile garde les chiffres lisibles.")}</small>
         </div>
         <div className="field" style={{ marginTop: 14 }}>
           <span>{tr("Petits montants")}</span>

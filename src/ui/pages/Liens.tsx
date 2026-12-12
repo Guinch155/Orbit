@@ -55,6 +55,8 @@ export function Liens() {
   const st = useData(() => app.settings());
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(""); const [url, setUrl] = useState(""); const [sub, setSub] = useState("");
+  // ajout d'un lien : discret, en bas de page, replié tant qu'on ne le demande pas
+  const [adding, setAdding] = useState(false);
   // glisser à la souris : planète saisie, décalage suivi, place visée
   const [drag, setDrag] = useState<{ from: number; dx: number; dy: number; target: number | null } | null>(null);
   const press = useRef<{ i: number; x: number; y: number; moved: boolean; id: number } | null>(null);
@@ -74,7 +76,7 @@ export function Liens() {
   const [picked, setPicked] = useState<number | null>(null); // planète dont on choisit la taille
   useEffect(() => {
     const el = scene.current; if (!el) return;
-    const measure = () => { setW(el.clientWidth || 960); setVH(Math.max(380, window.innerHeight - el.getBoundingClientRect().top - window.scrollY + (document.getElementById("main")?.scrollTop ?? 0) - 16)); };
+    const measure = () => { setW(el.clientWidth || 960); setVH(Math.max(380, window.innerHeight - el.getBoundingClientRect().top - window.scrollY + (document.getElementById("main")?.scrollTop ?? 0) - 52)); }; // 52 : place pour « + Ajouter un lien » sous la scène
     const ro = new ResizeObserver(measure); ro.observe(el); measure();
     window.addEventListener("resize", measure);
     return () => { ro.disconnect(); window.removeEventListener("resize", measure); };
@@ -120,7 +122,7 @@ export function Liens() {
     const used = new Set(links.map((l, k) => (l.hue ?? k) % HUES.length));
     const hue = [...HUES.keys()].find((h) => !used.has(h)) ?? links.length % HUES.length;
     await save([...links, { title: t, sub: sub.trim() || new URL(u).hostname.replace(/^www\./, ""), url: u, size: "", hue }]);
-    setTitle(""); setUrl(""); setSub(""); toast(tr("« {0} » ajouté", t));
+    setTitle(""); setUrl(""); setSub(""); setAdding(false); toast(tr("« {0} » ajouté", t));
   }
   /** planète la plus proche du pointeur (hors celle qu'on déplace) */
   const nearest = (x: number, y: number, from: number): number | null => {
@@ -248,12 +250,6 @@ export function Liens() {
         </div>
         <button className={"btn" + (editing ? " btn-primary" : "")} onClick={() => { setEditing(!editing); setPicked(null); }}>{editing ? tr("Terminé") : tr("Modifier")}</button>
       </div>
-      <form className="link-add" onSubmit={(e) => { e.preventDefault(); void add(); }}>
-        <input className="input" placeholder={tr("Titre (ex. Hydro)")} value={title} onChange={(e) => setTitle(e.target.value)} />
-        <input className="input" placeholder={tr("Adresse (ex. app.hydro.markets)")} value={url} onChange={(e) => setUrl(e.target.value)} spellCheck={false} />
-        <input className="input" placeholder={tr("Sous-titre (facultatif)")} value={sub} onChange={(e) => setSub(e.target.value)} />
-        <button className="btn btn-primary" type="submit" disabled={!url.trim()}>{tr("Ajouter le lien")}</button>
-      </form>
       <div ref={scene} className={"orbit-scene" + (narrow ? " phone" : "") + (editing ? " editing" : "") + (drag ? " is-dragging" : "")} style={{ height: H }}
         onPointerEnter={(e) => e.pointerType === "mouse" && setHover(true)} onPointerLeave={() => setHover(false)}
         onPointerDown={(e) => { if (!(e.target as HTMLElement).closest(".planet")) setPicked(null); }}>
@@ -314,6 +310,17 @@ export function Liens() {
             );
           })}
         </div>
+      )}
+      {adding ? (
+        <form className="link-add" onSubmit={(e) => { e.preventDefault(); void add(); }} onKeyDown={(e) => { if (e.key === "Escape") setAdding(false); }}>
+          <input className="input" autoFocus placeholder={tr("Adresse (ex. app.hydro.markets)")} value={url} onChange={(e) => setUrl(e.target.value)} spellCheck={false} />
+          <input className="input" placeholder={tr("Titre (facultatif)")} value={title} onChange={(e) => setTitle(e.target.value)} />
+          <input className="input" placeholder={tr("Sous-titre (facultatif)")} value={sub} onChange={(e) => setSub(e.target.value)} />
+          <button className="btn btn-primary" type="submit" disabled={!url.trim()}>{tr("Ajouter")}</button>
+          <button className="btn btn-ghost" type="button" onClick={() => setAdding(false)}>{tr("Annuler")}</button>
+        </form>
+      ) : (
+        <p className="link-add-toggle"><button type="button" className="linklike" onClick={() => setAdding(true)}>{tr("+ Ajouter un lien")}</button></p>
       )}
       {editing && <p className="faint" style={{ fontSize: 12 }}><button className="link-btn" style={{ fontSize: 12 }} onClick={async () => { if (confirm(tr("Revenir à la liste de liens d'origine ?"))) await save(DEFAULTS); }}>{tr("Revenir aux liens d'origine")}</button></p>}
     </div>

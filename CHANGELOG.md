@@ -1,5 +1,12 @@
 # Changelog
 
+## V1.23.0 — Plus fluide, thème personnalisé (12/12/2026)
+- **Beaucoup plus fluide sur PC**, surtout avec un long historique : fini les petits gels en changeant un réglage, en défilant ou en ouvrant Fiscalité. Orbit n'enregistre plus que ce qui a changé (avant, il recopiait toutes tes données à chaque modification), ne re-trie plus la liste des tokens à chaque calcul et garde en mémoire ce qu'il a déjà lu.
+- **Thème personnalisé** (Réglages → Thème) : en plus de Sombre et Clair, choisis ta propre image de fond d'écran. Un curseur « Voile » l'assombrit pour garder les chiffres lisibles.
+- **Liens utiles** : l'ajout d'un lien est maintenant un simple « + Ajouter un lien », discret, en bas de la page.
+- **Répartition** : retour de l'anneau d'origine.
+- **Nolus** : l'USDC et le SOL venus de Solana sont reconnus (ils s'affichaient sous un code illisible).
+
 ## V1.22.0 — Ajout de wallet simplifié, Nolus, barre de synchro et nouveau look (12/12/2026)
 - **Ajouter un wallet, en un seul écran** : colle UNE adresse, Orbit cherche tout seul sur quelles chaînes elle a servi (sans bouton « détecter »). Les chaînes actives sont cochées d'office, les vides ou injoignables sont repliées ; « Tout sélectionner · Aucune » ; un nom facultatif ; puis « Ajouter ». Tient sur un écran de téléphone.
 - **Nolus** ajouté (solde, staking, historique). Les positions « lease » arriveront dans une prochaine version.

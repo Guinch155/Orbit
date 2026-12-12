@@ -49,7 +49,20 @@ export class Dec {
     }
   }
 
+  /**
+   * Cache des textes déjà lus : chaque recalcul relit les mêmes montants (des dizaines de milliers
+   * de chaînes) ; un Dec est immuable, on peut donc rendre le même objet. Vidé au-delà de 100 000.
+   */
+  private static cache = new Map<string, Dec>();
   private static parse(input: string): Dec {
+    const hit = Dec.cache.get(input);
+    if (hit) return hit;
+    const d = Dec.parseUncached(input);
+    if (Dec.cache.size >= 100_000) Dec.cache.clear();
+    Dec.cache.set(input, d);
+    return d;
+  }
+  private static parseUncached(input: string): Dec {
     const s = input.trim();
     const m = /^([+-])?(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(s);
     if (!m || (m[2] === "" && (m[3] === undefined || m[3] === ""))) {

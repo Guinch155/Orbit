@@ -17,37 +17,69 @@ function idb(): Promise<IDBDatabase> {
     r.onerror = () => rej(r.error);
   });
 }
-async function readState(): Promise<MemoryState | null> {
+/**
+ * Rangement par table (« v2 ») : chaque partie des données (opérations, réglages, prix…) a sa
+ * propre entrée, et un enregistrement ne recopie QUE les parties modifiées. Avant, tout était
+ * recopié d'un bloc à chaque réglage changé : des dizaines de millisecondes d'écran figé,
+ * davantage avec un long historique. L'ancien bloc unique (« state-v1 ») reste lisible.
+ */
+const PARTS = ["txs", "wallets", "assets", "denoms", "prices", "snapshots", "settings", "batches", "balances"] as const;
+type Part = (typeof PARTS)[number];
+const partKey = (p: Part) => `v2:${p}`;
+const V2_MARK = "v2:version";
+/** Table du dépôt → parties de l'état qu'elle modifie. Inconnue : tout. */
+const REPO_PARTS: Record<string, Part[]> = {
+  transactions: ["txs"], wallets: ["wallets"], assets: ["assets", "denoms"], prices: ["prices"],
+  snapshots: ["snapshots"], settings: ["settings"], imports: ["batches"], balances: ["balances"],
+};
+
+async function readState(): Promise<{ state: MemoryState; v2: boolean } | null> {
   try {
     const db = await idb();
     return await new Promise((res, rej) => {
-      const q = db.transaction("kv").objectStore("kv").get(KEY);
-      q.onsuccess = () => res((q.result as MemoryState) ?? null);
-      q.onerror = () => rej(q.error);
+      const t = db.transaction("kv");
+      const st = t.objectStore("kv");
+      const mark = st.get(V2_MARK);
+      const parts = PARTS.map((p) => st.get(partKey(p)));
+      const old = st.get(KEY);
+      t.oncomplete = () => {
+        if (mark.result) {
+          const o: Record<string, unknown> = { version: 1 };
+          PARTS.forEach((p, i) => { o[p] = parts[i]!.result ?? (p === "settings" ? {} : []); });
+          res({ state: o as unknown as MemoryState, v2: true });
+        } else res(old.result ? { state: old.result as MemoryState, v2: false } : null);
+      };
+      t.onerror = () => rej(t.error);
     });
   } catch {
     const s = localStorage.getItem(DB + ":" + KEY);
-    return s ? (JSON.parse(s) as MemoryState) : null;
+    return s ? { state: JSON.parse(s) as MemoryState, v2: false } : null;
   }
 }
-async function writeState(s: MemoryState): Promise<void> {
-  const put = async (v: MemoryState) => {
+/** Enregistre les parties données (toutes par défaut) en une seule transaction (tout ou rien). */
+async function writeParts(s: MemoryState, parts: readonly Part[] = PARTS): Promise<void> {
+  const put = async (clone: boolean) => {
     const db = await idb();
     await new Promise<void>((res, rej) => {
       const t = db.transaction("kv", "readwrite");
-      t.objectStore("kv").put(v, KEY);
+      const st = t.objectStore("kv");
+      for (const p of parts) { const v = (s as unknown as Record<string, unknown>)[p]; st.put(clone ? JSON.parse(JSON.stringify(v)) : v, partKey(p)); }
+      st.put(1, V2_MARK);
+      if (parts.length === PARTS.length) st.delete(KEY); // l'ancien bloc unique n'est plus la référence
       t.oncomplete = () => res();
       t.onerror = () => rej(t.error);
+      t.onabort = () => rej(t.error);
     });
   };
   try {
     // enregistrement direct (le navigateur copie lui-même) ; copie texte seulement si refusé
-    try { await put(s); }
-    catch (e) { if ((e as Error)?.name === "DataCloneError") await put(JSON.parse(JSON.stringify(s)) as MemoryState); else throw e; }
+    try { await put(false); }
+    catch (e) { if ((e as Error)?.name === "DataCloneError") await put(true); else throw e; }
   } catch {
     localStorage.setItem(DB + ":" + KEY, JSON.stringify(s));
   }
 }
+const writeState = (s: MemoryState) => writeParts(s);
 
 /**
  * Lectures pures : tout le reste est considéré comme une écriture et déclenche
@@ -59,8 +91,10 @@ const READS = new Set(["all", "get", "page", "latest", "nearest", "range", "seri
 export async function openBrowserRepositories(seed: Asset[]): Promise<{ repos: PersistableRepos; flush: () => Promise<void> }> {
   const repos = createMemoryRepositories({ assets: seed });
   const saved = await readState();
-  if (saved) repos.load(saved);
+  if (saved) repos.load(saved.state);
   let dirty = false;
+  // parties modifiées depuis le dernier enregistrement (ancien format lu : tout, une fois)
+  const dirtyParts = new Set<Part>(saved && !saved.v2 ? PARTS : []);
   let timer: ReturnType<typeof setTimeout> | null = null;
   // les enregistrements s'enchaînent dans l'ordre : un ancien état, plus long à écrire,
   // ne peut pas recouvrir un plus récent ; flush() attend aussi celui déjà en cours
@@ -68,8 +102,10 @@ export async function openBrowserRepositories(seed: Asset[]): Promise<{ repos: P
   const flush = async () => {
     if (dirty) {
       dirty = false;
+      const parts = PARTS.filter((p) => dirtyParts.has(p));
+      dirtyParts.clear();
       const state = repos.dump();
-      writing = writing.catch(() => undefined).then(() => writeState(state));
+      writing = writing.catch(() => undefined).then(() => writeParts(state, parts.length ? parts : PARTS));
     }
     await writing;
   };
@@ -81,7 +117,8 @@ export async function openBrowserRepositories(seed: Asset[]): Promise<{ repos: P
   // Seules les longues RAFALES (synchro : des centaines d'écritures enchaînées) sont
   // regroupées, 1 s après la dernière et au moins toutes les 8 s.
   let firstDirty = 0, lastWrite = 0, burst = 0;
-  const schedule = () => {
+  const schedule = (repoName: string) => {
+    for (const p of REPO_PARTS[repoName] ?? PARTS) dirtyParts.add(p);
     const now = Date.now();
     burst = now - lastWrite < 2000 ? burst + 1 : 1;
     lastWrite = now;
@@ -95,13 +132,13 @@ export async function openBrowserRepositories(seed: Asset[]): Promise<{ repos: P
     timer = setTimeout(() => void flush(), wait);
   };
   // Chaque méthode d'écriture déclenche une sauvegarde différée
-  for (const repo of Object.values(repos)) {
+  for (const [repoName, repo] of Object.entries(repos)) {
     if (typeof repo !== "object" || repo === null) continue;
     for (const [name, fn] of Object.entries(repo)) {
       if (READS.has(name) || typeof fn !== "function") continue;
       (repo as Record<string, unknown>)[name] = async (...args: unknown[]) => {
         const r = await (fn as (...a: unknown[]) => unknown).apply(repo, args);
-        schedule();
+        schedule(repoName);
         return r;
       };
     }
@@ -201,9 +238,11 @@ export async function resetBrowserData(): Promise<void> {
   try {
     const db = await idb();
     await new Promise<void>((res, rej) => {
-      const q = db.transaction("kv", "readwrite").objectStore("kv").delete(KEY);
-      q.onsuccess = () => res();
-      q.onerror = () => rej(q.error);
+      const t = db.transaction("kv", "readwrite");
+      const st = t.objectStore("kv");
+      st.delete(KEY); st.delete(V2_MARK); for (const p of PARTS) st.delete(partKey(p));
+      t.oncomplete = () => res();
+      t.onerror = () => rej(t.error);
     });
   } catch { /* repli localStorage ci-dessous */ }
   try { localStorage.removeItem(DB + ":" + KEY); } catch { /* indisponible */ }

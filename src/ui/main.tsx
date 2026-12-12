@@ -10,6 +10,9 @@ import { PortfolioApp } from "../services/app";
 import { createDemoApp } from "../services/demo";
 import { noteBuild } from "./backup-guard";
 import { tr, locale } from "./i18n";
+import { applyBootTheme } from "./theme";
+// dernier thème connu (sombre, clair ou image perso) appliqué avant tout le reste
+applyBootTheme();
 
 /**
  * Démarrage :
