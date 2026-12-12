@@ -14,7 +14,7 @@ import {
   type SyncResult,
 } from "../common/connector";
 import { isValidCosmosAddress } from "./bech32";
-import { BASE_DENOMS, COSMOS_CHAINS, HOME_CHAIN, parseCoins, type CosmosChain, type Coin } from "./chains";
+import { BASE_DENOMS, SOLANA_MINTS, COSMOS_CHAINS, HOME_CHAIN, parseCoins, type CosmosChain, type Coin } from "./chains";
 import { parseCosmosTx, decodeEvents, type DenomInfo, type TxResponse } from "./tx-parser";
 import { readDydx, DYDX_INTERNAL_MSGS } from "./dydx-indexer";
 
@@ -268,6 +268,7 @@ export class CosmosConnector implements BlockchainConnector {
         catch { base = null; }
       }
       if (base && lsmInfo(base)) info = lsmInfo(base);
+      else if (base && SOLANA_MINTS[base]) info = SOLANA_MINTS[base]!;
       else if (base) {
         // Un token connu n'est authentique que s'il arrive en un saut depuis sa chaîne d'origine
         const fake = BASE_DENOMS[base] ? await this.notCanonical(base, channels) : null;

@@ -158,6 +158,17 @@ export const BASE_DENOMS: Record<string, { assetId: string; exponent: number }> 
   stuatom: { assetId: "statom", exponent: 6 },
 };
 
+/**
+ * Tokens Solana arrivés par IBC (Nolus, depuis son passage sur Solana) : leur « base denom » est
+ * l'adresse du token (mint) sur Solana. Reconnus directement (pas de chaîne Cosmos d'origine).
+ */
+export const SOLANA_MINTS: Record<string, { assetId: string; exponent: number }> = {
+  EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: { assetId: "usdc", exponent: 6 },
+  So11111111111111111111111111111111111111112: { assetId: "sol", exponent: 9 },
+  cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij: { assetId: "cbbtc", exponent: 8 },
+  "7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs": { assetId: "eth", exponent: 8 },
+};
+
 /** Actifs natifs des chaînes du registre (pour la table des actifs). */
 export const CHAIN_ASSETS = CHAIN_DEFS.map((d) => ({ id: d.asset, symbol: d.symbol, name: d.assetName, network: d.network, contractAddress: null, coingeckoId: d.coingecko, decimals: d.exponent }));
 
