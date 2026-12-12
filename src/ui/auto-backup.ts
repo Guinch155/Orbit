@@ -32,20 +32,51 @@ export const AUTO_BACKUP_AVAILABLE = IN_APP && !IS_ANDROID;
 
 export interface AutoBackupConfig { driveDir: string; localDir: string; hasPassword: boolean; last: string; lastError: string; keep: number }
 export function autoBackupConfig(): AutoBackupConfig {
-  const keep = Number(ls.get(K.keep)) || 5;
+  const keep = clampKeep(Number(ls.get(K.keep)) || 3);
   return { driveDir: ls.get(K.drive), localDir: ls.get(K.local), hasPassword: !!ls.get(K.pw), last: ls.get(K.last), lastError: ls.get(K.lastErr), keep };
 }
 /** Nombre de copies gardées (aussi enregistré dans les données d'Orbit). */
+/** Au plus 5 copies par endroit (au-delà, la place prise sur le disque grimpe vite). */
+export const MAX_KEEP = 5;
+const clampKeep = (n: number) => Math.max(1, Math.min(MAX_KEEP, Math.round(n) || 3));
 export function setBackupKeep(keep: number) {
-  const k = String(Math.max(1, Math.min(50, Math.round(keep))));
+  const k = String(clampKeep(keep));
   ls.set(K.keep, k);
   void appRef?.setSetting("backup_keep", k).catch(orRecord("auto-backup:réglage", undefined));
+  // nombre baissé : les copies en trop sont effacées tout de suite (pas au prochain « Sauvegarder »)
+  void pruneBackups().catch(orRecord("auto-backup:ménage", undefined));
+}
+const LOCAL_RE = /^Orbit-donnees-.*\.json$/;
+const DRIVE_RE = /^Orbit-sauvegarde-\d.*\.orbit$/;
+/** Efface les copies au-delà du nombre gardé (PC : N copies ; Drive : la dernière + N−1 précédentes). */
+export async function pruneBackups(): Promise<void> {
+  if (!AUTO_BACKUP_AVAILABLE) return;
+  const c = autoBackupConfig();
+  const { exists } = await import("@tauri-apps/plugin-fs");
+  if (c.localDir && (await exists(c.localDir))) await keepLatest(c.localDir, LOCAL_RE, c.keep);
+  if (c.driveDir && (await exists(c.driveDir))) await keepLatest(c.driveDir, DRIVE_RE, c.keep - 1);
+}
+/** Place prise par les sauvegardes d'Orbit, par endroit (fichiers d'Orbit seulement). */
+export async function backupUsage(): Promise<{ local: { n: number; bytes: number } | null; drive: { n: number; bytes: number } | null }> {
+  const c = autoBackupConfig();
+  const { readDir, stat, exists } = await import("@tauri-apps/plugin-fs");
+  const { join } = await import("@tauri-apps/api/path");
+  const one = async (dir: string, re: RegExp) => {
+    if (!dir || !(await exists(dir))) return null;
+    let n = 0, bytes = 0;
+    for (const e of await readDir(dir)) {
+      if (!e.isFile || !re.test(e.name)) continue;
+      n++; bytes += Number((await stat(await join(dir, e.name)).catch(() => ({ size: 0 }))).size) || 0;
+    }
+    return { n, bytes };
+  };
+  return { local: await one(c.localDir, LOCAL_RE), drive: await one(c.driveDir, /^Orbit-sauvegarde.*\.orbit$/) };
 }
 let appRef: PortfolioApp | null = null;
 /** Réglage gardé dans les données d'Orbit (restauré avec elles) → cet appareil. */
 async function adoptSavedKeep(app: PortfolioApp) {
   const s = (await app.settings()) as Record<string, string | undefined>;
-  if (Number(s.backup_keep) > 0) ls.set(K.keep, String(s.backup_keep));
+  if (Number(s.backup_keep) > 0) ls.set(K.keep, String(clampKeep(Number(s.backup_keep))));
   else if (ls.get(K.keep)) await app.setSetting("backup_keep", ls.get(K.keep));
 }
 /** Mot de passe de sauvegarde enregistré sur cet appareil (affiché à la demande, 👁). */
@@ -82,18 +113,54 @@ function explain(msg: string, where: string): string {
 }
 
 /**
- * Écrit un fichier de sauvegarde sans jamais laisser de copie à moitié écrite :
- * les anciennes copies en trop sont supprimées AVANT (place libérée d'abord), puis le fichier
- * est écrit ; en cas d'échec (disque plein…), le morceau écrit est supprimé.
+ * Écrit un fichier de sauvegarde SANS JAMAIS perdre la dernière bonne copie :
+ *  1. les copies au-delà du nombre gardé (restes d'anciennes versions) sont effacées ;
+ *  2. le nouveau fichier est écrit ; en cas d'échec (disque plein…), le morceau écrit est supprimé
+ *     et les copies existantes restent intactes ;
+ *  3. seulement ensuite, la plus ancienne copie en trop est effacée.
  */
 async function writeBackup(dir: string, name: string, text: string, rotate: { re: RegExp; keep: number } | null) {
   const { writeTextFile, mkdir, exists, remove } = await import("@tauri-apps/plugin-fs");
   const { join } = await import("@tauri-apps/api/path");
   if (!(await exists(dir))) await mkdir(dir, { recursive: true });
-  if (rotate) await keepLatest(dir, rotate.re, rotate.keep - 1);
+  if (rotate) await keepLatest(dir, rotate.re, rotate.keep);
   const path = await join(dir, name);
   try { await writeTextFile(path, text); }
   catch (e) { await remove(path).catch(() => undefined); throw e; }
+  if (rotate) await keepLatest(dir, rotate.re, rotate.keep);
+}
+
+/**
+ * Drive : la dernière s'appelle toujours « Orbit-sauvegarde.orbit ». La nouvelle est d'abord écrite
+ * à côté (« .partiel ») ; une fois complète, l'ancienne dernière prend sa date, la nouvelle prend le
+ * nom, puis les copies datées en trop sont effacées (total : N copies, sans doublon).
+ */
+async function writeDriveBackup(dir: string, enc: string, keep: number) {
+  const { writeTextFile, mkdir, exists, remove, rename } = await import("@tauri-apps/plugin-fs");
+  const { join } = await import("@tauri-apps/api/path");
+  if (!(await exists(dir))) await mkdir(dir, { recursive: true });
+  await keepLatest(dir, DRIVE_RE, keep); // restes d'anciennes versions (sans toucher la dernière)
+  const part = await join(dir, "Orbit-sauvegarde.orbit.partiel");
+  try { await writeTextFile(part, enc); }
+  catch (e) { await remove(part).catch(() => undefined); throw e; }
+  await archiveLatest(dir);
+  await rename(part, await join(dir, "Orbit-sauvegarde.orbit"));
+  await keepLatest(dir, DRIVE_RE, keep - 1);
+}
+
+/** « Orbit-sauvegarde.orbit » actuel → « Orbit-sauvegarde-<sa date>.orbit » (avant d'écrire le nouveau). */
+async function archiveLatest(dir: string) {
+  const { exists, stat, rename, remove } = await import("@tauri-apps/plugin-fs");
+  const { join } = await import("@tauri-apps/api/path");
+  const cur = await join(dir, "Orbit-sauvegarde.orbit");
+  if (!(await exists(cur))) return;
+  const st = await stat(cur).catch(() => null);
+  const when = st?.mtime ? new Date(st.mtime) : new Date(Date.now() - 60_000);
+  const stamp = when.toLocaleString("sv-SE", { timeZone: "Europe/Paris" }).slice(0, 16).replace(" ", "_").replace(":", "h");
+  const dest = await join(dir, `Orbit-sauvegarde-${stamp}.orbit`);
+  // une copie datée identique existe déjà (anciennes versions d'Orbit) : l'ancienne « dernière » est en double
+  if (await exists(dest)) await remove(cur).catch(orRecord("auto-backup:doublon", undefined));
+  else await rename(cur, dest).catch(orRecord("auto-backup:renommer", undefined));
 }
 
 /** Fait la sauvegarde maintenant (copie chiffrée + copie en clair). Renvoie un résumé. */
@@ -111,7 +178,7 @@ export async function runAutoBackup(app: PortfolioApp): Promise<string> {
   // chaque copie est indépendante : si l'une échoue (disque plein…), l'autre est quand même faite
   if (c.localDir) {
     try {
-      await writeBackup(c.localDir, `Orbit-donnees-${stamp}.json`, json, { re: /^Orbit-donnees-.*\.json$/, keep: c.keep * 2 });
+      await writeBackup(c.localDir, `Orbit-donnees-${stamp}.json`, json, { re: LOCAL_RE, keep: c.keep });
       done.push(tr("copie en clair sur le PC"));
     } catch (e) { failed.push(tr("copie sur le PC : {0}", explain((e as Error).message || String(e), c.localDir.slice(0, 2)))); }
   }
@@ -119,8 +186,8 @@ export async function runAutoBackup(app: PortfolioApp): Promise<string> {
   if (c.driveDir && pw) {
     try {
       const enc = await encryptBackup(json, pw);
-      await writeBackup(c.driveDir, `Orbit-sauvegarde-${stamp}.orbit`, enc, { re: /^Orbit-sauvegarde-\d.*\.orbit$/, keep: c.keep });
-      await writeBackup(c.driveDir, "Orbit-sauvegarde.orbit", enc, null);
+      // une seule copie de chaque sauvegarde (avant, la dernière existait en double)
+      await writeDriveBackup(c.driveDir, enc, c.keep);
       done.push(tr("copie chiffrée dans le dossier synchronisé"));
     } catch (e) { failed.push(tr("copie chiffrée : {0}", explain((e as Error).message || String(e), c.driveDir.slice(0, 2)))); }
   }

@@ -1,5 +1,6 @@
 import { baseHistoryState } from "./swipe-drawer";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { Dec } from "../core/decimal/decimal";
 import { assetColor, money, tone } from "./format";
 import { tr, locale } from "./i18n";
@@ -232,7 +233,9 @@ export function Modal({ title, onClose, children, foot }: { title: string; onClo
       if (!closedByBack && (history.state as { orbitModal?: string } | null)?.orbitModal === id) history.back();
     };
   }, []);
-  return (
+  // rendue directement dans <body> : une fenêtre ouverte depuis la barre latérale (♥, notifications…)
+  // couvre tout l'écran, au lieu de rester enfermée dans la barre
+  return createPortal(
     <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && closeRef.current()}>
       <div className="modal" role="dialog" aria-modal="true" aria-label={title} ref={ref}>
         <button type="button" className="modal-x" onClick={() => closeRef.current()} aria-label={tr("Fermer")} title={tr("Fermer")}>×</button>
@@ -240,7 +243,8 @@ export function Modal({ title, onClose, children, foot }: { title: string; onClo
         {children}
         {foot && <div className="modal-foot">{foot}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

@@ -10,8 +10,23 @@ const SIM_STUB = `export default {};
 export const fetch = (u, i) => window.fetch(u, i);
 export const openUrl = async (u) => { (window.__opened ||= []).push(String(u)); };
 export const save = async (o) => { window.__saveDialog = o; return window.__saveCancel ? null : "/sim/" + (o && o.defaultPath || "fichier"); };
-const keep = async (p, d) => { (window.__written ||= []).push({ path: p, size: (d && (d.length ?? d.byteLength)) || 0, text: typeof d === "string" ? d : new TextDecoder().decode(d) }); };
-export const writeFile = keep; export const writeTextFile = keep;`;
+// petit système de fichiers en mémoire (tests des sauvegardes : rotation, disque plein…)
+const FS = (window.__fs ||= new Map());
+const keep = async (p, d) => {
+  if (window.__diskFull) throw new Error("failed to write bytes to file at path: " + p + " with error: Espace insuffisant sur le disque. (os error 112)");
+  const text = typeof d === "string" ? d : new TextDecoder().decode(d);
+  (window.__written ||= []).push({ path: p, size: (d && (d.length ?? d.byteLength)) || 0, text });
+  FS.set(p, { text, mtime: new Date() });
+};
+export const writeFile = keep; export const writeTextFile = keep;
+export const join = async (...parts) => parts.join("/").split("/").filter((x, k) => x || k === 0).join("/");
+export const documentDir = async () => "/sim/Documents";
+export const exists = async (p) => FS.has(p) || [...FS.keys()].some((k) => k.startsWith(p + "/")) || (window.__dirs ||= new Set()).has(p);
+export const mkdir = async (p) => { (window.__dirs ||= new Set()).add(p); };
+export const readDir = async (dir) => [...FS.keys()].filter((k) => k.startsWith(dir + "/") && !k.slice(dir.length + 1).includes("/")).map((k) => ({ name: k.slice(dir.length + 1), isFile: true, isDirectory: false }));
+export const remove = async (p) => { FS.delete(p); };
+export const rename = async (a, b) => { const v = FS.get(a); if (!v) throw new Error("introuvable"); FS.delete(a); FS.set(b, v); };
+export const stat = async (p) => { const v = FS.get(p); if (!v) throw new Error("introuvable"); return { size: v.text.length, mtime: v.mtime, isFile: true }; };`;
 const stubTauri = {
   name: "stub-tauri",
   setup(b) {

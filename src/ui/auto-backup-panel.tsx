@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useApp } from "./context";
-import { AUTO_BACKUP_AVAILABLE, autoBackupConfig, setAutoBackupConfig, pickFolder, defaultLocalDir, savedBackupPassword, setBackupKeep } from "./auto-backup";
+import { AUTO_BACKUP_AVAILABLE, autoBackupConfig, setAutoBackupConfig, pickFolder, defaultLocalDir, savedBackupPassword, setBackupKeep, backupUsage, pruneBackups, MAX_KEEP } from "./auto-backup";
 import { IN_APP } from "./save-file";
 import { tr, locale } from "./i18n";
 
@@ -49,12 +49,22 @@ function BackupPassword({ compact, onSaved }: { compact?: boolean; onSaved: () =
  *  - PC : copie chiffrée dans Google Drive + copie en clair sur le PC, à la fermeture et chaque jour.
  *  - Téléphone : envoyer une sauvegarde chiffrée vers Drive (le PC la reprend par « Restaurer »).
  */
+const mo = (b: number) => (b >= 1073741824 ? (b / 1073741824).toFixed(1) + " Go" : Math.max(0.1, b / 1048576).toFixed(1) + " Mo").replace(".", ",");
+
 export function AutoBackupPanel({ onDone }: { onDone?: () => void }) {
   const [c, setC] = useState(autoBackupConfig());
   // ouvert au premier affichage s'il reste quelque chose à régler, puis laissé tel quel : le panneau
   // ne se referme plus de lui-même quand le mot de passe atteint 8 caractères en pleine frappe
   const [openAtStart] = useState(() => { const x = autoBackupConfig(); return AUTO_BACKUP_AVAILABLE ? !(x.driveDir && x.hasPassword) : !x.hasPassword; });
   const refresh = () => { setC(autoBackupConfig()); onDone?.(); };
+  // place prise par les sauvegardes (relue quand le réglage, les dossiers ou la dernière sauvegarde changent)
+  const [usage, setUsage] = useState<Awaited<ReturnType<typeof backupUsage>> | null>(null);
+  useEffect(() => {
+    if (!AUTO_BACKUP_AVAILABLE) return;
+    let live = true;
+    const t = setTimeout(() => { void backupUsage().then((u) => live && setUsage(u)).catch(() => undefined); }, 400);
+    return () => { live = false; clearTimeout(t); };
+  }, [c.keep, c.localDir, c.driveDir, c.last]);
   if (!IN_APP) return null;
 
   if (!AUTO_BACKUP_AVAILABLE) {
@@ -95,9 +105,14 @@ export function AutoBackupPanel({ onDone }: { onDone?: () => void }) {
 
         <span>{tr("Copies gardées")}</span>
         <select className="input" style={{ gridColumn: "2 / span 2", maxWidth: 380, padding: "4px 8px" }} value={c.keep} onChange={(e) => { setBackupKeep(Number(e.target.value)); setC(autoBackupConfig()); }} aria-label={tr("Nombre de copies gardées")}>
-          {[3, 5, 10, 20, 50].map((n) => <option key={n} value={n}>{n}{tr(" sur Drive (chiffrées) · ")}{n * 2}{tr(" sur ce PC (en clair)")}</option>)}
-        </select>
+          {Array.from({ length: MAX_KEEP }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n === 1 ? tr("1 seule copie (la dernière), sur Drive et sur ce PC") : tr("{0} dernières copies sur Drive (chiffrées) et {0} sur ce PC (en clair)", n)}</option>)}        </select>
       </div>
+      {usage && (usage.local || usage.drive) && (
+        <p className="faint" style={{ fontSize: 12, margin: "8px 0 0" }}>
+          {tr("Place prise : ")}{[usage.local && tr("{0} sur ce PC ({1} fichier(s))", mo(usage.local.bytes), usage.local.n), usage.drive && tr("{0} sur Drive ({1} fichier(s))", mo(usage.drive.bytes), usage.drive.n)].filter(Boolean).join(" · ")}
+          {((usage.local?.n ?? 0) > c.keep || (usage.drive?.n ?? 0) > c.keep) && <> · <button type="button" className="linklike" style={{ fontSize: 12 }} onClick={async () => { await pruneBackups(); setUsage(await backupUsage()); }}>{tr("Effacer les copies en trop")}</button></>}
+        </p>
+      )}
       <p className="faint" style={{ fontSize: 12, margin: "8px 0 0" }}>
         {c.lastError ? <span className="loss">{c.lastError} · </span> : null}
         {tr("« Sauvegarder » (et « Oui » à la question posée quand tu fermes Orbit) enregistre une copie chiffrée sur Drive et une copie en clair sur ce PC. Jamais de sauvegarde automatique.")}{c.last ? tr(" Dernière : {0}.", new Date(c.last).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" })) : ""}{tr(" « Orbit-sauvegarde.orbit » est toujours la plus récente. Sur ton téléphone : Restaurer → « Orbit-sauvegarde.orbit ». Garde ce mot de passe : sans lui, la copie Drive est illisible (la copie du PC, elle, reste en clair).")}</p>
