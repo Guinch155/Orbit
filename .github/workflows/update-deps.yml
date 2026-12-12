@@ -1,0 +1,61 @@
+# Met à jour les dépendances signalées par l'audit de sécurité, vérifie que tout passe
+# (typage, tests, construction), puis enregistre les nouveaux verrous dans le dépôt.
+# À lancer à la main AVANT les builds (onglet « Actions » → « Mise à jour des dépendances »).
+# Rien n'est enregistré si une vérification échoue.
+name: Mise à jour des dépendances
+
+on:
+  workflow_dispatch:
+
+jobs:
+  update:
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Dépendances actuelles
+        run: npm ci
+
+      # esbuild < 0.25 : serveur de développement exposé (GHSA-67mh-4wv8-2f99) — vite 6.2+ embarque esbuild 0.25
+      # sharp < 0.35.5 : libvips vulnérable (outil de génération d'icônes, pas dans l'appli)
+      - name: Mise à jour npm (esbuild, vite, sharp)
+        run: |
+          npm install -D esbuild@^0.25.0 vite@^6.4.0 sharp@^0.35.5
+          npm ls esbuild sharp vite || true
+
+      # serde_json < 1.0.157 (RUSTSEC-2026-0649)
+      - name: Mise à jour Rust (serde_json)
+        working-directory: src-tauri
+        run: |
+          cargo update -p serde_json
+          grep -A1 '^name = "serde_json"$' Cargo.lock
+
+      - name: Vérification (typage, tests, construction)
+        run: |
+          npm run typecheck
+          npm test
+          npm run build:single
+
+      - name: Vérification Rust (compilation)
+        working-directory: src-tauri
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+          cargo check --locked
+
+      - name: Enregistrer les nouvelles versions
+        run: |
+          git config user.name "Orbit (build)"
+          git config user.email "orbit@local"
+          git add package.json package-lock.json src-tauri/Cargo.lock
+          if git diff --cached --quiet; then echo "déjà à jour"; exit 0; fi
+          git commit -m "Dépendances mises à jour (esbuild, vite, sharp, serde_json) [skip ci]"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

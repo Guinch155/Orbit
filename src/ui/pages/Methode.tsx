@@ -71,7 +71,7 @@ const SECTIONS: { id: string; title: string; body: ReactNode }[] = [
       <>
         <p>{tr("Seuls les ")}<strong>{tr("rewards réels")}</strong>{tr(" (datés, trouvés dans ton historique) sont comptés, à leur valeur le jour de la réception — qu'ils aient été gardés, échangés ou recompoundés.")}</p>
         <p>{tr("Performance : le graphique mois par mois (survole ou touche une barre pour le détail du mois, token par token), le staking en cours (à réclamer, rythme estimé), puis les revenus par token.")}</p>
-        <p>{tr("Sur le Dashboard, ils sont montrés ")}<strong>{tr("en tokens accumulés")}</strong>{tr(" (ce mois-ci, puis sur 12 mois) : c'est ce que tu gardes vraiment. L'euro, à la réception, vient en second.")}</p>
+        <p>{tr("Sur le tableau de bord, ils sont montrés ")}<strong>{tr("en tokens accumulés")}</strong>{tr(" (ce mois-ci, puis sur 12 mois) : c'est ce que tu gardes vraiment. L'euro, à la réception, vient en second.")}</p>
         <ul>
           <li><strong>{tr("Rendement réel")}</strong>{tr(" : rewards reçus sur 12 mois ÷ quantité stakée moyenne, ramené à l'année, mesuré uniquement sur les adresses où le token est staké et seulement s'il y a assez de données (au moins 3 rewards sur un mois).")}</li>
           <li><strong>{tr("Rythme estimé")}</strong>{tr(" : quantité stakée × rendement mesuré.")}</li>
@@ -183,7 +183,7 @@ const SECTIONS: { id: string; title: string; body: ReactNode }[] = [
     title: tr("Courbe « Évolution »"),
     body: (
       <>
-        <p>{tr("Pour chaque date : les quantités que tu détenais × le cours de ce jour-là. Le dernier point est exactement la valeur du Dashboard.")}</p>
+        <p>{tr("Pour chaque date : les quantités que tu détenais × le cours de ce jour-là. Le dernier point est exactement la valeur du tableau de bord.")}</p>
         <ul>
           <li>{tr("Un token ")}<strong>{tr("sans cours connu")}</strong>{tr(" ce jour-là est compté à son prix de revient (la courbe ne s'effondre pas quand un prix manque).")}</li>
           <li>{tr("Un retrait de plateforme dont l'arrivée n'est pas visible reste compté « en transit » à partir du jour du retrait.")}</li>

@@ -1480,3 +1480,177 @@ tr.selected > td { background: color-mix(in srgb, var(--accent) 10%, transparent
 @keyframes grip-hold { from { width: 40px; margin-left: -20px; opacity: .55; } to { width: 88px; margin-left: -44px; opacity: 1; } }
 @keyframes grip-pulse { from { transform: scale(1); } to { transform: scale(1.35); } }
 @media (prefers-reduced-motion: reduce) { .home-widgets.touch .home-grip.holding::before { animation: none; width: 88px; margin-left: -44px; } }
+
+/* Ajouter un wallet : une adresse → les chaînes de la même clé, compactes, sur un écran */
+.linklike { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; font-size: 13px; }
+.linklike:hover { text-decoration: underline; }
+.aw-list { margin-top: 16px; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
+.aw-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); padding: 4px 0 8px; }
+.aw-row { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 2px 0; cursor: pointer; font-size: 14px; }
+.aw-row + .aw-row { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.aw-row strong { font-weight: 500; }
+.aw-row .aw-addr { font-size: 12px; margin-right: auto; }
+.aw-more { display: block; margin: 8px 0 4px; }
+.aw-foot { display: grid; gap: 10px; margin-top: 16px; }
+@media (max-width: 760px) { .aw-row .aw-addr { display: none; } .aw-row strong { margin-right: auto; } }
+/* guide : choix « passe / fais-la » côte à côte */
+.guide-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
+.guide-choice > div { border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
+.guide-choice p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+@media (max-width: 760px) { .guide-choice { grid-template-columns: 1fr; } }
+/* barre de synchro (guide, barre latérale, téléphone) */
+.sync-bar { display: grid; gap: 6px; }
+.sync-bar-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.sync-bar-row .faint { margin-left: auto; font-variant-numeric: tabular-nums; }
+.sync-bar-step { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.progress > span { transition: width .45s cubic-bezier(0.22, 1, 0.36, 1); }
+
+/* ════════════════════════════════════════════════════════════════════════════════════
+   UNSLOP — couche finale (direction : exact, calme, nocturne ; l'espace profond).
+   Fonds « noir d'encre » neutres, une seule couleur d'accent (lumière d'étoile), contours fins,
+   plus de dégradés de couleur, de lueurs, de tuiles colorées ni de majuscules espacées.
+   L'espace s'exprime dans un ciel d'étoiles fines immobiles, le graphique et la répartition.
+   Logo d'Orbit conservé tel quel. (Méthode « unslop » de Damir Sokolovsky, @heydamir, CC BY 4.0.)
+   ════════════════════════════════════════════════════════════════════════════════════ */
+:root {
+  --bg-deep: #07080d;
+  --bg: #0b0d14;
+  --surface: #11141c;
+  --raised: #1a1e28;
+  --line: rgba(238, 240, 245, 0.08);
+  --line-strong: rgba(238, 240, 245, 0.14);
+  --text: #eef0f5;
+  --muted: #a3a9b8;
+  --faint: #7a8296;
+  --accent: #9cc2ff;           /* lumière d'étoile */
+  --accent-ink: #08101f;
+  --focus: #9cc2ff;
+  --gain: #4cc38a;
+  --loss: #e5484d;
+  --staking: #d9b26a;          /* revenu de staking (coût 0) : sens précis, utilisé avec parcimonie */
+  --warn: #d9b26a;
+  --r-sm: 8px;
+  --r-md: 14px;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+:root[data-theme="light"] {
+  --bg-deep: #eceff4;
+  --bg: #f5f7fa;
+  --surface: #ffffff;
+  --raised: #eceff4;
+  --line: rgba(17, 24, 39, 0.08);
+  --line-strong: rgba(17, 24, 39, 0.14);
+  --text: #111827;
+  --muted: #4b5565;
+  --faint: #6b7487;
+  --accent: #2f5fd0;
+  --accent-ink: #ffffff;
+  --focus: #2f5fd0;
+  --gain: #16a34a;
+  --loss: #dc2626;
+  --staking: #a97a14;
+  --warn: #a97a14;
+}
+
+/* Fond : un ciel d'étoiles fines, immobiles et très discrètes (plus de nébuleuse ni de planètes) */
+body { background: var(--bg); }
+body::before {
+  background:
+    radial-gradient(1px 1px at 13% 21%, rgba(238, 240, 245, 0.55), transparent 60%),
+    radial-gradient(1px 1px at 71% 8%, rgba(238, 240, 245, 0.45), transparent 60%),
+    radial-gradient(1px 1px at 37% 67%, rgba(238, 240, 245, 0.4), transparent 60%),
+    radial-gradient(1px 1px at 88% 43%, rgba(238, 240, 245, 0.5), transparent 60%),
+    radial-gradient(1px 1px at 55% 91%, rgba(238, 240, 245, 0.35), transparent 60%),
+    radial-gradient(1.5px 1.5px at 24% 83%, rgba(200, 220, 255, 0.5), transparent 60%),
+    radial-gradient(1.5px 1.5px at 79% 72%, rgba(200, 220, 255, 0.45), transparent 60%),
+    radial-gradient(1px 1px at 6% 52%, rgba(238, 240, 245, 0.35), transparent 60%),
+    var(--bg);
+  background-size: 397px 389px, 521px 467px, 443px 503px, 613px 577px, 349px 421px, 701px 653px, 587px 619px, 467px 383px, auto;
+  opacity: 0.6;
+}
+:root[data-theme="light"] body::before { background: var(--bg); opacity: 1; }
+
+/* Barre latérale : la plus sombre, navigation dense, une seule couleur pour les icônes */
+.sidebar { background: var(--bg-deep); border-right: 1px solid var(--line); padding: 16px 12px; gap: 2px; }
+.nav-item {
+  min-height: 36px; padding: 0 10px; gap: 10px; border-radius: var(--r-sm); border: 0; background: none; box-shadow: none;
+  font-size: 14px; font-weight: 400; color: var(--muted); transform: none; transition: background-color .15s var(--ease), color .15s var(--ease);
+}
+.nav-item:hover { background: var(--surface); color: var(--text); transform: none; box-shadow: none; }
+.nav-item:active { transform: scale(0.98); box-shadow: none; }
+.nav-item[aria-current="page"] {
+  background: var(--raised); color: var(--text); font-weight: 500; border: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+/* signature : un point sur son orbite marque la page active */
+.nav-item[aria-current="page"]::after {
+  content: ""; position: absolute; right: 10px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  background: radial-gradient(circle at 88% 50%, var(--accent) 0 2px, transparent 2.6px);
+}
+.nav-orb { width: 18px; height: 18px; border-radius: 0; background: none; box-shadow: none; color: inherit; transform: none !important; }
+.nav-orb svg { width: 18px; height: 18px; }
+.nav-item[aria-current="page"] .nav-orb { color: var(--accent); }
+.nav-sep { margin: 24px 10px 8px; font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--faint); }
+.nav-sep::after { display: none; }
+.brand { padding: 4px 4px 20px 6px; }
+.bell { border-radius: var(--r-sm); }
+.bell-count { background: var(--raised); color: var(--muted); font-weight: 500; }
+.bell-count.urgent { background: transparent; color: var(--loss); }
+
+/* Plus de majuscules espacées : phrase normale */
+.wp-group-title, .adv-title, .size-pop-title, .mini-bar small, .tp-group, .nft-facts dt, .nft-h3, .nft-trait span, .stk-sub, .drawer-sep,
+.main tbody > tr > td[data-label]:not(:first-child):not([data-label=""])::before { text-transform: none; letter-spacing: 0; }
+
+/* Cartes : surface unie, contour fin, aucune lueur */
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: none; }
+.home-widget:has(> .dash-kpis), .home-widget:has(> .widget-tokens) { background: transparent; border-color: var(--line); }
+.chip { font-weight: 500; }
+.kpi-chip { background: none; padding: 0; margin-left: auto; font-size: 13px; }
+
+/* Chiffres : la taille fait la hiérarchie, pas la graisse */
+.hero-value, .big-number, .dash-kpis .hero-value, .dash-kpis .big-number { font-weight: 500; letter-spacing: -0.01em; }
+.dash-kpis .hero-value, .dash-kpis .big-number { font-size: clamp(24px, 2.2vw, 30px); }
+h1.page-title { font-weight: 500; letter-spacing: -0.01em; }
+.panel-title { font-weight: 500; }
+.pending-qty { font-weight: 500; }
+
+/* Boutons : rayon de contrôle, survol = couleur seulement */
+.btn { border-radius: var(--r-sm); transition: background-color .15s var(--ease), border-color .15s var(--ease), color .15s var(--ease); }
+.btn:active { transform: scale(0.98); }
+.btn-primary { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18); }
+.btn-primary:hover { filter: none; background: color-mix(in srgb, var(--accent) 88%, white); }
+
+/* Rythme des chiffres clés : grand → petit, pas quatre cartes identiques */
+.dash-kpis { grid-template-columns: 1.35fr 1fr 1.35fr 1fr; gap: 12px; }
+@media (max-width: 1180px) { .dash-kpis { grid-template-columns: 1fr 1fr; } }
+
+/* Téléphone : onglets du bas sans flou, chiffres clés compacts (2 par ligne) */
+@media (max-width: 760px) {
+  .sidebar { background: color-mix(in srgb, var(--bg-deep) 96%, transparent); }
+  .mtabs { background: var(--bg-deep); backdrop-filter: none; }
+  .mtab { font-weight: 500; }
+  .mtab.on { background: var(--raised); color: var(--text); }
+  .mtabs-sheet-item { background: var(--surface); }
+  .mtabs-sheet-item.on { border-color: var(--line-strong); background: var(--raised); }
+  .dash-kpis { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .dash-kpis > .panel { padding: 12px 14px; }
+  .dash-kpis > .panel:nth-child(3), .dash-kpis > .panel:nth-child(4) { grid-column: 1 / -1; }
+  .dash-kpis .hero-value, .dash-kpis .big-number { font-size: 22px; }
+}
+/* Répartition en système planétaire (moment de l'écran) */
+.orbits { display: block; margin: 0 auto; overflow: visible; }
+.orbit-line { stroke: var(--line-strong); stroke-width: 1; transition: stroke .15s var(--ease); }
+.orbit-line.on { stroke: color-mix(in srgb, var(--accent) 70%, transparent); }
+.orbit-label { fill: var(--muted); font-size: 12px; font-weight: 500; }
+.orbit-pct { fill: var(--faint); font-weight: 400; }
+.orbits-wrap { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 1.2 1 320px; }
+.alloc-compact .orbits-wrap { flex: none; }
+.orbit-total { color: var(--muted); font-size: 13px; }
+.orbit-total strong { color: var(--text); font-weight: 500; margin-left: 4px; }
+.planet-dot { cursor: pointer; }
+.planet-dot circle { transition: opacity .15s var(--ease); }
+.planet-dot.on .orbit-label { fill: var(--text); }
+.dash-kpis .kpi-chip { background: none !important; padding: 0 !important; }
+.tip-link { color: var(--faint); animation: none; }
+.tip-link:hover, .tip-link:focus-visible { color: var(--muted); transform: none; }

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Dec } from "../core/decimal/decimal";
 import type { Dashboard } from "../services/app";
 import { useApp } from "./context";
-import { AssetBadge, Donut, tokenLogo } from "./components";
+import { AssetBadge } from "./components";
 import { assetColor, money, pct } from "./format";
 import { useDust } from "./dust";
 import { tr } from "./i18n";
@@ -35,24 +35,20 @@ export function AllocationPanel({ dash, compact = false }: { dash: Dashboard; co
     <section className="panel" aria-label={tr("Répartition")}>
       <h2 className="panel-title">{tr("Répartition")}</h2>
       <div className={compact ? "alloc-compact" : undefined} style={{ display: "flex", gap: compact ? 16 : 24, alignItems: "center", flexWrap: "wrap", flexDirection: compact ? "column" : undefined }}>
-        <Donut
-          size={compact ? Math.round(Math.max(170, Math.min(380, vh * 0.45 - 160))) : 250}
+        <OrbitSystem
+          width={compact ? 360 : 520}
           active={hover}
           onHover={setHover}
-          parts={[...major.map((p) => ({ id: p.asset, value: p.currentValue!.toNumber(), color: assetColor(p.asset), label: sym(p.asset), logo: tokenLogo(p.asset) })), ...(minor.isPos() ? [{ id: "autres", value: minor.toNumber(), color: "#7d8196", label: "Autres" }] : [])]}
-          center={hovered
-            ? <div><div style={{ fontSize: 13, fontWeight: 700 }}>{sym(hovered.asset)}</div><strong style={{ fontSize: 15 }}>{pct(hovered.allocation, { sign: false })}</strong><div className="muted" style={{ fontSize: 11 }}>{money(hovered.currentValue, currency, { compact: true })}</div></div>
-            : hover === "autres"
-              ? <div><div style={{ fontSize: 13, fontWeight: 700 }}>{tr("Autres")}</div><strong style={{ fontSize: 15 }}>{money(minor, currency, { compact: true })}</strong></div>
-              : <div><div className="muted" style={{ fontSize: 12 }}>{tr("Total")}</div><strong style={{ fontSize: 17 }}>{money(report.summary.currentValue, currency, { compact: true })}</strong></div>}
+          parts={major.map((p) => ({ id: p.asset, share: p.allocation?.toNumber() ?? 0, color: assetColor(p.asset), label: sym(p.asset), pct: pct(p.allocation, { sign: false }) }))}
+          total={money(report.summary.currentValue, currency, { compact: true })}
         />
-        <div className="rows" style={compact ? { width: "100%" } : { flex: 1, minWidth: 220 }}>
+        <div className="rows" style={compact ? { width: "100%" } : { flex: 1, minWidth: 380 }}>
           {major.map((p) => (
             <div className="row clickable" key={p.asset} style={{ cursor: "pointer", background: hover === p.asset ? "color-mix(in srgb, var(--accent) 8%, transparent)" : undefined }} onClick={() => navigate(`asset/${p.asset}`)} onMouseEnter={() => setHover(p.asset)} onMouseLeave={() => setHover(null)}>
               <span className="dot" style={{ background: assetColor(p.asset) }} />
               <AssetBadge id={p.asset} symbol={sym(p.asset)} size={22} />
               <span className="grow"><strong>{sym(p.asset)}</strong></span>
-              <span className="muted" style={{ width: compact ? 48 : 60, textAlign: "right" }}>{pct(p.allocation, { sign: false })}</span>
+              <span className="muted" style={{ width: compact ? 60 : 60, textAlign: "right", marginRight: compact ? 8 : 0 }}>{pct(p.allocation, { sign: false })}</span>
               <span style={{ width: compact ? undefined : 110, textAlign: "right", whiteSpace: "nowrap" }}>{money(p.currentValue, currency)}</span>
             </div>
           ))}
@@ -68,12 +64,71 @@ export function AllocationPanel({ dash, compact = false }: { dash: Dashboard; co
               <span className="dot" style={{ background: assetColor(p.asset), opacity: 0.8 }} />
               <AssetBadge id={p.asset} symbol={sym(p.asset)} size={18} />
               <span className="grow">{sym(p.asset)}</span>
-              <span className="muted" style={{ width: compact ? 48 : 60, textAlign: "right" }}>{pct(p.allocation, { sign: false })}</span>
+              <span className="muted" style={{ width: compact ? 60 : 60, textAlign: "right", marginRight: compact ? 8 : 0 }}>{pct(p.allocation, { sign: false })}</span>
               <span style={{ width: compact ? undefined : 110, textAlign: "right", whiteSpace: "nowrap" }}>{money(p.currentValue, currency)}</span>
             </div>
           ))}
         </div>
       </div>
     </section>
+  );
+}
+
+/**
+ * Répartition dessinée comme un système planétaire : ton total au centre (l'étoile), une orbite par
+ * token — le plus gros au plus près —, chaque planète dimensionnée selon sa part, à la couleur du
+ * token, éclairée depuis l'étoile. Immobile ; survoler une planète éclaire sa ligne dans la liste.
+ */
+function OrbitSystem({ parts, total, width, active, onHover }: { parts: { id: string; share: number; color: string; label: string; pct: string }[]; total: string; width: number; active: string | null; onHover: (id: string | null) => void }) {
+  const W = width, n = parts.length;
+  const tilt = 0.4; // ellipse vue de biais
+  const maxR = W * 0.06;
+  const rx0 = W * 0.14, rx1 = W / 2 - 74; // place à gauche et à droite pour les étiquettes
+  const H = Math.round(2 * (rx1 * tilt + maxR + 8)), cx = W / 2, cy = H / 2;
+  const golden = 2.399963; // angle d'or : planètes réparties sans s'aligner
+  const planets = parts.map((p, i) => {
+    const rx = n === 1 ? (rx0 + rx1) / 2 : rx0 + ((rx1 - rx0) * i) / (n - 1);
+    const ry = rx * tilt;
+    const a = -0.6 + i * golden;
+    const r = Math.max(4, Math.min(maxR, 4 + Math.sqrt(p.share) * W * 0.07));
+    return { ...p, rx, ry, x: cx + rx * Math.cos(a), y: cy + ry * Math.sin(a), r, front: Math.sin(a) > 0 };
+  });
+  return (
+    <div className="orbits-wrap">
+    <svg className="orbits" viewBox={`0 0 ${W} ${H}`} width="100%" style={{ maxWidth: W }} role="img" aria-label={tr("Répartition : {0}", parts.map((p) => `${p.label} ${p.pct}`).join(", "))}>
+      <defs>
+        <radialGradient id="orb-star" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#fff" stopOpacity="1" />
+          <stop offset="35%" stopColor="#dbe8ff" stopOpacity="0.85" />
+          <stop offset="100%" stopColor="#9cc2ff" stopOpacity="0" />
+        </radialGradient>
+        {planets.map((p) => (
+          <radialGradient key={p.id} id={`orb-${p.id.replace(/[^a-z0-9]/gi, "")}`} cx={p.x < cx ? "68%" : "32%"} cy="30%" r="75%">
+            <stop offset="0%" stopColor={p.color} stopOpacity="1" />
+            <stop offset="55%" stopColor={p.color} stopOpacity="0.85" />
+            <stop offset="100%" stopColor="#05060a" stopOpacity="0.9" />
+          </radialGradient>
+        ))}
+      </defs>
+      {/* orbites */}
+      {planets.map((p) => (
+        <ellipse key={"o" + p.id} cx={cx} cy={cy} rx={p.rx} ry={p.ry} fill="none" className={"orbit-line" + (active === p.id ? " on" : "")} />
+      ))}
+      {/* planètes derrière l'étoile, l'étoile, puis celles devant */}
+      {[false, true].map((front) => (
+        <g key={String(front)}>
+          {!front && <circle cx={cx} cy={cy} r={W * 0.055} fill="url(#orb-star)" />}
+          {!front && <circle cx={cx} cy={cy} r={W * 0.01} fill="#fff" />}
+          {planets.filter((p) => p.front === front).map((p) => (
+            <g key={p.id} className={"planet-dot" + (active === p.id ? " on" : "")} onMouseEnter={() => onHover(p.id)} onMouseLeave={() => onHover(null)}>
+              <circle cx={p.x} cy={p.y} r={p.r} fill={`url(#orb-${p.id.replace(/[^a-z0-9]/gi, "")})`} />
+              <text x={p.x + (p.x < cx ? -(p.r + 6) : p.r + 6)} y={p.y + 4} textAnchor={p.x < cx ? "end" : "start"} className="orbit-label">{p.label} <tspan className="orbit-pct">{p.pct}</tspan></text>
+            </g>
+          ))}
+        </g>
+      ))}
+    </svg>
+    <div className="orbit-total">{tr("Total")} <strong>{total}</strong></div>
+    </div>
   );
 }

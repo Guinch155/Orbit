@@ -51,6 +51,8 @@ interface ChainDef {
   coingecko: string | null;
   coinType: number;
   publicnode?: string; // sous-domaine publicnode (…-rest.publicnode.com)
+  /** autres serveurs REST publics, essayés avant cosmos.directory (ex. Neutron : serveurs repris par Solva en juillet 2026) */
+  rest?: string[];
   mintscan?: string;
   /** chaîne arrêtée : plus de serveurs, plus jamais proposée ni synchronisée */
   dead?: boolean;
@@ -60,8 +62,9 @@ export const CHAIN_DEFS: ChainDef[] = [
   // ── Même clé que le Cosmos Hub (coin type 118) ──
   { network: "cosmoshub", registry: "cosmoshub", name: "Cosmos Hub", chainId: "cosmoshub-4", prefix: "cosmos", denom: "uatom", exponent: 6, asset: "atom", symbol: "ATOM", assetName: "Cosmos Hub", coingecko: "cosmos", coinType: 118, publicnode: "cosmos", mintscan: "cosmos" },
   { network: "osmosis", registry: "osmosis", name: "Osmosis", chainId: "osmosis-1", prefix: "osmo", denom: "uosmo", exponent: 6, asset: "osmo", symbol: "OSMO", assetName: "Osmosis", coingecko: "osmosis", coinType: 118, publicnode: "osmosis", mintscan: "osmosis" },
-  { network: "neutron", registry: "neutron", name: "Neutron", chainId: "neutron-1", prefix: "neutron", denom: "untrn", exponent: 6, asset: "ntrn", symbol: "NTRN", assetName: "Neutron", coingecko: "neutron-3", coinType: 118, publicnode: "neutron", mintscan: "neutron" },
-  { network: "stride", registry: "stride", name: "Stride", chainId: "stride-1", prefix: "stride", denom: "ustrd", exponent: 6, asset: "strd", symbol: "STRD", assetName: "Stride", coingecko: "stride", coinType: 118, publicnode: "stride", mintscan: "stride" },
+  { network: "neutron", registry: "neutron", name: "Neutron", chainId: "neutron-1", prefix: "neutron", denom: "untrn", exponent: 6, asset: "ntrn", symbol: "NTRN", assetName: "Neutron", coingecko: "neutron-3", coinType: 118, publicnode: "neutron", mintscan: "neutron", rest: ["https://rest.neutron.solva.solutions", "https://neutron-api.polkachu.com", "https://api.neutron.citizenweb3.com", "https://rest.lavenderfive.com:443/neutron"] },
+  { network: "stride", registry: "stride", name: "Stride", chainId: "stride-1", prefix: "stride", denom: "ustrd", exponent: 6, asset: "strd", symbol: "STRD", assetName: "Stride", coingecko: "stride", coinType: 118, publicnode: "stride", mintscan: "stride", rest: ["https://stride-api.polkachu.com", "https://rest.lavenderfive.com:443/stride"] },
+  { network: "nolus", registry: "nolus", name: "Nolus", chainId: "pirin-1", prefix: "nolus", denom: "unls", exponent: 6, asset: "nls", symbol: "NLS", assetName: "Nolus", coingecko: "nolus", coinType: 118, mintscan: "nolus", rest: ["https://lcd.nolus.network", "https://nolus-api.polkachu.com"] },
   { network: "celestia", registry: "celestia", name: "Celestia", chainId: "celestia", prefix: "celestia", denom: "utia", exponent: 6, asset: "tia", symbol: "TIA", assetName: "Celestia", coingecko: "celestia", coinType: 118, publicnode: "celestia", mintscan: "celestia" },
   { network: "akash", registry: "akash", name: "Akash", chainId: "akashnet-2", prefix: "akash", denom: "uakt", exponent: 6, asset: "akt", symbol: "AKT", assetName: "Akash", coingecko: "akash-network", coinType: 118, publicnode: "akash", mintscan: "akash" },
   { network: "dydx", registry: "dydx", name: "dYdX", chainId: "dydx-mainnet-1", prefix: "dydx", denom: "adydx", exponent: 18, asset: "dydx", symbol: "DYDX", assetName: "dYdX", coingecko: "dydx-chain", coinType: 118, publicnode: "dydx", mintscan: "dydx", blockSeconds: 1.1 },
@@ -106,7 +109,7 @@ export const COSMOS_CHAINS: Record<string, CosmosChain> = Object.fromEntries(
       prefix: d.prefix,
       nativeDenom: d.denom,
       nativeAsset: d.asset,
-      restEndpoints: [...(d.publicnode ? [`https://${d.publicnode}-rest.publicnode.com`] : []), `https://rest.cosmos.directory/${d.registry}`],
+      restEndpoints: [...(d.publicnode ? [`https://${d.publicnode}-rest.publicnode.com`] : []), ...(d.rest ?? []), `https://rest.cosmos.directory/${d.registry}`],
       coinType: d.coinType,
       dead: d.dead,
       blockSeconds: d.blockSeconds,

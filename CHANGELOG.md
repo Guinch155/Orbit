@@ -1,5 +1,15 @@
 # Changelog
 
+## V1.22.0 — Ajout de wallet simplifié, Nolus, barre de synchro et nouveau look (12/12/2026)
+- **Ajouter un wallet, en un seul écran** : colle UNE adresse, Orbit cherche tout seul sur quelles chaînes elle a servi (sans bouton « détecter »). Les chaînes actives sont cochées d'office, les vides ou injoignables sont repliées ; « Tout sélectionner · Aucune » ; un nom facultatif ; puis « Ajouter ». Tient sur un écran de téléphone.
+- **Nolus** ajouté (solde, staking, historique). Les positions « lease » arriveront dans une prochaine version.
+- **Neutron et Stride** : plus de « injoignable » à tort — plusieurs serveurs de secours, et une chaîne sans staking n'est plus vue comme une panne.
+- **Barre de progression pendant la synchro** (barre latérale, téléphone et guide), avec le pourcentage.
+- **Guide plus clair** : l'étape « historique ancien » dit d'abord si tu en as besoin, sinon tu la passes ; une seule adresse suffit à l'étape 1.
+- **Nouveau look, plus calme** : fond noir d'encre avec un ciel d'étoiles discret, une seule couleur d'accent, menu plus sobre (un petit point sur son orbite marque la page ouverte), chiffres plus lisibles, plus de majuscules espacées. Le logo ne change pas.
+- **Répartition en système planétaire** : ton total au centre, une planète par token, taille selon sa part.
+- « Dashboard » devient « Tableau de bord ». Même version sur Windows, Android et Linux.
+
 ## V1.21.14 — Déplacer les blocs sur Android (11/12/2026)
 - **Corrigé — Android** : après l'appui de 1,5 s sur la barre d'un bloc, le bloc s'allumait mais glisser faisait défiler la page au lieu de le déplacer. Le bloc suit maintenant bien le doigt jusqu'à ce que tu le lâches.
 - Glisser sur la barre d'un bloc sans attendre fait toujours défiler la page normalement, avec l'élan habituel : aucun bloc n'est embarqué par erreur.

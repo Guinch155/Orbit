@@ -3,7 +3,7 @@ import { TokenPicker } from "../token-picker";
 import { saveFile } from "../save-file";
 import { RestakeChip } from "../restake";
 import { TxForm } from "../tx-ui";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useReorder } from "../reorder";
 import { EVM_CHAINS } from "../../blockchain/evm/connector";
 import { Dec } from "../../core/decimal/decimal";
@@ -45,7 +45,6 @@ export function Wallets({ diagnostic }: { diagnostic?: boolean }) {
     }
     return m;
   });
-  const [keplr, setKeplr] = useState(false);
   const [editing, setEditing] = useState<Wallet | null>(null);
   const [listVersion, setListVersion] = useState(0); // groupes / clôture relus après « Modifier »
   const progress = useProgress();
@@ -87,7 +86,6 @@ export function Wallets({ diagnostic }: { diagnostic?: boolean }) {
           {busy
             ? <button className="btn" onClick={() => { app.stopSync(); toast(tr("Synchronisation arrêtée")); }} title={tr("Arrêter la synchronisation en cours (rien n'est perdu)")}>{tr("■ Arrêter la synchro")}</button>
             : <button className="btn" onClick={() => void sync()}><Icon name="sync" size={16} />{tr(" Tout synchroniser")}</button>}
-          <button className="btn" onClick={() => setKeplr(true)}>{tr("Ajouter mes chaînes Keplr")}</button>
           <button className="btn" title={tr("Toutes tes adresses publiques, une par ligne")} onClick={async () => { const t = await addressList(); if (!t) return toast(tr("Aucune adresse à copier"), true); try { await navigator.clipboard.writeText(t); toast(tr("{0} adresses copiées", t.split("\n").length)); } catch { toast(tr("Copie impossible : utilise « Exporter (.txt) »"), true); } }}>{tr("Copier mes adresses")}</button>
           <button className="btn" title={tr("Fichier texte : une adresse publique par ligne")} onClick={async () => { const t = await addressList(); if (!t) return toast(tr("Aucune adresse à exporter"), true); await saveFile(new Blob([t + "\n"], { type: "text/plain;charset=utf-8" }), tr("Orbit-adresses-{0}.txt", new Date().toISOString().slice(0, 10))); }}>{tr("Exporter (.txt)")}</button>
           <button className="btn btn-primary" onClick={() => setAdding(true)}><Icon name="plus" size={16} />{tr(" Ajouter un wallet")}</button>
@@ -183,7 +181,6 @@ export function Wallets({ diagnostic }: { diagnostic?: boolean }) {
 
       {diagnostic && <Diagnostic onClose={() => navigate("wallets")} />}
       {adding && <AddWallet onClose={() => setAdding(false)} />}
-      {keplr && <KeplrChains onClose={() => setKeplr(false)} />}
       {editing && <EditWallet w={editing} onClose={() => { setEditing(null); setListVersion((v) => v + 1); }} />}
     </div>
   );
@@ -443,62 +440,83 @@ function EarliestActivity({ walletId }: { walletId: string }) {
   );
 }
 
-/** Ajoute en une fois les chaînes Keplr qui partagent la clé du Cosmos Hub. */
-function KeplrChains({ onClose }: { onClose: () => void }) {
+type Candidate = { network: string; label: string; address: string; already: boolean; family: string; detect: boolean };
+type Usage = "active" | "empty" | "error" | "pending";
+
+/**
+ * AJOUTER UN WALLET — une seule adresse suffit. Orbit en déduit toutes les adresses de la même
+ * clé (cosmos1… → Osmosis, Neutron, Nolus… ; 0x… → réseaux EVM + Injective…), regarde tout de
+ * suite lesquelles sont utilisées et les coche. Les vides et les arrêtées restent repliées.
+ */
+function AddWallet({ onClose }: { onClose: () => void }) {
   const { app, toast } = useApp();
-  const wallets = useData(() => app.repos.wallets.all());
-  const hubs = (wallets.data ?? []).filter((w) => w.network === "cosmoshub" && w.address);
-  const evms = (wallets.data ?? []).filter((w) => !!EVM_CHAINS[w.network] && w.address);
-  // Compte Keplr de départ : une adresse cosmos1… (et, si possible, son adresse 0x…)
-  const [source, setSource] = useState<string>("");
-  const [newAddr, setNewAddr] = useState("");
-  const base = source === "new" ? newAddr.trim() : (source || hubs[0]?.address || "");
-  const [evmSource, setEvmSource] = useState<string>("");
-  const evmBase = evmSource === "new" ? "" : evmSource || evms[0]?.address || "";
-  const [evmNew, setEvmNew] = useState("");
-  const evmAddr = evmSource === "new" ? evmNew.trim() : evmBase;
-  const newName = tr("Keplr compte {0}", hubs.length + 1);
-  const baseName = source === "new" ? newName : (hubs.find((h) => h.address === base)?.name ?? "Keplr");
-  const same = useData(async () => (base && detectNetwork(base) === "cosmoshub" ? app.keplrAddresses(base) : []), [base]);
-  const eth = useData(async () => (/^0x[0-9a-fA-F]{40}$/.test(evmAddr) ? app.ethKeyAddresses(evmAddr) : []), [evmAddr]);
-  const others = app.networks().filter((n) => n.family === "cosmos" && n.keyType === "own");
+  const networks = app.networks();
+  const [address, setAddress] = useState("");
+  const [name, setName] = useState("");
+  const [owned, setOwned] = useState(true);
+  const [exchange, setExchange] = useState(false);
+  const [manualNet, setManualNet] = useState("");
+  const [cands, setCands] = useState<Candidate[]>([]);
+  const [usage, setUsage] = useState<Record<string, Usage>>({});
   const [picked, setPicked] = useState<Record<string, boolean>>({});
-  const [manual, setManual] = useState<Record<string, string>>({});
-  const [detect, setDetect] = useState<Record<string, "active" | "empty" | "error" | "pending">>({});
+  const [showRest, setShowRest] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const candidates = [...(same.data ?? []).filter((c) => c.network !== "cosmoshub"), ...(eth.data ?? [])];
-  const isOn = (c: { network: string; already: boolean }) => !c.already && (picked[c.network] ?? false);
+  const run = useRef(0);
 
-  async function runDetect() {
-    setDetect(Object.fromEntries(candidates.map((c) => [c.network, "pending"])));
-    await app.detectActiveChains(candidates.filter((c) => !c.already), (n, st) => {
-      setDetect((d) => ({ ...d, [n]: st }));
-      if (st === "active") setPicked((p) => ({ ...p, [n]: true }));
-    });
-  }
+  // adresse collée → candidates, puis détection immédiate (sans bouton)
+  useEffect(() => {
+    const a = address.trim();
+    const id = ++run.current;
+    setCands([]); setUsage({}); setPicked({}); setShowRest(false); setErr(null);
+    if (!a || exchange) return;
+    const t = setTimeout(async () => {
+      let list: Candidate[] = [];
+      try { list = await app.walletCandidates(a); } catch { list = []; }
+      if (id !== run.current) return;
+      setCands(list);
+      const fresh = list.filter((c) => !c.already);
+      if (list.length === 1 || !fresh.some((c) => c.detect)) { setPicked(Object.fromEntries(fresh.map((c) => [c.network, true]))); return; }
+      setUsage(Object.fromEntries(fresh.filter((c) => c.detect).map((c) => [c.network, "pending" as Usage])));
+      await app.detectUsage(fresh.filter((c) => c.detect), (n, st) => {
+        if (id !== run.current) return;
+        setUsage((u) => ({ ...u, [n]: st }));
+        if (st === "active") setPicked((p) => ({ ...p, [n]: true }));
+      });
+    }, 350);
+    return () => clearTimeout(t);
+  }, [address, exchange]);
 
-  async function add() {
+  const unknown = !!address.trim() && !exchange && cands.length === 0 && !detectNetwork(address.trim());
+  const fresh = cands.filter((c) => !c.already);
+  const pending = Object.values(usage).filter((v) => v === "pending").length;
+  const total = Object.keys(usage).length;
+  // chaînes « en avant » : utilisées, cochées, en cours de vérification, ou seule chaîne possible
+  const main = fresh.filter((c) => cands.length === 1 || !c.detect || picked[c.network] || usage[c.network] === "active" || usage[c.network] === "pending");
+  const rest = fresh.filter((c) => !main.includes(c));
+  const already = cands.filter((c) => c.already);
+  const n = fresh.filter((c) => picked[c.network]).length + (unknown && manualNet ? 1 : 0);
+
+  async function save() {
     setErr(null);
     setBusy(true);
-    let n = 0;
     try {
-      if (source === "new") {
-        if (detectNetwork(base) !== "cosmoshub") throw new Error(tr("Colle une adresse qui commence par cosmos1…"));
-        await app.addWallet({ name: newName, network: "cosmoshub", address: base });
-        n++;
+      if (exchange) {
+        if (!name.trim()) throw new Error(tr("Donne un nom à ce compte (par exemple OKX)."));
+        const w = await app.addWallet({ name, network: "manual", address: "", isOwned: true });
+        await app.setExchangeActive(w.id, true);
+        toast(tr("Compte ajouté : saisis ou importe ses mouvements (achats, dépôts, retraits)"));
+        return onClose();
       }
-      for (const c of candidates) {
-        if (!isOn(c)) continue;
-        await app.addWallet({ name: `${baseName} · ${c.label}`, network: c.network, address: c.address });
-        n++;
+      if (unknown) {
+        if (!manualNet) throw new Error(tr("Choisis le réseau de cette adresse."));
+        await app.addWallet({ name, network: manualNet, address: address.trim(), isOwned: owned });
+      } else {
+        const sel = fresh.filter((c) => picked[c.network]);
+        if (!sel.length) throw new Error(tr("Coche au moins une chaîne."));
+        for (const c of sel) await app.addWallet({ name: name.trim() ? (sel.length > 1 ? `${name.trim()} · ${c.label}` : name.trim()) : "", network: c.network, address: c.address, isOwned: owned });
       }
-      for (const [network, addr] of Object.entries(manual)) {
-        if (!addr.trim()) continue;
-        await app.addWallet({ name: `${baseName} · ${app.networks().find((x) => x.id === network)?.label ?? network}`, network, address: addr.trim() });
-        n++;
-      }
-      toast(tr("{0} adresse(s) ajoutée(s) — lance « Tout synchroniser »", n));
+      toast(tr("{0} wallet(s) ajouté(s) — lance « Tout synchroniser » pour lire leur historique", Math.max(1, n)));
       onClose();
     } catch (e) {
       setErr((e as Error).message);
@@ -507,138 +525,85 @@ function KeplrChains({ onClose }: { onClose: () => void }) {
     }
   }
 
-  const stateBadge = (n: string) => {
-    const st = detect[n];
-    if (!st) return null;
+  const badge = (c: Candidate) => {
+    const st = usage[c.network];
+    if (!c.detect) return null;
     if (st === "pending") return <Spinner />;
     if (st === "active") return <span className="chip gain">{tr("utilisée")}</span>;
     if (st === "empty") return <span className="chip">{tr("vide")}</span>;
-    return <span className="chip review">{tr("injoignable")}</span>;
+    if (st === "error") return <span className="chip" title={tr("Aucun serveur public de cette chaîne n'a répondu (souvent une chaîne arrêtée)")}>{tr("injoignable")}</span>;
+    return null;
   };
-
-  const ChainRow = ({ c }: { c: { network: string; label: string; address: string; already: boolean } }) => (
-    <label className="row" style={{ cursor: c.already ? "default" : "pointer", padding: "7px 0" }}>
-      <input type="checkbox" disabled={c.already} checked={c.already || isOn(c)} onChange={(e) => setPicked({ ...picked, [c.network]: e.target.checked })} />
-      <span className="grow"><strong>{tr(c.label)}</strong> <span className="mono muted" style={{ fontSize: 12 }}>{c.address}</span></span>
-      {c.already ? <span className="chip">{tr("déjà ajouté")}</span> : stateBadge(c.network)}
+  const row = (c: Candidate) => (
+    <label className="aw-row" key={c.network}>
+      <input type="checkbox" checked={!!picked[c.network]} onChange={(e) => setPicked({ ...picked, [c.network]: e.target.checked })} />
+      <strong>{tr(c.label)}</strong>
+      <span className="mono faint aw-addr">{c.address.slice(0, 10)}…{c.address.slice(-4)}</span>
+      {badge(c)}
     </label>
   );
+  const setAll = (on: boolean) => setPicked(Object.fromEntries(fresh.map((c) => [c.network, on])));
 
   return (
     <Modal
-      title={tr("Ajouter mes chaînes Keplr")}
+      title={exchange ? tr("Ajouter un compte d'exchange") : tr("Ajouter un wallet")}
       onClose={onClose}
-      foot={
-        <>
-          <button className="btn" onClick={runDetect} disabled={candidates.length === 0 || busy} style={{ marginRight: "auto" }}>{tr("Détecter les chaînes utilisées")}</button>
-          <button className="btn" onClick={onClose}>{tr("Annuler")}</button>
-          <button className="btn btn-primary" onClick={add} disabled={busy}>{busy ? <Spinner /> : null}{tr(" Ajouter la sélection")}</button>
-        </>
-      }
+      foot={<>
+        <button className="btn btn-ghost" style={{ marginRight: "auto" }} onClick={() => { setExchange(!exchange); setErr(null); }}>{exchange ? tr("← Ajouter une adresse") : tr("Compte d'exchange sans adresse…")}</button>
+        <button className="btn" onClick={onClose}>{tr("Annuler")}</button>
+        <button className="btn btn-primary" onClick={save} disabled={busy || (!exchange && n === 0)}>{busy ? <Spinner /> : null}{exchange ? tr("Ajouter") : n > 1 ? tr("Ajouter {0} wallets", n) : tr("Ajouter")}</button>
+      </>}
     >
-      <label className="field">
-        <span>{tr("Compte Keplr (adresse Cosmos Hub)")}</span>
-        <select className="input" value={source || hubs[0]?.address || "new"} onChange={(e) => { setSource(e.target.value); setPicked({}); setDetect({}); }}>
-          {hubs.map((h) => <option key={h.id} value={h.address!}>{h.name} — {h.address!.slice(0, 12)}…{h.address!.slice(-6)}</option>)}
-          <option value="new">{tr("Un autre compte Keplr (coller son adresse cosmos1…)")}</option>
-        </select>
-      </label>
-      {(source === "new" || hubs.length === 0) && (
-        <input className="input mono" style={{ marginTop: 8 }} value={newAddr} onChange={(e) => { setNewAddr(e.target.value); setSource("new"); }} placeholder={tr("cosmos1…")} autoComplete="off" spellCheck={false} />
-      )}
-      <p className="muted" style={{ fontSize: 13, margin: "12px 0 4px" }}>
-        <strong style={{ color: "var(--text)" }}>{tr("Même clé que cosmos1…")}</strong>{tr(" — adresses calculées automatiquement. Clique sur « Détecter les chaînes utilisées » pour cocher seulement celles où tu as quelque chose.")}</p>
-      <div className="rows">{(same.data ?? []).filter((c) => c.network !== "cosmoshub").map((c) => <ChainRow key={c.network} c={c} />)}</div>
+      {exchange ? (
+        <>
+          <label className="field"><span>{tr("Nom du compte")}</span><input className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={tr("OKX, Kraken…")} /></label>
+          <p className="muted" style={{ margin: "10px 0 0", fontSize: 13 }}>{tr("Un compte d'exchange ne se lit pas sur une blockchain : Orbit calcule ce qu'il contient d'après ses mouvements (achats, dépôts, retraits, ventes), que tu saisis ou importes. Tu pourras contrôler le résultat avec le solde affiché par l'exchange.")}</p>
+        </>
+      ) : (
+        <>
+          <label className="field">
+            <span>{tr("Adresse publique")}</span>
+            <input className="input mono" autoFocus value={address} onChange={(e) => setAddress(e.target.value)} placeholder={tr("cosmos1…, osmo1…, 0x…, bc1…, Solana…")} autoComplete="off" spellCheck={false} />
+            <small>{tr("Une seule adresse suffit : Orbit trouve celles de la même clé sur les autres chaînes. Jamais de phrase secrète ni de clé privée.")}</small>
+          </label>
 
-      <p className="muted" style={{ fontSize: 13, margin: "16px 0 4px" }}>
-        <strong style={{ color: "var(--text)" }}>{tr("Clé de type Ethereum")}</strong>{tr(" (Injective, Dymension, Evmos, Canto) — adresses calculées depuis l'adresse 0x… du même compte Keplr.")}</p>
-      <select className="input" value={evmSource || evms[0]?.address || "new"} onChange={(e) => setEvmSource(e.target.value)}>
-        {evms.map((w) => <option key={w.id} value={w.address!}>{w.name} — {w.address!.slice(0, 10)}…{w.address!.slice(-4)}</option>)}
-        <option value="new">{tr("Coller une adresse 0x…")}</option>
-      </select>
-      {(evmSource === "new" || evms.length === 0) && (
-        <input className="input mono" style={{ marginTop: 8 }} value={evmNew} onChange={(e) => { setEvmNew(e.target.value); setEvmSource("new"); }} placeholder={tr("0x… (adresse Ethereum de ce compte Keplr)")} autoComplete="off" spellCheck={false} />
-      )}
-      <div className="rows">{(eth.data ?? []).map((c) => <ChainRow key={c.network} c={c} />)}</div>
-      {(eth.data ?? []).length > 0 && <p className="faint" style={{ fontSize: 12, margin: "4px 0 0" }}>{tr("Vérifie dans Keplr que ton adresse Injective commence bien par ")}{eth.data!.find((c) => c.network === "injective")?.address.slice(0, 12)}{tr("… (sinon ton 0x vient d'une autre phrase secrète).")}</p>}
+          {unknown && (
+            <label className="field" style={{ marginTop: 12 }}><span>{tr("Adresse non reconnue — choisis son réseau")}</span>
+              <select className="input" value={manualNet} onChange={(e) => setManualNet(e.target.value)}>
+                <option value="">{tr("Réseau…")}</option>
+                {networks.filter((x) => x.family !== "cosmos" || x.keyType === "own").map((x) => <option key={x.id} value={x.id}>{tr(x.label)}</option>)}
+              </select>
+            </label>
+          )}
 
-      <p className="muted" style={{ fontSize: 13, margin: "16px 0 4px" }}>
-        <strong style={{ color: "var(--text)" }}>{tr("Autres clés")}</strong>{tr(" — ces chaînes ont une adresse propre : copie-la depuis Keplr.")}</p>
-      <div className="rows">
-        {others.map((n) => (
-          <div className="row" key={n.id} style={{ padding: "5px 0" }}>
-            <span style={{ width: 170, flex: "none" }}>{tr(n.label)}</span>
-            <input className="input mono" style={{ padding: "5px 8px" }} placeholder={n.placeholder} value={manual[n.id] ?? ""} onChange={(e) => setManual({ ...manual, [n.id]: e.target.value })} autoComplete="off" spellCheck={false} />
-          </div>
-        ))}
-      </div>
+          {cands.length > 0 && (
+            <div className="aw-list">
+              <div className="aw-head">
+                <span>{total && pending ? tr("Recherche des chaînes utilisées… {0}/{1}", total - pending, total) : cands.length > 1 ? tr("{0} chaînes avec cette clé", cands.length) : tr("Réseau reconnu")}</span>
+                {fresh.length > 1 && <span className="aw-all"><button className="linklike" onClick={() => setAll(true)}>{tr("Tout sélectionner")}</button> · <button className="linklike" onClick={() => setAll(false)}>{tr("Aucune")}</button></span>}
+              </div>
+              {total > 0 && pending > 0 && <ProgressBar value={(total - pending) / total} />}
+              {main.map(row)}
+              {!pending && main.length === 0 && fresh.length > 0 && <p className="faint" style={{ fontSize: 13, margin: "6px 0" }}>{tr("Aucune chaîne utilisée trouvée pour cette adresse : coche celles que tu veux suivre quand même.")}</p>}
+              {rest.length > 0 && (
+                <>
+                  <button className="linklike aw-more" onClick={() => setShowRest(!showRest)}>{showRest ? "▾ " : "▸ "}{tr("{0} chaîne(s) vide(s) ou injoignable(s)", rest.length)}</button>
+                  {showRest && rest.map(row)}
+                </>
+              )}
+              {already.length > 0 && <p className="faint" style={{ fontSize: 12, margin: "8px 0 0" }}>{tr("Déjà suivies : {0}", already.map((c) => tr(c.label)).join(", "))}</p>}
+            </div>
+          )}
+
+          {(cands.length > 0 || unknown) && (
+            <div className="aw-foot">
+              <label className="field"><span>{tr("Nom (facultatif)")}</span><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={tr("Keplr, Ledger, MetaMask…")} /></label>
+              <label className="btn-row" style={{ fontSize: 13 }}><input type="checkbox" checked={owned} onChange={(e) => setOwned(e.target.checked)} />{tr(" Ce wallet m'appartient (les transferts entre mes wallets sont internes)")}</label>
+            </div>
+          )}
+        </>
+      )}
       {err && <div className="notice error" style={{ marginTop: 12, marginBottom: 0 }}>{err}</div>}
-    </Modal>
-  );
-}
-
-function AddWallet({ onClose }: { onClose: () => void }) {
-  const { app, toast } = useApp();
-  const networks = app.networks();
-  const [network, setNetwork] = useState(networks[0]!.id);
-  const [address, setAddress] = useState("");
-  const [name, setName] = useState("");
-  const [owned, setOwned] = useState(true);
-  const [err, setErr] = useState<string | null>(null);
-  const net = networks.find((n) => n.id === network);
-  async function save() {
-    setErr(null);
-    try {
-      if (network === "manual") {
-        if (!name.trim()) throw new Error(tr("Donne un nom à ce compte (par exemple OKX)."));
-        const w = await app.addWallet({ name, network: "manual", address: "", isOwned: true });
-        await app.setExchangeActive(w.id, true);
-        toast(tr("Compte ajouté : saisis ou importe ses mouvements (achats, dépôts, retraits)"));
-        onClose();
-        return;
-      }
-      await app.addWallet({ name, network, address, isOwned: owned });
-      toast(tr("Wallet ajouté — lance une synchronisation pour récupérer l'historique"));
-      onClose();
-    } catch (e) {
-      setErr((e as Error).message);
-    }
-  }
-  return (
-    <Modal title={tr("Ajouter un wallet")} onClose={onClose} foot={<><button className="btn" onClick={onClose}>{tr("Annuler")}</button><button className="btn btn-primary" onClick={save}>{tr("Ajouter")}</button></>}>
-      <div className="form-grid">
-        <label className="field"><span>{tr("Réseau")}</span>
-          <select className="input" value={network} onChange={(e) => setNetwork(e.target.value)}>
-            <optgroup label={tr("Cosmos (Keplr)")}>{networks.filter((n) => n.family === "cosmos").map((n) => <option key={n.id} value={n.id}>{tr(n.label)}</option>)}</optgroup>
-            <optgroup label={tr("Bitcoin")}>{networks.filter((n) => n.family === "bitcoin").map((n) => <option key={n.id} value={n.id}>{tr(n.label)}</option>)}</optgroup>
-            <optgroup label={tr("Solana")}>{networks.filter((n) => n.family === "solana").map((n) => <option key={n.id} value={n.id}>{tr(n.label)}</option>)}</optgroup>
-            <optgroup label={tr("EVM")}>{networks.filter((n) => n.family === "evm").map((n) => <option key={n.id} value={n.id}>{tr(n.label)}</option>)}</optgroup>
-            <optgroup label={tr("Sans lecture automatique")}>{networks.filter((n) => n.family === "substrate").map((n) => <option key={n.id} value={n.id}>{tr(n.label)}</option>)}</optgroup>
-            <optgroup label={tr("Sans adresse")}><option value="manual">{tr("Compte d'exchange (OKX, Kraken…)")}</option></optgroup>
-          </select>
-        </label>
-        <label className="field"><span>{tr("Nom")}</span><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={tr("Main Cosmos")} /></label>
-        {net?.family === "substrate" && <p className="muted full" style={{ margin: 0, fontSize: 13 }}>{tr("Ce réseau ne se lit pas automatiquement : Orbit calcule ce que contient le wallet d'après les opérations que tu saisis (ou importes), et tu contrôles avec le solde affiché par ton wallet.")}</p>}
-        {network === "manual" && <p className="muted full" style={{ margin: 0, fontSize: 13 }}>{tr("Un compte d'exchange ne se lit pas sur une blockchain : Orbit calcule ce qu'il contient d'après ses mouvements (achats, dépôts, retraits, ventes), que tu saisis ou importes. Tu pourras contrôler le résultat avec le solde affiché par l'exchange.")}</p>}
-        {network !== "manual" && <label className="field full"><span>{tr("Adresse publique")}</span>
-          <input
-            className="input mono"
-            value={address}
-            onChange={(e) => {
-              setAddress(e.target.value);
-              // le réseau est reconnu d'après le début de l'adresse (cosmos1, osmo1, 0x…)
-              const g = detectNetwork(e.target.value);
-              if (g) setNetwork(g);
-            }}
-            placeholder={net?.placeholder}
-            autoComplete="off"
-            spellCheck={false}
-          />
-          <small>{tr("Jamais de phrase secrète, de clé privée ni de code PIN : seule l'adresse publique est nécessaire.")}</small>
-        </label>}
-        {network !== "manual" && <label className="btn-row full"><input type="checkbox" checked={owned} onChange={(e) => setOwned(e.target.checked)} />{tr(" Ce wallet m'appartient (les transferts entre mes wallets sont internes)")}</label>}
-      </div>
-      {err && <div className="notice error" style={{ marginTop: 14, marginBottom: 0 }}>{err}</div>}
     </Modal>
   );
 }

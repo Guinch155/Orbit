@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
+import { SyncBar } from "../sync-progress";
 import { useApp, useData, useProgress } from "../context";
 import { money } from "../format";
 import { Spinner } from "../components";
@@ -135,9 +136,8 @@ function StepContent({ step, go }: { step: number; go: (n: number) => Promise<vo
           <h2>{tr("Ajoute toutes tes adresses")}</h2>
           <p>{tr("Commence par les adresses, ")}<strong>{tr("avant les relevés")}</strong>{tr(" : Orbit pourra ainsi relier chaque retrait de plateforme à l'adresse qui l'a reçu.")}</p>
           <ul className="guide-list">
-            <li><strong>{tr("Keplr")}</strong>{tr(" : colle une seule de tes adresses ")}<code>{tr("cosmos1…")}</code>{tr(" dans « Ajouter mes chaînes Keplr ». Orbit retrouve la même adresse sur toutes les chaînes où tu as quelque chose (Osmosis, Celestia, dYdX…).")}</li>
-            <li><strong>{tr("Ledger")}</strong>{tr(" : ajoute chaque compte (Cosmos, Ethereum…) avec son adresse publique, visible dans Ledger Live.")}</li>
-            <li><strong>{tr("MetaMask, Theta, Bitcoin…")}</strong>{tr(" : « Ajouter un wallet », choisis le réseau, colle l'adresse.")}</li>
+            <li><strong>{tr("Une adresse suffit par compte")}</strong>{tr(" : dans « Ajouter un wallet », colle par exemple ton ")}<code>{tr("cosmos1…")}</code>{tr(" ou ton ")}<code>{tr("0x…")}</code>{tr(". Orbit retrouve la même adresse sur toutes les chaînes de la même clé (Osmosis, Neutron, Nolus, Injective…), regarde lesquelles tu utilises et les coche pour toi.")}</li>
+            <li><strong>{tr("Ledger, Bitcoin, Solana…")}</strong>{tr(" : même geste, colle l'adresse publique (visible dans Ledger Live ou ton wallet).")}</li>
             <li><strong>{tr("Toutes")}</strong>{tr(", même les anciennes ou presque vides : une adresse oubliée, c'est un transfert qu'Orbit prendra pour une sortie.")}</li>
             <li>{tr("Les chaînes fermées (Stargaze, migrée sur le Cosmos Hub ; Evmos ; Umee) ne sont plus proposées : elles ne répondent plus.")}</li>
           </ul>
@@ -154,10 +154,12 @@ function StepContent({ step, go }: { step: number; go: (n: number) => Promise<vo
         <>
           <h2>{tr("Importe tes relevés de plateformes")}</h2>
           <p>{tr("Les blockchains ne connaissent pas les euros. Ce sont tes relevés qui disent ")}<strong>{tr("combien tu as versé")}</strong>{tr(" : la base de ton prix de revient et de tes impôts.")}</p>
+          <p className="muted">{tr("Tu n'as jamais acheté de crypto sur une plateforme (Binance, Coinbase, carte bancaire…) ? Passe cette étape.")}</p>
           <ul className="guide-list">
             <li><strong>{tr("Binance")}</strong>{tr(" : demande l'export de l'historique complet des transactions, depuis l'ouverture du compte (fichier CSV).")}</li>
             <li><strong>{tr("SwissBorg")}</strong>{tr(" : le relevé de compte complet (fichier XLSX).")}</li>
             <li><strong>{tr("Ledger Live")}</strong>{tr(" : l'export de l'historique des opérations (fichier CSV).")}</li>
+            <li><strong>{tr("Autres plateformes")}</strong>{tr(" (OKX, Kraken, Coinbase…) : l'export CSV « type Koinly » de ton historique.")}</li>
             <li><strong>{tr("Achats par carte")}</strong>{tr(" (MoonPay, Transak…) : un petit fichier CSV avec la date, le montant en euros, le token et la quantité.")}</li>
           </ul>
           <Tip>{tr("Dépose-les dans n'importe quel ordre : Orbit reconnaît chaque format tout seul et ne crée jamais de doublon. Il garde aussi chaque fichier d'origine, utile pour ton dossier fiscal.")}</Tip>
@@ -169,13 +171,24 @@ function StepContent({ step, go }: { step: number; go: (n: number) => Promise<vo
     case 3:
       return (
         <>
-          <h2>{tr("Ton historique ancien (recommandé)")}</h2>
-          <p>{tr("Les serveurs publics des blockchains Cosmos ")}<strong>{tr("effacent leur historique ancien")}</strong>{tr(" au bout de quelques mois. Sans lui, Orbit doit deviner d'où viennent tes tokens : tes rewards anciens et tes prix de revient sont alors moins précis.")}</p>
-          <ul className="guide-list">
-            <li>{tr("Pour tes adresses ")}<strong>{tr("utilisées depuis longtemps")}</strong>{tr(" (Cosmos Hub, Osmosis…), génère un ")}<strong>{tr("export d'historique d'adresse")}</strong>{tr(" (fichier CSV), avec un service spécialisé dans les exports de transactions Cosmos.")}</li>
-            <li>{tr("Importe-le comme un relevé : Orbit le rattache à la bonne adresse et ne garde qu'un exemplaire de chaque transaction.")}</li>
-          </ul>
-          <Tip>{tr("Tu pourras le faire plus tard. Wallets t'indique pour chaque adresse « Historique trouvé depuis… » : si la date est récente alors que tu utilises l'adresse depuis longtemps, c'est qu'il manque un export.")}</Tip>
+          <h2>{tr("Ton historique ancien : en as-tu besoin ?")}</h2>
+          <p>{tr("Les serveurs publics des blockchains Cosmos ")}<strong>{tr("effacent leurs anciennes transactions")}</strong>{tr(" au bout de quelques mois. Orbit lit donc tout seul tes derniers mois, mais pas forcément tes débuts.")}</p>
+          <div className="guide-choice">
+            <div>
+              <strong>{tr("Passe cette étape si…")}</strong>
+              <p>{tr("tu as commencé il y a moins de 6 mois, ou tu n'as pas besoin du détail de tes anciens rewards. Tu pourras y revenir quand tu veux.")}</p>
+            </div>
+            <div>
+              <strong>{tr("Fais-la si…")}</strong>
+              <p>{tr("tu stakes ou swappes sur Cosmos depuis longtemps et tu veux des prix de revient et des rewards exacts depuis le début (utile pour les impôts).")}</p>
+            </div>
+          </div>
+          <ol className="guide-list">
+            <li>{tr("Va sur ")}<strong>{tr("stake.tax")}</strong>{tr(" (gratuit), colle ton adresse (par exemple cosmos1…) et télécharge le fichier CSV au format par défaut.")}</li>
+            <li>{tr("Fais de même pour tes autres adresses anciennes (Osmosis…).")}</li>
+            <li>{tr("Dans Orbit, ")}<strong>{tr("Importer")}</strong>{tr(" → dépose les fichiers. Orbit les rattache à la bonne adresse et ne crée jamais de doublon.")}</li>
+          </ol>
+          <Tip>{tr("Pour savoir s'il te manque quelque chose : Wallets affiche pour chaque adresse « Historique trouvé depuis… ». Si la date est récente alors que tu utilises l'adresse depuis longtemps, il manque un export.")}</Tip>
           <div className="btn-row"><button className="btn" onClick={() => navigate("import")}>{tr("Ouvrir Importer")}</button></div>
         </>
       );
@@ -190,6 +203,7 @@ function StepContent({ step, go }: { step: number; go: (n: number) => Promise<vo
               {busy || progress.running ? <><Spinner />{tr(" Synchronisation en cours…")}</> : tr("Lancer la synchronisation")}
             </button>
           </div>
+          {progress.running && <div style={{ margin: "12px 0", maxWidth: 520 }}><SyncBar /></div>}
           {!withAddr.length && <p className="muted">{tr("Ajoute d'abord tes adresses (étape 1).")}</p>}
           <Tip>{tr("La première fois, ça peut prendre ")}<strong>{tr("plusieurs minutes")}</strong>{tr(" (bien plus pour une adresse qui stake depuis des années). Laisse-la aller jusqu'au bout. Ensuite, Orbit ne synchronise que quand tu le demandes : bouton « Synchroniser », ou sur téléphone en tirant vers le bas la poignée en haut de la page.")}</Tip>
           <p className="guide-state">{progress.running ? tr("Synchronisation en cours…") : withAddr.some((w) => w.lastSync) ? tr("Synchronisation faite") : tr("Pas encore synchronisé")}</p>
@@ -205,7 +219,7 @@ function StepContent({ step, go }: { step: number; go: (n: number) => Promise<vo
           <ol className="guide-list">
             <li><strong>{tr("Tu as versé : ")}{d ? money(d.global.versed, currency) : "…"}</strong>{tr(". Est-ce bien le total des virements de ta banque vers tes plateformes ? Si c'est moins, un relevé manque (étape 2).")}</li>
             <li><strong>{tr("La valeur de chaque wallet")}</strong>{tr(" (Wallets) correspond-elle à ce qu'affichent Keplr, Ledger Live ou MetaMask ? Sinon, une adresse manque (étape 1).")}</li>
-            <li><strong>{tr("Les points à regarder")}</strong>{tr(" du Dashboard et les transactions « à vérifier » : chacun explique ce qu'Orbit n'a pas pu deviner seul.")}</li>
+            <li><strong>{tr("Les points à regarder")}</strong>{tr(" du tableau de bord et les transactions « à vérifier » : chacun explique ce qu'Orbit n'a pas pu deviner seul.")}</li>
           </ol>
           <div className="btn-row">
             <button className="btn" onClick={() => navigate("wallets")}>{tr("Voir les wallets")}</button>
@@ -245,7 +259,7 @@ function StepContent({ step, go }: { step: number; go: (n: number) => Promise<vo
         <>
           <h2>{tr("Les pages d'Orbit")}</h2>
           <ul className="guide-list">
-            <li><strong>{tr("Dashboard")}</strong>{tr(" : ta valeur, ce que tu as versé, ton résultat (et d'où il vient), la courbe dans le temps.")}</li>
+            <li><strong>{tr("Tableau de bord")}</strong>{tr(" : ta valeur, ce que tu as versé, ton résultat (et d'où il vient), la courbe dans le temps.")}</li>
             <li><strong>{tr("Portfolio")}</strong>{tr(" : chaque token, ce que tu l'as payé, et le cours au-dessus duquel tu es gagnant. Clique sur un token pour le détail.")}</li>
             <li><strong>{tr("Performance")}</strong>{tr(" : tes revenus de staking mois par mois, et ton résultat token par token.")}</li>
             <li><strong>{tr("Transactions")}</strong>{tr(" : tout ton historique, tous wallets confondus ou wallet par wallet.")}</li>

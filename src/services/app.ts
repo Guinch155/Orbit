@@ -75,6 +75,9 @@ export interface WalletProgress {
   status: "pending" | "running" | "done" | "error";
   step: string;
   message?: string;
+  /** début de la lecture de ce wallet (ms) et durée attendue (sa dernière synchro, sinon une estimation) */
+  startedAt?: number;
+  expectedMs?: number;
 }
 export interface SyncProgress {
   running: boolean;
@@ -3045,7 +3048,9 @@ export class PortfolioApp {
         const watchdog = setTimeout(() => { tooLong = true; wc.abort(); }, archiveOnly ? 2 * 3600_000 : 6 * 60_000);
         const stopped = new Promise<never>((_, rej) => wc.signal.addEventListener("abort", () => rej(new Error(tooLong ? "Trop long (plus de 6 min) : arrêté, reprise au même point à la prochaine synchro" : signal?.aborted ? "Synchronisation arrêtée" : "Arrêté à ta demande")), { once: true }));
         stopped.catch(() => undefined);
-        this.setWalletProgress(w.id, { status: "running", step: "Démarrage…", message: undefined });
+        // durée attendue = celle de sa dernière synchro (sinon 45 s) : la barre avance pendant la lecture
+        const lastMs = Number((await this.repos.settings.all())[`sync_ms:${w.id}`] ?? "") || 45_000;
+        this.setWalletProgress(w.id, { status: "running", step: "Démarrage…", message: undefined, startedAt: Date.now(), expectedMs: Math.max(3_000, lastMs) });
         const t0 = Date.now();
         const took = () => { const sec = Math.round((Date.now() - t0) / 1000); return sec < 1 ? "< 1 s" : sec < 60 ? `${sec} s` : `${Math.floor(sec / 60)} min ${sec % 60} s`; };
         try {
@@ -3679,6 +3684,57 @@ export class PortfolioApp {
   }
 
   /**
+   * AJOUT EN UNE FOIS — à partir d'UNE adresse collée, toutes les adresses de la même clé :
+   *  - cosmos1… / osmo1… / … (clé type Cosmos Hub) → toutes les chaînes de cette clé ;
+   *  - 0x… ou inj1… / dym1… (clé type Ethereum) → réseaux EVM + chaînes Cosmos à clé Ethereum ;
+   *  - autre (bc1…, Solana, terra1…, secret1…) → ce seul réseau.
+   */
+  async walletCandidates(input: string): Promise<{ network: string; label: string; address: string; already: boolean; family: string; detect: boolean }[]> {
+    const a = input.trim();
+    const net = detectNetwork(a);
+    if (!net) return [];
+    const existing = new Set((await this.repos.wallets.all()).map((w) => `${w.network}|${(w.address ?? "").toLowerCase()}`));
+    const has = (n: string, ad: string) => existing.has(`${n}|${ad.toLowerCase()}`);
+    const info = (id: string) => NETWORKS.find((n) => n.id === id);
+    const chain = COSMOS_CHAINS[net];
+    let bytes: Uint8Array | null = null;
+    if (/^0x[0-9a-fA-F]{40}$/.test(a)) bytes = Uint8Array.from(a.slice(2).match(/../g)!.map((h) => parseInt(h, 16)));
+    else if (chain && chain.coinType === 60) bytes = bech32Decode(a)?.bytes ?? null;
+    if (bytes) {
+      const hex = "0x" + [...bytes].map((x) => x.toString(16).padStart(2, "0")).join("");
+      const evm = Object.keys(EVM_CHAINS).map((id) => ({ network: id, label: EVM_CHAINS[id]!.label, address: hex, already: has(id, hex), family: "evm", detect: true }));
+      const cos = ethKeyChains().filter((c) => !this.isDeadNetwork(c.network)).map((c) => { const ad = bech32Encode(c.prefix, bytes!); return { network: c.network, label: c.displayName, address: ad, already: has(c.network, ad), family: "cosmos", detect: true }; });
+      return [...evm, ...cos];
+    }
+    if (chain && (chain.coinType ?? 118) === 118) {
+      return (await this.keplrAddresses(a)).map((c) => ({ ...c, already: has(c.network, c.address), family: "cosmos", detect: true }));
+    }
+    return [{ network: net, label: info(net)?.label ?? net, address: a, already: has(net, a), family: info(net)?.family ?? "other", detect: false }];
+  }
+
+  /** « Utilisée » ou non, pour chaque adresse candidate (Cosmos : soldes/staking ; EVM : solde ou transactions). */
+  async detectUsage(list: { network: string; address: string; family: string }[], onEach?: (network: string, state: "active" | "empty" | "error") => void) {
+    const cos = list.filter((c) => c.family === "cosmos");
+    const evm = list.filter((c) => c.family === "evm");
+    await Promise.all([
+      cos.length ? this.detectActiveChains(cos, onEach) : null,
+      mapLimit(evm, 6, async ({ network, address }) => {
+        let state: "active" | "empty" | "error" = "error";
+        for (const url of EVM_CHAINS[network]?.rpc ?? []) {
+          try {
+            const call = (method: string) => this.deps.fetchFn(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: [address, "latest"] }), ...(typeof AbortSignal !== "undefined" && "timeout" in AbortSignal ? { signal: AbortSignal.timeout(7000) } : {}) }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))) as Promise<{ result?: string }>;
+            const [bal, nonce] = await Promise.all([call("eth_getBalance"), call("eth_getTransactionCount")]);
+            const used = (bal.result && BigInt(bal.result) > 0n) || (nonce.result && BigInt(nonce.result) > 0n);
+            state = used ? "active" : "empty";
+            break;
+          } catch { /* nœud suivant */ }
+        }
+        onEach?.(network, state);
+      }),
+    ]);
+  }
+
+  /**
    * Repère les chaînes réellement utilisées : une adresse est « active » si
    * elle détient quelque chose (solde ou tokens stakés). Requêtes en parallèle,
    * sans nouvelle tentative, pour une réponse rapide.
@@ -3691,9 +3747,12 @@ export class PortfolioApp {
       if (chain) {
         for (const base of chain.restEndpoints) {
           try {
+            // 7 s par serveur : un serveur en panne ne bloque pas la détection, on passe au suivant
+            const sig = () => (typeof AbortSignal !== "undefined" && "timeout" in AbortSignal ? { signal: AbortSignal.timeout(7000) } : undefined);
             const [b, d] = await Promise.all([
-              this.deps.fetchFn(`${base}/cosmos/bank/v1beta1/balances/${address}?pagination.limit=5`).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))),
-              this.deps.fetchFn(`${base}/cosmos/staking/v1beta1/delegations/${address}`).then((r) => (r.ok ? r.json() : { delegation_responses: [] })).catch(() => ({ delegation_responses: [] })),
+              this.deps.fetchFn(`${base}/cosmos/bank/v1beta1/balances/${address}?pagination.limit=5`, sig()).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))),
+              // Neutron, Stride… (sécurisées par le Hub) n'ont pas de module de staking : pas une panne
+              this.deps.fetchFn(`${base}/cosmos/staking/v1beta1/delegations/${address}`, sig()).then((r) => (r.ok ? r.json() : { delegation_responses: [] })).catch(() => ({ delegation_responses: [] })),
             ]);
             let has = ((b as { balances?: unknown[] }).balances ?? []).length > 0 || ((d as { delegation_responses?: unknown[] }).delegation_responses ?? []).length > 0;
             // dYdX : des fonds peuvent n'exister que dans les comptes de trading (sous-comptes)

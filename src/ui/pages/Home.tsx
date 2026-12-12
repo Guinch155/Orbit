@@ -74,7 +74,8 @@ export function Home({ focus }: { focus?: string } = {}) {
       <div className="page-head">
         <div>
           <h1 className="page-title">{tr("Ton portefeuille")}</h1>
-          <p className="page-sub">{tr("Prix ")}{ps.lastSuccess ? tr("mis à jour {0}", relative(ps.lastSuccess)) : tr("en cours de chargement")} · {TOUCH ? tr("garde le doigt 1,5 s sur la barre en haut d'un bloc, puis déplace-le") : tr("⠿ pour déplacer un bloc")}</p>
+          {/* l'état seulement ; l'aide pour déplacer un bloc est sur sa barre (infobulle) */}
+          <p className="page-sub">{tr("Prix ")}{ps.lastSuccess ? tr("mis à jour {0}", relative(ps.lastSuccess)) : tr("en cours de chargement")}</p>
         </div>
       </div>
       {dash.data && dash.data.report.positions.length === 0 ? <DashEmpty /> : (
@@ -83,7 +84,7 @@ export function Home({ focus }: { focus?: string } = {}) {
             const w = WIDGETS[id]!;
             return (
               <div key={id} className={"home-widget" + (ro.dragId === id ? " dragging" : "")} {...ro.item(id)} aria-label={w.label}>
-                <span className="home-grip" title={tr("Glisser pour déplacer « {0} »", w.label)} aria-hidden="true" {...ro.grip(id)}>⠿</span>
+                <span className="home-grip" title={TOUCH ? tr("Garde le doigt 1,5 s ici, puis glisse pour déplacer « {0} »", w.label) : tr("Glisser pour déplacer « {0} »", w.label)} aria-hidden="true" {...ro.grip(id)}>⠿</span>
                 <w.C />
               </div>
             );

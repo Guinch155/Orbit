@@ -11,6 +11,7 @@ import { Methode } from "./pages/Methode";
 import { Liens } from "./pages/Liens";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useApp, useData, useProgress, type Toast } from "./context";
+import { SyncBar } from "./sync-progress";
 import { Icon, setTokenInfo, Spinner, ProgressBar } from "./components";
 import { setDisplayRates } from "./format";
 import { Wordmark, APP_NAME, LOGO_DATA_URI, WALLPAPER_DATA_URI, WALLPAPER_LIGHT_DATA_URI } from "./brand";
@@ -29,7 +30,7 @@ import { tr, lang, onLangChange, applyLang } from "./i18n";
 
 /** Du plus utile au moins utile ; la configuration (wallets, imports, réglages) à part, en bas. */
 const NAV = [
-  ["dashboard", "Dashboard", "dashboard"],
+  ["dashboard", "Tableau de bord", "dashboard"],
   ["nft", "Collection", "nft"],
   ["transactions", "Transactions", "transactions"],
   ["taxes", "Fiscalité", "taxes"],
@@ -271,20 +272,13 @@ function useSyncing(): boolean {
 function MobileSyncBar({ onStop }: { onStop: () => void }) {
   const progress = useProgress();
   if (!progress.running) return null;
-  const ws = progress.wallets.filter((w) => w.id !== "__final");
-  const done = ws.filter((w) => w.status === "done" || w.status === "error").length;
   const fin = progress.wallets.find((w) => w.id === "__final");
-  const running = progress.wallets.filter((w) => w.status === "running" && w.id !== "__final");
-  const label = fin?.status === "running" ? tr(fin.step) : running.length ? running.map((w) => `${w.name} — ${tr(w.step)}`).join(" · ") : tr("Démarrage…");
   return (
-    <div className="m-sync" role="status" aria-live="polite">
+    <div className="m-sync">
       <div className="m-sync-row">
-        <Spinner />
-        <strong>{tr("Synchro ")}{done}/{ws.length}</strong>
-        <span className="m-sync-step">{tr(label)}</span>
+        <div style={{ flex: 1, minWidth: 0 }}><SyncBar /></div>
         {fin?.status !== "running" && <button className="btn btn-sm btn-ghost" onClick={onStop} aria-label={tr("Arrêter la synchronisation")}>{tr("■ Arrêter")}</button>}
       </div>
-      <ProgressBar value={ws.length ? done / ws.length : null} />
       <SyncOriginNote origin={progress.origin} />
     </div>
   );
@@ -303,19 +297,7 @@ function SidebarProgress() {
   const progress = useProgress();
   return (
     <>
-      {progress.running && (() => {
-        const ws = progress.wallets.filter((w) => w.id !== "__final");
-        const done = ws.filter((w) => w.status === "done" || w.status === "error").length;
-        const current = progress.wallets.find((w) => w.status === "running");
-        return (
-          <div style={{ display: "grid", gap: 5 }} aria-live="polite">
-            <span className="btn-row" style={{ gap: 7, color: "var(--text)" }}><Spinner />{tr(" Synchronisation ")}{done}/{ws.length}</span>
-            <ProgressBar value={ws.length ? done / ws.length : null} />
-            {current && <span className="scroll-x" style={{ fontSize: 11 }} title={`${current.name} — ${tr(current.step)}`}>{current.name} — {tr(current.step)}</span>}
-            <SyncOriginNote origin={progress.origin} />
-          </div>
-        );
-      })()}
+      {progress.running && <><SyncBar /><SyncOriginNote origin={progress.origin} /></>}
       {progress.valuation && (
         <div style={{ display: "grid", gap: 5 }}>
           <span className="btn-row" style={{ gap: 7 }}><Spinner />{tr(" Prix historiques ")}{Math.round((progress.valuation.done / Math.max(1, progress.valuation.total)) * 100)} %</span>
