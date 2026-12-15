@@ -84,6 +84,8 @@ export interface SyncResult {
   gaps?: [number, number][];
   /** Tokens rencontrés dans l'historique (même ceux qui ne sont plus détenus) : fiche et prix */
   tokens?: { assetId: string; symbol: string; name: string; decimals: number; contract: string }[];
+  /** Nolus : toutes les positions « lease » de l'adresse (ouvertes et fermées) */
+  nolusLeases?: import("../cosmos/nolus").NolusLease[];
 }
 
 export interface BlockchainConnector {

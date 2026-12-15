@@ -1,5 +1,15 @@
 # Changelog
 
+## V1.24.0 — Leases Nolus, fiscalité des rewards, Android plus fluide (15/12/2026)
+- **Leases Nolus** : nouveau bloc sur l'accueil. Pour chaque lease ouvert : ce que tu détiens, ce que tu dois (intérêts compris, lus sur la chaîne), ta valeur nette, ce que tu as mis et ton résultat, avec une jauge emprunt/valeur qui prévient avant la liquidation. Les leases fermés sont listés avec leur résultat réalisé. Dans ton portefeuille, le token acheté apparaît (« SOL lease ») et la dette est déduite de ta valeur ; l'apport, les remboursements et ce qui revient à la fermeture sont reliés au lease (fini les « coût manquant »).
+- **Fiscalité : rewards de staking à 0 € ou en revenus**, au choix. Les deux méthodes sont calculées sur tes vrais chiffres et comparées (impôt estimé). En mode « revenus » : montant de la case 5KU, abattement de 34 %, et la valeur des rewards ajoutée à ton prix d'acquisition. Nouveau bloc « Avant de déclarer, à vérifier ». Page réorganisée : la réponse d'abord, les exports à la fin.
+- **Rapport fiscal PDF et dossier** : méthode choisie, rewards par mois et par token, case 5KU, et un fichier « rewards ligne par ligne » (date, quantité, cours, valeur).
+- **Rewards par mois** : vue « Gagnés » (un claim qui ramasse plusieurs semaines est réparti sur les mois où il a été gagné : plus de faux sauts d'un mois à l'autre) ou « Reçus » (la date des impôts).
+- **Sauvegardes** : au plus 5 copies par endroit, plus de doublon sur Drive, place occupée affichée, ménage immédiat, et jamais de perte de la dernière copie si le disque est plein (message clair).
+- **Thème personnalisé** : « Ajuster » pour déplacer, zoomer et tourner ton image de fond (souris ou doigts).
+- **Android** : le haut de l'appli ne touche plus la barre de notifications (☰ et cloche), mode discret dans le menu, plus de flash bleu en touchant un token, glisser un bloc après 0,75 s et plus fluide, tirer-pour-synchroniser en douceur, défilement allégé.
+- **Divers** : fenêtres en plein écran (plus coincées dans la barre latérale), ♥ rouge et texte « don » plus clair, onglet actif entouré d'une lueur qui tourne.
+
 ## V1.23.0 — Plus fluide, thème personnalisé (12/12/2026)
 - **Beaucoup plus fluide sur PC**, surtout avec un long historique : fini les petits gels en changeant un réglage, en défilant ou en ouvrant Fiscalité. Orbit n'enregistre plus que ce qui a changé (avant, il recopiait toutes tes données à chaque modification), ne re-trie plus la liste des tokens à chaque calcul et garde en mémoire ce qu'il a déjà lu.
 - **Thème personnalisé** (Réglages → Thème) : en plus de Sombre et Clair, choisis ta propre image de fond d'écran. Un curseur « Voile » l'assombrit pour garder les chiffres lisibles.

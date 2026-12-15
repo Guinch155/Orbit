@@ -1,4 +1,5 @@
 import { useUiPref } from "../ui-prefs";
+import { NolusLeases } from "../nolus-leases";
 import { memo, useEffect, useState, type ComponentType } from "react";
 import { useApp, useData } from "../context";
 import { PageSkeleton } from "../components";
@@ -23,11 +24,12 @@ const WIDGETS: Record<string, { label: string; C: ComponentType }> = {
   tokens: { label: tr("Tes tokens"), C: memo(() => <Portfolio widget />) },
   staking: { label: tr("Ton staking"), C: memo(() => <StakingStatus />) },
   rewards: { label: tr("Rewards par mois"), C: memo(RewardsChart) },
+  leases: { label: tr("Leases Nolus"), C: memo(NolusLeases) },
   allocation: { label: tr("Répartition"), C: memo(DashAllocation) },
   details: { label: tr("Détails et réglages"), C: memo(PerfDetails) },
 };
 const TOUCH = typeof matchMedia !== "undefined" && (matchMedia("(hover: none)").matches || matchMedia("(pointer: coarse)").matches);
-export const HOME_DEFAULT = ["kpis", "evolution", "tokens", "staking", "rewards", "allocation", "details"];
+export const HOME_DEFAULT = ["kpis", "evolution", "tokens", "staking", "leases", "rewards", "allocation", "details"];
 
 /** Ordre retenu, nettoyé : widgets inconnus retirés, nouveaux widgets ajoutés à la fin. */
 export function homeOrder(saved: string | undefined): string[] {

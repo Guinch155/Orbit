@@ -14,6 +14,7 @@ import {
   type SyncResult,
 } from "../common/connector";
 import { isValidCosmosAddress } from "./bech32";
+import { readNolusLeases, leaseAssetId, debtAssetId, type NolusLease } from "./nolus";
 import { BASE_DENOMS, SOLANA_MINTS, COSMOS_CHAINS, HOME_CHAIN, parseCoins, type CosmosChain, type Coin } from "./chains";
 import { parseCosmosTx, decodeEvents, type DenomInfo, type TxResponse } from "./tx-parser";
 import { readDydx, DYDX_INTERNAL_MSGS } from "./dydx-indexer";
@@ -753,11 +754,30 @@ export class CosmosConnector implements BlockchainConnector {
           : `comptes de trading dYdX indisponibles pour le moment (${(e as Error).message})${usdc ? " : USDC du compte lus sur la chaîne" : ""}`;
       }
     }
+    // Nolus : leases (positions à effet de levier) — le token acheté et la dette, lease par lease
+    let nolusLeases: NolusLease[] | undefined;
+    if (this.chain.network === "nolus") {
+      try {
+        nolusLeases = await readNolusLeases(this.fetchFn, ctx.address, this.endpoints, ctx.signal);
+        const sum = new Map<string, Dec>();
+        for (const l of nolusLeases) {
+          if (l.status !== "open" || !l.live) continue;
+          const held = l.short ? l.downPayment.asset : l.asset; // position courte : le dépôt est en stablecoin
+          const k1 = leaseAssetId(held), k2 = debtAssetId(l.live.debtAsset);
+          sum.set(k1, (sum.get(k1) ?? Dec.ZERO).add(l.live.quantity));
+          sum.set(k2, (sum.get(k2) ?? Dec.ZERO).add(l.live.debt));
+        }
+        for (const [assetId, q] of sum) if (q.isPos()) balances.push({ denom: assetId, assetId, liquid: q.toString(), staked: "0", unbonding: "0", pendingRewards: "0" });
+      } catch (e) {
+        if (ctx.signal?.aborted) throw e;
+        partialError = `positions « lease » de Nolus indisponibles pour le moment (${(e as Error).message}) : solde et historique lus normalement`;
+      }
+    }
     const oldestSeen = raw.reduce<string | undefined>((m, t) => { const d = t.timestamp ? new Date(t.timestamp).toISOString() : undefined; return d && (!m || d < m) ? d : m; }, undefined);
     // historique ancien : bloc où reprendre (null = complet) ; inchangé si l'historique a échoué
     const deepFrom = historyError ? (ctx.deepFrom ?? undefined) : this.deepStop;
     const gaps = historyError ? ctx.gaps : this.gaps;
-    return { transactions, balances, cursor: historyError ? ctx.cursor : String(maxHeight), unknownDenoms: [...unknown], historyError, partialError, oldestSeen, deepFrom, gaps };
+    return { transactions, balances, cursor: historyError ? ctx.cursor : String(maxHeight), unknownDenoms: [...unknown], historyError, partialError, oldestSeen, deepFrom, gaps, nolusLeases };
   }
 }
 

@@ -11,6 +11,7 @@ import { mapLimit, knownFactoryExponent } from "../blockchain/cosmos/connector";
 import { CoinGeckoProvider, PriceEngine, explainNetworkError, priceStatus, type QuotedPrice, type PriceProvider } from "../prices/price-engine";
 import { COSMOS_CHAINS, BASE_DENOMS, DEAD_NETWORKS, ARCHIVE_REST } from "../blockchain/cosmos/chains";
 import { isAaveDebt, isAaveSupply, aaveOfAsset } from "../core/aave";
+import { leaseAssetId, debtAssetId, isNolusDebt, isNolusLease, nolusUnderlying, type NolusLease } from "../blockchain/cosmos/nolus";
 import { skipRoute, type SkipRoute } from "../blockchain/skip";
 import { squidRoute } from "../blockchain/squid";
 import { crossChainRoute } from "../blockchain/xchain";
@@ -294,9 +295,9 @@ export class PortfolioApp {
     const all = await this.allTransactions();
     const tips = await this.tipWallets();
     const borrowTx = new Set(all.filter((t) => t.type === "TRANSFER_IN" && t.txHash && isAaveDebt(t.asset)).map((t) => t.txHash!));
-    if (!tips.size && !borrowTx.size) return all;
+    if (!tips.size && !borrowTx.size) return this.nolusLink(all);
     // mêmes lectures que les calculs : tip reçu, emprunt Aave (les jetons de dette restent visibles ici)
-    return all.map((t) => (t.type === "TRANSFER_IN" && t.walletId && tips.has(t.walletId) ? tipReceived(t) : t.type === "TRANSFER_IN" && t.txHash && borrowTx.has(t.txHash) && !isAaveDebt(t.asset) ? aaveBorrowed(t) : t));
+    return this.nolusLink(all.map((t) => (t.type === "TRANSFER_IN" && t.walletId && tips.has(t.walletId) ? tipReceived(t) : t.type === "TRANSFER_IN" && t.txHash && borrowTx.has(t.txHash) && !isAaveDebt(t.asset) ? aaveBorrowed(t) : t)));
   }
   /** Lecture interne (calculs, rapprochements) : jamais bloquée par la barrière. */
   private async allTransactions(): Promise<Transaction[]> {
@@ -406,6 +407,7 @@ export class PortfolioApp {
     // entre tes wallets restent internes (déjà reliés par les rapprochements).
     const tipWallets = await this.tipWallets();
     if (tipWallets.size) txs = txs.map((t) => (t.type === "TRANSFER_IN" && t.walletId && tipWallets.has(t.walletId) ? tipReceived(t) : t));
+    txs = await this.nolusLink(txs);
     // Aave : les jetons de dette ne sont pas des avoirs (la dette est déduite à part, `aaveDebts`).
     // Un token reçu dans la MÊME transaction qu'une dette créée est un emprunt : son coût est sa
     // valeur du jour, il ne compte pas dans « versé » et n'est jamais une origine à justifier.
@@ -415,6 +417,57 @@ export class PortfolioApp {
     }
     if (hidden.size === 0) return txs;
     return txs.filter((t) => !(hidden.has(t.asset) && (!t.counterAsset || hidden.has(t.counterAsset))));
+  }
+
+  /**
+   * Nolus : relie les transactions des leases à leur position (d'après les leases lus, `nolus_leases:*`).
+   *  - apport à l'ouverture et remboursements : sorties étiquetées « Lease Nolus … » ;
+   *  - ce qui revient à la fermeture : réception dont le prix de revient est ce que tu avais mis
+   *    (apport + remboursements, d'après Nolus), au prorata de sa valeur — jamais « coût manquant ».
+   *    Le gain ou la perte du lease apparaît ainsi dans ton résultat, au bon endroit.
+   * Retrouvées par leur hash ; à défaut (fonds arrivés dans une transaction à part), la réception du
+   * même token dans les 15 minutes après la fermeture, de quantité proche.
+   */
+  private async nolusLink(txs: Transaction[]): Promise<Transaction[]> {
+    const s = await this.settings();
+    const byWallet = new Map<string, NolusLease[]>();
+    for (const [k, v] of Object.entries(s)) if (k.startsWith("nolus_leases:") && v) { try { byWallet.set(k.slice(13), JSON.parse(v) as NolusLease[]); } catch { /* illisible */ } }
+    if (!byWallet.size) return txs;
+    const role = new Map<string, { kind: "open" | "repay" | "close"; l: NolusLease }>();
+    for (const leases of byWallet.values()) for (const l of leases) {
+      if (l.openTx) role.set(l.openTx, { kind: "open", l });
+      for (const r of l.repays) if (r.tx) role.set(r.tx, { kind: "repay", l });
+      if (l.close?.tx) role.set(l.close.tx, { kind: "close", l });
+      if (l.close?.ownerTx) role.set(l.close.ownerTx, { kind: "close", l });
+    }
+    const lev = (l: NolusLease) => (l.leverage ? ` ×${Number(l.leverage).toFixed(1).replace(".0", "").replace(".", ",")}` : "");
+    const label = (k: "open" | "repay" | "close", l: NolusLease) =>
+      k === "open" ? `Lease Nolus ouvert (${l.ticker}${lev(l)}) : apport` : k === "repay" ? `Lease Nolus (${l.ticker}${lev(l)}) : remboursement d'une partie de l'emprunt` : `Lease Nolus fermé (${l.ticker}${lev(l)}${l.close?.liquidation ? ", liquidé" : ""}) : ce qui t'est revenu`;
+    const closeIn = (t: Transaction, l: NolusLease): Transaction => {
+      const c = l.close!;
+      const collected = Dec.from(c.collectedUsd), cost = Dec.from(c.costUsd);
+      // prix de revient = ce que tu avais mis (apport + remboursements), en euros au prorata
+      const costEur = t.fiatValue && collected.isPos() ? Dec.from(t.fiatValue).mul(cost).div(collected) : null;
+      const notes = [label("close", l), `résultat ${Dec.from(c.pnlUsd).isNeg() ? "" : "+"}${Dec.from(c.pnlUsd).toFixed(2)} $ d'après Nolus`, (t.notes ?? "").replace(/\[coût manquant\][^\n]*/g, "").trim()].filter(Boolean).join(" · ");
+      return { ...t, status: "OK", reviewReason: null, notes, ...(costEur ? { costBasisOverride: costEur.toString() } : {}) };
+    };
+    const used = new Set<string>();
+    let out = txs.map((t) => {
+      const r = t.txHash ? role.get(t.txHash) : undefined;
+      if (!r || !t.walletId || !byWallet.has(t.walletId)) return t;
+      if (r.kind === "close" && t.type === "TRANSFER_IN" && r.l.close) { used.add(r.l.contract); return closeIn(t, r.l); }
+      if ((r.kind === "open" || r.kind === "repay") && (t.type === "TRANSFER_OUT" || t.type === "WITHDRAWAL")) return { ...t, notes: [label(r.kind, r.l), t.notes].filter(Boolean).join(" · ") };
+      return t;
+    });
+    // fermeture dont les fonds sont arrivés dans une autre transaction : par date et quantité
+    for (const [walletId, leases] of byWallet) for (const l of leases) {
+      if (!l.close || used.has(l.contract)) continue;
+      const at = Date.parse(l.close.at), want = Dec.from(l.close.collectedUsd);
+      const i = out.findIndex((t) => t.walletId === walletId && t.type === "TRANSFER_IN" && t.asset === l.loan.asset && Math.abs(Date.parse(t.timestamp) - at) <= 15 * 60000
+        && want.isPos() && Dec.from(t.quantity).sub(want).abs().div(want).lte("0.03"));
+      if (i >= 0) out[i] = closeIn(out[i]!, l);
+    }
+    return out;
   }
 
   /** Wallets marqués « wallet de tips » (`tip_wallet:<id>` = "1"). */
@@ -708,15 +761,17 @@ export class PortfolioApp {
     const outOfScope = this.outOfScopeCost({ adjustments: rc.adjustments, report: rep });
     // Emprunts Aave (jetons de dette lus on-chain, intérêts compris) : déduits de ta valeur
     const debts: { asset: string; underlying: string; quantity: Dec; value: Dec | null }[] = [];
+    // + dettes des leases Nolus (capital restant + intérêts dus, lus sur le contrat)
     for (const b of await this.repos.balances.all()) {
       const a = aaveOfAsset(b.asset_id);
-      if (a?.kind !== "debt") continue;
+      const underlying = a?.kind === "debt" ? a.underlying : isNolusDebt(b.asset_id) ? nolusUnderlying(b.asset_id) : null;
+      if (!underlying) continue;
       const q = Dec.from(b.liquid || "0");
       if (!q.isPos()) continue;
-      const p = priceMap.get(b.asset_id);
+      const p = priceMap.get(b.asset_id) ?? priceMap.get(underlying);
       const prev = debts.find((x) => x.asset === b.asset_id);
       if (prev) { prev.quantity = prev.quantity.add(q); prev.value = p ? prev.quantity.mul(p) : null; }
-      else debts.push({ asset: b.asset_id, underlying: a.underlying, quantity: q, value: p ? q.mul(p) : null });
+      else debts.push({ asset: b.asset_id, underlying, quantity: q, value: p ? q.mul(p) : null });
     }
     const debt = Dec.sum(debts.map((x) => x.value ?? Dec.ZERO));
     const netValue = rep.summary.currentValue.sub(debt);
@@ -2466,6 +2521,41 @@ export class PortfolioApp {
     return new Map([...m].filter(([, q]) => q.isPos()));
   }
 
+  /**
+   * Nolus : leases d'un wallet, gardés tels que lus (réglage `nolus_leases:<wallet>`, JSON) pour
+   * relier les transactions (apport, remboursements, retour à la fermeture) et pour l'affichage.
+   * Crée aussi les fiches « SOL · lease Nolus » et « dette USDC · Nolus », cotées comme leur token.
+   */
+  async saveNolusLeases(walletId: string, leases: NolusLease[]): Promise<void> {
+    await this.repos.settings.set(`nolus_leases:${walletId}`, JSON.stringify(leases));
+    const all = new Map((await this.repos.assets.all()).map((a) => [a.id, a]));
+    for (const l of leases) {
+      for (const [id, base, label] of [[leaseAssetId(l.short ? l.downPayment.asset : l.asset), l.short ? l.downPayment.asset : l.asset, "lease Nolus"], ...(l.live ? [[debtAssetId(l.live.debtAsset), l.live.debtAsset, "dette Nolus"]] : [])] as [string, string, string][]) {
+        if (all.has(id)) continue;
+        const u = all.get(base);
+        const sym = u?.symbol ?? base.toUpperCase();
+        const KNOWN: Record<string, string> = { sol: "solana", usdc: "usd-coin", cbbtc: "coinbase-wrapped-btc", eth: "ethereum", wbtc: "wrapped-bitcoin", atom: "cosmos", osmo: "osmosis", nls: "nolus" };
+        const a = { id, symbol: label === "lease Nolus" ? `${sym} lease` : sym, name: `${sym} · ${label}`, network: "nolus", contractAddress: null, coingeckoId: u?.coingeckoId ?? KNOWN[base] ?? null, decimals: u?.decimals ?? 6 };
+        await this.repos.assets.upsert(a);
+        all.set(id, a);
+      }
+    }
+  }
+
+  /** Leases Nolus de tous les wallets (dernière lecture). */
+  async nolusLeases(): Promise<(NolusLease & { walletId: string; walletName: string })[]> {
+    const s = await this.settings();
+    const ws = new Map((await this.repos.wallets.all()).map((w) => [w.id, w]));
+    const out: (NolusLease & { walletId: string; walletName: string })[] = [];
+    for (const [k, v] of Object.entries(s)) {
+      if (!k.startsWith("nolus_leases:") || !v) continue;
+      const walletId = k.slice(13);
+      if (!ws.has(walletId)) continue;
+      try { for (const l of JSON.parse(v) as NolusLease[]) out.push({ ...l, walletId, walletName: ws.get(walletId)!.name }); } catch { /* illisible : ignoré */ }
+    }
+    return out.sort((a, b) => (a.openedAt < b.openedAt ? 1 : -1));
+  }
+
   /** Ce que la suppression d'un wallet effacerait (pour la confirmation). */
   async walletFootprint(id: string): Promise<{ synced: number; imported: number; manual: number }> {
     const own = (await this.allTransactions()).filter((t) => t.walletId === id);
@@ -2730,6 +2820,7 @@ export class PortfolioApp {
     if (wipe && !res.historyError) await this.repos.settings.set(`resync_needed:${w.id}`, "");
     await this.applyTokenMeta(w.network, res.balances);
     if (res.tokens?.length) await this.applyHistoryTokens(w.network, res.tokens);
+    if (res.nolusLeases) await this.saveNolusLeases(w.id, res.nolusLeases);
     await this.repos.balances.replaceForWallet(w.id, aggregateBalances(res.balances));
     await this.repos.wallets.markSynced(w.id, res.cursor);
     this.changed();
@@ -4348,7 +4439,7 @@ export class PortfolioApp {
     const todo: { walletId: string; asset: string; diff: Dec; base: Omit<Transaction, "id" | "type" | "quantity"> }[] = [];
     for (const k of keys) {
       const [walletId, asset] = k.split("|") as [string, string];
-      if (hidden.has(asset) || isAaveDebt(asset) || asset.startsWith("fake:") || asset.startsWith("unverified:") || !prices.get(asset)) continue; // spam, faux tokens, sans prix
+      if (hidden.has(asset) || isAaveDebt(asset) || isNolusDebt(asset) || asset.startsWith("fake:") || asset.startsWith("unverified:") || !prices.get(asset)) continue; // spam, faux tokens, sans prix
       const b = balances.find((x) => x.wallet_id === walletId && x.asset_id === asset);
       const onChain = b ? Dec.from(b.liquid).add(b.staked).add(b.unbonding) : Dec.ZERO;
       const hist = report.positions.find((p) => p.asset === asset)?.byWallet.find((x) => x.walletId === walletId)?.quantity ?? Dec.ZERO;
@@ -4438,6 +4529,20 @@ export class PortfolioApp {
           out.push({ ...base, id: `adj:${walletId}:${asset}`, type: "STAKING_REWARD", quantity: rest.toString(), notes: "Rewards du staking de THETA (Guardian), versés en TFUEL" });
           continue;
         }
+      }
+      // Lease Nolus ouvert : le token acheté (apport + emprunt), à son prix d'achat. La dette est
+      // déduite à part (dashboard) ; l'apport est sorti du wallet par une transaction réelle.
+      if (rest.isPos() && isNolusLease(asset)) {
+        let leases: NolusLease[] = [];
+        try { leases = JSON.parse(sAdj[`nolus_leases:${walletId}`] ?? "[]") as NolusLease[]; } catch { /* illisible */ }
+        const mine = leases.filter((l) => l.status === "open" && leaseAssetId(l.short ? l.downPayment.asset : l.asset) === asset);
+        const usd = Dec.sum(mine.map((l) => Dec.from(l.downPayment.usd).add(l.loan.usd)));
+        const eurPerUsd = prices.get("usdc") ?? prices.get("ndebt-usdc") ?? null; // 1 USDC en euros
+        const what = mine.map((l) => `${l.ticker}${l.leverage ? ` ×${Number(l.leverage).toFixed(1).replace(".0", "").replace(".", ",")}` : ""} ouvert le ${new Date(l.openedAt).toLocaleDateString("fr-FR")}`).join(", ");
+        out.push(eurPerUsd && usd.isPos()
+          ? { ...base, id: `adj:${walletId}:${asset}`, type: "TRANSFER_IN", quantity: rest.toString(), costBasisOverride: usd.mul(eurPerUsd).toString(), notes: `Lease Nolus (${what || "position ouverte"}) : token acheté avec ton apport et l'emprunt, en dépôt à ton nom ; la dette est déduite de ta valeur` }
+          : { ...base, id: `adj:${walletId}:${asset}`, type: "TRANSFER_IN", quantity: rest.toString(), costBasisOverride: "0", notes: `[coût manquant] Lease Nolus (${what || "position ouverte"}) : prix d'achat inconnu pour le moment` });
+        continue;
       }
       if (rest.isPos() && REBASING.has(asset)) {
         out.push({ ...base, id: `adj:${walletId}:${asset}`, type: "STAKING_REWARD", quantity: rest.toString(), notes: "Rendement Lido : le solde de stETH grossit chaque jour (rebase), sans transaction" });
@@ -4713,7 +4818,7 @@ export class PortfolioApp {
       id: t.id, date: t.timestamp, type: t.type as "STAKING_REWARD" | "AIRDROP", asset: t.asset, quantity: t.quantity,
       value: t.fiatValue ? Dec.from(t.fiatValue) : null,
       price: t.fiatValue && Dec.from(t.quantity).isPos() ? Dec.from(t.fiatValue).div(Dec.from(t.quantity)) : null,
-      wallet: wById.get(t.walletId)?.name ?? "", network: wById.get(t.walletId)?.network ?? "",
+      wallet: wById.get(t.walletId ?? "")?.name ?? "", network: wById.get(t.walletId ?? "")?.network ?? "",
     })).sort((a, b) => (a.date < b.date ? -1 : 1));
     const sumBy = (key: (r: (typeof rewardRows)[number]) => string) => {
       const m = new Map<string, { key: string; count: number; qty: Dec; value: Dec; unpriced: number }>();
