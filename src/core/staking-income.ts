@@ -165,3 +165,50 @@ export function timeWeightedStake(transactions: readonly Transaction[], asset: s
  */
 export const NOT_STAKABLE = new Set(["btc", "wbtc", "bitcoin", "ltc", "bch", "doge", "xrp", "xlm", "etc", "zec", "xmr", "usdt", "usdc", "fdusd", "busd", "tusd", "usdp", "dai", "eur", "eurc", "eurt", "eure", "pyusd", "usde", "tether", "usd-coin"]);
 export const rewardKind = (asset: string): "Staking" | "Intérêts" => (NOT_STAKABLE.has(asset.toLowerCase()) || isAaveSupply(asset) ? "Intérêts" : "Staking");
+
+/**
+ * Rewards GAGNÉS mois par mois (et non réclamés) : chaque reward est réparti, au prorata des
+ * jours, sur la période où il s'est accumulé — depuis le reward précédent du même token sur le
+ * même wallet (au plus 180 jours ; pour le premier, l'intervalle habituel de ce wallet, 30 jours
+ * par défaut). Un claim qui ramasse 6 semaines de rewards (ou le claim automatique lors d'une
+ * délégation) n'est donc plus compté en entier dans le mois où il arrive. Valeur : celle du jour
+ * de réception, au prorata de la quantité. Les mois sont ceux de Paris.
+ */
+export function earnedByMonth(transactions: readonly Transaction[]): Map<string, { value: Dec; tokens: Map<string, Dec> }> {
+  const rewards = transactions.filter((t) => t.type === "STAKING_REWARD" && t.source !== "adjust").slice().sort((a, b) => (a.timestamp < b.timestamp ? -1 : 1));
+  const out = new Map<string, { value: Dec; tokens: Map<string, Dec> }>();
+  const add = (k: string, asset: string, q: Dec, v: Dec | null) => {
+    const e = out.get(k) ?? { value: Dec.ZERO, tokens: new Map<string, Dec>() };
+    if (v) e.value = e.value.add(v);
+    e.tokens.set(asset, (e.tokens.get(asset) ?? Dec.ZERO).add(q));
+    out.set(k, e);
+  };
+  const DAY = 86400000, MAX = 180 * DAY;
+  const last = new Map<string, number>(); // wallet|token → date du reward précédent
+  const gaps = new Map<string, number[]>(); // intervalles observés, pour le premier reward
+  for (const t of rewards) {
+    const key = `${t.walletId}|${t.asset}`;
+    const end = Date.parse(t.timestamp);
+    const prev = last.get(key);
+    last.set(key, end);
+    let span: number;
+    if (prev !== undefined && end > prev) { span = Math.min(MAX, end - prev); (gaps.get(key) ?? gaps.set(key, []).get(key)!).push(span); }
+    else { const g = gaps.get(key); span = g?.length ? g[Math.floor(g.length / 2)]! : 30 * DAY; }
+    // rewards quasi continus (moins d'un jour d'écart) : rien à répartir
+    const q = Dec.from(t.quantity), v = t.fiatValue ? Dec.from(t.fiatValue) : null;
+    if (span < DAY) { add(monthKey(end), t.asset, q, v); continue; }
+    const start = end - span;
+    // découpe [start, end] aux frontières de mois (heure de Paris)
+    let cur = start;
+    while (cur < end) {
+      const k = monthKey(cur);
+      const [y, m] = k.split("-").map(Number) as [number, number];
+      const nextMonth = monthStart(new Date(Date.UTC(y, m - 1, 15)), 1).getTime();
+      const segEnd = Math.min(end, nextMonth);
+      const share = (segEnd - cur) / span;
+      if (share > 0) add(k, t.asset, q.mul(share.toFixed(12)), v ? v.mul(share.toFixed(12)) : null);
+      cur = segEnd;
+    }
+  }
+  return out;
+}

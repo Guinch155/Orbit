@@ -24,11 +24,11 @@ import { splitResult } from "../core/result";
 import { monthKey, monthStart, yearOf } from "../core/dates";
 import { spreadEstimatedRewards } from "../core/estimated";
 import { costSplit } from "../core/cost";
-import { aggregateStakingIncome } from "../core/staking-income";
+import { earnedByMonth, aggregateStakingIncome } from "../core/staking-income";
 import { datedHistoryInputs } from "../core/history-inputs";
 import { computeCostOrigins } from "../core/cost-origins";
 import { readNetworkApy, type NetworkApy } from "../blockchain/cosmos/staking-apy";
-import { computeFrenchTax, type TaxCessionInput } from "../core/tax/france";
+import { computeFrenchTax, ratesFor, type TaxCessionInput } from "../core/tax/france";
 import { BinanceKlinesProvider } from "../prices/binance-klines";
 import { DefiLlamaProvider } from "../prices/defillama";
 import { matchTransfers, toInternal, matchCrossChainSwaps, toCrossSwap, coveredReceptions, relinkParked, estimateSwapFromIntent, refineEstimatedSwaps, matchPurchaseDeliveries, matchValueSwaps, matchOrphanDeposits } from "./reconcile";
@@ -277,7 +277,7 @@ export class PortfolioApp {
    * calcul. Les enregistrer ne doit PAS vider les caches ni tout recalculer (c'était la cause des
    * petits gels après avoir déplacé un bloc ou changé de vue, surtout sur téléphone).
    */
-  private static UI_ONLY = /^(home_order|wallet_order|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all|wallet_sort|welcome_seen|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*|theme|wallpaper_custom|wallpaper_dim|wallpaper_tf)$/;
+  private static UI_ONLY = /^(rewards_view|home_order|wallet_order|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all|wallet_sort|welcome_seen|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*|theme|wallpaper_custom|wallpaper_dim|wallpaper_tf)$/;
   /** `silent` : l'écran qui enregistre affiche déjà la nouvelle valeur, inutile de prévenir les autres. */
   async setSetting(key: string, value: string, opts: { silent?: boolean } = {}) {
     await this.repos.settings.set(key, value);
@@ -1095,9 +1095,15 @@ export class PortfolioApp {
       if (!q.isPos()) continue;
       lstThisMonth.push({ asset, symbol: d.symbols.get(asset) ?? asset, quantity: q, underlying: m.depositAsset, underlyingSymbol: d.symbols.get(m.depositAsset) ?? m.depositAsset.toUpperCase(), worth: (d.prices.get(m.depositAsset)?.price ?? Dec.ZERO).mul(q) });
     }
+    // vue « gagnés » : chaque claim réparti sur les mois où il s'est accumulé
+    const earned = earnedByMonth(transactions);
+    const seriesEarned = rest.series.map((p) => ({ month: p.month, value: earned.get(p.month)?.value ?? Dec.ZERO }));
+    const monthTokensEarned = new Map([...earned].map(([k, e]) => [k, [...e.tokens].filter(([, q]) => q.isPos()).map(([asset, quantity]) => ({ asset, symbol: d.symbols.get(asset) ?? asset.toUpperCase(), quantity: quantity.round(6) }))]));
     return {
       ...rest,
       monthTokens,
+      seriesEarned,
+      monthTokensEarned,
       lstThisMonth,
       tokensThisMonth: tally((t) => monthKey(t.timestamp) === month),
       tokensYear: tally((t) => Date.parse(t.timestamp) >= yearAgo),
@@ -4638,9 +4644,24 @@ export class PortfolioApp {
    * rewards reçus. La valeur globale du portefeuille à chaque cession est
    * calculée depuis l'historique ; elle peut être saisie à la main.
    */
-  async taxReport(year: number, opts: { fetchMissing?: boolean } = {}) {
+  /**
+   * Traitement fiscal des rewards de staking et airdrops (réglage `tax_rewards_mode`) :
+   *  - "zero" (par défaut) : acquis à titre gratuit, prix d'acquisition 0 € ; imposés seulement
+   *    lors d'une vente en euros (via l'annexe 2086) ;
+   *  - "income" : revenus imposables à la réception (BNC non professionnels, 2042-C-PRO case 5KU,
+   *    micro-BNC : abattement de 34 %) ; leur valeur à la réception entre dans le prix total
+   *    d'acquisition (annexe 2086, case 220), ce qui réduit les plus-values des ventes suivantes.
+   * Le choix vaut pour TOUT l'historique (le prix d'acquisition se construit depuis le début).
+   */
+  static rewardsMode(s: Record<string, string | undefined>): "zero" | "income" {
+    return s.tax_rewards_mode === "income" ? "income" : "zero";
+  }
+
+  async taxReport(year: number, opts: { fetchMissing?: boolean; rewardsMode?: "zero" | "income" } = {}) {
     const txs = await this.activeTransactions();
     const s = await this.settings();
+    const rewardsMode = opts.rewardsMode ?? PortfolioApp.rewardsMode(s);
+    const isReward = (t: Transaction) => t.type === "STAKING_REWARD" || t.type === "AIRDROP";
     const fiat = (t: Transaction) => (t.feeAsset && /^[A-Z]{3}$/.test(t.feeAsset) && t.feeAmount ? Dec.from(t.feeAmount) : Dec.ZERO);
     // Acquisitions payées en euros (frais compris) ; soldes d'ouverture importés à leur coût
     // Tips reçus (wallet de tips) : acquis sans payer, à leur valeur du jour de la réception
@@ -4649,6 +4670,8 @@ export class PortfolioApp {
     const acquisitions = txs
       .filter((t) => (t.type === "BUY" && t.fiatValue) || (t.type === "DEPOSIT" && (t.investedOverride || t.costBasisOverride)) || (isTip(t) && t.fiatValue))
       .map((t) => ({ date: t.timestamp, amount: t.type === "BUY" ? Dec.from(t.fiatValue!).add(fiat(t)) : isTip(t) ? Dec.from(t.fiatValue!) : Dec.from(t.investedOverride ?? t.costBasisOverride!) }));
+    // rewards imposés à la réception : leur valeur de ce jour-là devient un prix d'acquisition
+    if (rewardsMode === "income") for (const t of txs) if (isReward(t) && t.fiatValue && Dec.from(t.fiatValue).isPos()) acquisitions.push({ date: t.timestamp, amount: Dec.from(t.fiatValue) });
     // Cessions imposables : ventes contre des euros (les swaps crypto → crypto sont en sursis)
     // (les pertes de trading dYdX sont des produits dérivés : hors annexe 2086)
     const sells = txs.filter((t) => t.type === "SELL" && !isPerpPnl(t) && yearOf(t.timestamp) <= year);
@@ -4682,7 +4705,40 @@ export class PortfolioApp {
     });
     const result = computeFrenchTax(acquisitions, cessions, year);
     const inYear = (t: Transaction) => yearOf(t.timestamp) === year;
-    const rewards = txs.filter((t) => inYear(t) && (t.type === "STAKING_REWARD" || t.type === "AIRDROP"));
+    const rewards = txs.filter((t) => inYear(t) && isReward(t));
+    // Revenus de l'année (rewards reçus), détaillés par token et par mois : la base à déclarer en
+    // mode « revenus », et une information utile dans l'autre mode
+    const wById = new Map((await this.repos.wallets.all()).map((w) => [w.id, w]));
+    const rewardRows = rewards.map((t) => ({
+      id: t.id, date: t.timestamp, type: t.type as "STAKING_REWARD" | "AIRDROP", asset: t.asset, quantity: t.quantity,
+      value: t.fiatValue ? Dec.from(t.fiatValue) : null,
+      price: t.fiatValue && Dec.from(t.quantity).isPos() ? Dec.from(t.fiatValue).div(Dec.from(t.quantity)) : null,
+      wallet: wById.get(t.walletId)?.name ?? "", network: wById.get(t.walletId)?.network ?? "",
+    })).sort((a, b) => (a.date < b.date ? -1 : 1));
+    const sumBy = (key: (r: (typeof rewardRows)[number]) => string) => {
+      const m = new Map<string, { key: string; count: number; qty: Dec; value: Dec; unpriced: number }>();
+      for (const r of rewardRows) {
+        const k = key(r); const e = m.get(k) ?? { key: k, count: 0, qty: Dec.ZERO, value: Dec.ZERO, unpriced: 0 };
+        e.count++; e.qty = e.qty.add(Dec.from(r.quantity)); if (r.value) e.value = e.value.add(r.value); else e.unpriced++;
+        m.set(k, e);
+      }
+      return [...m.values()];
+    };
+    const rewardsValue = Dec.sum(rewardRows.map((r) => r.value ?? Dec.ZERO));
+    const MICRO_BNC_ABATTEMENT = Dec.from("0.34");
+    const income = {
+      mode: rewardsMode,
+      count: rewardRows.length,
+      value: rewardsValue.round(2),
+      unpriced: rewardRows.filter((r) => !r.value).length,
+      rows: rewardRows,
+      byToken: sumBy((r) => r.asset).sort((a, b) => b.value.cmp(a.value)),
+      byMonth: sumBy((r) => r.date.slice(0, 7)).sort((a, b) => (a.key < b.key ? -1 : 1)),
+      /** micro-BNC : 34 % d'abattement, base imposable = 66 % des recettes (case 5KU) */
+      taxableBase: rewardsValue.mul(Dec.ONE.sub(MICRO_BNC_ABATTEMENT)).round(2),
+      /** estimation : base × (tranche marginale + prélèvements sociaux) */
+      estimate: (tmi: number) => (rewardsMode === "income" ? rewardsValue.mul(Dec.ONE.sub(MICRO_BNC_ABATTEMENT)).mul(Dec.from(tmi).div(100).add(ratesFor(year).ps)).round(2) : Dec.ZERO),
+    };
     // Comptes ouverts chez un exchange (3916-bis) : wallets « manuels » d'exchange et relevés importés
     const wallets = await this.repos.wallets.all();
     const used = new Set(txs.filter((t) => yearOf(t.timestamp) <= year).flatMap((t) => [t.walletId, t.counterWalletId]).filter(Boolean) as string[]);
@@ -4692,6 +4748,7 @@ export class PortfolioApp {
     return {
       ...result,
       rewards: { count: rewards.length, value: Dec.sum(rewards.map((t) => Dec.from(t.fiatValue ?? "0"))) },
+      income,
       // Trading de contrats perpétuels (dYdX) : résultat de l'année, en USDC
       derivatives: (() => {
         const d = txs.filter((t) => inYear(t) && isPerpPnl(t));
@@ -4709,6 +4766,39 @@ export class PortfolioApp {
   async setTaxPortfolioValue(txId: string, value: string | null) {
     await this.repos.settings.set(`tax_vgp:${txId}`, value ?? "");
     this.changed();
+  }
+
+  /**
+   * Export CSV des rewards de staking et airdrops reçus dans l'année : une ligne par réception
+   * (date, token, quantité, cours et valeur en euros ce jour-là), puis les totaux par mois et le
+   * montant à déclarer. Format français (« ; », virgule décimale) lisible directement dans Excel.
+   */
+  async exportRewardsCsv(year: number): Promise<string> {
+    const r = await this.taxReport(year);
+    const d = await this.dashboard().catch(() => null);
+    const sym = (a: string) => d?.symbols.get(a) ?? a.toUpperCase();
+    const f2 = (x: Dec | null) => (x ? x.toFixed(2).replace(".", ",") : "");
+    const fq = (x: string) => Dec.from(x).toString().replace(".", ",");
+    const day = (iso: string) => new Date(iso).toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" });
+    const inc = r.income;
+    const rows: string[][] = [
+      [`Rewards de staking et airdrops reçus en ${year}`],
+      [inc.mode === "income" ? "Traitement choisi : revenus imposables à la réception (BNC non professionnels, 2042-C-PRO case 5KU)" : "Traitement choisi : prix d'acquisition 0 € (imposés seulement lors d'une vente en euros) — liste fournie pour information"],
+      [],
+      ["Date (heure de Paris)", "Type", "Token", "Quantité reçue", "Cours du jour (€)", "Valeur à la réception (€)", "Wallet", "Réseau"],
+      ...inc.rows.map((x) => [day(x.date), x.type === "AIRDROP" ? "Airdrop" : "Reward de staking", sym(x.asset), fq(x.quantity), x.price ? x.price.toFixed(6).replace(".", ",") : "", x.value ? f2(x.value) : "cours inconnu", x.wallet, x.network]),
+      [],
+      ["Totaux par mois", "", "", "Réceptions", "", "Valeur (€)"],
+      ...inc.byMonth.map((m) => [new Date(m.key + "-15").toLocaleDateString("fr-FR", { month: "long", year: "numeric" }), "", "", String(m.count), "", f2(m.value)]),
+      [],
+      ["Totaux par token", "", "Token", "Quantité", "", "Valeur (€)"],
+      ...inc.byToken.map((t) => ["", "", sym(t.key), fq(t.qty.toString()), "", f2(t.value)]),
+      [],
+      ["Total de l'année", "", "", String(inc.count), "", f2(inc.value)],
+      ...(inc.mode === "income" ? [["Case 5KU (recettes, avant abattement)", "", "", "", "", f2(inc.value)], ["Base imposable après abattement de 34 % (calculée par l'administration)", "", "", "", "", f2(inc.taxableBase)]] : []),
+      ...(inc.unpriced ? [[`Attention : ${inc.unpriced} réception(s) sans cours connu, non comptée(s) dans les totaux`]] : []),
+    ];
+    return rows.map((r) => r.map((x) => `"${x.replace(/"/g, '""')}"`).join(";")).join("\r\n");
   }
 
   /** Export CSV des lignes de l'annexe 2086 (une ligne par cession). */

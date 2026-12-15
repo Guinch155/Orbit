@@ -41,6 +41,10 @@ export function Taxes() {
   const r = useData(() => app.taxReport(year, { fetchMissing: true }), [year]);
   const s = useData(() => app.settings());
   const txs = useData(() => app.transactions());
+  // l'autre traitement des rewards, calculé à côté pour comparer (sans changer le réglage)
+  const curMode = s.data?.tax_rewards_mode === "income" ? "income" : "zero";
+  const other = useData(() => app.taxReport(year, { rewardsMode: curMode === "income" ? "zero" : "income" }), [year, curMode]);
+  const missingCost = useData(() => app.missingCost());
 
   if (!r.data) return r.error ? <div className="page"><div className="notice error">{tr(r.error.message)}</div></div> : <PageSkeleton label={tr("Calcul de ta situation fiscale…")} />;
   const d = r.data;
@@ -113,12 +117,21 @@ export function Taxes() {
       actions: [{ label: tr("Page officielle (impots.gouv) ↗"), run: () => openExternal(LINKS.faq) }],
     });
   }
-  if (d.rewards.count) {
+  if (d.income.count && d.income.mode === "income") {
+    todos.push({
+      id: "5ku",
+      title: tr("Déclarer {0} de revenus de staking en case 5KU (déclaration 2042-C-PRO)", money(d.income.value, currency)),
+      why: tr("Tu as choisi de déclarer tes rewards comme revenus à la réception. En ligne : étape « Revenus et charges » → cocher « Revenus non commerciaux non professionnels » → case 5KU (régime micro-BNC) : indique {0}, l'administration applique elle-même l'abattement de 34 % (base imposable : {1}). Ces rewards ont déjà été ajoutés à ton prix d'acquisition : ils ne sont pas taxés une deuxième fois à la vente.", money(d.income.value, currency), money(d.income.taxableBase, currency)) + (d.income.unpriced ? tr(" Attention : {0} reward(s) sans cours connu ne sont pas comptés.", d.income.unpriced) : ""),
+      when: "declaration",
+      actions: [{ label: tr("Télécharger le détail des rewards (CSV)"), run: async () => download(`revenus-staking-${year}.csv`, await app.exportRewardsCsv(year), "text/csv") }],
+    });
+  } else if (d.income.count) {
     todos.push({
       id: "staking",
-      title: tr("{0} rewards de staking/airdrops reçus en {1}{2}", d.rewards.count, year, d.rewards.value.isPos() ? tr(" (environ {0} à réception)", money(d.rewards.value, currency)) : ""),
-      why: tr("L'app retient l'approche la plus courante pour un particulier : les rewards ne sont pas imposés à la réception, ils entrent à 0 € dans ton prix d'acquisition et sont donc taxés lors d'une future vente en euros. L'administration n'a pas tranché tous les cas (certains les traitent en BNC à la réception) : pour des montants importants, demande l'avis d'un professionnel."),
+      title: tr("{0} rewards de staking/airdrops reçus en {1} : rien à déclarer cette année", d.income.count, year),
+      why: tr("Méthode choisie : rewards à 0 €. Ils ne sont pas imposés à la réception ; ils entrent à 0 € dans ton prix d'acquisition et sont donc taxés le jour où tu vends contre des euros. Garde quand même leur détail (valeur à la réception : environ {0}).", money(d.income.value, currency)),
       when: "always",
+      actions: [{ label: tr("Télécharger le détail des rewards (CSV)"), run: async () => download(`rewards-staking-${year}.csv`, await app.exportRewardsCsv(year), "text/csv") }],
     });
   }
   todos.push({
@@ -148,30 +161,26 @@ export function Taxes() {
         </div>
       </div>
 
-      <DossierPanel year={year} />
-
-      {/* Calendrier : où en es-tu ? */}
-      <section className="panel" style={{ marginBottom: 16 }}>
-        <div className="tax-steps" role="list" aria-label={tr("Calendrier fiscal")}>
-          {[tr("Année en cours"), tr("Préparation"), tr("Déclaration"), tr("Correction")].map((l, i) => (
-            <div key={l} role="listitem" className={"tax-step" + (i === ph.step ? " current" : i < ph.step ? " past" : "")}>
-              <span className="dot" />{l}
-            </div>
-          ))}
-        </div>
-        <p className="muted" style={{ margin: "10px 0 0", fontSize: 14 }}>{tr(ph.label)}</p>
-      </section>
-
       {/* Verdict */}
       <section className="panel hero" style={{ marginBottom: 16 }}>
         <div className={"big-number " + verdict.tone} style={{ fontSize: 24 }}>{tr(verdict.title)}</div>
         <p style={{ margin: "8px 0 0" }}>{tr(verdict.text)}</p>
+        <div className="tax-steps compact" role="list" aria-label={tr("Calendrier fiscal")} style={{ marginTop: 14 }}>
+          {[tr("Année en cours"), tr("Préparation"), tr("Déclaration"), tr("Correction")].map((l, i) => (
+            <div key={l} role="listitem" className={"tax-step" + (i === ph.step ? " current" : i < ph.step ? " past" : "")}><span className="dot" />{l}</div>
+          ))}
+        </div>
+        <p className="muted" style={{ margin: "8px 0 0", fontSize: 13 }}>{tr(ph.label)}</p>
         {!d.complete && missing.length > 0 && (
           <div className="notice compact" style={{ marginTop: 12 }}>
             <span>{tr("La valeur de ton portefeuille au moment de ")}{missing.length}{tr(" vente")}{missing.length > 1 ? "s" : ""}{tr(" n'a pas pu être calculée (prix historiques manquants) : indique-la plus bas pour finaliser le calcul.")}</span>
           </div>
         )}
       </section>
+
+      <ChecksPanel year={year} missingVgp={d.lines.filter((l) => l.l224 === null).length} unpricedRewards={d.income.unpriced} review={(txs.data ?? []).filter((t) => t.status === "NEEDS_REVIEW" && Number(t.timestamp.slice(0, 4)) <= year).length} missingCost={missingCost.data?.size ?? 0} />
+
+      {d.income.count > 0 && <RewardsChoice year={year} d={d} other={other.data} tmi={tmi} setTmi={setTmi} />}
 
       {/* To-do */}
       <section className="panel" style={{ marginBottom: 16 }}>
@@ -247,11 +256,82 @@ export function Taxes() {
         </section>
       )}
 
+      <DossierPanel year={year} />
+
       <TipsPanel year={year} />
 
       <p className="faint" style={{ fontSize: 12 }}>{tr("Estimation indicative, pas un conseil fiscal. Les règles évoluent : vérifie sur")}{" "}
         <a href={LINKS.faq} onClick={(e) => { e.preventDefault(); void openExternal(LINKS.faq); }}>{tr("la page officielle d'impots.gouv.fr")}</a>{tr(". Pour une activité de trading habituelle ou des montants importants, consulte un professionnel.")}</p>
     </div>
+  );
+}
+
+type Report = Awaited<ReturnType<ReturnType<typeof useApp>["app"]["taxReport"]>>;
+
+/**
+ * Rewards de staking : à 0 € ou en revenus ? Les deux méthodes, calculées sur tes vrais chiffres
+ * de l'année, côte à côte ; un clic choisit (et tout le reste de la page suit).
+ */
+function RewardsChoice({ year, d, other, tmi, setTmi }: { year: number; d: Report; other: Report | null; tmi: number; setTmi: (n: number) => void }) {
+  const { app } = useApp();
+  const currency = "EUR";
+  const zero = d.income.mode === "zero" ? d : other;
+  const inc = d.income.mode === "income" ? d : other;
+  const pvTax = (r: Report) => (r.exempt || !r.net.isPos() ? Dec.ZERO : r.pfu);
+  const card = (mode: "zero" | "income", r: Report | null) => {
+    const on = d.income.mode === mode;
+    const total = r ? pvTax(r).add(mode === "income" ? r.income.estimate(tmi) : Dec.ZERO) : null;
+    return (
+      <button type="button" className={"tax-choice" + (on ? " on" : "")} aria-pressed={on} onClick={() => { if (!on) void app.setSetting("tax_rewards_mode", mode); }}>
+        <span className="tax-choice-head"><span className="radio" aria-hidden="true" />{mode === "zero" ? tr("À 0 € — imposés seulement quand tu vends") : tr("En revenus — imposés à la réception")}</span>
+        <span className="muted tax-choice-why">{mode === "zero"
+          ? tr("Le plus simple, et le plus courant pour un particulier : rien à déclarer à la réception. Les rewards entrent à 0 € dans ton prix d'acquisition, donc ils sont taxés (à {0}) le jour où tu vends contre des euros.", `${d.rates.total.mul(100).toFixed(1).replace(".", ",").replace(",0", "")} %`)
+          : tr("Revenus non commerciaux (BNC), case 5KU : déclarés chaque année pour leur valeur le jour de la réception, avec 34 % d'abattement. En échange, cette valeur s'ajoute à ton prix d'acquisition : tes ventes futures sont moins taxées.")}</span>
+        {r ? (
+          <span className="tax-choice-nums">
+            <span>{tr("Plus-value {0} : ", year)}<strong>{r.lines.length ? money(r.net, currency, { sign: true }) : tr("aucune vente")}</strong></span>
+            {mode === "income" && <span>{tr("Revenus de staking (5KU) : ")}<strong>{money(r.income.value, currency)}</strong></span>}
+            <span>{tr("Impôt estimé {0} : ", year)}<strong>{money(total!, currency)}</strong></span>
+          </span>
+        ) : <span className="faint">{tr("Calcul…")}</span>}
+      </button>
+    );
+  };
+  return (
+    <section className="panel" style={{ marginBottom: 16 }}>
+      <h2 className="panel-title">{tr("Tes rewards de staking : comment les déclarer ?")} <small>{tr("{0} reçus en {1}, valeur à la réception {2}", d.income.count, year, money(d.income.value, currency))}</small></h2>
+      <div className="tax-choices">{card("zero", zero)}{card("income", inc)}</div>
+      <div className="btn-row" style={{ marginTop: 10, flexWrap: "wrap" }}>
+        <span className="muted" style={{ fontSize: 13 }}>{tr("Ta tranche marginale d'imposition (pour l'estimation des revenus) :")}</span>
+        <select className="input" style={{ width: "auto" }} value={tmi} onChange={(e) => setTmi(Number(e.target.value))}>{[0, 11, 30, 41, 45].map((x) => <option key={x} value={x}>{x} %</option>)}</select>
+      </div>
+      <p className="faint" style={{ fontSize: 12, margin: "8px 0 0" }}>{tr("L'administration n'a pas tranché tous les cas : les deux méthodes sont utilisées. Choisis-en une et garde-la toutes les années (elle s'applique à tout ton historique). Pour des montants importants, demande l'avis d'un professionnel. Impôt sur les revenus estimé : 66 % de la valeur × (ta tranche + prélèvements sociaux).")}</p>
+    </section>
+  );
+}
+
+/** Ce qui peut fausser le calcul, avec où le corriger : à vérifier avant de déclarer. */
+function ChecksPanel({ year, missingVgp, unpricedRewards, review, missingCost }: { year: number; missingVgp: number; unpricedRewards: number; review: number; missingCost: number }) {
+  const { navigate, app, toast } = useApp();
+  const fetchRewardPrices = async () => {
+    const need = (await app.activeTransactions()).filter((t) => (t.type === "STAKING_REWARD" || t.type === "AIRDROP") && !t.fiatValue && Number(t.timestamp.slice(0, 4)) === year);
+    toast(tr("Recherche des cours de {0} reward(s)… le calcul se met à jour tout seul.", need.length));
+    await app.valueInBackground(need);
+  };
+  const items = [
+    review > 0 && { text: tr("{0} transaction(s) « à vérifier » jusqu'à fin {1} : Orbit n'a pas pu deviner seul ce qu'elles sont (achat, transfert, swap…).", review, year), go: () => navigate("transactions"), label: tr("Les voir") },
+    missingCost > 0 && { text: tr("{0} token(s) dont le prix d'achat est inconnu (reçus d'un exchange sans relevé, par exemple) : ton prix d'acquisition est peut-être trop bas.", missingCost), go: () => navigate("transactions"), label: tr("Importer un relevé") },
+    missingVgp > 0 && { text: tr("{0} vente(s) sans valeur de portefeuille calculée : indique-la dans le tableau 2086 plus bas.", missingVgp), go: null, label: "" },
+    unpricedRewards > 0 && { text: tr("{0} reward(s) de {1} sans cours connu : leur valeur n'est pas comptée (Orbit réessaie tout seul régulièrement).", unpricedRewards, year), go: () => void fetchRewardPrices(), label: tr("Chercher les cours maintenant") },
+  ].filter(Boolean) as { text: string; go: (() => void) | null; label: string }[];
+  if (!items.length) return (
+    <section className="panel tax-checks ok" style={{ marginBottom: 16 }}><span className="gain">✓</span> {tr("Rien à corriger : toutes les opérations jusqu'à fin {0} sont identifiées et valorisées.", year)}</section>
+  );
+  return (
+    <section className="panel tax-checks" style={{ marginBottom: 16 }}>
+      <h2 className="panel-title">{tr("Avant de déclarer, à vérifier")} <small>{tr("ce qui peut fausser le calcul")}</small></h2>
+      <ul>{items.map((it) => <li key={it.text}>{it.text}{it.go && <> <button type="button" className="linklike" onClick={it.go}>{it.label}</button></>}</li>)}</ul>
+    </section>
   );
 }
 

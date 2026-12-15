@@ -105,7 +105,7 @@ export function TokenPicker({ value, onChange, fiat = false, placeholder = tr("C
             {topShown.length > 0 && <div className="tp-group">{tr("Top cryptos")}</div>}
             {topShown.map((c) => (
               <button type="button" key={c.id} className="tp-item" disabled={busy} onClick={() => void adopt(c)}>
-                {c.thumb ? <img src={c.thumb} alt="" width={20} height={20} style={{ borderRadius: "50%" }} loading="lazy" /> : <span className="tp-fiat">?</span>}
+                {c.thumb ? <img src={c.thumb} alt="" width={20} height={20} style={{ borderRadius: "50%" }} loading="lazy" decoding="async" /> : <span className="tp-fiat">?</span>}
                 <strong>{c.symbol.toUpperCase()}</strong><span className="faint">{c.name}</span>
                 {c.rank && <span className="tp-tag">n° {c.rank}</span>}
               </button>

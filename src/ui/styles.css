@@ -1263,7 +1263,7 @@ tr.selected td { background: rgba(124,140,255,.08); }
 /* Téléphone : barre du haut lisible sous la barre d'état, menu latéral avec toutes les pages */
 :root { --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); }
 /* application Android (affichage bord à bord) : la barre d'état et la barre de gestes recouvrent la page */
-html.app-android { --sat: max(env(safe-area-inset-top, 0px), 34px); --sab: max(env(safe-area-inset-bottom, 0px), 22px); }
+html.app-android { --sat: max(env(safe-area-inset-top, 0px), 38px); --sab: max(env(safe-area-inset-bottom, 0px), 22px); }
 .menu-btn, .drawer, .drawer-veil { display: none; }
 @media (max-width: 760px) {
   .menu-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; flex: none; }
@@ -1475,11 +1475,11 @@ tr.selected > td { background: color-mix(in srgb, var(--accent) 10%, transparent
   .mtabs { backdrop-filter: none; -webkit-backdrop-filter: none; background: color-mix(in srgb, var(--bg) 97%, transparent); }
 }
 
-/* Téléphone : la poignée garde le doigt ; il faut la tenir 1,5 s pour déplacer le bloc (glisser avant fait défiler la page).
+/* Téléphone : la poignée garde le doigt ; il faut la tenir 0,75 s pour déplacer le bloc (glisser avant fait défiler la page).
    Pendant l'appui, la barre s'allonge et se colore : on voit que ça arrive. */
 .home-widgets.touch .home-grip, .wl-grip { touch-action: none; -webkit-touch-callout: none; }
-.home-widgets.touch .home-grip.holding::before { background: var(--accent); animation: grip-hold 1.5s linear forwards; }
-.wl-grip.holding { color: var(--accent); animation: grip-pulse 1.5s linear forwards; }
+.home-widgets.touch .home-grip.holding::before { background: var(--accent); animation: grip-hold .75s linear forwards; }
+.wl-grip.holding { color: var(--accent); animation: grip-pulse .75s linear forwards; }
 @keyframes grip-hold { from { width: 40px; margin-left: -20px; opacity: .55; } to { width: 88px; margin-left: -44px; opacity: 1; } }
 @keyframes grip-pulse { from { transform: scale(1); } to { transform: scale(1.35); } }
 @media (prefers-reduced-motion: reduce) { .home-widgets.touch .home-grip.holding::before { animation: none; width: 88px; margin-left: -44px; } }
@@ -1574,7 +1574,9 @@ body::before {
 :root[data-theme="light"] body::before { background: var(--bg); opacity: 1; }
 
 /* Barre latérale : la plus sombre, navigation dense, une seule couleur pour les icônes */
-.sidebar { background: var(--bg-deep); border-right: 1px solid var(--line); padding: 16px 12px; gap: 2px; }
+.sidebar { background: var(--bg-deep); border-right: 1px solid var(--line); }
+/* (PC seulement : sur téléphone, la barre du haut garde sa marge sous la barre de notifications) */
+@media (min-width: 761px) { .sidebar { padding: 16px 12px; gap: 2px; } }
 .nav-item {
   min-height: 36px; padding: 0 10px; gap: 10px; border-radius: var(--r-sm); border: 0; background: none; box-shadow: none;
   font-size: 14px; font-weight: 400; color: var(--muted); transform: none; transition: background-color .15s var(--ease), color .15s var(--ease);
@@ -1684,3 +1686,38 @@ h1.page-title { font-weight: 500; letter-spacing: -0.01em; }
 .wall-ctl { display: grid; gap: 8px; }
 .wall-dim { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .wall-dim input { width: 160px; accent-color: var(--accent); }
+
+/* Fiscalité : choix du traitement des rewards, vérifications */
+.tax-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 760px) { .tax-choices { grid-template-columns: 1fr; } }
+.tax-choice { text-align: left; display: grid; gap: 8px; padding: 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; font: inherit; transition: border-color .15s var(--ease), background-color .15s var(--ease); }
+.tax-choice:hover { border-color: var(--line-strong); }
+.tax-choice.on { border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+.tax-choice-head { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.tax-choice .radio { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--faint); flex: none; }
+.tax-choice.on .radio { border-color: var(--accent); background: radial-gradient(circle, var(--accent) 0 3.5px, transparent 4px); }
+.tax-choice-why { font-size: 13px; line-height: 1.45; }
+.tax-choice-nums { display: grid; gap: 2px; font-size: 13px; color: var(--muted); }
+.tax-choice-nums strong { color: var(--text); font-weight: 500; }
+.tax-checks ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; }
+.tax-checks.ok { font-size: 14px; }
+.tax-steps.compact .tax-step { padding: 5px 10px; font-size: 12px; }
+.seg-sm button { padding: 3px 9px; font-size: 12px; }
+.panel-title:has(> .seg) { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* glisser un bloc : chaque bloc sur son propre calque pendant le déplacement (mouvements gérés par
+   la carte graphique, sans redessiner les graphiques), et le bloc saisi suit le doigt sans retard */
+[data-reorder].reordering > [data-rid] { will-change: transform; }
+[data-reorder].reordering > [data-rid].dragging { transition: none; }
+/* Android : pas de flash bleu au toucher (liens, lignes de tokens, boutons) */
+html { -webkit-tap-highlight-color: transparent; }
+/* menu téléphone : interrupteur « Mode discret » */
+.drawer-priv .switch { margin-left: auto; width: 34px; height: 20px; border-radius: 10px; background: var(--raised); border: 1px solid var(--line-strong); position: relative; flex: none; transition: background-color .2s var(--ease), border-color .2s var(--ease); }
+.drawer-priv .switch > span { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--muted); transition: transform .2s var(--ease), background-color .2s var(--ease); }
+.drawer-priv.on .switch { background: color-mix(in srgb, var(--accent) 30%, var(--raised)); border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.drawer-priv.on .switch > span { transform: translateX(14px); background: var(--accent); }
+.drawer-priv.on .nav-orb { color: var(--accent); }
+/* menu téléphone fermé (hors de l'écran) : ses animations (♥, lueur de l'onglet) s'arrêtent, sinon
+   le téléphone redessine sans arrêt, y compris pendant le défilement */
+.drawer:not(.on) *, .drawer:not(.on) *::before, .drawer:not(.on) *::after { animation-play-state: paused !important; }
+/* fond perso : calque à part, jamais redessiné au défilement */
+#orbit-wall { transform: translateZ(0); }

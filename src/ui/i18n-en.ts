@@ -2000,7 +2000,7 @@ export const EN: Record<string, string> = {
   "{0} chaînes avec cette clé": "{0} chains with this key",
   "{0} wallet(s) ajouté(s) — lance « Tout synchroniser » pour lire leur historique": "{0} wallet(s) added — run “Sync all” to read their history",
   "← Ajouter une adresse": "← Add an address",
-  "Garde le doigt 1,5 s ici, puis glisse pour déplacer « {0} »": "Hold your finger here for 1.5 s, then drag to move “{0}”",
+  "Garde le doigt un instant ici, puis glisse pour déplacer « {0} »": "Hold your finger here a moment, then drag to move “{0}”",
   "Synchronisation {0} %": "Syncing {0}%",
   "Synchronisation…": "Syncing…",
   "Titre (facultatif)": "Title (optional)",

@@ -106,6 +106,7 @@ export function AssetBadge({ id, symbol, size = 30 }: { id: string; symbol: stri
         width={size}
         height={size}
         loading="lazy"
+        decoding="async"
         referrerPolicy="no-referrer"
         style={{ width: size, height: size, borderRadius: "50%", flex: "none", objectFit: "cover", background: "var(--raised)" }}
         onError={() => { BROKEN.add(logo); rerender((n) => n + 1); }}
@@ -117,7 +118,7 @@ export function AssetBadge({ id, symbol, size = 30 }: { id: string; symbol: stri
     return (
       <span style={{ position: "relative", width: size, height: size, flex: "none", display: "inline-block" }}>
         {img}
-        <img src={under} alt="" width={m} height={m} loading="lazy" referrerPolicy="no-referrer" onError={() => { BROKEN.add(under); rerender((n) => n + 1); }}
+        <img src={under} alt="" width={m} height={m} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => { BROKEN.add(under); rerender((n) => n + 1); }}
           style={{ position: "absolute", right: -m * 0.18, bottom: -m * 0.18, width: m, height: m, borderRadius: "50%", border: "1.5px solid var(--panel)", background: "var(--raised)" }} />
       </span>
     );

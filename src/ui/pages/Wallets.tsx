@@ -744,7 +744,7 @@ function WalletList(props: {
     slots.forEach((slot, k) => { next[slot] = secOrder[k]!; });
     return next;
   };
-  // poignée ⠿ (tenue 1,5 s au doigt, immédiate à la souris) : le wallet suit le doigt, les autres s'écartent
+  // poignée ⠿ (tenue 0,75 s au doigt, immédiate à la souris) : le wallet suit le doigt, les autres s'écartent
   const ro = useReorder({
     onPreview: (sec) => setOrder(merge(sec)),
     onCommit: async (sec) => { const next = merge(sec); setOrder(next); await props.onOrder(next); },

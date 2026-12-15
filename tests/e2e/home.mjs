@@ -1,5 +1,5 @@
 // ACCUEIL unique (Dashboard + Portfolio + Performance) : widgets présents, réordonnés à la souris
-// (poignée) et au doigt (poignée tenue 1,5 s), ordre retenu après rechargement ; barre des rewards → détail
+// (poignée) et au doigt (poignée tenue 0,75 s), ordre retenu après rechargement ; barre des rewards → détail
 // du mois ; anciens liens (#/portfolio, #/performance) → accueil ; rien ne déborde sur le côté.
 import { chromium } from "playwright";
 import { cpSync, rmSync } from "node:fs";
@@ -101,25 +101,25 @@ async function open(viewport, touch) {
     check(Math.abs((await scrollY()) - s0) > 40, `défiler depuis la poignée : la page défile (${Math.round((await scrollY()) - s0)} px)`);
   }
   await al.scrollIntoViewIfNeeded(); await page.waitForTimeout(400);
-  // 2) appui trop court (0,8 s) puis glisser : rien ne bouge
+  // 2) appui trop court (0,4 s) puis glisser : rien ne bouge
   {
     const o = await order(page); const { x, y } = await gb();
-    await T("touchStart", x, y); await page.waitForTimeout(800);
+    await T("touchStart", x, y); await page.waitForTimeout(400);
     check(await al.locator(".home-grip.holding").count() === 1, "pendant l'appui : la jauge de la poignée se remplit");
     for (let k = 1; k <= 8; k++) { await T("touchMove", x, y - 30 * k); await page.waitForTimeout(16); }
     await T("touchEnd"); await page.waitForTimeout(700);
-    check((await order(page)).join() === o.join(), "appui de 0,8 s : pas de déplacement");
+    check((await order(page)).join() === o.join(), "appui de 0,4 s : pas de déplacement");
   }
   await al.scrollIntoViewIfNeeded(); await page.waitForTimeout(400);
-  // 3) appui immobile 1,5 s puis glisser : le bloc se déplace
+  // 3) appui immobile 0,75 s puis glisser : le bloc se déplace
   {
     const before = await order(page); const i0 = before.indexOf("allocation"); const { x, y } = await gb();
-    await T("touchStart", x, y); await page.waitForTimeout(1650);
-    check(await page.locator('.home-widget[data-rid="allocation"].dragging').count() === 1, "appui immobile 1,5 s : le bloc se soulève");
+    await T("touchStart", x, y); await page.waitForTimeout(900);
+    check(await page.locator('.home-widget[data-rid="allocation"].dragging').count() === 1, "appui immobile 0,75 s : le bloc se soulève");
     for (let k = 1; k <= 12; k++) { await T("touchMove", x, Math.max(5, y - 30 * k)); await page.waitForTimeout(30); }
     await T("touchEnd"); await page.waitForTimeout(900);
     const after = await order(page);
-    check(after.indexOf("allocation") < i0, `appui 1,5 s + glisser : « allocation » remonte (${before.join()} → ${after.join()})`);
+    check(after.indexOf("allocation") < i0, `appui 0,75 s + glisser : « allocation » remonte (${before.join()} → ${after.join()})`);
   }
   // appui sur une barre → détail du mois
   const plot = page.locator(".mbars-plot").first();

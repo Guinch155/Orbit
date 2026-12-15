@@ -12,7 +12,7 @@ import { tr } from "../i18n";
 
 /**
  * ACCUEIL : une seule page (ancien Dashboard + Portfolio + Performance). Les widgets restent tels
- * quels ; leur ordre se choisit à la main — poignée tenue 1,5 s puis glisser (téléphone), ou poignée ⠿ à
+ * quels ; leur ordre se choisit à la main — poignée tenue 0,75 s puis glisser (téléphone), ou poignée ⠿ à
  * la souris (PC) — et il est retenu (réglage `home_order`). Une seule colonne : rien ne se
  * déplace sur le côté.
  */
@@ -84,7 +84,7 @@ export function Home({ focus }: { focus?: string } = {}) {
             const w = WIDGETS[id]!;
             return (
               <div key={id} className={"home-widget" + (ro.dragId === id ? " dragging" : "")} {...ro.item(id)} aria-label={w.label}>
-                <span className="home-grip" title={TOUCH ? tr("Garde le doigt 1,5 s ici, puis glisse pour déplacer « {0} »", w.label) : tr("Glisser pour déplacer « {0} »", w.label)} aria-hidden="true" {...ro.grip(id)}>⠿</span>
+                <span className="home-grip" title={TOUCH ? tr("Garde le doigt un instant ici, puis glisse pour déplacer « {0} »", w.label) : tr("Glisser pour déplacer « {0} »", w.label)} aria-hidden="true" {...ro.grip(id)}>⠿</span>
                 <w.C />
               </div>
             );

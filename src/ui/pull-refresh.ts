@@ -51,12 +51,14 @@ export function usePullToRefresh(onRefresh: () => void, busy: boolean) {
     const settle = (handle: HTMLElement | null) => {
       if (handle) { handle.style.transition = "transform .28s cubic-bezier(.2,.8,.2,1)"; handle.style.transform = ""; }
     };
+    // départ en douceur : le rond remonte et s'efface (jamais de disparition sèche)
     const hide = () => {
       if (frame) { cancelAnimationFrame(frame); frame = 0; }
-      ind.style.transition = "";
-      ind.style.transform = "";
-      ind.style.opacity = "";
+      ind.style.transition = "transform .42s cubic-bezier(.4,0,.2,1), opacity .36s ease";
+      ind.style.transform = "translate3d(-50%, -64px, 0) scale(.85)";
+      ind.style.opacity = "0";
       ind.classList.remove("ready");
+      setTimeout(() => { if (!g) { ind.classList.remove("spin"); ind.style.transition = ""; ind.style.transform = ""; ind.style.opacity = ""; } }, 460);
     };
     const start = (e: TouchEvent) => {
       g = null;
@@ -102,7 +104,8 @@ export function usePullToRefresh(onRefresh: () => void, busy: boolean) {
         ind.style.transition = "transform .24s cubic-bezier(.2,.8,.2,1)";
         ind.style.transform = `translate3d(-50%, ${THRESHOLD - 56}px, 0)`;
         setTimeout(() => cb.current(), 260);
-        setTimeout(() => { ind.classList.remove("spin"); hide(); }, 900);
+        // il reste visible et tourne le temps que la synchro démarre (la barre de progression prend le relais)
+        setTimeout(hide, 1400);
       } else hide();
     };
     window.addEventListener("touchstart", start, { passive: true });

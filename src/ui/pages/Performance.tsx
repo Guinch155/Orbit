@@ -5,6 +5,7 @@ import { useApp, useData } from "../context";
 import { tipAt, usePeriodWindow, Modal } from "../components";
 import { money, qty, qtyExact, tone } from "../format";
 import { tr, locale } from "../i18n";
+import { setUiPref, useUiPref } from "../ui-prefs";
 
 /**
  * Widget de l'accueil : les rewards par mois, en barres, et rien d'autre. Un appui (clic) sur une
@@ -13,25 +14,39 @@ import { tr, locale } from "../i18n";
 export function RewardsChart() {
   const { app, currency } = useApp();
   const d = useData(() => app.stakingIncome());
+  const st = useData(() => app.settings());
   const [month, setMonth] = useState<string | null>(null);
+  // « gagnés » (par défaut) : chaque claim réparti sur les mois où il s'est accumulé ;
+  // « reçus » : au jour où ils arrivent dans le wallet (la date qui compte pour les impôts)
+  const view = useUiPref("rewards_view", st.data?.rewards_view) === "received" ? "received" : "earned";
   if (!d.data) return <div className="skeleton" style={{ height: 200 }} />;
   const x = d.data;
   if (!x.count && !x.pendingByAsset.length) return null;
-  const v = month ? x.series.find((m) => m.month === month)?.value ?? Dec.ZERO : Dec.ZERO;
-  const toks = month ? x.monthTokens?.get(month) ?? [] : [];
+  const series = view === "earned" ? x.seriesEarned : x.series;
+  const tokens = view === "earned" ? x.monthTokensEarned : x.monthTokens;
+  const v = month ? series.find((m) => m.month === month)?.value ?? Dec.ZERO : Dec.ZERO;
+  const toks = month ? tokens?.get(month) ?? [] : [];
   const year = month?.slice(0, 4) ?? "";
-  const yearValue = x.series.filter((m) => m.month.startsWith(year)).reduce((a, m) => a.add(m.value), Dec.ZERO);
+  const yearValue = series.filter((m) => m.month.startsWith(year)).reduce((a, m) => a.add(m.value), Dec.ZERO);
   return (
     <section className="panel" aria-label={tr("Rewards par mois")}>
-      <h2 className="panel-title">{tr("Rewards par mois ")}<small>{tr("appuie sur une barre pour le détail")}</small></h2>
-      <MonthBars id="mbars-home" series={x.series} currency={currency} tokens={x.monthTokens} onPick={setMonth} />
+      <h2 className="panel-title">{tr("Rewards par mois ")}<small>{tr("appuie sur une barre pour le détail")}</small>
+        <span className="seg seg-sm" role="group" aria-label={tr("Mode de calcul")} style={{ marginLeft: "auto" }}>
+          <button type="button" aria-pressed={view === "earned"} className={view === "earned" ? "on" : ""} title={tr("Chaque reward compté dans les mois où il a été gagné (même s'il a été réclamé plus tard)")} onClick={() => void setUiPref(app, "rewards_view", "earned")}>{tr("Gagnés")}</button>
+          <button type="button" aria-pressed={view === "received"} className={view === "received" ? "on" : ""} title={tr("Chaque reward compté le jour où il est arrivé dans ton wallet (claim) : la date retenue pour les impôts")} onClick={() => void setUiPref(app, "rewards_view", "received")}>{tr("Reçus")}</button>
+        </span>
+      </h2>
+      <MonthBars id="mbars-home" series={series} currency={currency} tokens={tokens} onPick={setMonth} />
+      <p className="faint" style={{ fontSize: 12, margin: "6px 0 0" }}>{view === "earned"
+        ? tr("Gagnés : un claim qui ramasse plusieurs semaines (ou le claim automatique lors d'une délégation) est réparti sur les jours où il s'est accumulé. Valeur au cours du jour de réception : elle suit aussi le prix du token.")
+        : tr("Reçus : chaque reward au jour où il est arrivé dans ton wallet, à sa valeur ce jour-là, même si tu l'as échangé depuis. C'est la date retenue pour les impôts.")}</p>
       {month && (
         <Modal title={new Date(month + "-15").toLocaleDateString(locale(), { month: "long", year: "numeric" })} onClose={() => setMonth(null)}>
           <div className="big-number staking">+{money(v, currency)}</div>
-          <p className="faint" style={{ fontSize: 12, margin: "2px 0 12px" }}>{tr("valeur le jour de la réception")}</p>
+          <p className="faint" style={{ fontSize: 12, margin: "2px 0 12px" }}>{view === "earned" ? tr("gagnés ce mois-ci · valeur au cours du jour de réception") : tr("reçus ce mois-ci · valeur le jour de la réception")}</p>
           {toks.length ? (
             <div className="kv-list">
-              {toks.map((t) => <div key={t.symbol} className="split-line"><span>{t.symbol}</span><strong className="staking">+{qtyExact(t.quantity)}</strong></div>)}
+              {toks.map((t) => <div key={t.symbol} className="split-line"><span>{t.symbol}</span><strong className="staking">+{view === "earned" ? qty(t.quantity) : qtyExact(t.quantity)}</strong></div>)}
             </div>
           ) : <p className="muted">{tr("Aucun reward ce mois-là.")}</p>}
           <p className="muted" style={{ fontSize: 13, marginTop: 14 }}>{tr("Année ")}{year} : {money(yearValue, currency)}</p>

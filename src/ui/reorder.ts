@@ -26,7 +26,7 @@ type Drag = {
 };
 
 /** Durée d'appui immobile sur la poignée (au doigt) avant de pouvoir déplacer un bloc. */
-export const HOLD_MS = 1500;
+export const HOLD_MS = 750;
 
 export function useReorder(opts: {
   onPreview: (ids: string[]) => void;
@@ -94,13 +94,22 @@ export function useReorder(opts: {
     if (drag.current && auto.current === null) auto.current = requestAnimationFrame(tick);
   };
 
+  // une seule mise en place par image : le doigt envoie souvent 2 à 3 événements par image, et
+  // chaque mise en place relit la position de défilement (recalcul de la page) : regroupées, plus
+  // aucune saccade
+  const frame = useRef(0);
   const move = (y: number) => {
     const d = drag.current;
     if (!d) return;
     lastY.current = y;
-    layout();
-    const [lo, hi] = bounds();
-    if (auto.current === null && (y < lo || y > hi)) auto.current = requestAnimationFrame(tick);
+    if (!frame.current) frame.current = requestAnimationFrame(() => {
+      frame.current = 0;
+      if (!drag.current) return;
+      layout();
+      const [lo, hi] = bounds();
+      const yy = lastY.current;
+      if (auto.current === null && (yy < lo || yy > hi)) auto.current = requestAnimationFrame(tick);
+    });
   };
 
   const start = (id: string, el: HTMLElement, y: number) => {
@@ -123,6 +132,7 @@ export function useReorder(opts: {
     const d = drag.current;
     drag.current = null;
     if (auto.current !== null) { cancelAnimationFrame(auto.current); auto.current = null; }
+    if (frame.current) { cancelAnimationFrame(frame.current); frame.current = 0; }
     if (!d) return;
     const next = [...d.order];
     const [m] = next.splice(d.from, 1);

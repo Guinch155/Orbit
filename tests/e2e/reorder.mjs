@@ -17,10 +17,10 @@ const w = page.locator('.home-widget[data-rid="details"]'); await w.scrollIntoVi
 const g = await w.locator(".home-grip").boundingBox();
 check(!!g && g.width >= 40, "poignée assez grande pour le doigt");
 const x = g.x + g.width / 2, y = g.y + g.height / 2;
-await touch("touchStart", x, y); await page.waitForTimeout(300);
-check(await page.locator(".home-widget.dragging").count() === 0, "poignée juste touchée : rien ne bouge encore (il faut tenir 1,5 s)");
-await page.waitForTimeout(1350);
-check(await page.locator(".home-widget.dragging").count() === 1, "poignée tenue 1,5 s : le bloc se soulève");
+await touch("touchStart", x, y); await page.waitForTimeout(200);
+check(await page.locator(".home-widget.dragging").count() === 0, "poignée juste touchée : rien ne bouge encore (il faut tenir 0,75 s)");
+await page.waitForTimeout(700);
+check(await page.locator(".home-widget.dragging").count() === 1, "poignée tenue 0,75 s : le bloc se soulève");
 await touch("touchMove", x, y - 40); await page.waitForTimeout(30);
 const t1 = await w.evaluate((e) => e.style.transform);
 check(/translateY\(-40px\)/.test(t1), `le bloc suit le doigt au pixel près (${t1})`);
