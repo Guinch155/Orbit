@@ -6,6 +6,8 @@
 - **Défilement pendant une synchro** : l'enregistrement des données (qui fige l'écran un court instant) attend la fin de ton geste.
 - **Tirer pour synchroniser, façon Keplr** : plus de poignée, tire la page n'importe où quand elle est tout en haut. La page suit un peu le doigt, un petit rond sort de sous la barre du haut et son arc se dessine ; bleu = relâche pour synchroniser. Jamais par accident : un défilement vers le haut qui arrive en butée ne lance rien.
 - **Accueil allégé** : le bloc « Détails et réglages » (lent à ouvrir) disparaît. « Ton résultat » → « Détail par token » ouvre le détail ; « Tu as versé » → « Détail par source » reste ; le capital d'avant le suivi se règle dans Réglages.
+- **Messages** : ils disparaissent seuls (3,5 s, 6 s pour une erreur) au lieu de rester affichés ; tous restent relisibles dans la cloche 🔔, rubrique « Messages récents ».
+- **Synchro plus rapide** : le repère de lecture avance désormais aussi sur les adresses sans opération récente (Osmosis, Noble…), comme pour dYdX : la synchro suivante ne lit que les nouveaux blocs.
 - **Transactions (téléphone)** : « Tous les wallets » aligné à gauche (il y avait un grand vide), « 13 868 transactions » avec son espace.
 
 ## V1.25.0 — Rewards gagnés exacts, prix à jour visibles, défilement Android fluide (16/12/2026)

@@ -1781,3 +1781,9 @@ html { -webkit-tap-highlight-color: transparent; }
   .drawer { box-shadow: none; }
   .drawer.on { box-shadow: 10px 0 40px rgba(0, 0, 0, 0.5); }
 }
+
+/* cloche : messages déjà passés à l'écran (ils disparaissent seuls au bout de quelques secondes) */
+.bell-past { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); display: grid; gap: 6px; }
+.bell-past-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); }
+.bell-past-item { display: grid; grid-template-columns: auto 1fr; gap: 8px; font-size: 13px; color: var(--muted); }
+.bell-past-item.error > span:last-child { color: var(--loss, #f06262); }

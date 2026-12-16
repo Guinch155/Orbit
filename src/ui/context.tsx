@@ -1,6 +1,7 @@
 import { applyTheme, type ThemeSettings } from "./theme";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { PortfolioApp } from "../services/app";
+import { logToast } from "./toast-log";
 import { tr } from "./i18n";
 
 export interface Toast { id: number; text: string; error?: boolean }
@@ -77,15 +78,16 @@ export function AppProvider({ app, demo, children }: { app: PortfolioApp; demo: 
     });
   }, [app, version]);
 
-  const toast = useCallback((raw: string, error = false, sticky = error) => {
+  const toast = useCallback((raw: string, error = false, sticky = false) => {
     // jamais de message vide (une erreur sans texte affichait une notification vide)
     const text = (typeof raw === "string" ? raw : String(raw ?? "")).trim() || (error ? tr("Une erreur s'est produite (sans détail).") : "");
     if (!text) return;
     const id = ++seq.current;
     // même message déjà affiché : pas de doublon empilé
     setToasts((t) => (t.some((x) => x.text === text) ? t : [...t, { id, text, error }]));
-    // une erreur reste affichée jusqu'à ce qu'on la ferme (le temps de la lire, même sur téléphone)
-    if (!sticky) setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), error ? 9000 : 3500);
+    // gardé dans la cloche (« Messages récents ») : rien ne reste affiché indéfiniment à l'écran
+    logToast({ id, text, error, at: Date.now() });
+    if (!sticky) setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), error ? 6000 : 3500);
   }, []);
   const closeToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
   const navigate = useCallback((p: string) => { location.hash = "/" + p; }, []);

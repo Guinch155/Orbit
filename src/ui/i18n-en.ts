@@ -2134,4 +2134,6 @@ export const EN: Record<string, string> = {
   "Détail par token ▸": "Breakdown by token ▸",
   "capital d'avant le suivi à renseigner": "capital before tracking to fill in",
   "Appuie sur une ligne pour le détail": "Tap a row for details",
+  "Messages récents": "Recent messages",
+  "Effacer": "Clear",
 };

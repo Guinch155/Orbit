@@ -1,5 +1,6 @@
 import { orRecord } from "../services/errors";
 import { useEffect, useState } from "react";
+import { toastLog, onToastLog, clearToastLog } from "./toast-log";
 import { createPortal } from "react-dom";
 import { Dec } from "../core/decimal/decimal";
 import { qty } from "./format";
@@ -231,6 +232,10 @@ export function NotificationBell() {
   const urgent = list.some((a) => a.level === "error");
   const { toast } = useApp();
   const go = (a: Alert) => { const t = target(a); if (t) { setOpen(false); navigate(t); } };
+  // messages déjà passés à l'écran (ils disparaissent seuls) : relisibles ici
+  const [, bump] = useState(0);
+  useEffect(() => onToastLog(() => bump((n) => n + 1)), []);
+  const past = toastLog();
   return (
     <div className="bell-wrap">
       <button className={"bell" + (open ? " on" : "")} onClick={() => setOpen(!open)} aria-expanded={open} aria-label={tr("Notifications : {0}", list.length)} title={tr("Notifications")}>
@@ -240,7 +245,7 @@ export function NotificationBell() {
       </button>
       {open && createPortal(
         <div className="bell-panel" role="dialog" aria-label={tr("Notifications")}>
-          {list.length === 0 ? <p className="muted" style={{ margin: 0, fontSize: 13 }}>{tr("Rien à signaler.")}</p> : list.map((a) => (
+          {list.length === 0 && !past.length ? <p className="muted" style={{ margin: 0, fontSize: 13 }}>{tr("Rien à signaler.")}</p> : list.map((a) => (
             <div key={a.id} className={"bell-item" + (a.level === "error" ? " error" : "")}>
               <button className="bell-text" onClick={() => go(a)} disabled={!target(a)} title={target(a) ? tr("Aller régler ce point") : undefined}>{tr(a.text)}</button>
               <div className="btn-row" style={{ gap: 6 }}>
@@ -259,6 +264,17 @@ export function NotificationBell() {
               </div>
             </div>
           ))}
+          {past.length > 0 && (
+            <div className="bell-past">
+              <div className="bell-past-head"><span>{tr("Messages récents")}</span><button className="link-btn" onClick={() => clearToastLog()}>{tr("Effacer")}</button></div>
+              {past.map((m) => (
+                <div key={m.id} className={"bell-past-item" + (m.error ? " error" : "")}>
+                  <span className="faint">{new Date(m.at).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })}</span>
+                  <span>{tr(m.text)}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>,
         document.body,
       )}
