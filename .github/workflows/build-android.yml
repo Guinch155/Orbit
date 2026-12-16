@@ -107,6 +107,24 @@ jobs:
           cp "$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -n 1)" livraison/Orbit-${{ github.sha }}.apk
           ls -la livraison
 
+      # Signature TOUJOURS avec la clé d'Orbit (secret ANDROID_DEBUG_KEYSTORE_B64), puis contrôle de
+      # l'empreinte : une autre clé = Android refuse la mise à jour (« application non installée »)
+      # et oblige à désinstaller. Si l'empreinte n'est pas exactement la bonne, RIEN n'est publié.
+      - name: Signature avec la clé d'Orbit (et contrôle)
+        env:
+          # empreinte SHA-256 du certificat de la clé d'Orbit (publique : sert seulement à vérifier)
+          ATTENDUE: "E3:86:C6:32:34:4E:56:57:6E:07:D9:73:BC:0E:75:B4:6A:CB:DD:5E:B0:E3:D4:11:85:3F:EB:77:EE:7E:3B:12"
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          APK=livraison/Orbit-${{ github.sha }}.apk
+          "$BT/zipalign" -c -p 4 "$APK" || { "$BT/zipalign" -f -p 4 "$APK" "$APK.al" && mv "$APK.al" "$APK"; }
+          "$BT/apksigner" sign --ks ~/.android/debug.keystore --ks-pass pass:android --ks-key-alias androiddebugkey --key-pass pass:android "$APK"
+          rm -f "$APK.idsig"
+          GOT=$("$BT/apksigner" verify --print-certs "$APK" | grep -m1 "SHA-256 digest" | sed 's/.*digest: //' | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')
+          echo "empreinte : $GOT"
+          if [ "$GOT" != "$ATTENDUE" ]; then echo "::error::APK signé avec une autre clé que celle d'Orbit ($GOT) : publication annulée"; exit 1; fi
+          echo "✓ signé avec la clé d'Orbit : la mise à jour s'installera par-dessus l'ancienne version"
+
       # Publication dans une « Release » GitHub (onglet Releases, sans limite de stockage) :
       # les fichiers restent téléchargeables même quand le quota des artefacts est plein
       - name: Publier dans les Releases
