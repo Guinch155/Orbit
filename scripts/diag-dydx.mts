@@ -15,7 +15,10 @@ async function pickRandom(): Promise<string> {
     const d = (await (await fetch(`${lcd}/cosmos/staking/v1beta1/validators/${v.operator_address}/delegations?pagination.limit=200`)).json()) as { delegation_responses?: { delegation: { delegator_address: string } }[] };
     for (const x of (d.delegation_responses ?? []).sort(() => Math.random() - 0.5).slice(0, 25)) {
       const a = x.delegation.delegator_address;
+      // service des comptes de trading (indexer) : bloqué depuis les États-Unis (machines GitHub) ;
+      // on prend alors un délégateur qui a de l'activité sur la chaîne
       const r = await fetch(`https://indexer.dydx.trade/v4/addresses/${a}`).catch(() => null);
+      if (r?.status === 403) { console.log("indexer dYdX : HTTP 403 (géoblocage) depuis cette machine"); return a; }
       if (r?.ok && ((await r.json()) as { subaccounts?: unknown[] }).subaccounts?.length) return a;
     }
   }
