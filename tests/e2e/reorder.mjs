@@ -13,7 +13,7 @@ const order = () => page.locator(".home-widget").evaluateAll((e) => e.map((x) =>
 const cdp = await ctx.newCDPSession(page);
 const touch = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
 const before = await order();
-const w = page.locator('.home-widget[data-rid="details"]'); await w.scrollIntoViewIfNeeded(); await page.waitForTimeout(400);
+const w = page.locator('.home-widget[data-rid="allocation"]'); await w.scrollIntoViewIfNeeded(); await page.waitForTimeout(400);
 const g = await w.locator(".home-grip").boundingBox();
 check(!!g && g.width >= 40, "poignée assez grande pour le doigt");
 const x = g.x + g.width / 2, y = g.y + g.height / 2;
@@ -35,7 +35,7 @@ const sc1 = await page.evaluate(() => document.scrollingElement.scrollTop + docu
 check(sc1 < sc0, `doigt près du bord : la page défile toute seule (${Math.round(sc0)} → ${Math.round(sc1)})`);
 await touch("touchEnd", x, 90); await page.waitForTimeout(700);
 const after = await order();
-check(after.indexOf("details") < before.indexOf("details"), `au lâcher : « details » est remonté (${after.join()})`);
+check(after.indexOf("allocation") < before.indexOf("allocation"), `au lâcher : « allocation » est remonté (${after.join()})`);
 check(await page.locator(".home-widget").evaluateAll((e) => e.every((x) => !x.style.transform)), "au lâcher : plus aucune position forcée");
 await page.reload(); await page.waitForSelector(".home-widget", { timeout: 90000 }); await page.waitForTimeout(800);
 check((await order()).join() === after.join(), "ordre retenu après rechargement");

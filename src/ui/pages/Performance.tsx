@@ -8,48 +8,73 @@ import { tr, locale } from "../i18n";
 import { setUiPref, useUiPref } from "../ui-prefs";
 
 /**
- * Widget de l'accueil : les rewards par mois, en barres, et rien d'autre. Un appui (clic) sur une
- * barre ouvre le détail du mois ; glisser sur les barres choisit une période.
+ * Widget de l'accueil : les tokens gagnés en staking, mois par mois, pour un token à la fois
+ * (lus sur la chaîne ; rien n'est réparti, un mois passé ne bouge plus). Un appui sur une barre
+ * ouvre le détail du mois.
  */
 export function RewardsChart() {
   const { app, currency } = useApp();
   const d = useData(() => app.stakingIncome());
   const st = useData(() => app.settings());
   const [month, setMonth] = useState<string | null>(null);
-  // « gagnés » (par défaut) : chaque claim réparti sur les mois où il s'est accumulé ;
-  // « reçus » : au jour où ils arrivent dans le wallet (la date qui compte pour les impôts)
-  const view = useUiPref("rewards_view", st.data?.rewards_view) === "received" ? "received" : "earned";
+  const saved = useUiPref("rewards_token", st.data?.rewards_token);
   if (!d.data) return <div className="skeleton" style={{ height: 200 }} />;
   const x = d.data;
-  if (!x.count && !x.pendingByAsset.length) return null;
-  const series = view === "earned" ? x.seriesEarned : x.series;
-  const tokens = view === "earned" ? x.monthTokensEarned : x.monthTokens;
-  const v = month ? series.find((m) => m.month === month)?.value ?? Dec.ZERO : Dec.ZERO;
-  const toks = month ? tokens?.get(month) ?? [] : [];
+  const byMonth = x.tokensByMonth;
+  if (!byMonth.size) return null;
+  // tokens proposés : ceux qui ont rapporté quelque chose, du plus gros (en valeur d'aujourd'hui) au plus petit
+  const totals = new Map<string, { symbol: string; worth: Dec }>();
+  for (const list of byMonth.values()) for (const t of list) {
+    const e = totals.get(t.asset) ?? { symbol: t.symbol, worth: Dec.ZERO };
+    e.worth = e.worth.add(t.worth); totals.set(t.asset, e);
+  }
+  const choices = [...totals].sort((p, q) => q[1].worth.cmp(p[1].worth)).slice(0, 8);
+  const asset = saved && totals.has(saved) ? saved : choices[0]?.[0] ?? "";
+  const symbol = totals.get(asset)?.symbol ?? "";
+  // une barre par mois, du premier reward à aujourd'hui (les mois sans rien restent à 0)
+  const keys = [...byMonth.keys()].sort();
+  const series: { month: string; value: Dec }[] = [];
+  if (keys.length) {
+    let [y, m] = keys[0]!.split("-").map(Number) as [number, number];
+    const last = keys[keys.length - 1]!;
+    for (let k = keys[0]!; k <= last; ) {
+      series.push({ month: k, value: byMonth.get(k)?.find((t) => t.asset === asset)?.quantity ?? Dec.ZERO });
+      m++; if (m > 12) { m = 1; y++; }
+      k = `${y}-${String(m).padStart(2, "0")}`;
+    }
+  }
+  const one = new Map(series.map((p) => [p.month, p.value.isPos() ? [{ symbol, quantity: p.value }] : []]));
+  const v = month ? byMonth.get(month) ?? [] : [];
+  const mine = v.find((t) => t.asset === asset);
+  const claims = month ? (x.bigClaims.get(month) ?? []).filter((c) => c.asset === asset).slice(0, 5) : [];
   const year = month?.slice(0, 4) ?? "";
-  const yearValue = series.filter((m) => m.month.startsWith(year)).reduce((a, m) => a.add(m.value), Dec.ZERO);
+  const yearQty = series.filter((p) => p.month.startsWith(year)).reduce((a, p) => a.add(p.value), Dec.ZERO);
   return (
-    <section className="panel" aria-label={tr("Rewards par mois")}>
-      <h2 className="panel-title">{tr("Rewards par mois ")}<small>{tr("appuie sur une barre pour le détail")}</small>
-        <span className="seg seg-sm" role="group" aria-label={tr("Mode de calcul")} style={{ marginLeft: "auto" }}>
-          <button type="button" aria-pressed={view === "earned"} className={view === "earned" ? "on" : ""} title={tr("Chaque reward compté dans les mois où il a été gagné (même s'il a été réclamé plus tard)")} onClick={() => void setUiPref(app, "rewards_view", "earned")}>{tr("Gagnés")}</button>
-          <button type="button" aria-pressed={view === "received"} className={view === "received" ? "on" : ""} title={tr("Chaque reward compté le jour où il est arrivé dans ton wallet (claim) : la date retenue pour les impôts")} onClick={() => void setUiPref(app, "rewards_view", "received")}>{tr("Reçus")}</button>
-        </span>
-      </h2>
-      <MonthBars id="mbars-home" series={series} currency={currency} tokens={tokens} onPick={setMonth} />
-      <p className="faint" style={{ fontSize: 12, margin: "6px 0 0" }}>{view === "earned"
-        ? tr("Gagnés : un claim qui ramasse plusieurs semaines (ou le claim automatique lors d'une délégation) est réparti sur les jours où il s'est accumulé. Valeur au cours du jour de réception : elle suit aussi le prix du token.")
-        : tr("Reçus : chaque reward au jour où il est arrivé dans ton wallet, à sa valeur ce jour-là, même si tu l'as échangé depuis. C'est la date retenue pour les impôts.")}</p>
+    <section className="panel" aria-label={tr("Tokens gagnés par mois")}>
+      <h2 className="panel-title">{tr("Tokens gagnés par mois ")}<small>{tr("appuie sur une barre pour le détail")}</small></h2>
+      {choices.length > 1 && (
+        <div className="seg seg-sm" role="group" aria-label={tr("Token")} style={{ flexWrap: "wrap", marginBottom: 8 }}>
+          {choices.map(([a, e]) => <button key={a} type="button" aria-pressed={a === asset} className={a === asset ? "on" : ""} onClick={() => void setUiPref(app, "rewards_token", a)}>{e.symbol}</button>)}
+        </div>
+      )}
+      <MonthBars id="mbars-home" series={series} currency={currency} tokens={one} unit={symbol} onPick={setMonth} />
+      <p className="faint" style={{ fontSize: 12, margin: "6px 0 0" }}>{tr("Lu sur la chaîne : les {0} versés par le staking chaque mois (claims et retraits automatiques), corrigés de ce qui reste à réclamer en début et en fin de mois. Rien n'est réparti : un mois passé ne bouge plus.", symbol)}</p>
       {month && (
         <Modal title={new Date(month + "-15").toLocaleDateString(locale(), { month: "long", year: "numeric" })} onClose={() => setMonth(null)}>
-          <div className="big-number staking">+{money(v, currency)}</div>
-          <p className="faint" style={{ fontSize: 12, margin: "2px 0 12px" }}>{view === "earned" ? tr("gagnés ce mois-ci · valeur au cours du jour de réception") : tr("reçus ce mois-ci · valeur le jour de la réception")}</p>
-          {toks.length ? (
+          <div className="big-number staking">+{qty(mine?.quantity ?? Dec.ZERO)} {symbol}</div>
+          {mine && <p className="faint" style={{ fontSize: 12, margin: "2px 0 12px" }}>{tr("{0} au cours d'aujourd'hui", money(mine.worth, currency))}</p>}
+          {v.length > 1 && (
             <div className="kv-list">
-              {toks.map((t) => <div key={t.symbol} className="split-line"><span>{t.symbol}</span><strong className="staking">+{view === "earned" ? qty(t.quantity) : qtyExact(t.quantity)}</strong></div>)}
+              {v.map((t) => <div key={t.asset} className="split-line"><span>{t.symbol}</span><strong className="staking">+{qty(t.quantity)}</strong></div>)}
             </div>
-          ) : <p className="muted">{tr("Aucun reward ce mois-là.")}</p>}
-          <p className="muted" style={{ fontSize: 13, marginTop: 14 }}>{tr("Année ")}{year} : {money(yearValue, currency)}</p>
+          )}
+          {claims.length > 0 && <>
+            <p className="muted" style={{ fontSize: 13, margin: "14px 0 6px" }}>{tr("Plus gros versements de {0} ce mois-là", symbol)}</p>
+            <div className="kv-list">
+              {claims.map((c, i) => <div key={i} className="split-line"><span>{new Date(c.timestamp).toLocaleDateString(locale(), { day: "numeric", month: "short" })} · {c.wallet}</span><strong>+{qty(c.quantity)}</strong></div>)}
+            </div>
+          </>}
+          <p className="muted" style={{ fontSize: 13, marginTop: 14 }}>{tr("Année ")}{year} : +{qty(yearQty)} {symbol}</p>
           <CoverageNote />
         </Modal>
       )}
@@ -57,43 +82,8 @@ export function RewardsChart() {
   );
 }
 
-/** Widget de l'accueil : tout le détail du calcul et les réglages (replié). */
-export function PerfDetails() {
-  const { app } = useApp();
-  const ob = useData(() => app.openingBalances());
-  const settings = useData(() => app.settings());
-  // capital d'avant le suivi pas encore renseigné : le résultat peut être faussé, on le dit
-  const needCapital = (ob.data ?? []).length > 0 && !settings.data?.historical_capital;
-  // contenu calculé seulement une fois ouvert : l'accueil s'affiche sans attendre ces calculs lourds
-  const [opened, setOpened] = useState(false);
-  const [isOpen, setIsOpen] = useState(false);
-  const moreRef = useRef<HTMLDetailsElement>(null);
-  const fold = () => { const d = moreRef.current; if (!d) return; d.open = false; d.scrollIntoView({ block: "nearest", behavior: "smooth" }); };
-  return (
-    <>
-      {needCapital && (
-        <p className="notice warn" style={{ marginBottom: 12 }}>{tr("Tes soldes de départ (tableur) n'ont pas de « capital réellement versé » : ton résultat peut être faux. Renseigne-le dans « Détails et réglages ».")}</p>
-      )}
-      <details ref={moreRef} className="panel perf-more" onToggle={(e) => { const o = (e.currentTarget as HTMLDetailsElement).open; setIsOpen(o); if (o) setOpened(true); }}>
-        <summary className="panel-title fold-summary">
-          <span>{tr("Détails et réglages ")}<small>{tr("sources de tes euros, calcul complet, chaque reward…")}</small></span>
-          <span className="fold-hint" aria-hidden="true">{isOpen ? tr("Réduire ▴") : tr("Ouvrir ▾")}</span>
-        </summary>
-        {opened && <div style={{ marginTop: 14 }}>
-          <ResultBreakdown />
-          <div style={{ height: 16 }} />
-          <VersedSources />
-          <CapitalBefore />
-          <ResetUndo />
-          <div className="fold-foot"><button type="button" className="btn btn-sm" onClick={fold}>{tr("Réduire ▴")}</button></div>
-        </div>}
-      </details>
-    </>
-  );
-}
-
 /** Capital réellement versé avant le suivi (soldes d'ouverture d'un tableur). */
-function CapitalBefore() {
+export function CapitalBefore() {
   const { app, currency, toast } = useApp();
   const ob = useData(() => app.openingBalances());
   const settings = useData(() => app.settings());
@@ -125,7 +115,8 @@ function CapitalBefore() {
  * Revenus mois par mois : une barre par mois, son initiale dessous, l'année sous janvier,
  * le mois en cours mis en avant ; au survol, le mois et le montant.
  */
-function MonthBars({ series: all, currency, tokens, id = "mbars", onPick }: { series: { month: string; value: Dec }[]; currency: string; tokens?: Map<string, { symbol: string; quantity: Dec }[]>; id?: string; onPick?: (month: string) => void }) {
+function MonthBars({ series: all, currency, tokens, unit, id = "mbars", onPick }: { series: { month: string; value: Dec }[]; currency: string; tokens?: Map<string, { symbol: string; quantity: Dec }[]>; unit?: string; id?: string; onPick?: (month: string) => void }) {
+  const fmt = (v: Dec) => (unit ? `${qty(v)} ${unit}` : money(v, currency));
   const [hover, setHover] = useState<number | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   // période affichée : 1A · 5A · Tout, ou glisser pour zoomer (comme les courbes) ; au-delà de 6 ans, 5 dernières années par défaut
@@ -184,16 +175,16 @@ function MonthBars({ series: all, currency, tokens, id = "mbars", onPick }: { se
             <span>{new Date(h.month + "-15").toLocaleDateString(locale(), { month: "long", year: "numeric" })}</span>
             {(() => {
               const tk = tokens?.get(h.month) ?? [];
-              if (!tk.length) return <strong>{money(h.value, currency)}</strong>;
+              if (!tk.length) return <strong>{fmt(h.value)}</strong>;
               return <>
                 {tk.slice(0, 6).map((t) => <strong key={t.symbol}>+{qtyExact(t.quantity)} {t.symbol}</strong>)}
                 {tk.length > 6 && <small className="faint">+ {tk.length - 6}{tr(" autre(s)")}</small>}
-                <small className="faint">{money(h.value, currency)}</small>
+                {!unit && <small className="faint">{money(h.value, currency)}</small>}
               </>;
             })()}
             {(() => {
               const y = yearOf(h.month), yt = yearTokens(y);
-              return <span className="mbar-year">{tr("Année ")}{y} : {yt.length ? yt.slice(0, 3).map(([s, q]) => `+${qtyExact(q)} ${s}`).join(" · ") + (yt.length > 3 ? " …" : "") + " · " : ""}{money(yearTotal(y), currency)}</span>;
+              return <span className="mbar-year">{tr("Année ")}{y} : {unit ? `+${fmt(yearTotal(y))}` : <>{yt.length ? yt.slice(0, 3).map(([s, q]) => `+${qtyExact(q)} ${s}`).join(" · ") + (yt.length > 3 ? " …" : "") + " · " : ""}{money(yearTotal(y), currency)}</>}</span>;
             })()}
           </div>
         )}
@@ -218,7 +209,7 @@ function MonthBars({ series: all, currency, tokens, id = "mbars", onPick }: { se
  * Ancienne « remise à zéro sur les dépôts Binance » : l'outil n'est plus proposé (il doublait
  * « Euros versés depuis ta banque »), mais si elle a été faite, on peut toujours l'annuler.
  */
-function ResetUndo() {
+export function ResetUndo() {
   const { app, toast } = useApp();
   const s = useData(() => app.settings());
   if (!s.data?.reset_backup) return null;
@@ -256,7 +247,7 @@ function VersedSources() {
  * « D'où vient ton résultat » : chaque ligne s'ouvre sur son détail.
  * Le total est toujours exactement « Ton résultat » (valeur de tes adresses − versé).
  */
-function ResultBreakdown() {
+export function ResultBreakdown() {
   const { app, currency } = useApp();
   const dust = useDust();
   const dash = useData(() => app.dashboard());

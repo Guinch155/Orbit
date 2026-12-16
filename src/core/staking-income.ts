@@ -216,38 +216,53 @@ export function earnedByMonth(transactions: readonly Transaction[]): Map<string,
 /** Relevé des rewards « à réclamer » (lus sur la chaîne à chaque synchro) : instant → quantité par token. */
 export type PendingLog = { t: number; q: Record<string, string> }[];
 
+/** Quantité à réclamer relevée au plus près d'un instant (au plus 36 h d'écart), sinon null. */
+function pendingAt(log: PendingLog, t: number): Record<string, string> | null {
+  let best: PendingLog[number] | null = null;
+  for (const p of log) if (Math.abs(p.t - t) <= 36 * 3600000 && (!best || Math.abs(p.t - t) < Math.abs(best.t - t))) best = p;
+  return best ? best.q : null;
+}
+
 /**
- * Tokens GAGNÉS en staking depuis le 1er du mois, réclamés ou non — d'après la chaîne :
- *   gagnés = réclamés depuis le 1er + à réclamer maintenant − à réclamer le 1er.
- * « À réclamer le 1er » vient du relevé tenu à chaque synchro : exact si un relevé date d'au plus
- * 2 jours avant le début du mois ; sinon on mesure depuis le premier relevé du mois et on ramène au
- * mois entier écoulé (au prorata des jours) — « estimé ». Sans aucun relevé : null (l'appelant
- * retombe sur la répartition des claims).
+ * Tokens gagnés en staking, mois par mois et token par token, d'après la chaîne :
+ *   gagnés du mois = versés par la chaîne dans le mois (claims, retraits automatiques)
+ *                    + à réclamer à la fin du mois − à réclamer au début du mois.
+ * « À réclamer » vient du relevé tenu à chaque synchro (et de la lecture du moment pour le mois en
+ * cours). Un mois dont un bord n'a pas de relevé compte ce bord à 0 : il est marqué non exact (≈).
+ * Rien n'est réparti ni déplacé : le chiffre d'un mois passé ne bouge plus.
  */
-export function earnedThisMonth(opts: { transactions: readonly Transaction[]; log: PendingLog; pendingNow: Map<string, Dec>; monthStart: number; now: number }): Map<string, { quantity: Dec; exact: boolean }> | null {
-  const { transactions, log, pendingNow, monthStart, now } = opts;
-  const sorted = [...log].sort((a, b) => a.t - b.t);
-  const before = [...sorted].reverse().find((p) => p.t <= monthStart);
-  const firstIn = sorted.find((p) => p.t > monthStart && p.t < now);
-  let ref: { t: number; q: Record<string, string> } | undefined, exact: boolean;
-  if (before && monthStart - before.t <= 2 * 86400000) { ref = before; exact = true; }
-  else if (firstIn && now - firstIn.t >= 6 * 3600000) { ref = firstIn; exact = false; }
-  else return null;
-  const from = exact ? monthStart : ref.t;
-  const claims = new Map<string, Dec>();
+export function stakingTokensByMonth(opts: { transactions: readonly Transaction[]; log: PendingLog; pendingNow: Map<string, Dec>; now: number }): Map<string, Map<string, { quantity: Dec; exact: boolean }>> {
+  const { transactions, log, pendingNow, now } = opts;
+  const claims = new Map<string, Map<string, Dec>>(); // mois → token → quantité
+  let first: string | null = null;
   for (const t of transactions) {
     if (t.type !== "STAKING_REWARD" || t.source === "adjust") continue;
-    const ms = Date.parse(t.timestamp);
-    if (ms < from || ms > now) continue;
-    claims.set(t.asset, (claims.get(t.asset) ?? Dec.ZERO).add(t.quantity));
+    const k = monthKey(t.timestamp);
+    if (!first || k < first) first = k;
+    const m = claims.get(k) ?? new Map<string, Dec>();
+    m.set(t.asset, (m.get(t.asset) ?? Dec.ZERO).add(t.quantity));
+    claims.set(k, m);
   }
-  const assets = new Set([...claims.keys(), ...pendingNow.keys(), ...Object.keys(ref.q)]);
-  const scale = exact ? null : (now - monthStart) / (now - ref.t);
-  const out = new Map<string, { quantity: Dec; exact: boolean }>();
-  for (const a of assets) {
-    let q = (claims.get(a) ?? Dec.ZERO).add(pendingNow.get(a) ?? Dec.ZERO).sub(Dec.from(ref.q[a] ?? "0"));
-    if (scale !== null) q = q.mul(scale.toFixed(12));
-    if (q.isPos()) out.set(a, { quantity: q.round(6), exact });
+  const out = new Map<string, Map<string, { quantity: Dec; exact: boolean }>>();
+  if (!first && !pendingNow.size) return out;
+  const nowKey = monthKey(new Date(now).toISOString());
+  let k = first ?? nowKey;
+  for (let guard = 0; guard < 600 && k <= nowKey; guard++) {
+    const [y, m] = k.split("-").map(Number) as [number, number];
+    const start = monthStart(new Date(Date.UTC(y, m - 1, 15))).getTime();
+    const next = monthStart(new Date(Date.UTC(y, m - 1, 15)), 1).getTime();
+    const cur = k === nowKey;
+    const pStart = pendingAt(log, start);
+    const pEnd: Record<string, string> | null = cur ? Object.fromEntries([...pendingNow].map(([a, q]) => [a, q.toString()])) : pendingAt(log, next);
+    const c = claims.get(k) ?? new Map<string, Dec>();
+    const assets = new Set([...c.keys(), ...Object.keys(pEnd ?? {}), ...Object.keys(pStart ?? {})]);
+    const row = new Map<string, { quantity: Dec; exact: boolean }>();
+    for (const a of assets) {
+      const q = (c.get(a) ?? Dec.ZERO).add(Dec.from(pEnd?.[a] ?? "0")).sub(Dec.from(pStart?.[a] ?? "0"));
+      if (q.isPos()) row.set(a, { quantity: q, exact: !!pStart && !!pEnd });
+    }
+    if (row.size) out.set(k, row);
+    k = monthKey(new Date(next + 3600000).toISOString());
   }
   return out;
 }

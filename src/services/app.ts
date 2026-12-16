@@ -25,7 +25,7 @@ import { splitResult } from "../core/result";
 import { monthKey, monthStart, yearOf } from "../core/dates";
 import { spreadEstimatedRewards } from "../core/estimated";
 import { costSplit } from "../core/cost";
-import { earnedByMonth, earnedThisMonth, appendPendingLog, type PendingLog, aggregateStakingIncome } from "../core/staking-income";
+import { earnedByMonth, stakingTokensByMonth, appendPendingLog, type PendingLog, aggregateStakingIncome } from "../core/staking-income";
 import { datedHistoryInputs } from "../core/history-inputs";
 import { computeCostOrigins } from "../core/cost-origins";
 import { readNetworkApy, type NetworkApy } from "../blockchain/cosmos/staking-apy";
@@ -278,7 +278,7 @@ export class PortfolioApp {
    * calcul. Les enregistrer ne doit PAS vider les caches ni tout recalculer (c'était la cause des
    * petits gels après avoir déplacé un bloc ou changé de vue, surtout sur téléphone).
    */
-  private static UI_ONLY = /^(rewards_view|home_order|wallet_order|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all|wallet_sort|welcome_seen|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*|theme|wallpaper_custom|wallpaper_dim|wallpaper_tf)$/;
+  private static UI_ONLY = /^(rewards_view|rewards_token|home_order|wallet_order|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all|wallet_sort|welcome_seen|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*|theme|wallpaper_custom|wallpaper_dim|wallpaper_tf)$/;
   /** `silent` : l'écran qui enregistre affiche déjà la nouvelle valeur, inutile de prévenir les autres. */
   async setSetting(key: string, value: string, opts: { silent?: boolean } = {}) {
     await this.repos.settings.set(key, value);
@@ -1163,21 +1163,34 @@ export class PortfolioApp {
     const earned = earnedByMonth(transactions);
     const seriesEarned = rest.series.map((p) => ({ month: p.month, value: earned.get(p.month)?.value ?? Dec.ZERO }));
     const monthTokensEarned = new Map([...earned].map(([k, e]) => [k, [...e.tokens].filter(([, q]) => q.isPos()).map(([asset, quantity]) => ({ asset, symbol: d.symbols.get(asset) ?? asset.toUpperCase(), quantity: quantity.round(6) }))]));
-    // GAGNÉS depuis le 1er (réclamés ou non) : réclamés + à réclamer maintenant − à réclamer le 1er
+    // Tokens gagnés en staking, mois par mois, d'après la chaîne : versés dans le mois + à réclamer à la
+    // fin − à réclamer au début (relevé tenu à chaque synchro). Rien n'est réparti : un mois passé ne bouge plus.
     let pendingLog: PendingLog = [];
     try { pendingLog = JSON.parse(st.pending_log ?? "[]") as PendingLog; } catch { /* illisible */ }
     const pendingNow = new Map(pendingQuantities.map((p) => [p.asset, p.quantity]));
-    const measured = earnedThisMonth({ transactions, log: pendingLog, pendingNow, monthStart: monthFrom, now: this.now() });
-    // sans relevé (première synchro du mois) : les claims répartis sur les jours où ils ont été gagnés
-    const spread = measured ? null : earned.get(month)?.tokens;
-    const earnedNow = [...(measured ?? new Map([...(spread ?? new Map<string, Dec>())].map(([a, q]) => [a, { quantity: q.round(6), exact: false }])))]
-      .filter(([, e]) => e.quantity.isPos())
-      .map(([asset, e]) => ({ asset, symbol: d.symbols.get(asset) ?? asset.toUpperCase(), quantity: e.quantity, exact: e.exact, worth: (d.prices.get(asset)?.price ?? Dec.ZERO).mul(e.quantity) }))
-      .filter((e) => e.worth.gte("0.01") || !d.prices.get(e.asset)?.price)
-      .sort((a, b) => b.worth.cmp(a.worth));
+    const byMonth = stakingTokensByMonth({ transactions, log: pendingLog, pendingNow, now: this.now() });
+    const priceOf = (asset: string) => d.prices.get(asset)?.price ?? Dec.ZERO;
+    const tokensByMonth = new Map([...byMonth].map(([k, m]) => [k, [...m]
+      .map(([asset, e]) => ({ asset, symbol: d.symbols.get(asset) ?? asset.toUpperCase(), quantity: e.quantity.round(6), exact: e.exact, worth: priceOf(asset).mul(e.quantity) }))
+      .filter((e) => e.worth.gte("0.01") || !priceOf(e.asset).isPos())
+      .sort((p, q) => q.worth.cmp(p.worth))]));
+    const earnedNow = tokensByMonth.get(month) ?? [];
+    // les plus gros versements de chaque mois (par token) : pour voir d'où vient un mois élevé
+    const wname = new Map((await this.repos.wallets.all()).map((w) => [w.id, w.name]));
+    const bigClaims = new Map<string, { asset: string; quantity: Dec; timestamp: string; wallet: string }[]>();
+    for (const t of transactions) {
+      if (t.type !== "STAKING_REWARD" || t.source === "adjust") continue;
+      const k = monthKey(t.timestamp);
+      const l = bigClaims.get(k) ?? [];
+      l.push({ asset: t.asset, quantity: Dec.from(t.quantity), timestamp: t.timestamp, wallet: (t.walletId ? wname.get(t.walletId) : undefined) ?? "" });
+      bigClaims.set(k, l);
+    }
+    for (const [k, l] of bigClaims) bigClaims.set(k, l.sort((a, b) => b.quantity.cmp(a.quantity)).slice(0, 60));
     return {
       ...rest,
       earnedThisMonth: earnedNow,
+      tokensByMonth,
+      bigClaims,
       monthTokens,
       seriesEarned,
       monthTokensEarned,

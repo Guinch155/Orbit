@@ -1,9 +1,10 @@
 import { orRecord } from "../../services/errors";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Dec } from "../../core/decimal/decimal";
 import { useApp, useData } from "../context";
 import { AllocationPanel } from "../allocation";
-import { LineChart, Empty, usePeriodWindow } from "../components";
+import { LineChart, Empty, usePeriodWindow, Modal } from "../components";
+import { ResultBreakdown } from "./Performance";
 import { money, pct, tone, date, formatUnit, qty, qtyExact } from "../format";
 import { useUnitRates, cumulativeInUnit } from "../unit-series";
 import { HowLink } from "./Methode";
@@ -139,18 +140,17 @@ function StakingTile() {
   const d = inc.data;
   // tokens GAGNÉS depuis le 1er, réclamés ou non (lecture de la chaîne), et non les claims reçus
   const toks = d?.earnedThisMonth ?? [];
-  const estimated = toks.some((t) => !t.exact);
   const lsts = d?.lstThisMonth ?? [];
   const pending = (d?.pendingByAsset ?? []).filter((p) => p.quantity.isPos());
   return (
     <section className="panel stk-tile" style={{ cursor: "pointer" }} onClick={() => document.querySelector('[data-rid="rewards"]')?.scrollIntoView({ behavior: "smooth", block: "start" })} title={tr("Rewards reçus ce mois-ci — détail par mois plus bas")}>
-      <div className="muted tile-head" title={tr("Tokens gagnés en staking depuis le 1er du mois, réclamés ou non : réclamés depuis le 1er + à réclamer maintenant − ce qui était à réclamer le 1er (lu sur la chaîne à chaque synchro).")}>{tr("Gagnés ce mois-ci")}{estimated ? <span className="faint" style={{ fontSize: 12 }}> · {tr("estimé")}</span> : null}</div>
+      <div className="muted tile-head" title={tr("Tokens gagnés en staking du 1er du mois à maintenant, lus sur la chaîne (versés depuis le 1er et à réclamer).")}>{tr("Gagnés ce mois-ci")}</div>
       {/* tous les tokens à la même police, la même taille ; trop nombreux : la liste défile dans la case */}
       {!d ? <div className="skeleton" style={{ height: 60 }} /> : !toks.length && !lsts.length && !pending.length ? (
         <div className="stk-list"><div className="stk-row faint"><span>{tr("Aucun reward ce mois-ci")}</span></div></div>
       ) : (
         <div className="stk-list" onClick={(e) => e.stopPropagation()}>
-          {toks.map((t) => <div key={t.symbol} className="stk-row" title={t.exact ? tr("Lu sur la chaîne") : tr("Estimé : pas encore de relevé au 1er du mois (le premier mois seulement)")}><span>{t.symbol}</span><span className="staking">{t.exact ? "+" : "≈ +"}{qty(t.quantity)}</span></div>)}
+          {toks.map((t) => <div key={t.symbol} className="stk-row" title={tr("Lu sur la chaîne, du 1er du mois à maintenant")}><span>{t.symbol}</span><span className="staking">+{qty(t.quantity)}</span></div>)}
           {(d?.lstThisMonth ?? []).map((t) => <div key={"l" + t.asset} className="stk-row" title={tr("Staking liquide : aucun {0} n'est versé, c'est sa valeur qui grandit. Ce mois-ci, tes {1} valent {2} {3} de plus (taux lu sur le contrat).", t.symbol, t.symbol, qtyExact(t.quantity), t.underlyingSymbol)}><span>{t.symbol}</span><span className="staking">+{qtyExact(t.quantity)} {t.underlyingSymbol}</span></div>)}
           {pending.length > 0 && <div className="stk-sub">{tr("À réclamer maintenant")}</div>}
           {pending.map((p) => <div key={"p" + p.symbol} className="stk-row" title={tr("Gagnés, pas encore versés")}><span>{p.symbol}</span><span>{qtyExact(p.quantity)}</span></div>)}
@@ -162,7 +162,13 @@ function StakingTile() {
 
 function ResultSplit({ gain }: { gain: Dec }) {
   const { app, currency } = useApp();
+  const { navigate } = useApp();
   const x = useData(() => app.resultSplit());
+  const [open, setOpen] = useState(false);
+  const ob = useData(() => app.openingBalances());
+  const st = useData(() => app.settings());
+  // capital d'avant le suivi pas encore renseigné : le résultat peut être faussé, on le dit
+  const needCapital = (ob.data ?? []).length > 0 && !st.data?.historical_capital;
   if (!x.data) return null;
   const rest = gain.sub(x.data.current).sub(x.data.perps);
   const parts = [
@@ -175,6 +181,11 @@ function ResultSplit({ gain }: { gain: Dec }) {
       {parts.map((p) => (
         <div key={p.label} className="split-line" title={p.hint}><span>{tr(p.label)}</span><span className={tone(p.v)}>{p.v.isPos() ? "+" : ""}{money(p.v, currency)}</span></div>
       ))}
+      <div className="tile-help faint">
+        <button className="link-btn" onClick={() => setOpen(true)}>{tr("Détail par token ▸")}</button>
+        {needCapital && <> · <button className="link-btn warn" onClick={() => navigate("settings")}>{tr("capital d'avant le suivi à renseigner")}</button></>}
+      </div>
+      {open && <Modal title={tr("D'où vient ton résultat")} onClose={() => setOpen(false)}><ResultBreakdown /></Modal>}
     </div>
   );
 }

@@ -60,18 +60,19 @@ if (chart) {
 } else check(false, "graphique introuvable");
 // tirer la page vers le bas (en haut de page) : synchro lancée ; tirage trop court : rien
 await page.evaluate(() => { const a = window.__portfoliox.app; window.__pulls = 0; a.syncAll = async () => { window.__pulls++; return []; }; document.getElementById("main")?.scrollTo(0, 0); document.body.scrollTo(0, 0); window.scrollTo(0, 0); });
-// défiler vers le haut / tirer la page ailleurs que sur la poignée : JAMAIS de synchro
-await swipe(200, 300, 205, 640, { steps: 12, ms: 25 });
-check((await page.evaluate(() => window.__pulls)) === 0, "tirer la page (hors poignée), en haut : pas de synchro");
-await page.waitForTimeout(800); await page.evaluate(() => { document.getElementById("main")?.scrollTo(0, 0); document.body.scrollTo(0, 0); window.scrollTo(0, 0); }); await page.waitForTimeout(500); // élan des gestes précédents terminé
-const h = await page.locator(".ptr-handle").boundingBox();
-check(!!h && h.height > 10, "poignée visible en haut de la page");
-const hx = h.x + h.width / 2, hy = h.y + h.height / 2;
-await swipe(hx, hy, hx + 3, hy + 60, { steps: 8, ms: 20 });
-check((await page.evaluate(() => window.__pulls)) === 0, "petit tirage de la poignée : pas de synchro");
-const pull = await swipe(hx, hy, hx + 5, hy + 340, { steps: 12, ms: 25, probe: () => page.evaluate(() => { const p = document.querySelector(".ptr"); return p ? `${p.style.transform} ${p.className}` : "absent"; }) });
-check(/translate/.test(pull ?? ""), `pendant le tirage, le rond descend (${pull})`);
-check((await page.evaluate(() => window.__pulls)) === 1, "tirer la poignée vers le bas : synchro lancée");
+// défiler vers le haut jusqu'en butée, dans le même geste : JAMAIS de synchro
+await page.evaluate(() => window.scrollTo(0, 400)); await page.waitForTimeout(400);
+await swipe(200, 300, 205, 700, { steps: 12, ms: 25 });
+check((await page.evaluate(() => window.__pulls)) === 0, "défiler vers le haut jusqu'en haut : pas de synchro");
+await page.waitForTimeout(800); await page.evaluate(() => { document.getElementById("main")?.scrollTo(0, 0); document.body.scrollTo(0, 0); window.scrollTo(0, 0); }); await page.waitForTimeout(600); // élan terminé
+await swipe(200, 320, 203, 360, { steps: 8, ms: 20 });
+check((await page.evaluate(() => window.__pulls)) === 0, "petit tirage : pas de synchro");
+await page.waitForTimeout(500);
+const pull = await swipe(200, 320, 205, 700, { steps: 14, ms: 25, probe: () => page.evaluate(() => { const p = document.querySelector(".ptr"); const m = document.getElementById("main"); return p ? `${p.style.transform} ${p.className} | page ${m?.style.transform}` : "absent"; }) });
+check(/translate/.test(pull ?? "") && /page translate3d\(0px, [1-9]/.test(pull ?? ""), `pendant le tirage, le rond descend et la page suit (${pull})`);
+check((await page.evaluate(() => window.__pulls)) === 1, "tirer la page vers le bas, en haut : synchro lancée");
+await page.waitForTimeout(500);
+check(await page.evaluate(() => !document.getElementById("main")?.style.transform || /\(0px, 0px/.test(document.getElementById("main").style.transform)), "au lâcher : la page revient en place");
 // fenêtre : tirée vers le bas, elle se ferme ; un petit tirage la laisse ouverte
 await page.locator(".menu-btn").click(); await page.waitForTimeout(400); await page.locator(".drawer .tip-link").click(); await page.waitForTimeout(500);
 check(await page.locator(".modal").count() === 1, "fenêtre de soutien ouverte");

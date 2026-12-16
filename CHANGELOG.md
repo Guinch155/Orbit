@@ -1,5 +1,13 @@
 # Changelog
 
+## V1.25.1 — Tokens gagnés par mois, simple et fixe ; défilement pendant une synchro (16/12/2026)
+- **« Tokens gagnés par mois »** (remplace « Rewards par mois ») : une barre par mois, en tokens (ATOM, INJ… au choix), lus sur la chaîne : les tokens versés par le staking dans le mois (claims et retraits automatiques), corrigés de ce qui reste à réclamer au début et à la fin du mois. Plus de répartition ni de bascule « Gagnés / Reçus » : un mois passé ne bouge plus. Un appui sur une barre : le total du mois, chaque token, et les plus gros versements (date, wallet) pour voir d'où vient un mois élevé.
+- **« Gagnés ce mois-ci »** suit exactement la même règle (versés depuis le 1er + à réclamer maintenant − à réclamer le 1er), du 1er du mois à 00:00 jusqu'à maintenant. Plus de « ≈ » ni d'« estimé ».
+- **Défilement pendant une synchro** : l'enregistrement des données (qui fige l'écran un court instant) attend la fin de ton geste.
+- **Tirer pour synchroniser, façon Keplr** : plus de poignée, tire la page n'importe où quand elle est tout en haut. La page suit un peu le doigt, un petit rond sort de sous la barre du haut et son arc se dessine ; bleu = relâche pour synchroniser. Jamais par accident : un défilement vers le haut qui arrive en butée ne lance rien.
+- **Accueil allégé** : le bloc « Détails et réglages » (lent à ouvrir) disparaît. « Ton résultat » → « Détail par token » ouvre le détail ; « Tu as versé » → « Détail par source » reste ; le capital d'avant le suivi se règle dans Réglages.
+- **Transactions (téléphone)** : « Tous les wallets » aligné à gauche (il y avait un grand vide), « 13 868 transactions » avec son espace.
+
 ## V1.25.0 — Rewards gagnés exacts, prix à jour visibles, défilement Android fluide (16/12/2026)
 - **« Gagnés ce mois-ci »** (remplace « Rewards ce mois-ci ») : les tokens réellement gagnés en staking depuis le 1er du mois, **réclamés ou non**, d'après la chaîne : ce que tu as réclamé depuis le 1er + ce qui reste à réclamer maintenant − ce qui était déjà à réclamer le 1er. Avant, un claim du début de mois comptait des rewards gagnés le mois précédent (ex. un claim de 45 ATOM le 3 alors que 40 étaient déjà en attente le 1er : 5 ATOM gagnés, pas 45). Orbit note ce qui est à réclamer à chaque synchro ; le tout premier mois, faute de relevé au 1er, le chiffre est marqué « estimé » (≈).
 - **Indicateur des prix** en haut, à côté de la cloche : vert « Prix à jour », ambre « Prix il y a … » (hors ligne : derniers prix connus), rouge si aucun prix. Un appui les met à jour tout de suite.

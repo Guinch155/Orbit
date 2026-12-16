@@ -8,6 +8,7 @@ import { RestoreButton } from "../restore-button";
 import { AutoBackupPanel } from "../auto-backup-panel";
 import { startGuide } from "./Guide";
 import { HowLink } from "./Methode";
+import { CapitalBefore, ResetUndo } from "./Performance";
 import { useApp, useData } from "../context";
 import { Segmented, Spinner } from "../components";
 import { DustToggle } from "../dust";
@@ -145,6 +146,8 @@ export function Settings() {
           </>
         )}
 
+        <CapitalBefore />
+        <ResetUndo />
         <details className="data-more">
           <summary>{tr("Recommencer")}</summary>
           <div className="data-action">

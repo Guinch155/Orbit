@@ -31,7 +31,7 @@ async function open(viewport, touch) {
   await page.evaluate(async () => { await window.__portfoliox.app.setSetting("home_order", ""); });
   await page.waitForTimeout(500);
   const o0 = await order(page);
-  check(o0.join() === "kpis,evolution,tokens,staking,rewards,allocation,details", `ordre par défaut : ${o0.join()}`);
+  check(o0.join() === "kpis,evolution,tokens,staking,rewards,allocation", `ordre par défaut : ${o0.join()}`);
   check(await page.locator(".portfolio-table tbody tr").count() > 0, "widget « Tes tokens » rempli");
   check(await page.locator(".stk-table").count() === 1, "widget « Ton staking » présent une seule fois");
   check(await page.locator(".mbars-plot").count() === 1, "widget « Rewards par mois » : le graphique");

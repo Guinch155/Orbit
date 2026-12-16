@@ -2,7 +2,7 @@ import { syncSummary } from "./sync-summary";
 import { PriceDot } from "./price-dot";
 import { useSwipeDrawer, afterHistorySettles } from "./swipe-drawer";
 import { WelcomeModal } from "./welcome";
-import { usePullToRefresh, PullHandle } from "./pull-refresh";
+import { usePullToRefresh } from "./pull-refresh";
 import { orRecord } from "../services/errors";
 import { Notepad, openNotepad } from "./notepad";
 import { BackupBanner, DropVeil, RestoredBanner, useDropRestore, versionLabel, versionNumber, ORBIT_VERSION } from "./backup-guard";
@@ -243,7 +243,7 @@ export function App({ toasts, closeToast }: { toasts: Toast[]; closeToast?: (id:
           <span className="version-tag" title={tr("Version d'Orbit ouverte")}>{tr("Orbit ")}{versionLabel()} <TipLink /></span>
         </div>
       </nav>
-      <main key={priv ? "p" : "v"} className={"main" + (guideOn ? " with-guide" : "")} id="main"><PullHandle /><RestoredBanner /><BackupBanner /><GuideBanner />{content}</main>
+      <main key={priv ? "p" : "v"} className={"main" + (guideOn ? " with-guide" : "")} id="main"><RestoredBanner /><BackupBanner /><GuideBanner />{content}</main>
       <MobileDrawer open={drawer} onClose={() => setDrawer(false)} current={navCurrent} locked={locked} syncing={syncing} onSync={() => syncNow()} onStop={() => { app.stopSync(); toast(tr("Synchronisation arrêtée")); }} />
       <DropVeil on={dropping} />
       <GuideFooterGlobal />

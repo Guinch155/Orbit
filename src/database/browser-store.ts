@@ -129,6 +129,22 @@ export async function openBrowserRepositories(seed: Asset[]): Promise<{ repos: P
   // Seules les longues RAFALES (synchro : des centaines d'écritures enchaînées) sont
   // regroupées, 1 s après la dernière et au moins toutes les 8 s.
   let firstDirty = 0, lastWrite = 0, burst = 0;
+  // Pendant que le doigt fait défiler (et l'élan qui suit), on n'enregistre pas : la copie des
+  // données bloque l'écran un instant (petit à-coup du défilement pendant une synchro). L'écriture
+  // attend la fin du geste — au plus 15 s ; et toujours tout de suite si l'app passe en arrière-plan.
+  let touching = false, lastScroll = 0;
+  window.addEventListener("touchstart", () => { touching = true; }, { passive: true, capture: true });
+  const up = (e: TouchEvent) => { if (!e.touches.length) touching = false; };
+  window.addEventListener("touchend", up, { passive: true, capture: true });
+  window.addEventListener("touchcancel", up, { passive: true, capture: true });
+  window.addEventListener("scroll", () => { lastScroll = Date.now(); }, { passive: true, capture: true });
+  const interacting = () => touching || Date.now() - lastScroll < 500;
+  const later = () => {
+    timer = null;
+    // seulement pendant une rafale (synchro) : une action de l'utilisateur est enregistrée tout de suite
+    if (dirty && burst > 20 && interacting() && Date.now() - firstDirty < 45_000) { timer = setTimeout(later, 300); return; }
+    void flush();
+  };
   const schedule = (repoName: string) => {
     for (const p of REPO_PARTS[repoName] ?? PARTS) dirtyParts.add(p);
     const now = Date.now();
@@ -141,7 +157,7 @@ export async function openBrowserRepositories(seed: Asset[]): Promise<{ repos: P
     // (synchro, recalcul), on regroupe davantage — 3 s après la dernière écriture, au moins
     // toutes les 30 s ; l'enregistrement se fait aussi dès que l'application passe en arrière-plan
     const wait = now - firstDirty > 30_000 ? 0 : burst > 20 ? 3000 : 150;
-    timer = setTimeout(() => void flush(), wait);
+    timer = setTimeout(later, wait);
   };
   // Chaque méthode d'écriture déclenche une sauvegarde différée
   for (const [repoName, repo] of Object.entries(repos)) {

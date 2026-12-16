@@ -388,7 +388,7 @@ export function Import() {
       {file && dydxExport ? (
         <section className="panel">
           <h2 className="panel-title">{tr("Export dYdX (")}{dydxExport}{tr(") : rien à importer ")}<small>{file.name}</small></h2>
-          <p style={{ marginTop: 0 }}>{tr("Orbit lit ton compte dYdX ")}<strong>{tr("directement")}</strong>{tr(", avec ton adresse ")}<span className="mono">{tr("dydx1…")}</span>{tr(" ajoutée dans Wallets : trades, funding, dépôts et retraits sont déjà comptés (accueil, « Détails et réglages », « Trading de contrats perpétuels »). Importer ce fichier en plus les compterait ")}<strong>{tr("deux fois")}</strong>.</p>
+          <p style={{ marginTop: 0 }}>{tr("Orbit lit ton compte dYdX ")}<strong>{tr("directement")}</strong>{tr(", avec ton adresse ")}<span className="mono">{tr("dydx1…")}</span>{tr(" ajoutée dans Wallets : trades, funding, dépôts et retraits sont déjà comptés (accueil, « Ton résultat » → « Détail par token »). Importer ce fichier en plus les compterait ")}<strong>{tr("deux fois")}</strong>.</p>
           <div className="btn-row" style={{ justifyContent: "flex-end" }}>
             <button className="btn btn-primary" onClick={() => setFile(null)}>{tr("Choisir un autre fichier")}</button>
           </div>

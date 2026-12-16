@@ -374,12 +374,19 @@ td.right { font-weight: 500; }
   .wp-panel { position: fixed; left: 12px; right: 12px; top: calc(12px + var(--sat, 0px) + 56px); width: auto; max-height: calc(100dvh - 140px); z-index: 1000; }
   .wp-item { padding: 11px 10px; font-size: 15px; }
   .explorer-head { flex-direction: column; align-items: stretch; gap: 8px; }
-  .explorer-count { display: flex; align-items: center; justify-content: space-between; }
+  .explorer-count { display: flex; align-items: baseline; justify-content: space-between; }
+  .explorer-count strong { margin-right: 5px; } /* en flex, l'espace avant « transactions » disparaît */
+  .explorer-count .btn { margin-left: auto !important; align-self: center; }
 }
 .explorer-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding-bottom: 14px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
 .explorer-title { font-size: 18px; font-weight: 700; margin-bottom: 6px; }
 .explorer-count { color: var(--muted); white-space: nowrap; }
 .explorer-count strong { color: var(--text); font-size: 18px; }
+/* téléphone : le titre (choix du wallet) à gauche, le nombre et le CSV sur une ligne en dessous */
+@media (max-width: 700px) {
+  .explorer-head { flex-direction: column; align-items: stretch; gap: 6px; }
+  .explorer-count { display: flex; align-items: center; justify-content: space-between; }
+}
 .explorer-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
 .seg { display: inline-flex; background: var(--raised); border-radius: 9px; padding: 3px; gap: 2px; flex-wrap: wrap; }
 .seg button { border: 0; background: transparent; color: var(--muted); padding: 6px 11px; border-radius: 7px; cursor: pointer; font: inherit; font-size: 13px; }
@@ -1392,9 +1399,10 @@ html.app-android { --sat: max(env(safe-area-inset-top, 0px), 38px); --sab: max(e
 .ptr { display: none; }
 @media (max-width: 760px) {
   html, body { overscroll-behavior-y: contain; }
-  .ptr { display: grid; place-items: center; position: fixed; left: 50%; top: calc(8px + var(--sat)); z-index: 95; width: 44px; height: 44px; border-radius: 50%;
-    background: var(--surface); border: 1px solid var(--line); color: var(--muted); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
-    transform: translate3d(-50%, -64px, 0); opacity: 0; pointer-events: none; will-change: transform, opacity; transition: transform .28s cubic-bezier(.2,.8,.2,1), opacity .2s ease, color .15s ease, border-color .15s ease; }
+  /* petit rond façon Keplr : sous la barre du haut (z 50), il en sort quand on tire la page */
+  .ptr { display: grid; place-items: center; position: fixed; left: 50%; top: calc(64px + var(--sat)); z-index: 45; width: 36px; height: 36px; border-radius: 50%;
+    background: var(--surface); color: var(--muted); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+    transform: translate3d(-50%, -42px, 0); opacity: 0; pointer-events: none; will-change: transform, opacity; transition: color .15s ease; }
   .ptr.ready { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
   .ptr.spin svg { animation: ptr-spin .7s linear infinite; }
 }

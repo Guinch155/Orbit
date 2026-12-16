@@ -43,3 +43,9 @@ Référence : jeu déterministe `tests/fixtures/reference.ts`, calcul à la main
 - Après : réclamés depuis le 1er + à réclamer maintenant − à réclamer le 1er (relevé `pending_log` tenu à chaque synchro, un point par tranche de 3 h, 100 jours). Sans relevé à ±2 jours du 1er : mesuré depuis le premier relevé du mois et ramené au mois écoulé, marqué « estimé ». Sans aucun relevé : répartition des claims (`earnedByMonth`), « estimé ».
 - Exemple inventé (tests/earned-thismonth.test.ts) : 40 à réclamer le 1er, claim de 45 le 3, 12 à réclamer le 16 → 17 gagnés (avant : 45).
 - Valeur, résultat, PRU et fiscalité : inchangés (affichage seul ; snapshot de référence identique).
+
+## V1.25.1 — Tokens gagnés par mois (graphique de l'accueil) et « Gagnés ce mois-ci »
+- Avant : vue « Gagnés » = claims répartis sur la durée depuis le claim précédent du même wallet (les barres bougeaient d'un mois à l'autre).
+- Après (`stakingTokensByMonth`) : par mois et par token, versés dans le mois + à réclamer en fin de mois − à réclamer en début de mois (relevé à ±36 h, sinon 0). Aucune répartition.
+- Exemples inventés (tests/earned-thismonth.test.ts) : 40 à réclamer le 1er, claim de 45 le 3, 12 à réclamer le 16 → 17 ; sans relevé : 45 + 12 = 57 (≈).
+- Valeur, résultat, PRU, fiscalité : inchangés.

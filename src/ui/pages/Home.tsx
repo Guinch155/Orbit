@@ -7,7 +7,7 @@ import { useReorder } from "../reorder";
 import { StakingStatus } from "../staking-status";
 import { DashKpis, DashEvolution, DashAllocation, DashEmpty } from "./Dashboard";
 import { Portfolio } from "./Portfolio";
-import { RewardsChart, PerfDetails } from "./Performance";
+import { RewardsChart } from "./Performance";
 import { tr } from "../i18n";
 
 /**
@@ -22,13 +22,12 @@ const WIDGETS: Record<string, { label: string; C: ComponentType }> = {
   evolution: { label: tr("Évolution"), C: memo(DashEvolution) },
   tokens: { label: tr("Tes tokens"), C: memo(() => <Portfolio widget />) },
   staking: { label: tr("Ton staking"), C: memo(() => <StakingStatus />) },
-  rewards: { label: tr("Rewards par mois"), C: memo(RewardsChart) },
+  rewards: { label: tr("Tokens gagnés par mois"), C: memo(RewardsChart) },
   leases: { label: tr("Leases Nolus"), C: memo(NolusLeases) },
   allocation: { label: tr("Répartition"), C: memo(DashAllocation) },
-  details: { label: tr("Détails et réglages"), C: memo(PerfDetails) },
 };
 const TOUCH = typeof matchMedia !== "undefined" && (matchMedia("(hover: none)").matches || matchMedia("(pointer: coarse)").matches);
-export const HOME_DEFAULT = ["kpis", "evolution", "tokens", "staking", "rewards", "allocation", "details"];
+export const HOME_DEFAULT = ["kpis", "evolution", "tokens", "staking", "rewards", "allocation"];
 /** Blocs facultatifs : seulement pour ceux qui en ont l'usage (ex. leases Nolus), jamais par défaut. */
 const OPTIONAL = new Set(["leases"]);
 
