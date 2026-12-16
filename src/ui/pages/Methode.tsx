@@ -163,7 +163,7 @@ const SECTIONS: { id: string; title: string; body: ReactNode }[] = [
           <li><strong>{tr("Gagné dans le vault")}</strong>{tr(" : valeur − déposé (comme « Earned to date » sur l'interface du vault).")}</li>
         </ul>
         <p>{tr("Dépôts anciens introuvables : « Déclarer mes dépôts » (copie de l'historique du vault). Payés avec tes rewards : « Ce vault est alimenté par mes rewards », ")}<strong>{tr("jusqu'à une date")}</strong>{tr(" — les parts de ces dépôts coûtent 0 € et le coût reste sur le token d'origine ; un dépôt postérieur (euros, autre token) reprend son vrai coût.")}</p>
-        <p><strong>{tr("hATOM n'est pas un vault")}</strong>{tr(" : c'est le token de staking liquide d'ATOM de Hydro. Ton nombre de hATOM ne bouge pas ; c'est le taux de change (lu sur le contrat de Hydro : 1 hATOM = x ATOM) qui monte avec les rewards. Sa page montre ce taux, ce que valent tes hATOM en ATOM et le gain depuis ton échange ATOM → hATOM ; le gain du mois apparaît dans « Rewards ce mois-ci », sans être un revenu imposable (aucun token versé).")}</p>
+        <p><strong>{tr("hATOM n'est pas un vault")}</strong>{tr(" : c'est le token de staking liquide d'ATOM de Hydro. Ton nombre de hATOM ne bouge pas ; c'est le taux de change (lu sur le contrat de Hydro : 1 hATOM = x ATOM) qui monte avec les rewards. Sa page montre ce taux, ce que valent tes hATOM en ATOM et le gain depuis ton échange ATOM → hATOM ; le gain du mois apparaît dans « Gagnés ce mois-ci », sans être un revenu imposable (aucun token versé).")}</p>
         <p className="lim">{tr("Le nom du vault suit les appellations de Hydro (Steady, Balanced, Frontier…) : tu choisis le tien une fois sur sa page. Sans dépôt connu, les parts sont « à coût manquant ».")}</p>
       </>
     ),

@@ -37,3 +37,9 @@ Référence : jeu déterministe `tests/fixtures/reference.ts`, calcul à la main
 ## Restant (non corrigé, documenté)
 - Ventilation de la valeur globale V (2086) pour les tokens d'origine à justifier : exclus (décision prise en autonomie : on ne devine pas une date), signalés par l'alerte « Origine à justifier ».
 - Recoupement avec `Performances_Actifs_Financiers.ods` : à faire sur les données réelles de l'utilisateur (le tableur ne contient pas le jeu de référence).
+
+## V1.25.0 — « Gagnés ce mois-ci » (accueil, bloc staking)
+- Avant : somme des rewards REÇUS (claims datés du mois). Un claim du 3 ramassant des semaines de rewards comptait entièrement dans le mois.
+- Après : réclamés depuis le 1er + à réclamer maintenant − à réclamer le 1er (relevé `pending_log` tenu à chaque synchro, un point par tranche de 3 h, 100 jours). Sans relevé à ±2 jours du 1er : mesuré depuis le premier relevé du mois et ramené au mois écoulé, marqué « estimé ». Sans aucun relevé : répartition des claims (`earnedByMonth`), « estimé ».
+- Exemple inventé (tests/earned-thismonth.test.ts) : 40 à réclamer le 1er, claim de 45 le 3, 12 à réclamer le 16 → 17 gagnés (avant : 45).
+- Valeur, résultat, PRU et fiscalité : inchangés (affichage seul ; snapshot de référence identique).

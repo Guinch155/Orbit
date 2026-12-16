@@ -186,7 +186,7 @@ export function Portfolio({ widget = false }: { widget?: boolean } = {}) {
                           </div>
                         </div>
                       </td>
-                      <td className="right">{qty(p.quantity)}</td>
+                      <td className="right qty-cell">{qty(p.quantity)}<span className="qty-sym"> {sym(p.asset)}</span></td>
                       <td className="right">
                         {p.price ? money(p.price, currency, { precise: true }) : <span className="faint">{tr("sans prix")}</span>}
                         {(() => {

@@ -212,3 +212,54 @@ export function earnedByMonth(transactions: readonly Transaction[]): Map<string,
   }
   return out;
 }
+
+/** Relevé des rewards « à réclamer » (lus sur la chaîne à chaque synchro) : instant → quantité par token. */
+export type PendingLog = { t: number; q: Record<string, string> }[];
+
+/**
+ * Tokens GAGNÉS en staking depuis le 1er du mois, réclamés ou non — d'après la chaîne :
+ *   gagnés = réclamés depuis le 1er + à réclamer maintenant − à réclamer le 1er.
+ * « À réclamer le 1er » vient du relevé tenu à chaque synchro : exact si un relevé date d'au plus
+ * 2 jours avant le début du mois ; sinon on mesure depuis le premier relevé du mois et on ramène au
+ * mois entier écoulé (au prorata des jours) — « estimé ». Sans aucun relevé : null (l'appelant
+ * retombe sur la répartition des claims).
+ */
+export function earnedThisMonth(opts: { transactions: readonly Transaction[]; log: PendingLog; pendingNow: Map<string, Dec>; monthStart: number; now: number }): Map<string, { quantity: Dec; exact: boolean }> | null {
+  const { transactions, log, pendingNow, monthStart, now } = opts;
+  const sorted = [...log].sort((a, b) => a.t - b.t);
+  const before = [...sorted].reverse().find((p) => p.t <= monthStart);
+  const firstIn = sorted.find((p) => p.t > monthStart && p.t < now);
+  let ref: { t: number; q: Record<string, string> } | undefined, exact: boolean;
+  if (before && monthStart - before.t <= 2 * 86400000) { ref = before; exact = true; }
+  else if (firstIn && now - firstIn.t >= 6 * 3600000) { ref = firstIn; exact = false; }
+  else return null;
+  const from = exact ? monthStart : ref.t;
+  const claims = new Map<string, Dec>();
+  for (const t of transactions) {
+    if (t.type !== "STAKING_REWARD" || t.source === "adjust") continue;
+    const ms = Date.parse(t.timestamp);
+    if (ms < from || ms > now) continue;
+    claims.set(t.asset, (claims.get(t.asset) ?? Dec.ZERO).add(t.quantity));
+  }
+  const assets = new Set([...claims.keys(), ...pendingNow.keys(), ...Object.keys(ref.q)]);
+  const scale = exact ? null : (now - monthStart) / (now - ref.t);
+  const out = new Map<string, { quantity: Dec; exact: boolean }>();
+  for (const a of assets) {
+    let q = (claims.get(a) ?? Dec.ZERO).add(pendingNow.get(a) ?? Dec.ZERO).sub(Dec.from(ref.q[a] ?? "0"));
+    if (scale !== null) q = q.mul(scale.toFixed(12));
+    if (q.isPos()) out.set(a, { quantity: q.round(6), exact });
+  }
+  return out;
+}
+
+/** Ajoute un relevé des rewards à réclamer (au plus un toutes les 3 h ; 100 jours gardés). */
+export function appendPendingLog(log: PendingLog, now: number, pending: Map<string, Dec>): PendingLog {
+  const q: Record<string, string> = {};
+  for (const [a, v] of pending) if (v.isPos()) q[a] = v.toString();
+  const out = log.filter((p) => now - p.t <= 100 * 86400000);
+  const last = out[out.length - 1];
+  // même tranche de 3 h : le relevé le plus récent remplace le précédent
+  if (last && now - last.t < 3 * 3600000) out[out.length - 1] = { t: now, q };
+  else out.push({ t: now, q });
+  return out;
+}

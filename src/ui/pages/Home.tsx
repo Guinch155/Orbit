@@ -3,7 +3,6 @@ import { NolusLeases } from "../nolus-leases";
 import { memo, useEffect, useState, type ComponentType } from "react";
 import { useApp, useData } from "../context";
 import { PageSkeleton } from "../components";
-import { relative } from "../format";
 import { useReorder } from "../reorder";
 import { StakingStatus } from "../staking-status";
 import { DashKpis, DashEvolution, DashAllocation, DashEmpty } from "./Dashboard";
@@ -76,18 +75,12 @@ export function Home({ focus }: { focus?: string } = {}) {
   useEffect(() => { if (preview && !ro.dragId && st.data?.home_order === preview.join(",")) setPreview(null); }, [st.data, preview, ro.dragId]);
   if (!st.data) return <PageSkeleton />;
   if (dash.error) return <div className="page"><div className="notice error">{tr(dash.error.message)}</div></div>;
-  const ps = app.priceStatus();
   // vue « Staking » de « Tes tokens » : « Ton staking » y est déjà, intégré — pas de doublon
   const order = (preview ?? homeOrder(st.data?.home_order, extra)).filter((id) => !(stakingMerged && id === "staking"));
   return (
     <div className="page dash-page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">{tr("Ton portefeuille")}</h1>
-          {/* l'état seulement ; l'aide pour déplacer un bloc est sur sa barre (infobulle) */}
-          <p className="page-sub">{tr("Prix ")}{ps.lastSuccess ? tr("mis à jour {0}", relative(ps.lastSuccess)) : tr("en cours de chargement")}</p>
-        </div>
-      </div>
+      {/* pas de titre : l'état des prix est en haut, près de la synchro (PriceDot) */}
+      <h1 className="sr-only">{tr("Ton portefeuille")}</h1>
       {dash.data && dash.data.report.positions.length === 0 ? <DashEmpty /> : (
         <div className={"home-widgets" + (TOUCH ? " touch" : "")} data-reorder>
           {order.map((id) => {

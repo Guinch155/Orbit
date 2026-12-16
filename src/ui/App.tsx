@@ -1,4 +1,5 @@
 import { syncSummary } from "./sync-summary";
+import { PriceDot } from "./price-dot";
 import { useSwipeDrawer, afterHistorySettles } from "./swipe-drawer";
 import { WelcomeModal } from "./welcome";
 import { usePullToRefresh, PullHandle } from "./pull-refresh";
@@ -223,6 +224,7 @@ export function App({ toasts, closeToast }: { toasts: Toast[]; closeToast?: (id:
           </Fragment>
         ))}
         <div className="sidebar-foot">
+          <PriceDot />
           <NotificationBell />
           <button className="btn btn-sm btn-ghost notepad-side" onClick={() => openNotepad()} title={tr("Bloc-notes (Alt+N)")}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>

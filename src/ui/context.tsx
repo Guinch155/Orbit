@@ -31,7 +31,40 @@ export function AppProvider({ app, demo, children }: { app: PortfolioApp; demo: 
   const [currency, setCurrency] = useState("EUR");
   const seq = useRef(0);
 
-  useEffect(() => app.subscribe(() => setVersion((v) => v + 1)), [app]);
+  // Pendant que le doigt fait défiler, on ne recalcule pas l'écran (nouveaux prix, synchro…) : un
+  // recalcul au milieu d'un geste fait sauter des images. La mise à jour attend la fin du geste
+  // (au plus 4 s de retard).
+  useEffect(() => {
+    let touching = false, lastScroll = 0, pendingSince = 0, timer: ReturnType<typeof setTimeout> | null = null;
+    const busy = () => touching || performance.now() - lastScroll < 350;
+    const flush = () => {
+      timer = null;
+      if (!pendingSince) return;
+      if (busy() && performance.now() - pendingSince < 4000) { timer = setTimeout(flush, 200); return; }
+      pendingSince = 0;
+      setVersion((v) => v + 1);
+    };
+    const onTouchStart = () => { touching = true; };
+    const onTouchEnd = (e: TouchEvent) => { if (!e.touches.length) touching = false; };
+    const onScroll = () => { lastScroll = performance.now(); };
+    window.addEventListener("touchstart", onTouchStart, { passive: true, capture: true });
+    window.addEventListener("touchend", onTouchEnd, { passive: true, capture: true });
+    window.addEventListener("touchcancel", onTouchEnd, { passive: true, capture: true });
+    window.addEventListener("scroll", onScroll, { passive: true, capture: true });
+    const unsub = app.subscribe(() => {
+      if (!busy()) { setVersion((v) => v + 1); return; }
+      if (!pendingSince) pendingSince = performance.now();
+      if (!timer) timer = setTimeout(flush, 200);
+    });
+    return () => {
+      unsub();
+      if (timer) clearTimeout(timer);
+      window.removeEventListener("touchstart", onTouchStart, true);
+      window.removeEventListener("touchend", onTouchEnd, true);
+      window.removeEventListener("touchcancel", onTouchEnd, true);
+      window.removeEventListener("scroll", onScroll, true);
+    };
+  }, [app]);
   useEffect(() => {
     const on = () => setRoute(parseHash());
     window.addEventListener("hashchange", on);

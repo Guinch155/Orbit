@@ -25,7 +25,7 @@ import { splitResult } from "../core/result";
 import { monthKey, monthStart, yearOf } from "../core/dates";
 import { spreadEstimatedRewards } from "../core/estimated";
 import { costSplit } from "../core/cost";
-import { earnedByMonth, aggregateStakingIncome } from "../core/staking-income";
+import { earnedByMonth, earnedThisMonth, appendPendingLog, type PendingLog, aggregateStakingIncome } from "../core/staking-income";
 import { datedHistoryInputs } from "../core/history-inputs";
 import { computeCostOrigins } from "../core/cost-origins";
 import { readNetworkApy, type NetworkApy } from "../blockchain/cosmos/staking-apy";
@@ -1109,6 +1109,15 @@ export class PortfolioApp {
     }
     return gain;
   }
+  /** Relevé des rewards à réclamer, tous wallets confondus (pour « gagnés ce mois-ci »). */
+  private async logPending(): Promise<void> {
+    const pending = new Map<string, Dec>();
+    for (const b of await this.repos.balances.all()) { const q = Dec.from(b.pending_rewards || "0"); if (q.isPos()) pending.set(b.asset_id, (pending.get(b.asset_id) ?? Dec.ZERO).add(q)); }
+    let log: PendingLog = [];
+    try { log = JSON.parse((await this.repos.settings.all()).pending_log ?? "[]") as PendingLog; } catch { /* illisible : on repart */ }
+    await this.repos.settings.set("pending_log", JSON.stringify(appendPendingLog(log, this.now(), pending)));
+  }
+
   private async stakingIncomeImpl() {
     const [transactions, balances, d] = await Promise.all([this.activeTransactions(), this.repos.balances.all(), this.dashboard()]);
     const x = aggregateStakingIncome({ transactions, balances, now: this.now(), rebasing: REBASING });
@@ -1154,8 +1163,21 @@ export class PortfolioApp {
     const earned = earnedByMonth(transactions);
     const seriesEarned = rest.series.map((p) => ({ month: p.month, value: earned.get(p.month)?.value ?? Dec.ZERO }));
     const monthTokensEarned = new Map([...earned].map(([k, e]) => [k, [...e.tokens].filter(([, q]) => q.isPos()).map(([asset, quantity]) => ({ asset, symbol: d.symbols.get(asset) ?? asset.toUpperCase(), quantity: quantity.round(6) }))]));
+    // GAGNÉS depuis le 1er (réclamés ou non) : réclamés + à réclamer maintenant − à réclamer le 1er
+    let pendingLog: PendingLog = [];
+    try { pendingLog = JSON.parse(st.pending_log ?? "[]") as PendingLog; } catch { /* illisible */ }
+    const pendingNow = new Map(pendingQuantities.map((p) => [p.asset, p.quantity]));
+    const measured = earnedThisMonth({ transactions, log: pendingLog, pendingNow, monthStart: monthFrom, now: this.now() });
+    // sans relevé (première synchro du mois) : les claims répartis sur les jours où ils ont été gagnés
+    const spread = measured ? null : earned.get(month)?.tokens;
+    const earnedNow = [...(measured ?? new Map([...(spread ?? new Map<string, Dec>())].map(([a, q]) => [a, { quantity: q.round(6), exact: false }])))]
+      .filter(([, e]) => e.quantity.isPos())
+      .map(([asset, e]) => ({ asset, symbol: d.symbols.get(asset) ?? asset.toUpperCase(), quantity: e.quantity, exact: e.exact, worth: (d.prices.get(asset)?.price ?? Dec.ZERO).mul(e.quantity) }))
+      .filter((e) => e.worth.gte("0.01") || !d.prices.get(e.asset)?.price)
+      .sort((a, b) => b.worth.cmp(a.worth));
     return {
       ...rest,
+      earnedThisMonth: earnedNow,
       monthTokens,
       seriesEarned,
       monthTokensEarned,
@@ -2597,7 +2619,7 @@ export class PortfolioApp {
   }
 
   priceStatus() {
-    return { ...priceStatus };
+    return { ...priceStatus, refreshing: this.priceRefreshing };
   }
 
   async syncWallet(walletId: string, onProgress?: (m: string) => void, signal?: AbortSignal, opts: { finalize?: boolean; archiveOnly?: boolean } = { finalize: true }) {
@@ -2822,6 +2844,7 @@ export class PortfolioApp {
     if (res.tokens?.length) await this.applyHistoryTokens(w.network, res.tokens);
     if (res.nolusLeases) await this.saveNolusLeases(w.id, res.nolusLeases);
     await this.repos.balances.replaceForWallet(w.id, aggregateBalances(res.balances));
+    await this.logPending().catch(orRecord("app.ts:pending_log", undefined));
     await this.repos.wallets.markSynced(w.id, res.cursor);
     this.changed();
     void this.valueInBackground(final.filter((t) => !t.fiatValue));

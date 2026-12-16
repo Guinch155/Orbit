@@ -1,6 +1,11 @@
 # Changelog
 
-## V1.24.1 — Android : mise à jour par-dessus l'ancienne version, dYdX bien plus rapide (16/12/2026)
+## V1.25.0 — Rewards gagnés exacts, prix à jour visibles, défilement Android fluide (16/12/2026)
+- **« Gagnés ce mois-ci »** (remplace « Rewards ce mois-ci ») : les tokens réellement gagnés en staking depuis le 1er du mois, **réclamés ou non**, d'après la chaîne : ce que tu as réclamé depuis le 1er + ce qui reste à réclamer maintenant − ce qui était déjà à réclamer le 1er. Avant, un claim du début de mois comptait des rewards gagnés le mois précédent (ex. un claim de 45 ATOM le 3 alors que 40 étaient déjà en attente le 1er : 5 ATOM gagnés, pas 45). Orbit note ce qui est à réclamer à chaque synchro ; le tout premier mois, faute de relevé au 1er, le chiffre est marqué « estimé » (≈).
+- **Indicateur des prix** en haut, à côté de la cloche : vert « Prix à jour », ambre « Prix il y a … » (hors ligne : derniers prix connus), rouge si aucun prix. Un appui les met à jour tout de suite.
+- **Tes tokens : quantités bien visibles** sur téléphone (grandes, avec le nom du token), autant que la valeur en euros.
+- **Accueil** : le titre « Ton portefeuille » laisse la place aux chiffres.
+- **Android : défilement fluide**, y compris sur le bloc « Tes tokens » : la page défile désormais directement par le système (plus par une zone défilante à part), plus aucun effet de survol redessiné à chaque contact, plus de flou recalculé sous la barre du haut, la lueur du menu ne tourne plus quand il est fermé, et l'écran n'est plus recalculé pendant que ton doigt fait défiler (une mise à jour de prix attend la fin du geste).
 - **dYdX : synchro en quelques secondes au lieu de 5 à 6 minutes.** Une adresse dYdX n'a presque aucune transaction ordinaire sur la chaîne (tout passe par le compte de trading) : Orbit ne faisait donc jamais avancer son repère et relisait TOUTE la chaîne à chaque synchro. Le repère avance maintenant jusqu'au dernier bloc lu ; les synchros suivantes ne lisent que les nouveautés (valable pour toutes les chaînes Cosmos dans ce cas).
 - **Android : « application non installée » corrigé.** Depuis quelques versions, chaque APK était signé avec une clé différente, et Android refusait donc la mise à jour. L'APK est maintenant toujours signé avec la clé d'Orbit, vérifiée à chaque build.
 - **Une dernière fois seulement** : sur le téléphone, fais « Sauvegarder » dans Orbit, désinstalle l'ancienne version, installe celle-ci, puis « Restaurer ». Les mises à jour suivantes s'installeront par-dessus, sans rien perdre.

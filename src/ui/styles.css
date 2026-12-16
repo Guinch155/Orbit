@@ -153,7 +153,7 @@ th:first-child, td:first-child { padding-left: 0; }
 th:last-child, td:last-child { padding-right: 0; }
 th.right, td.right { text-align: right; }
 tr.clickable { cursor: pointer; }
-tr.clickable:hover td { background: color-mix(in srgb, var(--raised) 60%, transparent); }
+@media (hover: hover) { tr.clickable:hover td { background: color-mix(in srgb, var(--raised) 60%, transparent); } }
 
 .asset-cell { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .asset-cell > div { min-width: 0; }
@@ -846,7 +846,7 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
   .sidebar .brand { display: block; padding: 0; }
   .sidebar .brand svg { height: 34px; width: auto; }
   .sidebar-foot { display: flex; flex: none; align-items: center; gap: 8px; margin: 0; padding: 0; border: 0; }
-  .sidebar-foot > :not(.bell-wrap) { display: none !important; } /* en haut : ☰, le logo, les notifications ; le reste est dans le menu */
+  .sidebar-foot > :not(.bell-wrap):not(.price-dot) { display: none !important; } /* en haut : ☰, le logo, les notifications ; le reste est dans le menu */
   .sidebar-foot .btn { min-height: 40px; padding: 0 12px; }
   .bell-wrap { margin: 0; }
   .bell { min-height: 40px; padding: 6px 11px; }
@@ -1196,7 +1196,7 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
 .stk-table .stk-q { font-weight: 600; font-variant-numeric: tabular-nums; }
 .stk-table .stk-v { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .stk-table .staking .stk-q { color: var(--staking, #e8b45a); }
-.stk-tr:hover td { background: rgba(255,255,255,.025); }
+@media (hover: hover) { .stk-tr:hover td { background: rgba(255,255,255,.025); } }
 .stk-share { display: inline-block; min-width: 52px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: rgba(232,180,90,.12); color: #e8b45a; text-align: center; }
 .stk-share.low { background: rgba(255,255,255,.06); color: var(--muted); }
 .stk-share.full { background: rgba(232,180,90,.2); }
@@ -1284,7 +1284,9 @@ html.app-android { --sat: max(env(safe-area-inset-top, 0px), 38px); --sab: max(e
 
 /* Téléphone : tableaux en fiches, tout dans la largeur de l'écran (défilement vertical seulement) */
 @media (max-width: 760px) {
-  html, body { overflow-x: hidden; }
+  /* clip (et non hidden) : la page reste défilée par le navigateur lui-même (défilement racine, le plus fluide
+     sur Android) au lieu de faire du <body> une zone défilante à part */
+  html, body { overflow-x: clip; }
   /* un texte trop long (nom de fichier Drive, adresse) ne fait plus glisser toute la page sur le côté */
   .main { overflow-x: clip; max-width: 100vw; }
   .main { min-width: 0; max-width: 100vw; }
@@ -1738,3 +1740,36 @@ html { -webkit-tap-highlight-color: transparent; }
 .nl-ltv { margin-bottom: 18px; }
 .nl-closed { margin-top: 10px; }
 
+/* fraîcheur des prix (haut de l'appli, près de la synchro) */
+.price-dot { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 14px; border: 1px solid var(--line); background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.price-dot:hover { color: var(--text); border-color: var(--line-strong); }
+.price-dot .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: none; }
+.price-dot.ok .dot { background: var(--gain); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gain) 18%, transparent); }
+.price-dot.busy .dot { background: var(--accent); animation: price-pulse 1.2s ease-in-out infinite; }
+.price-dot.late .dot { background: var(--warn); }
+.price-dot.late { color: var(--warn); }
+.price-dot.down .dot { background: var(--loss); }
+.price-dot.down { color: var(--loss); }
+@keyframes price-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .price-dot.busy .dot { animation: none; } }
+@media (max-width: 760px) { .price-dot { height: 34px; padding: 0 12px; font-size: 13px; } }
+/* « Tes tokens » : la QUANTITÉ aussi visible que la valeur en euros (symbole seulement sur téléphone) */
+.qty-sym { display: none; }
+@media (max-width: 760px) {
+  .main .portfolio-table tbody > tr > td.qty-cell { font-size: 18px; font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+  .main .portfolio-table tbody > tr > td.qty-cell .qty-sym { display: inline; font-size: 13px; font-weight: 400; color: var(--muted); }
+  .main .portfolio-table tbody > tr > td:nth-child(4) { font-size: 18px; }
+}
+
+/* Téléphone : défilement fluide.
+   - plus aucun flou d'arrière-plan sur ce qui reste à l'écran pendant le défilement (barre du haut, bandeau de synchro) :
+     le flou était recalculé à chaque image ; fond presque opaque à la place ;
+   - la lueur animée de l'onglet ouvert ne tourne que menu ouvert (sinon elle animait hors écran, en continu). */
+@media (max-width: 760px) {
+  .sidebar, .m-sync { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+  .sidebar { background: var(--bg-deep); }
+  .m-sync { background: var(--bg-deep); }
+  .drawer:not(.on) .nav-item[aria-current="page"]::before { animation: none; }
+  .drawer { box-shadow: none; }
+  .drawer.on { box-shadow: 10px 0 40px rgba(0, 0, 0, 0.5); }
+}

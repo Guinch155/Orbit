@@ -4,7 +4,7 @@ import { Dec } from "../../core/decimal/decimal";
 import { useApp, useData } from "../context";
 import { AllocationPanel } from "../allocation";
 import { LineChart, Empty, usePeriodWindow } from "../components";
-import { money, pct, tone, date, formatUnit, qtyExact } from "../format";
+import { money, pct, tone, date, formatUnit, qty, qtyExact } from "../format";
 import { useUnitRates, cumulativeInUnit } from "../unit-series";
 import { HowLink } from "./Methode";
 import { VersedDetail } from "../versed-detail";
@@ -137,20 +137,22 @@ function StakingTile() {
   const { app } = useApp();
   const inc = useData(() => app.stakingIncome());
   const d = inc.data;
-  const toks = d?.tokensThisMonth ?? [];
+  // tokens GAGNÉS depuis le 1er, réclamés ou non (lecture de la chaîne), et non les claims reçus
+  const toks = d?.earnedThisMonth ?? [];
+  const estimated = toks.some((t) => !t.exact);
   const lsts = d?.lstThisMonth ?? [];
   const pending = (d?.pendingByAsset ?? []).filter((p) => p.quantity.isPos());
   return (
     <section className="panel stk-tile" style={{ cursor: "pointer" }} onClick={() => document.querySelector('[data-rid="rewards"]')?.scrollIntoView({ behavior: "smooth", block: "start" })} title={tr("Rewards reçus ce mois-ci — détail par mois plus bas")}>
-      <div className="muted tile-head">{tr("Rewards ce mois-ci")}</div>
+      <div className="muted tile-head" title={tr("Tokens gagnés en staking depuis le 1er du mois, réclamés ou non : réclamés depuis le 1er + à réclamer maintenant − ce qui était à réclamer le 1er (lu sur la chaîne à chaque synchro).")}>{tr("Gagnés ce mois-ci")}{estimated ? <span className="faint" style={{ fontSize: 12 }}> · {tr("estimé")}</span> : null}</div>
       {/* tous les tokens à la même police, la même taille ; trop nombreux : la liste défile dans la case */}
       {!d ? <div className="skeleton" style={{ height: 60 }} /> : !toks.length && !lsts.length && !pending.length ? (
         <div className="stk-list"><div className="stk-row faint"><span>{tr("Aucun reward ce mois-ci")}</span></div></div>
       ) : (
         <div className="stk-list" onClick={(e) => e.stopPropagation()}>
-          {toks.map((t) => <div key={t.symbol} className="stk-row"><span>{t.symbol}</span><span className="staking">+{qtyExact(t.quantity)}</span></div>)}
+          {toks.map((t) => <div key={t.symbol} className="stk-row" title={t.exact ? tr("Lu sur la chaîne") : tr("Estimé : pas encore de relevé au 1er du mois (le premier mois seulement)")}><span>{t.symbol}</span><span className="staking">{t.exact ? "+" : "≈ +"}{qty(t.quantity)}</span></div>)}
           {(d?.lstThisMonth ?? []).map((t) => <div key={"l" + t.asset} className="stk-row" title={tr("Staking liquide : aucun {0} n'est versé, c'est sa valeur qui grandit. Ce mois-ci, tes {1} valent {2} {3} de plus (taux lu sur le contrat).", t.symbol, t.symbol, qtyExact(t.quantity), t.underlyingSymbol)}><span>{t.symbol}</span><span className="staking">+{qtyExact(t.quantity)} {t.underlyingSymbol}</span></div>)}
-          {pending.length > 0 && <div className="stk-sub">{tr("À réclamer")}</div>}
+          {pending.length > 0 && <div className="stk-sub">{tr("À réclamer maintenant")}</div>}
           {pending.map((p) => <div key={"p" + p.symbol} className="stk-row" title={tr("Gagnés, pas encore versés")}><span>{p.symbol}</span><span>{qtyExact(p.quantity)}</span></div>)}
         </div>
       )}
