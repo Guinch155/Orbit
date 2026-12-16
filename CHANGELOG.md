@@ -1,5 +1,9 @@
 # Changelog
 
+## V1.24.1 — Android : mise à jour par-dessus l'ancienne version (16/12/2026)
+- **Android : « application non installée » corrigé.** Depuis quelques versions, chaque APK était signé avec une clé différente, et Android refusait donc la mise à jour. L'APK est maintenant toujours signé avec la clé d'Orbit, vérifiée à chaque build.
+- **Une dernière fois seulement** : sur le téléphone, fais « Sauvegarder » dans Orbit, désinstalle l'ancienne version, installe celle-ci, puis « Restaurer ». Les mises à jour suivantes s'installeront par-dessus, sans rien perdre.
+
 ## V1.24.0 — Leases Nolus, fiscalité des rewards, Android plus fluide (15/12/2026)
 - **Leases Nolus** : nouveau bloc sur l'accueil, affiché seulement si tu as (eu) un lease Nolus — invisible pour les autres. Pour chaque lease ouvert : ce que tu détiens, ce que tu dois (intérêts compris, lus sur la chaîne), ta valeur nette, ce que tu as mis et ton résultat, avec une jauge emprunt/valeur qui prévient avant la liquidation. Les leases fermés sont listés avec leur résultat réalisé. Dans ton portefeuille, le token acheté apparaît (« SOL lease ») et la dette est déduite de ta valeur ; l'apport, les remboursements et ce qui revient à la fermeture sont reliés au lease (fini les « coût manquant »).
 - **Fiscalité : rewards de staking à 0 € ou en revenus**, au choix. Les deux méthodes sont calculées sur tes vrais chiffres et comparées (impôt estimé). En mode « revenus » : montant de la case 5KU, abattement de 34 %, et la valeur des rewards ajoutée à ton prix d'acquisition. Nouveau bloc « Avant de déclarer, à vérifier ». Page réorganisée : la réponse d'abord, les exports à la fin.
