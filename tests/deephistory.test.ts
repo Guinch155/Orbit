@@ -279,3 +279,27 @@ describe("Premier serveur qui refuse d'emblée (HTTP 403, recherche désactivée
     assert.equal(c.deepStop, null);
   });
 });
+
+describe("Adresse sans transaction ordinaire (ex. dYdX : tout passe par le compte de trading)", () => {
+  test("le curseur avance jusqu'au dernier bloc lu : plus de relecture complète à chaque synchro", async () => {
+    let latest = 1200000;
+    const lows: number[] = [];
+    const fetchFn = async (url: string) => {
+      const u = new URL(url);
+      if (u.pathname.endsWith("/blocks/latest")) return new Response(JSON.stringify({ block: { header: { height: String(latest) } } }));
+      const q = u.searchParams.get("query") ?? "";
+      const lo = q.match(/tx\.height>=(\d+)/);
+      if (u.pathname.endsWith("/txs") && lo) lows.push(Number(lo[1]));
+      if (u.pathname.endsWith("/txs")) return new Response(JSON.stringify({ tx_responses: [] }));
+      return new Response(JSON.stringify({ balances: [], delegation_responses: [], unbonding_responses: [], rewards: [], total: [] }));
+    };
+    const c = new CosmosConnector(COSMOS_CHAINS.cosmoshub!, fetchFn as never, undefined, ["https://archive.example"]);
+    const base = { walletId: "w", address: ADDR, ownedAddresses: new Map(), currency: "EUR" as const };
+    const r1 = await c.sync({ ...base, cursor: null });
+    assert.equal(r1.cursor, "1200000", "après la 1re synchro : curseur au dernier bloc lu (avant : resté à 0)");
+    latest = 1200500; lows.length = 0;
+    const r2 = await c.sync({ ...base, cursor: r1.cursor });
+    assert.ok(lows.length > 0 && lows.every((h) => h >= 1200001), `2e synchro : seulement les nouveaux blocs (${Math.min(...lows)})`);
+    assert.equal(r2.cursor, "1200500");
+  });
+});

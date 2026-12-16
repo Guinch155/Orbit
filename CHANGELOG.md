@@ -1,6 +1,7 @@
 # Changelog
 
-## V1.24.1 — Android : mise à jour par-dessus l'ancienne version (16/12/2026)
+## V1.24.1 — Android : mise à jour par-dessus l'ancienne version, dYdX bien plus rapide (16/12/2026)
+- **dYdX : synchro en quelques secondes au lieu de 5 à 6 minutes.** Une adresse dYdX n'a presque aucune transaction ordinaire sur la chaîne (tout passe par le compte de trading) : Orbit ne faisait donc jamais avancer son repère et relisait TOUTE la chaîne à chaque synchro. Le repère avance maintenant jusqu'au dernier bloc lu ; les synchros suivantes ne lisent que les nouveautés (valable pour toutes les chaînes Cosmos dans ce cas).
 - **Android : « application non installée » corrigé.** Depuis quelques versions, chaque APK était signé avec une clé différente, et Android refusait donc la mise à jour. L'APK est maintenant toujours signé avec la clé d'Orbit, vérifiée à chaque build.
 - **Une dernière fois seulement** : sur le téléphone, fais « Sauvegarder » dans Orbit, désinstalle l'ancienne version, installe celle-ci, puis « Restaurer ». Les mises à jour suivantes s'installeront par-dessus, sans rien perdre.
 

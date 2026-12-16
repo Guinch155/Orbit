@@ -385,6 +385,7 @@ export class CosmosConnector implements BlockchainConnector {
     const queries = [`message.sender='${address}'`, `transfer.recipient='${address}'`];
     const byHash = new Map<string, TxResponse>();
     this.deepStop = null;
+    this.readTop = new Map();
     this.gaps = [];
     this.undecodable = [];
     this.deadline = Date.now() + (ctx?.deepBudgetMs ?? DEEP_BUDGET_MS);
@@ -405,6 +406,15 @@ export class CosmosConnector implements BlockchainConnector {
 
   /** Bloc où la lecture de l'historique ancien s'est arrêtée (à reprendre), ou null. */
   deepStop: number | null = null;
+  /**
+   * Dernier bloc jusqu'où les blocs RÉCENTS (au-dessus du curseur) ont été lus en entier, pour
+   * chacune des deux recherches (envoyées, reçues). Le curseur avance jusque-là même sans aucune
+   * transaction trouvée : avant, une adresse sans transaction ordinaire sur la chaîne (ex. dYdX, où
+   * tout passe par le compte de trading) gardait le curseur à 0 et relisait TOUTE la chaîne à
+   * chaque synchro (5 à 6 minutes).
+   */
+  private readTop = new Map<string, number>();
+  private lastLatest = new Map<string, number>();
   /** Blocs contenant une transaction que l'archive ne sait plus décoder (sautés). */
   undecodable: number[] = [];
   /** Tranches sautées (illisibles sur l'archive), à réessayer plus tard. */
@@ -509,6 +519,9 @@ export class CosmosConnector implements BlockchainConnector {
         // le principal et lit tout l'historique (avant : il ne lisait que les blocs récents)
         const stop = await this.readWindows(q, kind, floor, byHash, ctx, i, hi, k > useless);
         if (stop !== null) stopAt(stop);
+        // nouveautés lues jusqu'au dernier bloc (l'ancien historique éventuellement resté à lire est
+        // repris plus tard depuis `deepStop`)
+        if (top === null && this.lastLatest.has(q)) this.readTop.set(q, Math.max(this.readTop.get(q) ?? 0, this.lastLatest.get(q)!));
         return;
       } catch (e) {
         if (ctx?.signal?.aborted || (e instanceof ConnectorError && e.message.includes("annulée"))) throw e;
@@ -555,6 +568,7 @@ export class CosmosConnector implements BlockchainConnector {
     };
     const latest = Number((await one<{ block?: { header?: { height?: string } } }>("/cosmos/base/tendermint/v1beta1/blocks/latest", 2)).block?.header?.height);
     if (!(latest > 0)) throw new ConnectorError("hauteur du dernier bloc illisible", false);
+    if (top === null) this.lastLatest.set(q, latest);
     // serveur de secours (pas le plus profond) : seulement les blocs récents, qu'il a forcément ;
     // plus bas, il répondrait « rien » faute de les avoir — la suite reste à lire sur l'archive
     const floor = recentOnly ? Math.max(1, floor0, latest - this.recentBlocks) : Math.max(1, floor0);
@@ -777,7 +791,12 @@ export class CosmosConnector implements BlockchainConnector {
     // historique ancien : bloc où reprendre (null = complet) ; inchangé si l'historique a échoué
     const deepFrom = historyError ? (ctx.deepFrom ?? undefined) : this.deepStop;
     const gaps = historyError ? ctx.gaps : this.gaps;
-    return { transactions, balances, cursor: historyError ? ctx.cursor : String(maxHeight), unknownDenoms: [...unknown], historyError, partialError, oldestSeen, deepFrom, gaps, nolusLeases };
+    // curseur : la plus haute des deux — dernière transaction trouvée, ou dernier bloc lu en entier
+    // par LES DEUX recherches (envoyées et reçues)
+    const tops = [...this.readTop.values()];
+    const readUpTo = this.readTop.size === 2 ? Math.min(...tops) : 0;
+    const cursorHeight = Math.max(maxHeight, readUpTo);
+    return { transactions, balances, cursor: historyError ? ctx.cursor : String(cursorHeight), unknownDenoms: [...unknown], historyError, partialError, oldestSeen, deepFrom, gaps, nolusLeases };
   }
 }
 
