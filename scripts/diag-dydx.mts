@@ -7,7 +7,21 @@ import { createRepositories } from "../src/database/repositories";
 import type { PriceProvider } from "../src/core/index";
 
 const [enc = "", n = "2"] = process.argv.slice(2);
-const ME = Buffer.from(enc, "base64").toString().split("").reverse().join("");
+// « auto » : une adresse publique AU HASARD (délégateur d'un validateur dYdX qui a un compte de trading)
+async function pickRandom(): Promise<string> {
+  const lcd = "https://dydx-rest.publicnode.com";
+  const vals = (await (await fetch(`${lcd}/cosmos/staking/v1beta1/validators?status=BOND_STATUS_BONDED&pagination.limit=50`)).json()) as { validators: { operator_address: string }[] };
+  for (const v of vals.validators.sort(() => Math.random() - 0.5).slice(0, 6)) {
+    const d = (await (await fetch(`${lcd}/cosmos/staking/v1beta1/validators/${v.operator_address}/delegations?pagination.limit=200`)).json()) as { delegation_responses?: { delegation: { delegator_address: string } }[] };
+    for (const x of (d.delegation_responses ?? []).sort(() => Math.random() - 0.5).slice(0, 25)) {
+      const a = x.delegation.delegator_address;
+      const r = await fetch(`https://indexer.dydx.trade/v4/addresses/${a}`).catch(() => null);
+      if (r?.ok && ((await r.json()) as { subaccounts?: unknown[] }).subaccounts?.length) return a;
+    }
+  }
+  throw new Error("aucune adresse avec compte de trading trouvée");
+}
+const ME = enc === "auto" ? await pickRandom() : Buffer.from(enc, "base64").toString().split("").reverse().join("");
 const mask = (s: string) => s.replace(/\b[a-z]{2,12}1[02-9ac-hj-np-z]{38,58}\b/g, (a) => (a === ME ? "MOI" : "adr")).replace(/\b[0-9A-F]{64}\b/g, (h) => h.slice(0, 6) + "…");
 const t0 = Date.now();
 const el = () => `${((Date.now() - t0) / 1000).toFixed(0)}s`;
