@@ -21,6 +21,7 @@ async function open(viewport, touch) {
   await page.waitForSelector(".home-widget", { timeout: 90000 });
   for (const sel of [".portfolio-table tbody tr", ".stk-table", ".mbars-plot"]) await page.waitForSelector(sel, { timeout: 90000 });
   await page.waitForTimeout(1000);
+  check(await page.locator('.home-widget[data-rid="leases"]').count() === 0, "sans lease Nolus : pas de bloc « Leases Nolus » (ni dans l'ordre des blocs)");
   return { ctx, page };
 }
 
