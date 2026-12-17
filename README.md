@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🪐 Orbit
+<img src="docs/images/logo-orbit.png" alt="Orbit" width="640">
 
 **Ton portefeuille crypto, chez toi.**
 Suivi personnel et local — Windows · Android · Linux · navigateur.
