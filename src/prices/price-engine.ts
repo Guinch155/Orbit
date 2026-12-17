@@ -38,6 +38,10 @@ export interface PriceStore {
 /** Traduit une erreur réseau en explication compréhensible. */
 export function explainNetworkError(e: unknown): string {
   const m = e instanceof Error ? e.message : String(e);
+  // application (Tauri) : « error sending request for url (…) » = pas de réseau, ou serveur injoignable
+  if (/error sending request|dns error|connection (refused|reset|closed)|tcp connect|no route to host|network is unreachable/i.test(m)) {
+    return "Connexion impossible (réseau coupé, appli mise en arrière-plan, ou serveur injoignable).";
+  }
   if (e instanceof TypeError || /failed to fetch|networkerror|load failed|network request failed/i.test(m)) {
     return "Connexion impossible : pas d'internet, ou le navigateur bloque l'accès à ce service depuis un fichier ouvert sur le PC.";
   }

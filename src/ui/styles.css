@@ -1818,3 +1818,9 @@ html { -webkit-tap-highlight-color: transparent; }
 .toast { background: var(--raised) !important; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)) !important;
   border-left: 4px solid var(--accent) !important; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55) !important; }
 .toast.error { border-color: color-mix(in srgb, var(--loss) 55%, var(--line)) !important; border-left-color: var(--loss) !important; }
+
+/* panneau des notifications : rien ne déborde à droite (de longs textes cachaient « Tout effacer » et la croix) */
+.bell-panel { overflow-x: hidden; box-sizing: border-box; }
+.bell-panel > * { min-width: 0; max-width: 100%; }
+.bell-item, .bell-item > * { min-width: 0; }
+.bell-item, .bell-past-item { overflow-wrap: anywhere; word-break: break-word; }

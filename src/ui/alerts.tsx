@@ -161,11 +161,26 @@ export function useAlerts() {
       }
     });
     await safe(async () => {
+    // Le strict important : une coupure de réseau (plusieurs wallets d'un coup, « error sending
+    // request »…) = UNE notification, sans adresse web ; seule une vraie erreur propre à un wallet
+    // a sa propre ligne. Un arrêt (à ta demande, ou lecture trop longue reprise ensuite) : rien.
+    const NET = /error sending request|connexion impossible|failed to fetch|networkerror|load failed|dns error|connection (refused|reset|closed)|tcp connect|unreachable|injoignable|ne répond pas|timed? ?out|délai|HTTP 5\d\d/i;
+    const net: { name: string; at: string }[] = [];
     for (const w of await app.repos.wallets.all()) {
       const st = await app.syncStatus(w.id);
-      // seulement un vrai problème : un arrêt (à ta demande, ou une lecture trop longue reprise à la
-      // synchro suivante) n'est pas un échec à signaler
-      if (st && !st.ok && !/arrêt|aborted|abort/i.test(st.message ?? "")) out.push({ id: `sync:${w.id}:${st.at}`, level: "warn", text: tr("{0} : dernière synchro en échec — {1}", w.name, st.message), pages: ["dashboard"], link: { label: "Voir", to: "wallets" } });
+      if (!st || st.ok || /arrêt|aborted|abort/i.test(st.message ?? "")) continue;
+      if (NET.test(st.message ?? "")) { net.push({ name: w.name, at: st.at }); continue; }
+      out.push({ id: `sync:${w.id}:${st.at}`, level: "warn", text: tr("{0} : dernière synchro en échec — {1}", w.name, String(st.message ?? "").replace(/\s*\(https?:\/\/[^)]*\)/g, "").slice(0, 160)), pages: ["dashboard"], link: { label: "Voir", to: "wallets" } });
+    }
+    if (net.length) {
+      const last = net.map((n) => n.at).sort().at(-1)!;
+      const names = [...new Set(net.map((n) => n.name.split(" · ")[0]))];
+      // id = horodatage (chiffres) : fermée, elle ne revient que pour une coupure plus récente
+      out.push({ id: `sync-net:${last.replace(/\D/g, "").slice(0, 12)}`, level: "warn",
+        text: net.length === 1
+          ? tr("{0} n'a pas pu être lu à la dernière synchro (connexion impossible). Ça se règle à la prochaine synchro.", names[0])
+          : tr("{0} wallets n'ont pas pu être lus à la dernière synchro (connexion impossible : réseau coupé ou appli en arrière-plan) : {1}. Ça se règle à la prochaine synchro.", net.length, names.slice(0, 4).join(", ") + (names.length > 4 ? "…" : "")),
+        pages: ["dashboard"], link: { label: "Voir", to: "wallets" } });
     }
     });
     void navigate;

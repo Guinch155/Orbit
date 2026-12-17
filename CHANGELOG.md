@@ -1,5 +1,10 @@
 # Changelog
 
+## V1.25.4 — Notifications : le strict important (17/12/2026)
+- **Coupure de réseau pendant une synchro = UNE notification**, pas une par wallet : « 6 wallets n'ont pas pu être lus (connexion impossible : réseau coupé ou appli en arrière-plan)… Ça se règle à la prochaine synchro. » Fermée, elle ne revient que pour une nouvelle coupure.
+- Plus d'adresse web technique dans les messages (« error sending request for url (https://…) » devient « Connexion impossible ») ; seule une vraie erreur propre à un wallet garde sa ligne.
+- Panneau des notifications : plus aucun texte ne déborde à droite (« Tout effacer » et la croix étaient cachés).
+
 ## V1.25.3 — Notifications plus claires (17/12/2026)
 - **« Tout effacer »** en haut du panneau des notifications : ferme toutes les notifications ET vide les messages récents d'un coup (avant, « Effacer » ne vidait que les messages récents, et chaque notification se fermait une par une).
 - **Croix de fermeture plus grandes** (40 px, faciles au doigt), à droite de chaque notification, et une croix pour fermer le panneau.

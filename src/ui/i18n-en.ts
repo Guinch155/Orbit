@@ -2144,4 +2144,7 @@ export const EN: Record<string, string> = {
   "Fichier .json non chiffré, enregistré où tu veux. Garde-le en lieu sûr : il contient tes adresses et tes montants.": "Unencrypted .json file, saved wherever you choose. Keep it somewhere safe: it contains your addresses and amounts.",
   "Sauvegarde en clair (non chiffrée) ?\n\nTu choisis où l'enregistrer. Garde-la en lieu sûr : quiconque l'ouvre voit tes adresses et tes montants.": "Unencrypted backup?\n\nYou choose where to save it. Keep it somewhere safe: anyone who opens it sees your addresses and amounts.",
   "Tout effacer": "Clear all",
+  "{0} n'a pas pu être lu à la dernière synchro (connexion impossible). Ça se règle à la prochaine synchro.": "{0} couldn't be read during the last sync (no connection). It will sort itself out at the next sync.",
+  "{0} wallets n'ont pas pu être lus à la dernière synchro (connexion impossible : réseau coupé ou appli en arrière-plan) : {1}. Ça se règle à la prochaine synchro.": "{0} wallets couldn't be read during the last sync (no connection: network down or app in the background): {1}. It will sort itself out at the next sync.",
+  "Connexion impossible (réseau coupé, appli mise en arrière-plan, ou serveur injoignable).": "No connection (network down, app sent to the background, or server unreachable).",
 };
