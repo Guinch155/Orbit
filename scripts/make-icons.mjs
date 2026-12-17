@@ -1,5 +1,8 @@
 // Génère les icônes de l'application (PNG + ICO multi-résolution).
 // Nécessite : npm i -D sharp
+// OBSOLÈTE depuis V1.26 : il redessine l'ancien logo. Les icônes actuelles sont faites à part :
+// icon-desktop.svg (Windows / Linux, planète sans fond qui remplit l'icône), icon.png (Android), icon.icns (Mac).
+console.error("make-icons.mjs est obsolète : il écraserait les icônes actuelles."); process.exit(1);
 import sharp from "sharp";
 import { writeFileSync } from "node:fs";
 // Logo Orbit (même dessin que src/ui/brand.tsx, agrandi)

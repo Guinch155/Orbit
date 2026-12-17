@@ -1,5 +1,8 @@
 # Changelog
 
+## V1.26.1 — Icône Windows et Linux à la taille des autres applis (17/12/2026)
+- **Icône comme les autres applis** : dans la barre des tâches, le bureau et le menu Démarrer, la planète remplit maintenant toute l'icône, sans le carré noir autour ; son bord est légèrement éclairé pour rester visible sur une barre sombre, et l'anneau est plus épais aux petites tailles.
+
 ## V1.26.0 — Fiscalité guidée, exports calqués sur les formulaires, version Mac (17/12/2026)
 - **Nouveau : version Mac** — un seul `.dmg` pour tous les Mac (Intel et Apple Silicon), macOS 11 ou plus récent. Premier lancement : clic droit → Ouvrir (voir le guide d'installation).
 - **Déclarer pas à pas sur impots.gouv.fr** (Fiscalité) : les écrans dans l'ordre (rubriques à cocher, comptes à l'étranger, annexe 2086, cases 3AN/3BN et 3CN, 5KU, signature), et à chaque case la valeur à recopier en euros entiers avec un bouton « Copier ». Chaque étape se coche.
