@@ -12,11 +12,12 @@ import { useEffect, useRef } from "react";
  * geste surtout horizontal (menu latéral) n'est pas concerné.
  */
 const PHONE = 760;
-const THRESHOLD = 76; // px de tirage (après résistance) pour déclencher
+const THRESHOLD = 62; // px de tirage (après résistance) pour déclencher (≈ 1 cm et demi de doigt)
 const MAX = 120;
 const SIZE = 36;
-/** Là où le geste ne doit jamais tirer la page. */
-const NOT_HERE = "input, textarea, select, [contenteditable], .mbars-plot, .brush, canvas, .chart, .line-chart, svg[role=img], .home-grip, .wl-grip, .modal, .drawer, .wall-edit-surface, .orbit-scene, [data-noptr]";
+/** Là où le geste ne doit jamais tirer la page : champs, et ce qui se fait glisser au doigt (curseurs,
+ *  barres par mois, zoom des courbes, poignées). Partout ailleurs — cartes, tableaux, donut… — on peut tirer. */
+const NOT_HERE = "input, textarea, select, [contenteditable], input[type=range], .mbars-plot, .brush, .chart svg, .home-grip, .wl-grip, .modal, .drawer, .wall-edit-surface, [data-noptr]";
 
 function scrollTop(): number {
   const main = document.getElementById("main");
@@ -38,7 +39,8 @@ export function usePullToRefresh(onRefresh: () => void, busy: boolean) {
     document.body.appendChild(ind);
     let g: { y0: number; x0: number; mode: "pending" | "pull"; d: number; ready: boolean } | null = null;
     let lastScroll = 0;
-    const onScroll = () => { lastScroll = performance.now(); };
+    // un rebond de quelques pixels en haut de page ne compte pas comme un défilement
+    const onScroll = () => { if (scrollTop() > 2) lastScroll = performance.now(); };
     let page: HTMLElement | null = null; // le contenu, qui suit un peu le doigt
     let frame = 0, want = 0;
     const draw = () => {
@@ -71,7 +73,7 @@ export function usePullToRefresh(onRefresh: () => void, busy: boolean) {
       g = null;
       if (window.innerWidth > PHONE || e.touches.length !== 1) return;
       // déjà en haut, et immobile (pas un élan vers le haut qui vient d'arriver en butée)
-      if (scrollTop() > 0 || performance.now() - lastScroll < 250) return;
+      if (scrollTop() > 2 || performance.now() - lastScroll < 250) return; // Android : parfois 0,4 px sous le haut
       if (document.querySelector(".backdrop, .drawer.on, .home-widget.dragging, .wall-editing")) return;
       if (e.target instanceof Element && e.target.closest(NOT_HERE)) return;
       const t = e.touches[0]!;
@@ -84,7 +86,7 @@ export function usePullToRefresh(onRefresh: () => void, busy: boolean) {
       const dy = t.clientY - g.y0, dx = t.clientX - g.x0;
       if (g.mode === "pending") {
         if (Math.abs(dy) < 8 && Math.abs(dx) < 8) return;
-        if (dy <= 0 || Math.abs(dy) < Math.abs(dx) * 1.4 || scrollTop() > 0) { g = null; return; }
+        if (dy <= 0 || Math.abs(dy) < Math.abs(dx) * 1.2 || scrollTop() > 2) { g = null; return; }
         g.mode = "pull";
         g.y0 = t.clientY - 8; // pas de saut au démarrage
         // le rond sort juste sous la barre du haut ; le contenu suit le doigt
@@ -95,7 +97,7 @@ export function usePullToRefresh(onRefresh: () => void, busy: boolean) {
       }
       // élastique : ça suit le doigt au début, puis freine de plus en plus (jamais d'arrêt sec)
       const raw = Math.max(0, t.clientY - g.y0);
-      g.d = MAX * (1 - Math.exp(-raw / 150));
+      g.d = MAX * (1 - Math.exp(-raw / 125));
       const ready = g.d >= THRESHOLD;
       if (ready !== g.ready) {
         g.ready = ready;

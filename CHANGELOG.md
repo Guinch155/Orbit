@@ -4,6 +4,7 @@
 - **Choisir une période** : en glissant sur les barres, la zone choisie s'affiche en surbrillance avec son étiquette (« sept. 2024 → févr. 2026 · 18 mois ») ; au lâcher, le graphique zoome dessus.
 - **Choisir un mois** : un appui choisit le mois (sa barre s'allume) et l'affiche sous le graphique avec son total ; les flèches ‹ › passent au mois d'avant ou d'après, « Détail › » (ou un 2e appui sur la barre) ouvre le détail. Fini les appuis à côté sur des barres fines.
 - Un doigt qui tremble de quelques pixels ne lance plus de zoom par erreur.
+- **Tirer pour synchroniser, plus facile** : tirage plus court (environ 1,5 cm), accepté partout en haut de page (cartes, tableaux, donut…) sauf sur ce qui se fait glisser au doigt (barres par mois, zoom de la courbe, curseurs) ; une page restée quelques fractions de pixel sous le haut ne bloque plus le geste.
 - **Sauvegarde en clair dans l'application** (téléphone et PC) : à côté de « Sauvegarder » (chiffrée), le bouton « En clair (.json) » enregistre une sauvegarde non chiffrée là où tu veux (Téléchargements, Drive…), via la fenêtre « Enregistrer sous » du système.
 
 ## V1.25.1 — Tokens gagnés par mois, simple et fixe ; défilement pendant une synchro (16/12/2026)
