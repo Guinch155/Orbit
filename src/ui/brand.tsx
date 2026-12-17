@@ -1,3 +1,4 @@
+import { WORDMARK_HD } from "./brand-raster";
 import { useEffect, useId, useState } from "react";
 import { tr } from "./i18n";
 /**
@@ -40,7 +41,19 @@ export function Wordmark({ height = 30 }: { height?: number }) {
   // décidé une fois pour ce logo, et noté « écrit » seulement une fois affiché (React peut dessiner deux fois)
   const [animate] = useState(() => !written && typeof matchMedia === "function" && !matchMedia("(prefers-reduced-motion: reduce)").matches);
   useEffect(() => { written = true; }, []);
+  // une fois le mot écrit : image pré-rendue en haute définition, nette à tous les zooms d'écran
+  const [hd, setHd] = useState(!animate);
+  useEffect(() => { if (!animate) return; const t = setTimeout(() => setHd(true), 2200); return () => clearTimeout(t); }, [animate]);
   const D = "1.6s";
+  if (hd) {
+    const k = height / H;
+    return (
+      <span role="img" aria-label={tr("Orbit")} style={{ display: "block", position: "relative", width: W * k, height, flex: "none" }}>
+        <img src={WORDMARK_HD} alt="" aria-hidden="true" draggable={false} decoding="async"
+          style={{ position: "absolute", left: -10 * k, top: -10 * k, width: 500 * k, height: 132 * k, maxWidth: "none", pointerEvents: "none" }} />
+      </span>
+    );
+  }
   return (
     <svg width={(height * W) / H} height={height} viewBox={`0 0 ${W} ${H}`} aria-label={tr("Orbit")} role="img" style={{ display: "block", overflow: "visible" }}>
       <defs>

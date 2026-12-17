@@ -12,7 +12,8 @@ writeFileSync(out + "128x128.png", await png(128));
 writeFileSync(out + "128x128@2x.png", await png(256));
 writeFileSync(out + "icon.png", await png(512));
 // ICO : en-tête + répertoire + images PNG embarquées (supporté depuis Vista)
-const sizes = [16, 24, 32, 48, 64, 128, 256];
+// 256 en premier : Tauri prend la première image comme icône de fenêtre et de barre des tâches (sinon 16 px étirés)
+const sizes = [256, 128, 64, 48, 32, 24, 16];
 const imgs = await Promise.all(sizes.map(png));
 const header = Buffer.alloc(6); header.writeUInt16LE(0, 0); header.writeUInt16LE(1, 2); header.writeUInt16LE(sizes.length, 4);
 let offset = 6 + 16 * sizes.length;
