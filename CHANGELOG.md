@@ -5,6 +5,7 @@
 - **Toutes les fenêtres s'ouvrent au début** : sur Android, la case « J'ai compris » en bas faisait s'ouvrir la fenêtre de bienvenue directement en bas.
 - **Tokens gagnés par mois** : plus de sélecteur de token. Chaque barre = tout ce que tu as gagné ce mois-là (valeur au cours d'aujourd'hui) ; les quantités exactes de chaque token sont dans l'infobulle et le détail (avec les plus gros versements du mois).
 - **Transactions : le choix du wallet se voit** — « Tous les wallets » est maintenant un vrai bouton (cadre, « Changer ▾ » en couleur).
+- **Wallets : de vrais titres de groupe** — bandeau teinté avec liseré coloré, nom en majuscules, nombre et total dans une pastille, plus d'espace entre les groupes : on ne les confond plus avec un wallet.
 - **Signature discrète** en bas de Réglages : conçu et développé par Guinch, licence PolyForm Noncommercial (usage personnel libre, usage commercial sur accord de l'auteur).
 
 ## V1.25.4 — Notifications : le strict important (17/12/2026)

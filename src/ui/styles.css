@@ -1845,3 +1845,14 @@ html { -webkit-tap-highlight-color: transparent; }
 .wp-change { display: inline-flex; align-items: center; gap: 4px; flex: none; margin-left: 6px; padding: 3px 9px; border-radius: 999px;
   background: var(--accent); color: var(--on-accent, #0b1020); font-size: 13px; font-weight: 600; }
 .wp-change .wp-caret { color: inherit !important; font-size: 11px; }
+
+/* Wallets : les titres de groupe se voient comme des titres (bandeau teinté, liseré coloré,
+   majuscules, plus d'air au-dessus) — impossible de les confondre avec un wallet */
+.wl-group + .wl-group { margin-top: 26px; }
+.wl-group-head { padding: 10px 12px !important; margin-bottom: 4px; border: 0 !important; border-radius: 10px;
+  border-left: 4px solid var(--accent) !important;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 16%, var(--surface)), color-mix(in srgb, var(--accent) 4%, var(--surface))); }
+.wl-group-head strong { font-size: 14px !important; font-weight: 800 !important; text-transform: uppercase; letter-spacing: .08em !important; }
+.wl-group-head strong + * , .wl-group-head .faint, .wl-group-head .muted { font-size: 13px; }
+.wl-group:first-child .wl-group-head { padding-top: 10px !important; }
+.wl-group-head > .faint { padding: 2px 9px; border-radius: 999px; background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--muted); font-variant-numeric: tabular-nums; }
