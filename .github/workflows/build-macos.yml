@@ -1,0 +1,67 @@
+# Fabrique la version Mac d'Orbit sur les serveurs de GitHub :
+# - .dmg universel : un seul fichier pour les Mac Intel et Apple Silicon (M1, M2, M3…).
+# L'application n'est pas signée par un compte développeur Apple (signature « ad hoc ») :
+# au premier lancement, clic droit → Ouvrir (voir GUIDE-INSTALLATION.md).
+# Déclenchement à la main (onglet « Actions » → « Version Mac » → « Run workflow »).
+name: Version Mac
+
+on:
+  workflow_dispatch:
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Dépendances
+        run: if [ -f package-lock.json ]; then npm ci; else npm install; fi
+
+      - name: Vérification du code et tests du moteur financier
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Construction (.dmg universel)
+        run: npm run app:build -- --target universal-apple-darwin --bundles app,dmg --config '{"bundle":{"macOS":{"signingIdentity":"-","minimumSystemVersion":"11.0"}}}'
+
+      - name: Rassembler les fichiers
+        run: |
+          mkdir livraison
+          cp src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg livraison/
+          (cd livraison && shasum -a 256 * > SHA256-mac.txt)
+          cat livraison/SHA256-mac.txt
+
+      - name: Publier dans les Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(node -p "require('./package.json').version")
+          TAG="v$V"
+          awk -v v="## V$V " 'index($0, v) == 1 { on = 1; next } on && /^## V/ { exit } on' CHANGELOG.md > notes.md
+          printf '\n---\n**Installer** : Windows → `Orbit_%s_x64-setup.exe` · Android → `Orbit-….apk` · Linux → `.AppImage` ou `.deb` · Mac → `Orbit_…_universal.dmg`. Mise à jour : installe par-dessus, tes données restent. Guide : [GUIDE-INSTALLATION.md](https://github.com/Guinch155/Orbit/blob/main/GUIDE-INSTALLATION.md)\n' "$V" >> notes.md
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Orbit V$V" --notes-file notes.md --target "${GITHUB_SHA}" || true
+          gh release edit "$TAG" --notes-file notes.md || true
+          gh release upload "$TAG" livraison/* --clobber
+
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: Orbit-Mac
+          path: livraison/*
+          if-no-files-found: error
+          retention-days: 10

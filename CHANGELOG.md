@@ -1,6 +1,7 @@
 # Changelog
 
-## V1.26.0 — Fiscalité guidée, exports calqués sur les formulaires (17/12/2026)
+## V1.26.0 — Fiscalité guidée, exports calqués sur les formulaires, version Mac (17/12/2026)
+- **Nouveau : version Mac** — un seul `.dmg` pour tous les Mac (Intel et Apple Silicon), macOS 11 ou plus récent. Premier lancement : clic droit → Ouvrir (voir le guide d'installation).
 - **Déclarer pas à pas sur impots.gouv.fr** (Fiscalité) : les écrans dans l'ordre (rubriques à cocher, comptes à l'étranger, annexe 2086, cases 3AN/3BN et 3CN, 5KU, signature), et à chaque case la valeur à recopier en euros entiers avec un bouton « Copier ». Chaque étape se coche.
 - **3916-bis pré-rempli** : pour chaque plateforme, la société qui tient le compte, son adresse et son pays (registre européen, novembre 2026) — OKX, Coinbase, Kraken, Bitpanda, Crypto.com, Bybit, KuCoin… Binance (enregistrement français retiré en juillet 2026) et SwissBorg (passé à une société française) sont marqués « à vérifier » avec l'explication, jamais inventés. Ledger et tes wallets en auto-garde ne se déclarent pas.
 - **Corriger en un appui** : dans « Avant de déclarer », chaque transaction à vérifier s'affiche avec des réponses toutes prêtes (retour de mes propres fonds à 0 €, reward, cadeau/airdrop, vers un de mes wallets, don…) ; « Achat » ou « Vente » ouvre la fiche pour le prix.

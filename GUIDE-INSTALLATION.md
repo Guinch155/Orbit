@@ -35,6 +35,14 @@ Deux formats, au choix :
 
 **Mise à jour** : AppImage → remplace simplement l'ancien fichier par le nouveau ; .deb → installe le nouveau paquet par-dessus. Tes données sont conservées (dans `~/.local/share/app.portfoliox.desktop`).
 
+## Mac
+Un seul fichier pour tous les Mac (Intel et Apple Silicon M1, M2, M3…), macOS 11 Big Sur ou plus récent : `Orbit_…_universal.dmg`.
+1. ouvre le `.dmg` et glisse **Orbit** dans le dossier **Applications** ;
+2. premier lancement : Orbit n'est pas signé par un compte développeur Apple, macOS affiche « développeur non identifié ». Fais **clic droit sur Orbit → Ouvrir → Ouvrir**, ou va dans **Réglages Système → Confidentialité et sécurité** → **Ouvrir quand même**. Une seule fois : ensuite il s'ouvre normalement.
+   Si macOS dit que l'application « est endommagée », ouvre le Terminal et tape `xattr -cr /Applications/Orbit.app`, puis relance.
+
+**Mise à jour** : glisse la nouvelle version dans Applications en remplaçant l'ancienne. Tes données sont conservées (dans `~/Library/Application Support/app.portfoliox.desktop`).
+
 ## Navigateur (sans installation)
 Télécharge `Orbit.html` et ouvre-le dans Chrome, Edge ou Firefox. Les données restent dans ce navigateur : fais des sauvegardes régulières (**Réglages → Tes données → Sauvegarder**).
 
