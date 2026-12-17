@@ -163,7 +163,9 @@ export function useAlerts() {
     await safe(async () => {
     for (const w of await app.repos.wallets.all()) {
       const st = await app.syncStatus(w.id);
-      if (st && !st.ok) out.push({ id: `sync:${w.id}:${st.at}`, level: "warn", text: tr("{0} : dernière synchro en échec — {1}", w.name, st.message), pages: ["dashboard"], link: { label: "Voir", to: "wallets" } });
+      // seulement un vrai problème : un arrêt (à ta demande, ou une lecture trop longue reprise à la
+      // synchro suivante) n'est pas un échec à signaler
+      if (st && !st.ok && !/arrêt|aborted|abort/i.test(st.message ?? "")) out.push({ id: `sync:${w.id}:${st.at}`, level: "warn", text: tr("{0} : dernière synchro en échec — {1}", w.name, st.message), pages: ["dashboard"], link: { label: "Voir", to: "wallets" } });
     }
     });
     void navigate;

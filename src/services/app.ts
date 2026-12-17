@@ -2666,6 +2666,8 @@ export class PortfolioApp {
       this.changed();
       return r;
     } catch (e) {
+      // arrêt voulu (bouton « Arrêter ») : pas un échec — l'état d'avant est gardé, aucune notification
+      if (signal?.aborted && this.stoppedByUser(walletId)) throw new Error("Arrêtée à ta demande");
       const message = explainNetworkError(e);
       await this.repos.settings.set(`sync_status:${walletId}`, JSON.stringify({ at, ok: false, message } satisfies SyncStatus));
       this.changed(); // l'échec doit apparaître tout de suite (carte du wallet, alertes)
@@ -2981,8 +2983,14 @@ export class PortfolioApp {
   private queueOpen = false;
 
   /** Arrête toute la synchro : les wallets en cours s'interrompent, ceux en attente ne partent pas. */
+  /** wallets arrêtés À TA DEMANDE pendant la synchro en cours : jamais comptés comme des échecs */
+  private userStopped = new Set<string>();
+  private userStoppedAll = false;
+  private stoppedByUser(walletId: string): boolean { return this.userStoppedAll || this.userStopped.has(walletId); }
+
   stopSync(): void {
     if (!this.progress.running) return;
+    this.userStoppedAll = true;
     this.syncQueue = [];
     this.syncAbort?.abort();
     for (const c of this.walletAbort.values()) c.abort();
@@ -2991,6 +2999,7 @@ export class PortfolioApp {
 
   /** Arrête un seul wallet (ex. dYdX bloqué) : les autres continuent. */
   stopWalletSync(walletId: string): void {
+    this.userStopped.add(walletId);
     this.syncQueue = this.syncQueue.filter((x) => x !== walletId);
     this.walletAbort.get(walletId)?.abort();
     const w = this.progress.wallets.find((x) => x.id === walletId);
@@ -3112,6 +3121,8 @@ export class PortfolioApp {
   }
   private async syncAllInner(onProgress?: (m: string) => void, signal?: AbortSignal, onlyIds?: string[], archiveOnly = false) {
     if (this.progress.running) return [];
+    this.userStopped.clear();
+    this.userStoppedAll = false;
     // la barre de progression apparaît TOUT DE SUITE (avant : rien pendant les vérifications ci-dessous)
     this.emitProgress({ running: true, origin: this.syncOrigin, wallets: [{ id: "__prep", name: "Préparation", status: "running", step: "Préparation de la synchro…" }] });
     await this.retireDeadChains();
@@ -3205,6 +3216,12 @@ export class PortfolioApp {
           this.setWalletProgress(w.id, { status: "done", step: "Terminé", message: msg });
           results.push({ wallet: w.name, ok: true, message: msg });
         } catch (e) {
+          if (this.stoppedByUser(w.id) && !tooLong) {
+            // arrêtée à ta demande : rien d'enregistré comme échec, la reprise se fera au même point
+            this.setWalletProgress(w.id, { status: "error", step: "Arrêtée", message: "Arrêtée à ta demande" });
+            results.push({ wallet: w.name, ok: false, message: "Arrêtée à ta demande" });
+            return;
+          }
           // Un wallet en échec ne bloque pas les autres.
           this.setWalletProgress(w.id, { status: "error", step: "Échec", message: `${(e as Error).message} · ${took()}` });
           await this.repos.settings.set(`sync_ms:${w.id}`, String(Date.now() - t0));

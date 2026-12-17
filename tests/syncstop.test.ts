@@ -23,13 +23,16 @@ describe("Synchro : arrêt global, arrêt d'un wallet, wallet par wallet pendant
     app.stopWalletSync(a.id);
     await tick();
     assert.equal(app.progress.wallets.find((w) => w.id === a.id)?.status, "error");
-    assert.match(app.progress.wallets.find((w) => w.id === a.id)?.message ?? "", /Arrêté à ta demande/);
+    assert.match(app.progress.wallets.find((w) => w.id === a.id)?.message ?? "", /Arrêtée? à ta demande/);
     assert.equal(app.progress.wallets.find((w) => w.id === b.id)?.status, "running", "l'autre wallet continue");
     app.stopSync();
     const res = await Promise.race([run, tick(3000).then(() => "bloqué")]);
     assert.notEqual(res, "bloqué", "la synchro s'arrête vraiment");
     assert.equal(app.isSyncing(), false);
     assert.ok((res as { message: string }[]).every((r) => /arrêt/i.test(r.message)));
+    // arrêt voulu : aucun « échec » enregistré, donc aucune notification
+    await tick(100);
+    for (const w of [a, b]) { const st = await app.syncStatus(w.id); assert.ok(!st || st.ok !== false, `pas d'échec enregistré pour ${w.name} (${st?.message})`); }
   });
 
   test("synchroniser un wallet PENDANT la synchro globale : il passe en tête de file", async () => {

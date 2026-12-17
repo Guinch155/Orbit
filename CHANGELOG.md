@@ -3,6 +3,7 @@
 ## V1.25.3 — Notifications plus claires (17/12/2026)
 - **« Tout effacer »** en haut du panneau des notifications : ferme toutes les notifications ET vide les messages récents d'un coup (avant, « Effacer » ne vidait que les messages récents, et chaque notification se fermait une par une).
 - **Croix de fermeture plus grandes** (40 px, faciles au doigt), à droite de chaque notification, et une croix pour fermer le panneau.
+- **Arrêter la synchro n'est plus un échec** : les wallets interrompus par « Arrêter » ne sont plus notés « en échec » ni signalés dans la cloche ; seuls les vrais problèmes (serveur injoignable, erreur de lecture) le sont.
 - **Le panneau se détache du fond** : voile sombre derrière, fond plus clair, liseré, ombre ; les notifications sont des cartes. Les messages en bas de l'écran ont un liseré coloré (rouge pour une erreur) : plus de confusion avec une carte de la page.
 
 ## V1.25.2 — Graphique par mois facile au doigt (17/12/2026)
