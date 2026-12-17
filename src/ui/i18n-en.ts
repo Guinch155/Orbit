@@ -2140,4 +2140,7 @@ export const EN: Record<string, string> = {
   "Mois précédent": "Previous month",
   "Mois suivant": "Next month",
   "Détail ›": "Details ›",
+  "En clair (.json)": "Unencrypted (.json)",
+  "Fichier .json non chiffré, enregistré où tu veux. Garde-le en lieu sûr : il contient tes adresses et tes montants.": "Unencrypted .json file, saved wherever you choose. Keep it somewhere safe: it contains your addresses and amounts.",
+  "Sauvegarde en clair (non chiffrée) ?\n\nTu choisis où l'enregistrer. Garde-la en lieu sûr : quiconque l'ouvre voit tes adresses et tes montants.": "Unencrypted backup?\n\nYou choose where to save it. Keep it somewhere safe: anyone who opens it sees your addresses and amounts.",
 };

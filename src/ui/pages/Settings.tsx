@@ -139,6 +139,16 @@ export function Settings() {
                 finally { setBusy(null); s.reload(); }
               }}>{tr("Sauvegarder")}</button>
               <RestoreButton confirmFirst />
+              {IN_APP && (
+                // application (téléphone, PC) : aussi une sauvegarde NON chiffrée, enregistrée où tu
+                // veux (fenêtre « Enregistrer sous » du système : Téléchargements, Drive…)
+                <button className="btn" title={tr("Fichier .json non chiffré, enregistré où tu veux. Garde-le en lieu sûr : il contient tes adresses et tes montants.")} onClick={async () => {
+                  if (!confirm(tr("Sauvegarde en clair (non chiffrée) ?\n\nTu choisis où l'enregistrer. Garde-la en lieu sûr : quiconque l'ouvre voit tes adresses et tes montants."))) return;
+                  try { const m = await saveBackup(app, "json"); if (m) toast(m); }
+                  catch (e) { toast(e instanceof Error ? e.message : String(e), true); }
+                  finally { s.reload(); }
+                }}>{tr("En clair (.json)")}</button>
+              )}
             </div>
             <AutoBackupPanel onDone={() => s.reload()} />
             <p className="faint" style={{ fontSize: 12, margin: "10px 0 0" }}>{tr("Version ")}{versionLabel()}{s.data.last_restore_at ? tr(" · dernière restauration {0}", relative(s.data.last_restore_at)) : ""}

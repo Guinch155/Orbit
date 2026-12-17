@@ -94,6 +94,7 @@ export async function saveBackup(app: PortfolioApp, kind: "dossier" | "zip" | "h
     // l'installeur), enregistré où tu veux par la fenêtre « Enregistrer sous » du système
     // (une WebView Android ne sait pas « télécharger » un fichier généré).
     if (!(await saveFile(new Blob([json], { type: "application/json" }), data))) return null; // annulé
+    await app.setSetting("last_backup_at", new Date().toISOString());
     return tr("Sauvegarde enregistrée : {0}. Pour la reprendre : Réglages → Restaurer (ou glisse le fichier dans la fenêtre sur PC).", data);
   }
   let msg: string;
