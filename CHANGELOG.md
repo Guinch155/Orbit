@@ -1,5 +1,15 @@
 # Changelog
 
+## V1.26.0 — Fiscalité guidée, exports calqués sur les formulaires (17/12/2026)
+- **Déclarer pas à pas sur impots.gouv.fr** (Fiscalité) : les écrans dans l'ordre (rubriques à cocher, comptes à l'étranger, annexe 2086, cases 3AN/3BN et 3CN, 5KU, signature), et à chaque case la valeur à recopier en euros entiers avec un bouton « Copier ». Chaque étape se coche.
+- **3916-bis pré-rempli** : pour chaque plateforme, la société qui tient le compte, son adresse et son pays (registre européen, novembre 2026) — OKX, Coinbase, Kraken, Bitpanda, Crypto.com, Bybit, KuCoin… Binance (enregistrement français retiré en juillet 2026) et SwissBorg (passé à une société française) sont marqués « à vérifier » avec l'explication, jamais inventés. Ledger et tes wallets en auto-garde ne se déclarent pas.
+- **Corriger en un appui** : dans « Avant de déclarer », chaque transaction à vérifier s'affiche avec des réponses toutes prêtes (retour de mes propres fonds à 0 €, reward, cadeau/airdrop, vers un de mes wallets, don…) ; « Achat » ou « Vente » ouvre la fiche pour le prix.
+- **Et si je vendais ?** : simulateur d'une vente contre des euros aujourd'hui — plus-value (méthode du portefeuille global), impôt en plus à la flat tax ou au barème. Rien n'est enregistré.
+- **Exports calqués sur les formulaires** : l'annexe 2086 (CSV et PDF) a maintenant la même forme que sur impots.gouv — une ligne par case de 211 à 224, une colonne par cession, en euros entiers, puis le report en 3AN ou 3BN. Le CSV des comptes 3916-bis suit l'ordre de l'écran officiel (nature, titulaire, organisme, adresse, pays, URL, numéro, dates, usage).
+- **Rapport PDF** : la page « Comment c'est calculé » détaille maintenant la méthode (art. 150 VH bis, formule, valeur du portefeuille, sources des prix, taux), à joindre en cas de contrôle.
+- **Nouveau logo** : une planète sombre qui se fond dans la nuit, cerclée d'un anneau néon (cyan → violet → rose → or) dont la lumière se reflète sur elle. À côté, « Orbit » en calligraphie moderne (pleins et déliés), écrit par une étoile filante à l'ouverture de l'appli (une fois, et pas si le système demande moins d'animations). Nouvelles icônes Windows, Android et d'onglet.
+- **Ouvrir une page l'affiche depuis le haut** : cliquer sur un token (ou tout autre lien) ne t'amène plus au milieu de la page suivante ; le bouton retour garde ta position.
+
 ## V1.25.5 — Bienvenue à jour, signature (17/12/2026)
 - **Fenêtre de bienvenue** mise à jour (plus de « poignée » : on tire la page vers le bas tout en haut ; sauvegarde chiffrée ou en clair ; la cloche) et resserrée : elle tient sur un seul écran de téléphone.
 - **Toutes les fenêtres s'ouvrent au début** : sur Android, la case « J'ai compris » en bas faisait s'ouvrir la fenêtre de bienvenue directement en bas.

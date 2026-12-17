@@ -1,34 +1,15 @@
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
 import { tr } from "./i18n";
 /**
  * IDENTITÉ « ORBIT »
- * Logo : une planète (dégradé violet → cyan) et son orbite avec un satellite —
- * tous tes wallets, sur toutes les blockchains, qui gravitent autour d'une seule vue.
+ * Logo : une planète sombre qui se fond dans la nuit, cerclée d'un anneau néon (cyan → violet →
+ * rose → or) dont la lumière se reflète sur elle — tous tes wallets gravitent autour d'une seule vue.
  * Fond : constellation de nœuds reliés (réseau de blockchains), grandes orbites
  * et halos, très discrets pour ne jamais gêner la lecture.
  */
 export const APP_NAME = "Orbit";
 
-export const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-<defs>
-<radialGradient id="obg" cx="0.5" cy="0.45" r="0.75"><stop offset="0" stop-color="#2a1458"/><stop offset="0.55" stop-color="#120a2e"/><stop offset="1" stop-color="#05040f"/></radialGradient>
-<linearGradient id="odisk" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff8a3d"/><stop offset="0.35" stop-color="#ff3d9a"/><stop offset="0.7" stop-color="#8a5cff"/><stop offset="1" stop-color="#3fd6ff"/></linearGradient>
-<filter id="oglow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2"/></filter>
-</defs>
-<rect width="64" height="64" rx="15" fill="url(#obg)"/>
-<circle cx="12" cy="50" r="0.7" fill="#fff" opacity="0.7"/><circle cx="52" cy="12" r="0.6" fill="#fff" opacity="0.6"/><circle cx="46" cy="54" r="0.5" fill="#fff" opacity="0.5"/>
-<g transform="rotate(-20 32 33)">
-<ellipse cx="32" cy="33" rx="24" ry="7.5" fill="none" stroke="url(#odisk)" stroke-width="5" opacity="0.55" filter="url(#oglow)"/>
-<path d="M8 33a24 7.5 0 0 1 48 0" fill="none" stroke="url(#odisk)" stroke-width="2.6" opacity="0.7"/>
-</g>
-<path d="M21.5 30a10.5 10.5 0 0 1 21 0" fill="none" stroke="#ffd2a8" stroke-width="1.6" opacity="0.85" filter="url(#oglow)"/>
-<circle cx="32" cy="33" r="10" fill="#020107"/>
-<circle cx="32" cy="33" r="10.6" fill="none" stroke="#ffe3c4" stroke-width="0.9" opacity="0.9"/>
-<g transform="rotate(-20 32 33)">
-<path d="M56 33a24 7.5 0 0 1 -48 0" fill="none" stroke="url(#odisk)" stroke-width="2.8"/>
-</g>
-<path d="M51 13.5l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1z" fill="#fff"/>
-</svg>`;
+export const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" ><defs>  <linearGradient id="ring" x1="60" y1="350" x2="455" y2="175" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#5ff7ff"/><stop offset="0.22" stop-color="#62c8ff"/><stop offset="0.38" stop-color="#7b7cff"/><stop offset="0.55" stop-color="#d35cff"/><stop offset="0.7" stop-color="#ff6fc4"/><stop offset="0.85" stop-color="#ff9f7a"/><stop offset="1" stop-color="#ffe27a"/></linearGradient>  <radialGradient id="body" cx="0.74" cy="0.26" r="0.9">    <stop offset="0" stop-color="#2b2a1e"/><stop offset=".32" stop-color="#0c0c09"/><stop offset=".58" stop-color="#020202"/><stop offset="1" stop-color="#000"/>  </radialGradient>  <radialGradient id="rim" cx="0.80" cy="0.18" r="0.55"><stop offset="0" stop-color="#ffd9a0" stop-opacity=".10"/><stop offset="1" stop-color="#ffd9a0" stop-opacity="0"/></radialGradient>  <clipPath id="planet"><circle cx="256" cy="262" r="150"/></clipPath>  <filter id="glow" x="-20%" y="-60%" width="140%" height="220%">    <feGaussianBlur stdDeviation="6" result="b1"/><feGaussianBlur in="SourceGraphic" stdDeviation="2" result="b2"/>    <feMerge><feMergeNode in="b1"/><feMergeNode in="b2"/><feMergeNode in="SourceGraphic"/></feMerge>  </filter>  <filter id="refl" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="34"/></filter></defs><rect  rx="112" fill="#000"/><path d="M 444.7 181.9 A 205 64 -23 0 0 67.3 342.1" fill="none" stroke="url(#ring)" stroke-width="21" stroke-linecap="round" filter="url(#glow)"/><circle cx="256" cy="262" r="150" fill="url(#body)"/><g clip-path="url(#planet)">  <circle cx="256" cy="262" r="150" fill="url(#rim)"/>  <!-- reflet du néon sur la planète : l'anneau lui-même, très flouté -->  <path d="M 67.3 342.1 A 205 64 -23 0 0 444.7 181.9" fill="none" stroke="url(#ring)" stroke-width="80" filter="url(#refl)" opacity=".6"/></g><path d="M 67.3 342.1 A 205 64 -23 0 0 444.7 181.9" fill="none" stroke="url(#ring)" stroke-width="21" stroke-linecap="round" filter="url(#glow)"/></svg>`;
 
 export const LOGO_DATA_URI = `data:image/svg+xml;utf8,${encodeURIComponent(LOGO_SVG)}`;
 
@@ -36,58 +17,79 @@ export function Logo({ size = 30 }: { size?: number }) {
   return <img src={LOGO_DATA_URI} width={size} height={size} alt="" aria-hidden="true" style={{ display: "block", borderRadius: size * 0.25, flex: "none" }} />;
 }
 
+/** Le mot « Orbit », écrit d'un seul trait par l'étoile filante (tracé à la main), puis sa traînée. */
+const WORD = "M 66 26 C 40 22, 22 48, 27 70 C 32 92, 64 96, 80 78 C 95 60, 90 30, 68 25 C 60 23, 55 29, 60 33 C 70 40, 88 40, 98 58 "
+  + "C 100 56, 103 53, 105 55 C 107 58, 110 58, 114 55 C 112 66, 110 78, 111 86 C 113 80, 121 74, 129 72 "
+  + "C 137 60, 150 30, 146 20 C 142 12, 132 22, 134 40 C 136 60, 136 76, 138 86 C 140 72, 156 62, 160 72 C 164 84, 150 90, 142 86 C 150 84, 160 70, 170 66 "
+  + "C 172 64, 174 60, 176 58 C 174 70, 172 82, 178 86 C 184 88, 190 78, 194 70 "
+  + "C 198 58, 202 42, 204 34 C 200 52, 198 76, 204 86 C 210 92, 224 82, 236 64 C 250 44, 272 28, 302 12";
+const RING_FRONT = "M 67.3 342.1 A 205 64 -23 0 0 444.7 181.9";
+const RING_BACK = "M 444.7 181.9 A 205 64 -23 0 0 67.3 342.1";
+/** l'étoile n'écrit le mot qu'une fois par lancement (pas à chaque ouverture du menu) */
+let written = false;
+
 /**
- * Lettrage « Orbit » en calligraphie, traversé par une ÉTOILE FILANTE : la traînée part du
- * bas à gauche, souligne le mot et file vers une étoile brillante en haut à droite.
- * Écriture manuscrite système (Segoe Script sous Windows, repli sur les cursives
- * disponibles) ; dégradé aux couleurs du logo, contour sombre, léger relief.
+ * Logo « Orbit » : la planète sombre à l'anneau néon (qui se fond dans le noir, reflet de l'anneau
+ * sur la planète), et le mot écrit en calligraphie fine par une étoile filante dont la traînée
+ * repart vers le haut. À l'ouverture de l'appli, l'étoile trace le mot (1,6 s), une seule fois ;
+ * rien ne bouge si le système demande de réduire les animations.
  */
 export function Wordmark({ height = 30 }: { height?: number }) {
   const u = useId().replace(/:/g, "");
-  const W = 236, H = 96;
-  const font = "\"Segoe Script\", \"Brush Script MT\", \"Lucida Handwriting\", \"Ink Free\", \"Dancing Script\", cursive";
-  const word = (props: Record<string, unknown>) => (
-    <text x="14" y="62" fontFamily={font} fontWeight={700} fontStyle="italic" fontSize="52" letterSpacing="0.5" {...props}>{tr("Orbit")}</text>
-  );
-  const TAIL = "M4 82 C 70 92, 150 78, 214 20";
+  const W = 450, H = 112;
+  // décidé une fois pour ce logo, et noté « écrit » seulement une fois affiché (React peut dessiner deux fois)
+  const [animate] = useState(() => !written && typeof matchMedia === "function" && !matchMedia("(prefers-reduced-motion: reduce)").matches);
+  useEffect(() => { written = true; }, []);
+  const D = "1.6s";
   return (
     <svg width={(height * W) / H} height={height} viewBox={`0 0 ${W} ${H}`} aria-label={tr("Orbit")} role="img" style={{ display: "block", overflow: "visible" }}>
       <defs>
-        <linearGradient id={`gf${u}`} x1="0" y1="18" x2="0" y2="70" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#fff0dc" />
-          <stop offset="0.3" stopColor="#ffb066" />
-          <stop offset="0.62" stopColor="#ff4da0" />
-          <stop offset="1" stopColor="#8a5cff" />
+        <linearGradient id={`r${u}`} x1="60" y1="350" x2="455" y2="175" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#5ff7ff" /><stop offset=".22" stopColor="#62c8ff" /><stop offset=".38" stopColor="#7b7cff" /><stop offset=".55" stopColor="#d35cff" />
+          <stop offset=".7" stopColor="#ff6fc4" /><stop offset=".85" stopColor="#ff9f7a" /><stop offset="1" stopColor="#ffe27a" />
         </linearGradient>
-        <linearGradient id={`gt${u}`} x1="4" y1="82" x2="214" y2="20" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#8a5cff" stopOpacity="0" />
-          <stop offset="0.45" stopColor="#ff4da0" stopOpacity="0.75" />
-          <stop offset="0.85" stopColor="#ffd2a8" />
-          <stop offset="1" stopColor="#ffffff" />
-        </linearGradient>
-        <radialGradient id={`gg${u}`}>
-          <stop offset="0" stopColor="#ffffff" />
-          <stop offset="0.35" stopColor="#ffe9c9" stopOpacity="0.75" />
-          <stop offset="1" stopColor="#ff8a3d" stopOpacity="0" />
+        <radialGradient id={`b${u}`} cx="0.74" cy="0.26" r="0.9">
+          <stop offset="0" stopColor="#2b2a1e" /><stop offset=".32" stopColor="#0c0c09" /><stop offset=".58" stopColor="#020202" /><stop offset="1" stopColor="#000" />
         </radialGradient>
+        <clipPath id={`c${u}`}><circle cx="256" cy="262" r="150" /></clipPath>
+        <filter id={`g${u}`} x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="6" result="a" /><feGaussianBlur in="SourceGraphic" stdDeviation="2" result="b" /><feMerge><feMergeNode in="a" /><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+        <filter id={`f${u}`} x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="34" /></filter>
+        <linearGradient id={`w${u}`} x1="20" y1="90" x2="302" y2="12" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#7fe9ff" /><stop offset=".35" stopColor="#d79bff" /><stop offset=".65" stopColor="#ff8fd0" /><stop offset=".9" stopColor="#ffe0b0" /><stop offset="1" stopColor="#ffffff" />
+        </linearGradient>
+        <filter id={`s${u}`} x="-10%" y="-40%" width="120%" height="180%"><feGaussianBlur stdDeviation="1.6" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
       </defs>
-      {/* traînée de l'étoile filante : large et diffuse, puis fine et vive */}
-      <path d={TAIL} fill="none" stroke={`url(#gt${u})`} strokeWidth="9" strokeLinecap="round" opacity="0.28" />
-      <path d={TAIL} fill="none" stroke={`url(#gt${u})`} strokeWidth="4.5" strokeLinecap="round" opacity="0.6" />
-      <path d={TAIL} fill="none" stroke={`url(#gt${u})`} strokeWidth="1.8" strokeLinecap="round" />
-      {/* le mot : relief, contour, remplissage, reflet */}
-      <g transform="translate(3 3)">{word({ fill: "#2a1458" })}</g>
-      {word({ fill: "none", stroke: "#0b0618", strokeWidth: 4.5, strokeLinejoin: "round" })}
-      {word({ fill: `url(#gf${u})` })}
-      {word({ fill: "none", stroke: "#fff", strokeWidth: 0.7, opacity: 0.5 })}
-      {/* tête de l'étoile filante */}
-      <circle cx="214" cy="20" r="17" fill={`url(#gg${u})`} />
-      <path d="M214 3 l3.2 13.8 13.8 3.2 -13.8 3.2 -3.2 13.8 -3.2 -13.8 -13.8 -3.2 13.8 -3.2z" fill="#fff" />
-      {/* poussières d'étoile le long de la traînée */}
-      <path d="M176 44l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1z" fill="#ffe9c9" />
-      <path d="M132 70l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" fill="#ffd2f0" opacity="0.9" />
-      <circle cx="96" cy="84" r="1.3" fill="#fff" opacity="0.8" />
-      <circle cx="198" cy="34" r="1.2" fill="#fff" />
+      {/* la planète (512 → 112) */}
+      <g transform="translate(-4 -6) scale(0.235)">
+        <path d={RING_BACK} fill="none" stroke={`url(#r${u})`} strokeWidth="21" strokeLinecap="round" filter={`url(#g${u})`} />
+        <circle cx="256" cy="262" r="150" fill={`url(#b${u})`} />
+        <g clipPath={`url(#c${u})`}><path d={RING_FRONT} fill="none" stroke={`url(#r${u})`} strokeWidth="80" filter={`url(#f${u})`} opacity=".6" /></g>
+        <path d={RING_FRONT} fill="none" stroke={`url(#r${u})`} strokeWidth="21" strokeLinecap="round" filter={`url(#g${u})`} />
+      </g>
+      {/* le mot, écrit par l'étoile filante — calligraphie à la plume pointue : le même trait fin, répété
+          avec un léger décalage horizontal, donne des pleins épais (descentes) et des déliés fins (liaisons) */}
+      <defs>
+        <path id={`p${u}`} d={WORD} pathLength={1} fill="none" stroke={`url(#w${u})`} strokeWidth="0.9" strokeLinecap="round" strokeLinejoin="round"
+          strokeDasharray={animate ? "1 1" : undefined} strokeDashoffset={animate ? 1 : undefined}>
+          {animate && <animate attributeName="stroke-dashoffset" from="1" to="0" dur={D} fill="freeze" calcMode="spline" keyTimes="0;1" keySplines="0.45 0 0.25 1" />}
+        </path>
+      </defs>
+      <g transform="translate(126 0) skewX(-14) translate(14 0)" filter={`url(#s${u})`}>
+        {[0, 0.38, 0.76, 1.14, 1.52, 1.9, 2.28, 2.66, 3.04].map((dx) => <use key={dx} href={`#p${u}`} x={dx} />)}
+        <path d="M 190 52 C 200 49, 212 47, 222 47" fill="none" stroke={`url(#w${u})`} strokeWidth="1.1" strokeLinecap="round" opacity={animate ? 0 : 1}>
+          {animate && <animate attributeName="opacity" from="0" to="1" begin="1.1s" dur="0.3s" fill="freeze" />}
+        </path>
+        <circle cx="180" cy="46" r="2.2" fill="#fff" opacity={animate ? 0 : 1}>
+          {animate && <animate attributeName="opacity" from="0" to="1" begin="0.95s" dur="0.25s" fill="freeze" />}
+        </circle>
+        {/* tête de l'étoile : elle parcourt le mot, puis brille au bout de sa traînée */}
+        <g transform={animate ? undefined : "translate(302 12)"}>
+          {animate && <animateMotion dur={D} fill="freeze" path={WORD} calcMode="spline" keyPoints="0;1" keyTimes="0;1" keySplines="0.45 0 0.25 1" />}
+          <circle r="7" fill="#fff" opacity=".18" />
+          <path d="M0 -10 L1.5 -1.5 L10 0 L1.5 1.5 L0 10 L-1.5 1.5 L-10 0 L-1.5 -1.5 Z" fill="#fff" />
+          <circle r="2.6" fill="#fff" />
+        </g>
+      </g>
     </svg>
   );
 }

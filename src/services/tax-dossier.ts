@@ -7,6 +7,7 @@ import { explorerTxUrl } from "./explorers";
 import { makeZip, type ZipEntry } from "./zip";
 import { yearBounds, yearEnd } from "../core/dates";
 import { ratesFor } from "../core/tax/france";
+import { platform3916, PLATFORMS_3916_CHECKED } from "../core/tax/platforms";
 import { PdfDoc } from "./pdf";
 
 /**
@@ -99,7 +100,17 @@ function taxPdf(x: Gathered): Uint8Array {
     doc.p(`${n}. Déclaration complémentaire (2042-C-PRO), revenus non commerciaux non professionnels, case 5KU (régime micro-BNC) : ${eur(report.income.value)} — la valeur de tes rewards le jour de leur réception. L'administration applique elle-même l'abattement de 34 %.`, { indent: 6 });
     n++;
   }
-  doc.p(report.exchanges.length ? `${n}. Formulaire 3916-bis : un par compte — ${report.exchanges.map((e) => e.name).join(", ")}. Indique le nom et l'adresse de la plateforme, et ton identifiant de compte.` : "Formulaire 3916-bis : aucun compte à déclarer.", { indent: 6 });
+  if (report.exchanges.length) {
+    doc.p(`${n}. Formulaire 3916-bis : un par compte, même sans vente, même clos dans l'année (et case 8UU). Ce qui compte est la société nommée dans tes conditions générales :`, { indent: 6 });
+    for (const e of report.exchanges) {
+      const p = platform3916(e.name);
+      const what = !p ? "plateforme non répertoriée : société et adresse dans ses mentions légales"
+        : p.declare === "no" ? `${p.entity} (${p.country}) : société française, pas de 3916-bis`
+        : `${p.entity ?? "société selon tes conditions générales"}${p.address ? `, ${p.address}` : ""}${p.country ? `, ${p.country}` : ""} — ${p.url}${p.declare === "doubt" ? ". À vérifier : " + (p.note ?? "") : ""}`;
+      doc.p(`• ${e.name} : ${what}`, { indent: 10 });
+    }
+    doc.p(`Sociétés et adresses : ${PLATFORMS_3916_CHECKED}. Ajoute ton identifiant (ou l'e-mail) de chaque compte.`, { indent: 10 });
+  } else doc.p("Formulaire 3916-bis : aucun compte à déclarer.", { indent: 6 });
   if (report.derivatives.events) doc.p("Produits dérivés (contrats perpétuels) : leur déclaration dépend de ta situation. Montre la page « Ton trading » à un professionnel.", { indent: 6 });
 
   // ── Ventes imposables ──
@@ -111,6 +122,33 @@ function taxPdf(x: Gathered): Uint8Array {
       { totalRow: ["Total", "", "", "", eur(report.net)] },
     );
     doc.p("En France, la plus-value se calcule sur l'ensemble de ton portefeuille : prix de vente − (prix d'acquisition total × prix de vente ÷ valeur de tout ton portefeuille au moment de la vente).", { size: 8.5, color: "#666670" });
+    // Annexe 2086 telle qu'à l'écran de impots.gouv : une colonne par cession, en euros entiers
+    doc.h2("Annexe 2086 à recopier, case par case");
+    doc.p(`Nombre de cessions imposables : ${report.lines.length}. Montants en euros, arrondis à l'unité comme sur la déclaration. Cases 216, 217 et 222 (soultes) : 0.`, { size: 9.5 });
+    const whole = (d: Dec | null) => (d === null ? "à compléter" : Math.round(d.toNumber()).toLocaleString("fr-FR"));
+    const CASES: [string, (l: (typeof report.lines)[number]) => string][] = [
+      ["211 Date de la cession", (l) => new Date(l.l211).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" })],
+      ["212 Valeur globale du portefeuille", (l) => whole(l.l212)],
+      ["213 Prix de cession", (l) => whole(l.l213)],
+      ["214 Frais de cession", (l) => whole(l.l214)],
+      ["215 Prix net de frais", (l) => whole(l.l215)],
+      ["216 Soulte reçue ou versée", () => "0"],
+      ["217 Prix net de soulte", (l) => whole(l.l217)],
+      ["218 Prix net de frais et de soulte", (l) => whole(l.l218)],
+      ["220 Prix total d'acquisition", (l) => whole(l.l220)],
+      ["221 Fractions de capital déjà imputées", (l) => whole(l.l221)],
+      ["222 Soultes reçues antérieurement", () => "0"],
+      ["223 Prix total d'acquisition net", (l) => whole(l.l223)],
+      ["224 Plus ou moins-value", (l) => whole(l.l224)],
+    ];
+    for (let i = 0; i < report.lines.length; i += 3) {
+      const chunk = report.lines.slice(i, i + 3);
+      doc.table(
+        [{ title: "Case", width: 190 }, ...chunk.map((_, j) => ({ title: `Cession ${i + j + 1}`, width: 95, align: "right" as const }))],
+        CASES.map(([label, f]) => [label, ...chunk.map(f)]),
+      );
+    }
+    doc.p(`Report automatique en ligne : ${report.net.isNeg() ? `case 3BN = ${whole(report.net.abs())}` : `case 3AN = ${whole(report.net)}`} (déclaration 2042 C). Barème au lieu de la flat tax : cocher la case 3CN (option globale pour tous les revenus du capital).`, { size: 9.5 });
   } else doc.p("Aucune vente contre des euros (ni achat d'un bien ou d'un service avec des cryptos) en " + Y + ".");
 
   // ── Échanges non imposables ──
@@ -174,8 +212,14 @@ function taxPdf(x: Gathered): Uint8Array {
   }
 
   // ── Méthode et lexique ──
-  doc.h2("Comment c'est calculé");
+  doc.h2("Comment c'est calculé (méthode, à joindre en cas de contrôle)");
   doc.p("Les données viennent directement des blockchains (lecture de tes adresses publiques) et des relevés de tes plateformes, joints au dossier complet tels qu'importés. Les valeurs en euros utilisent le cours du jour de chaque opération.", { size: 9.5 });
+  doc.p("Base légale : article 150 VH bis du Code général des impôts (cessions d'actifs numériques par un particulier), déclarées sur l'annexe 2086 ; comptes tenus par une plateforme établie à l'étranger : article 1649 bis C (formulaire 3916-bis).", { size: 9.5 });
+  doc.p("Plus ou moins-value de chaque cession (méthode du portefeuille global) = prix de cession net de frais − [prix total d'acquisition net × prix de cession ÷ valeur globale du portefeuille juste avant la cession]. Le prix total d'acquisition est la somme des euros versés pour acquérir des actifs numériques (frais d'achat compris), diminuée des fractions déjà imputées lors des cessions précédentes (cases 220, 221, 223).", { size: 9.5 });
+  doc.p(`Valeur globale du portefeuille (case 212) : quantités détenues sur tous tes wallets et comptes une seconde avant la cession × cours du marché à ce moment (sources : CoinGecko, DefiLlama, Binance, et les pools d'Osmosis pour les tokens Cosmos), sauf valeur saisie par toi (indiquée « saisie »). Elle ne peut pas être inférieure au prix de cession.`, { size: 9.5 });
+  doc.p(`Ne sont pas des cessions imposables : les échanges entre actifs numériques, stablecoins compris (sursis d'imposition), et les transferts entre tes propres wallets et comptes. Exonération si le total des cessions de l'année du foyer ne dépasse pas 305 €. Les contrats perpétuels (produits dérivés) sont présentés à part, hors annexe 2086. Rewards de staking : ${report.income.mode === "income" ? "imposés à la réception (BNC, case 5KU) à leur valeur du jour ; cette valeur s'ajoute au prix d'acquisition" : "comptés pour 0 € à la réception, donc imposés au moment de la vente contre des euros"}.`, { size: 9.5 });
+  doc.p(`Taux appliqués aux plus-values de ${Y} : ${(ratesFor(year).ir.toNumber() * 100).toFixed(1).replace(".", ",")} % d'impôt + ${(ratesFor(year).ps.toNumber() * 100).toFixed(1).replace(".", ",")} % de prélèvements sociaux (flat tax), ou barème progressif sur option (case 3CN). Montants arrondis à l'euro sur la déclaration.`, { size: 9.5 });
+  doc.p("Limites : Orbit est un outil d'aide, pas un conseil fiscal. Les données manquantes ne sont jamais inventées : un coût d'acquisition inconnu est signalé, un cours introuvable est indiqué comme tel. Ce rapport ne remplace pas l'avis d'un professionnel.", { size: 9 });
   doc.p(`Lexique — Cession : vente contre des euros, ou achat d'un bien ou d'un service avec des cryptos. Prix d'acquisition : total des euros versés. Stablecoin : crypto dont le cours suit le dollar ou l'euro (USDC, USDT…). Staking : rémunération reçue pour bloquer des cryptos ; ${report.income.mode === "income" ? "déclarée en revenus à sa valeur du jour de réception, cette valeur s'ajoute à ton prix d'acquisition" : "reçue gratuitement, elle entre pour 0 € dans ton prix d'acquisition"}.`, { size: 9 });
   return doc.render();
 }
@@ -247,9 +291,12 @@ export async function buildTaxDossier(app: PortfolioApp, year: number, opts: Dos
   // 06 · comptes ouverts auprès de plateformes (formulaire 3916-bis)
   const accountRows = report.exchanges.map((e) => {
     const own = all.filter((t) => t.walletId === e.id || t.counterWalletId === e.id).map((t) => t.timestamp).sort();
-    return [e.name, own[0] ? day(own[0]) : "", own[own.length - 1] ? day(own[own.length - 1]!) : "", own.filter((x) => x.startsWith(Y)).length, "à compléter (raison sociale et adresse de la plateforme)", "à compléter (identifiant de ton compte)"];
+    const p = platform3916(e.name);
+    const declare = !p ? "oui (vérifier le pays)" : p.declare === "yes" ? "oui" : p.declare === "no" ? "non (société française)" : "à vérifier (voir note)";
+    // colonnes dans l'ordre de l'écran 3916-bis de impots.gouv, puis les repères d'Orbit
+    return [declare, "Compte d'actifs numériques", "Titulaire du compte", p?.entity ?? "selon tes conditions générales", p?.address ?? "voir les mentions légales", p?.country ?? "", p?.url ?? "", "ton identifiant ou e-mail du compte", own[0] ? day(own[0]) : "", "", "Privé", e.name, own[own.length - 1] ? day(own[own.length - 1]!) : "", own.filter((x) => x.startsWith(Y)).length, p?.note ?? ""];
   });
-  files.push({ name: `06_comptes-3916-bis-${Y}.csv`, data: csv([["Plateforme", "Première opération", "Dernière opération", `Opérations en ${Y}`, "Organisme gestionnaire", "Numéro / identifiant de compte"], ...accountRows]) });
+  files.push({ name: `06_comptes-3916-bis-${Y}.csv`, data: csv([["À déclarer ?", "Nature du compte", "Modalité de détention", "Désignation de l'organisme gestionnaire", "Adresse", "Pays", "URL du site", "Numéro de compte", "Date d'ouverture (au plus tard : 1re opération connue)", "Date de clôture (si clos)", "Usage", "Plateforme (Orbit)", "Dernière opération connue", `Opérations en ${Y}`, `Note (${PLATFORMS_3916_CHECKED})`], ...accountRows]) });
 
   // 07 · wallets et adresses (auto-garde et plateformes)
   files.push({
@@ -317,7 +364,7 @@ export async function buildTaxDossier(app: PortfolioApp, year: number, opts: Dos
 ${report.lines.length ? `<table><tr><th>Date</th><th class="r">Prix de cession</th><th class="r">Valeur globale du portefeuille</th><th class="r">Prix total d'acquisition net</th><th class="r">Plus ou moins-value</th></tr>${report.lines.map((l) => `<tr><td>${new Date(l.l211).toLocaleDateString("fr-FR")}</td><td class="r">${n2(l.l213)}</td><td class="r">${n2(l.l212)}</td><td class="r">${n2(l.l223)}</td><td class="r">${n2(l.l224)}</td></tr>`).join("")}</table>` : "<p>Aucune cession imposable cette année : rien à reporter sur l'annexe 2086.</p>"}
 <p class="muted">Les échanges entre actifs numériques, y compris contre des stablecoins, sont en sursis d'imposition : ils figurent dans le fichier 03 pour justification, sans être imposés.</p>
 <h2>Comptes d'actifs numériques ouverts à l'étranger (formulaire 3916-bis)</h2>
-${report.exchanges.length ? `<ul>${report.exchanges.map((e) => `<li>${esc(e.name)}</li>`).join("")}</ul><p class="muted">À compléter avec la raison sociale, l'adresse de chaque plateforme et ton identifiant de compte (fichier 06).</p>` : "<p>Aucun compte de plateforme utilisé.</p>"}
+${report.exchanges.length ? `<ul>${report.exchanges.map((e) => { const p = platform3916(e.name); return `<li><strong>${esc(e.name)}</strong> — ${esc(p?.entity ?? "société selon tes conditions générales")}${p?.address ? `, ${esc(p.address)}` : ""}${p?.country ? `, ${esc(p.country)}` : ""}${p?.declare === "no" ? " (société française : pas de 3916-bis)" : p?.declare === "doubt" ? " (à vérifier)" : ""}</li>`; }).join("")}</ul><p class="muted">Sociétés et adresses : ${esc(PLATFORMS_3916_CHECKED)} ; ajoute ton identifiant de compte (fichier 06).</p>` : "<p>Aucun compte de plateforme utilisé.</p>"}
 <h2>Rewards de staking et airdrops</h2>
 ${report.income.count ? `<p>${report.income.count} reçus en ${Y}, valeur le jour de la réception : <strong>${esc(n2(report.income.value))} €</strong>. ${report.income.mode === "income" ? `Méthode choisie : <strong>revenus à la réception</strong> — case 5KU de la 2042-C-PRO : <strong>${esc(n2(report.income.value))} €</strong> (base imposable après abattement de 34 % : ${esc(n2(report.income.taxableBase))} €). Cette valeur s'ajoute au prix d'acquisition.` : "Méthode choisie : <strong>prix d'acquisition 0 €</strong> — rien à déclarer à la réception ; imposés lors d'une vente en euros."}</p><table><tr><th>Mois</th><th class="r">Réceptions</th><th class="r">Valeur (€)</th></tr>${report.income.byMonth.map((m) => `<tr><td>${esc(new Date(m.key + "-15").toLocaleDateString("fr-FR", { month: "long", year: "numeric" }))}</td><td class="r">${m.count}</td><td class="r">${esc(n2(m.value))}</td></tr>`).join("")}</table><p class="muted">Détail ligne par ligne : fichier 10.</p>` : "<p>Aucun reward reçu cette année.</p>"}
 <h2>Produits dérivés (contrats perpétuels)</h2>
@@ -339,12 +386,12 @@ ${report.income.count ? `<p>${report.income.count} reçus en ${Y}, valeur le jou
       "",
       "Dans « donnees-detaillees » (tableaux pour un comptable ou en cas de demande de l'administration) :",
       "01  Récapitulatif lisible : ouvre-le dans un navigateur, puis Imprimer > Enregistrer en PDF.",
-      "02  Annexe 2086, ligne par ligne (cases 211 à 224).",
+      "02  Annexe 2086 comme sur impots.gouv : une ligne par case (211 à 224), une colonne par cession, en euros entiers, puis 3AN / 3BN.",
       "03  Toutes les cessions et tous les échanges de l'année, avec la colonne « Imposable ».",
       "    Les échanges crypto → crypto (y compris vers des stablecoins) sont en sursis d'imposition.",
       "04  Journal complet de l'année : date, type, quantités, valeur, frais, wallet, adresse, hash, lien explorateur.",
       "05  Euros versés et récupérés depuis le début : base du prix total d'acquisition.",
-      "06  Comptes de plateformes à déclarer (3916-bis) : complète la raison sociale, l'adresse et ton identifiant.",
+      "06  Comptes de plateformes à déclarer (3916-bis) : société, adresse et pays pré-remplis ; ajoute ton identifiant.",
       "07  Tes wallets et adresses publiques, avec leur période d'activité.",
       `08  Tes soldes au 31/12/${Y}, au prix de ce jour-là.`,
       "09  Produits dérivés (contrats perpétuels), résultat jour par jour.",

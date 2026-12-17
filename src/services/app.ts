@@ -4815,7 +4815,23 @@ export class PortfolioApp {
     return s.tax_rewards_mode === "income" ? "income" : "zero";
   }
 
-  async taxReport(year: number, opts: { fetchMissing?: boolean; rewardsMode?: "zero" | "income" } = {}) {
+  /**
+   * Simulateur : « si je vends pour `amount` € aujourd'hui » — la plus-value de cette vente avec la
+   * méthode du portefeuille global (prix total d'acquisition net × part vendue de la valeur du
+   * portefeuille d'aujourd'hui), et l'impôt de l'année avant / après. Rien n'est enregistré.
+   */
+  async simulateSale(amount: Dec, fees: Dec = Dec.ZERO) {
+    const now = new Date(this.now()).toISOString();
+    const year = yearOf(now);
+    const d = await this.dashboard();
+    const vgp = Dec.from(d.global.value ?? "0");
+    const base = await this.taxReport(year);
+    const after = await this.taxReport(year, { extraCession: { date: now, price: amount, fees, portfolioValue: vgp } });
+    const line = after.lines.find((l) => l.txId === "__simulation__") ?? null;
+    return { year, vgp, line, base, after };
+  }
+
+  async taxReport(year: number, opts: { fetchMissing?: boolean; rewardsMode?: "zero" | "income"; extraCession?: { date: string; price: Dec; fees: Dec; portfolioValue: Dec } } = {}) {
     const txs = await this.activeTransactions();
     const s = await this.settings();
     const rewardsMode = opts.rewardsMode ?? PortfolioApp.rewardsMode(s);
@@ -4861,6 +4877,10 @@ export class PortfolioApp {
         portfolioValueSource: manual ? "saisie" : auto ? "calculée" : "inconnue",
       };
     });
+    if (opts.extraCession) {
+      const x = opts.extraCession;
+      cessions.push({ txId: "__simulation__", date: x.date, asset: "", quantity: Dec.ZERO, price: x.price, fees: x.fees, portfolioValue: x.portfolioValue, portfolioValueSource: "calculée" });
+    }
     const result = computeFrenchTax(acquisitions, cessions, year);
     const inYear = (t: Transaction) => yearOf(t.timestamp) === year;
     const rewards = txs.filter((t) => inYear(t) && isReward(t));
@@ -4960,14 +4980,44 @@ export class PortfolioApp {
   }
 
   /** Export CSV des lignes de l'annexe 2086 (une ligne par cession). */
+  /**
+   * Annexe 2086 comme sur impots.gouv : une ligne par case (211 → 224), une colonne par cession,
+   * montants en euros entiers (comme la déclaration), puis le report 3AN / 3BN et le détail exact.
+   */
   async exportForm2086Csv(year: number): Promise<string> {
     const r = await this.taxReport(year);
-    const f = (d: Dec | null) => (d ? d.toFixed(2).replace(".", ",") : "");
-    const head = ["Cession", "211 Date", "212 Valeur globale du portefeuille", "213 Prix de cession", "214 Frais", "215 Prix net de frais", "216 Soulte", "217 Prix net de soulte", "218 Prix net de frais et soulte", "220 Prix total d'acquisition", "221 Fractions déjà imputées", "222 Soultes antérieures", "223 Prix total d'acquisition net", "224 Plus ou moins-value", "Token cédé", "Valeur 212"];
-    const rows = r.lines.map((l, i) => [String(i + 1), new Date(l.l211).toLocaleDateString("fr-FR"), f(l.l212), f(l.l213), f(l.l214), f(l.l215), f(l.l216), f(l.l217), f(l.l218), f(l.l220), f(l.l221), f(l.l222), f(l.l223), f(l.l224), `${l.quantity.toString()} ${l.asset.toUpperCase()}`, l.portfolioValueSource]);
-    const total = [["", "", "", "", "", "", "", "", "", "", "", "", "Plus-value nette (case 3AN) / moins-value (3BN)", f(r.net), "", ""]];
-    return [head, ...rows, ...total].map((r) => r.map((x) => `"${x.replace(/"/g, '""')}"`).join(";")).join("\n");
+    const whole = (d: Dec | null) => (d ? String(Math.round(d.toNumber())) : "à compléter");
+    const exact = (d: Dec | null) => (d ? d.toFixed(2).replace(".", ",") : "");
+    const L = r.lines;
+    const rows: string[][] = [
+      ["Annexe 2086", ...L.map((_, i) => `Cession ${i + 1}`)],
+      ["Nombre de cessions imposables", String(L.length)],
+      ["211 Date de la cession", ...L.map((l) => new Date(l.l211).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" }))],
+      ["212 Valeur globale du portefeuille au moment de la cession", ...L.map((l) => whole(l.l212))],
+      ["213 Prix de cession", ...L.map((l) => whole(l.l213))],
+      ["214 Frais de cession", ...L.map((l) => whole(l.l214))],
+      ["215 Prix de cession net des frais", ...L.map((l) => whole(l.l215))],
+      ["216 Soulte reçue ou versée lors de la cession", ...L.map(() => "0")],
+      ["217 Prix de cession net des soultes", ...L.map((l) => whole(l.l217))],
+      ["218 Prix de cession net des frais et soultes", ...L.map((l) => whole(l.l218))],
+      ["220 Prix total d'acquisition", ...L.map((l) => whole(l.l220))],
+      ["221 Fractions de capital initial contenues dans le prix total d'acquisition", ...L.map((l) => whole(l.l221))],
+      ["222 Soultes reçues en contrepartie de remises de titres antérieures", ...L.map(() => "0")],
+      ["223 Prix total d'acquisition net", ...L.map((l) => whole(l.l223))],
+      ["224 Plus-values et moins-values", ...L.map((l) => whole(l.l224))],
+      [],
+      [r.net.isNeg() ? "Case 3BN (moins-value nette, sans signe)" : "Case 3AN (plus-value nette)", whole(r.net.abs())],
+      ["Case 3CN", "à cocher seulement pour le barème au lieu de la flat tax (option globale)"],
+      [],
+      ["Détail exact (centimes)", ...L.map((_, i) => `Cession ${i + 1}`)],
+      ["Token cédé", ...L.map((l) => `${l.quantity.toString()} ${l.asset.toUpperCase()}`)],
+      ["212 exacte", ...L.map((l) => exact(l.l212))], ["213 exacte", ...L.map((l) => exact(l.l213))], ["214 exacte", ...L.map((l) => exact(l.l214))],
+      ["223 exacte", ...L.map((l) => exact(l.l223))], ["224 exacte", ...L.map((l) => exact(l.l224))],
+      ["Origine de la valeur 212", ...L.map((l) => l.portfolioValueSource)],
+    ];
+    return rows.map((r) => r.map((x) => `"${x.replace(/"/g, '""')}"`).join(";")).join("\n");
   }
+
 
   /**
    * Taux d'affichage : combien de $ et de ₿ pour 1 €. Le dollar est déduit

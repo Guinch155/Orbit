@@ -23,6 +23,8 @@ export function useApp(): Ctx {
   return c;
 }
 
+/** la prochaine page ouverte s'affiche depuis le haut (navigation voulue, pas le bouton retour) */
+let wantTop = false;
 const parseHash = () => (location.hash.replace(/^#\/?/, "") || "dashboard").split("/").map(decodeURIComponent);
 
 export function AppProvider({ app, demo, children }: { app: PortfolioApp; demo: boolean; children: (toasts: Toast[], closeToast: (id: number) => void) => ReactNode }) {
@@ -67,9 +69,22 @@ export function AppProvider({ app, demo, children }: { app: PortfolioApp; demo: 
     };
   }, [app]);
   useEffect(() => {
-    const on = () => setRoute(parseHash());
+    // Ouvrir une page (clic sur un token, un lien, le menu…) l'affiche TOUJOURS depuis le haut.
+    // Le bouton « retour » du navigateur, lui, garde la position d'avant.
+    const top = () => {
+      for (const el of [document.scrollingElement, document.documentElement, document.body, document.getElementById("main"), document.querySelector(".main")]) if (el && el.scrollTop) el.scrollTop = 0;
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior });
+    };
+    const on = () => {
+      setRoute(parseHash());
+      if (!wantTop) return;
+      wantTop = false;
+      top(); requestAnimationFrame(top); setTimeout(top, 120);
+    };
+    const click = (e: MouseEvent) => { const a = (e.target as Element | null)?.closest?.("a[href^='#/']"); if (a) wantTop = true; };
     window.addEventListener("hashchange", on);
-    return () => window.removeEventListener("hashchange", on);
+    document.addEventListener("click", click, true);
+    return () => { window.removeEventListener("hashchange", on); document.removeEventListener("click", click, true); };
   }, []);
   useEffect(() => {
     app.settings().then((s) => {
@@ -90,7 +105,7 @@ export function AppProvider({ app, demo, children }: { app: PortfolioApp; demo: 
     if (!sticky) setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), error ? 6000 : 3500);
   }, []);
   const closeToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
-  const navigate = useCallback((p: string) => { location.hash = "/" + p; }, []);
+  const navigate = useCallback((p: string) => { wantTop = true; location.hash = "/" + p; }, []);
 
   return <AppCtx.Provider value={{ app, demo, version, navigate, route, toast, currency, setCurrency }}>{children(toasts, closeToast)}</AppCtx.Provider>;
 }

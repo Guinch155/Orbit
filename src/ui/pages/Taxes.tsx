@@ -7,6 +7,9 @@ import { HowLink } from "./Methode";
 import { money, date, qty } from "../format";
 import { openExternal } from "../open-external";
 import { tr } from "../i18n";
+import { DeclarationGuide } from "../tax-guide";
+import { ReviewWizard } from "../tax-fixes";
+import { SaleSimulator } from "../tax-sim";
 
 /** Pages officielles (vérifiées) */
 const LINKS = {
@@ -208,6 +211,16 @@ export function Taxes() {
         </div>
       </section>
 
+      {/* Déclarer pas à pas (impots.gouv.fr), valeurs à copier */}
+      <DeclarationGuide g={{
+        year, lines: d.lines, exempt: d.exempt, net: d.net, pfu: d.pfu, bareme, tmi,
+        incomeMode: d.income.mode === "income" ? "income" : "zero", incomeValue: d.income.value, incomeCount: d.income.count,
+        exchanges: d.exchanges.map((e) => {
+          const own = (txs.data ?? []).filter((t) => t.walletId === e.id || t.counterWalletId === e.id).map((t) => t.timestamp).sort();
+          return { ...e, first: own[0] ?? null, last: own[own.length - 1] ?? null };
+        }),
+      }} />
+
       {/* Flat tax ou barème */}
       {d.lines.length > 0 && !d.exempt && d.net.isPos() && (
         <section className="panel" style={{ marginBottom: 16 }}>
@@ -225,6 +238,9 @@ export function Taxes() {
           <p className="faint" style={{ fontSize: 12, margin: "8px 0 0" }}>{tr("Estimation simplifiée (sans la part de CSG déductible ni tes autres revenus du capital).")}</p>
         </section>
       )}
+
+      {/* Simulateur : « et si je vendais ? » (année en cours) */}
+      {year === new Date().getFullYear() && <SaleSimulator tmi={tmi} />}
 
       {/* Détail 2086 */}
       {d.lines.length > 0 && (
@@ -331,6 +347,7 @@ function ChecksPanel({ year, missingVgp, unpricedRewards, review, missingCost }:
     <section className="panel tax-checks" style={{ marginBottom: 16 }}>
       <h2 className="panel-title">{tr("Avant de déclarer, à vérifier")} <small>{tr("ce qui peut fausser le calcul")}</small></h2>
       <ul>{items.map((it) => <li key={it.text}>{it.text}{it.go && <> <button type="button" className="linklike" onClick={it.go}>{it.label}</button></>}</li>)}</ul>
+      {review > 0 && <ReviewWizard year={year} />}
     </section>
   );
 }

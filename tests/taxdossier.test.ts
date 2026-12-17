@@ -54,6 +54,36 @@ describe("Dossier de justificatifs fiscaux", () => {
   });
 });
 
+describe("Exports calqués sur les formulaires officiels", () => {
+  test("2086 case par case en euros entiers, 3916-bis pré-rempli, méthode dans le PDF", async () => {
+    const app = new PortfolioApp({ repos: createRepositories(memoryDb()), fetchFn: async () => new Response("", { status: 503 }), priceProviders: () => [] });
+    const okx = await app.addWallet({ name: "OKX", network: "manual", address: "" });
+    const bin = await app.addWallet({ name: "Binance", network: "manual", address: "" });
+    // exemple inventé : 1 000 € d'achat, une vente de 400,40 € avec 1,60 € de frais
+    await app.repos.transactions.insertMany([
+      { ...tx("BUY", "atom", "100", { walletId: okx.id, fiatValue: "1000", timestamp: "2025-01-10T10:00:00.000Z" }), source: "import:okx", externalId: "1" },
+      { ...tx("SELL", "atom", "40", { walletId: okx.id, fiatValue: "400.4", feeAsset: "EUR", feeAmount: "1.6", timestamp: "2025-06-01T10:00:00.000Z" }), source: "import:okx", externalId: "2" },
+      { ...tx("BUY", "btc", "0.001", { walletId: bin.id, fiatValue: "50", timestamp: "2025-02-01T10:00:00.000Z" }), source: "import:binance", externalId: "3" },
+    ]);
+    const sell = (await app.transactions()).find((t) => t.type === "SELL")!;
+    await app.setSetting(`tax_vgp:${sell.id}`, "2000");
+    const f2086 = await app.exportForm2086Csv(2025);
+    assert.match(f2086, /"Nombre de cessions imposables";"1"/);
+    assert.match(f2086, /"213 Prix de cession";"400"/, "euros entiers");
+    assert.match(f2086, /"216 Soulte reçue ou versée lors de la cession";"0"/);
+    assert.match(f2086, /"Case 3AN \(plus-value nette\)";"\d+"/);
+    const d = await buildTaxDossier(app, 2025);
+    const z = unzip(d.zip);
+    const c3916 = z.get("donnees-detaillees/06_comptes-3916-bis-2025.csv")!;
+    assert.match(c3916, /"oui";"Compte d'actifs numériques";"Titulaire du compte";"OKX Europe Limited";"[^"]*Sliema[^"]*";"Malte"/);
+    assert.match(c3916, /"à vérifier \(voir note\)"[^\n]*Binance/, "Binance : à vérifier, jamais inventé");
+    const pdf = new TextDecoder("latin1").decode(d.pdf);
+    assert.match(pdf, /Annexe 2086 \xe0 recopier/);
+    assert.match(pdf, /150 VH bis/);
+    assert.match(pdf, /OKX Europe Limited/);
+  });
+});
+
 describe("Dossier aux adresses masquées", () => {
   test("aucune adresse, aucun hash, aucun relevé d'origine dans l'archive", async () => {
     const { buildTaxDossier, scrub } = await import("../src/services/tax-dossier");

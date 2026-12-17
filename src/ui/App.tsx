@@ -213,7 +213,7 @@ export function App({ toasts, closeToast }: { toasts: Toast[]; closeToast?: (id:
         <button className="menu-btn" onClick={() => setDrawer(true)} aria-label={tr("Menu : toutes les pages")} aria-expanded={drawer}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
         </button>
-        <div className="brand"><Wordmark height={74} /><span className="sr-only">{APP_NAME}</span>{ORBIT_VERSION && <span className="brand-version" title={tr("Version {0}", versionLabel())}>{versionNumber()}</span>}</div>
+        <div className="brand"><Wordmark height={56} /><span className="sr-only">{APP_NAME}</span>{ORBIT_VERSION && <span className="brand-version" title={tr("Version {0}", versionLabel())}>{versionNumber()}</span>}</div>
         {NAV.map(([id, label, icon]) => (
           <Fragment key={id}>
           {id === FIRST_SETUP_ITEM && <div className="nav-sep" role="separator" aria-label={tr("Configuration")}><span>{tr("Configuration")}</span></div>}

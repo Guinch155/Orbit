@@ -1856,3 +1856,40 @@ html { -webkit-tap-highlight-color: transparent; }
 .wl-group-head strong + * , .wl-group-head .faint, .wl-group-head .muted { font-size: 13px; }
 .wl-group:first-child .wl-group-head { padding-top: 10px !important; }
 .wl-group-head > .faint { padding: 2px 9px; border-radius: 999px; background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Fiscalité : déclarer pas à pas */
+.tg-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.tg-step { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.tg-step.done { opacity: .65; }
+.tg-step > details > summary { display: flex; align-items: center; gap: 10px; padding: 12px 14px; cursor: pointer; list-style: none; }
+.tg-step > details > summary::-webkit-details-marker { display: none; }
+.tg-step > details > :not(summary) { margin-left: 14px; margin-right: 14px; }
+.tg-step > details[open] { padding-bottom: 12px; }
+.tg-num { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); font-weight: 700; font-size: 13px; }
+.tg-step.done .tg-num { background: color-mix(in srgb, var(--gain) 25%, transparent); color: var(--gain); }
+.tg-title { font-weight: 600; }
+.tg-path { margin: 0 0 8px; font-size: 13px; color: var(--accent); }
+.tg-card { margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); display: grid; gap: 4px; }
+.tg-field { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 3px 0; border-bottom: 1px dashed color-mix(in srgb, var(--line) 60%, transparent); }
+.tg-field:last-child { border-bottom: 0; }
+.tg-label { color: var(--muted); font-size: 13px; }
+.tg-value { font-variant-numeric: tabular-nums; font-weight: 600; overflow-wrap: anywhere; }
+.tg-copy { min-width: 78px; }
+.tg-warn { margin: 6px 0; padding: 8px 10px; border-radius: 8px; font-size: 13px; background: color-mix(in srgb, #e0a83a 14%, transparent); border-left: 3px solid #e0a83a; }
+@media (max-width: 760px) {
+  .tg-field { grid-template-columns: minmax(0, 1fr) auto; }
+  .tg-field .tg-value { grid-column: 1; grid-row: 2; }
+  .tg-field .tg-copy { grid-row: 1 / span 2; grid-column: 2; }
+}
+
+/* Fiscalité : corrections en un appui */
+.fix-card { margin-top: 12px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); border-radius: 12px; background: var(--surface); }
+.fix-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+.fix-tx { padding: 8px 10px; border-radius: 8px; background: var(--bg); display: grid; gap: 2px; }
+.fix-qty { font-weight: 700; font-variant-numeric: tabular-nums; }
+.fix-answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; }
+.fix-answer { display: grid; justify-items: start; gap: 2px; text-align: left; padding: 10px 12px; height: auto; white-space: normal; }
+.fix-answer > span { font-weight: 600; }
+.sim-field { display: inline-flex; align-items: center; gap: 6px; }
+.sim-field .input { width: 110px; }
+.sim-result { margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }

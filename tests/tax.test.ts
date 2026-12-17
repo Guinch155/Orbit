@@ -73,7 +73,7 @@ describe("Rapport fiscal dans l'app", () => {
     eqDec(r.lines[0]!.l212!, 900 * 8 + 800 * 1, "900 ATOM × 8 € + 800 OSMO × 1 €");
     eqDec(r.lines[0]!.l224!, Dec.from(792).sub(Dec.from(5000).mul(800).div(8000)).toString(), "792 − 5 000 × 800 / 8 000 = 292");
     assert.deepEqual(r.exchanges.map((e) => e.name), ["Binance"]);
-    assert.match(await app.exportForm2086Csv(2026), /224 Plus ou moins-value/);
+    assert.match(await app.exportForm2086Csv(2026), /224 Plus-values et moins-values/);
   });
 
   test("ton cas : aucune vente contre des euros → rien à déclarer en plus-value", async () => {
