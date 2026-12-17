@@ -118,7 +118,10 @@ export function CapitalBefore() {
 function MonthBars({ series: all, currency, tokens, unit, id = "mbars", onPick }: { series: { month: string; value: Dec }[]; currency: string; tokens?: Map<string, { symbol: string; quantity: Dec }[]>; unit?: string; id?: string; onPick?: (month: string) => void }) {
   const fmt = (v: Dec) => (unit ? `${qty(v)} ${unit}` : money(v, currency));
   const [hover, setHover] = useState<number | null>(null);
-  const [dragFrom, setDragFrom] = useState<number | null>(null);
+  // glisser pour choisir une période : départ, arrivée (null tant que le doigt n'a pas vraiment glissé)
+  const [drag, setDrag] = useState<{ from: number; to: number | null; x0: number; touch: boolean } | null>(null);
+  // au doigt : le mois choisi d'un appui (réglable avec ‹ ›), ouvert ensuite par « Détail »
+  const [sel, setSel] = useState<number | null>(null);
   // période affichée : 1A · 5A · Tout, ou glisser pour zoomer (comme les courbes) ; au-delà de 6 ans, 5 dernières années par défaut
   const period = usePeriodWindow(all.map((m) => m.month + "-15"), id, 365);
   const series = all.slice(period.a, period.b + 1);
@@ -129,10 +132,9 @@ function MonthBars({ series: all, currency, tokens, unit, id = "mbars", onPick }
     const r = e.currentTarget.getBoundingClientRect();
     return Math.max(0, Math.min(series.length - 1, Math.floor(((e.clientX - r.left) / r.width) * series.length)));
   };
-  // survol (souris) ou doigt qui glisse (téléphone) : le mois sous le pointeur, partout sur le graphique
-  // au doigt, avec un détail par mois (onPick) : pas d'infobulle, l'appui ouvre le détail
-  const pick = (e: React.PointerEvent<HTMLDivElement>) => { if (!onPick || e.pointerType === "mouse") setHover(at(e)); };
   const dense = series.length > 30;
+  const monthName = (m: string) => new Date(m + "-15").toLocaleDateString(locale(), { month: "long", year: "numeric" });
+  const shortName = (m: string) => new Date(m + "-15").toLocaleDateString(locale(), { month: "short", year: "numeric" });
   // total de l'année du mois survolé : « combien j'ai gagné en 2022 »
   const yearOf = (m: string) => m.slice(0, 4);
   const yearTotal = (y: string) => all.filter((m) => yearOf(m.month) === y).reduce((acc, m) => acc.add(m.value), Dec.ZERO);
@@ -141,49 +143,69 @@ function MonthBars({ series: all, currency, tokens, unit, id = "mbars", onPick }
     for (const [m, list] of tokens ?? []) if (yearOf(m) === y) for (const x of list) t.set(x.symbol, (t.get(x.symbol) ?? Dec.ZERO).add(x.quantity));
     return [...t].sort((p, q) => q[1].cmp(p[1]));
   };
-  const lo = dragFrom !== null && hover !== null ? Math.min(dragFrom, hover) : null, hi = dragFrom !== null && hover !== null ? Math.max(dragFrom, hover) : null;
+  const dragging = drag !== null && drag.to !== null && drag.to !== drag.from;
+  const lo = dragging ? Math.min(drag!.from, drag!.to!) : null, hi = dragging ? Math.max(drag!.from, drag!.to!) : null;
+  // infobulle : à la souris toujours ; au doigt seulement sans détail par mois (sinon, le bandeau du mois choisi)
+  const showTip = h && hover !== null && !dragging;
+  const selM = sel !== null ? series[sel] : undefined;
   return (
-    <div className={`mbars${dense ? " dense" : ""}`} onPointerLeave={() => { setHover(null); setDragFrom(null); }}>
+    <div className={`mbars${dense ? " dense" : ""}`} onPointerLeave={(e) => { if (e.pointerType === "mouse") { setHover(null); setDrag(null); } }}>
       {period.chips && <div className="mbars-head" title={tr("Clique et glisse sur les barres pour zoomer")}>{period.zoomed && series.length ? <small className="faint">{series[0]!.month} → {series[series.length - 1]!.month}</small> : <span />}{period.chips}</div>}
-      <div className="mbars-plot" role="img" aria-label={tr("Revenus par mois")} onPointerMove={pick}
+      <div className="mbars-plot" role="img" aria-label={tr("Revenus par mois")}
+        onPointerMove={(e) => {
+          const i = at(e);
+          if (drag) {
+            // il faut vraiment glisser (12 px) : un doigt qui tremble sur des barres fines ne zoome plus
+            if (drag.to !== null || Math.abs(e.clientX - drag.x0) >= 12) setDrag({ ...drag, to: i });
+          } else if (e.pointerType === "mouse") setHover(i);
+          else if (!onPick) setHover(i);
+        }}
         onPointerDown={(e) => {
-          pick(e);
-          if (!period.chips) return;
-          // souris ET doigt : glisser sur les barres choisit la période (au doigt, un glissement
-          // vertical fait toujours défiler la page : « touch-action: pan-y »)
-          setDragFrom(at(e));
+          const i = at(e);
+          if (e.pointerType !== "mouse" && !onPick) setHover(i);
+          setDrag({ from: i, to: null, x0: e.clientX, touch: e.pointerType !== "mouse" });
           if (e.pointerType !== "mouse") e.currentTarget.setPointerCapture?.(e.pointerId);
         }}
-        onPointerCancel={() => setDragFrom(null)}
+        onPointerCancel={() => setDrag(null)}
         onPointerUp={(e) => {
-          const i = at(e);
-          if (dragFrom !== null && Math.abs(i - dragFrom) >= 1) period.zoom(Math.min(i, dragFrom), Math.max(i, dragFrom));
-          else if (onPick && series[i]) { setHover(null); onPick(series[i]!.month); } // simple appui : détail du mois
-          setDragFrom(null);
+          const d = drag; setDrag(null);
+          if (!d) return;
+          if (d.to !== null && d.to !== d.from && period.chips) { setSel(null); period.zoom(Math.min(d.from, d.to), Math.max(d.from, d.to)); return; }
+          const i = d.to ?? at(e);
+          if (!onPick || !series[i]) return;
+          // souris : ouvre le détail ; doigt : choisit le mois (un 2e appui dessus, ou « Détail », l'ouvre)
+          if (!d.touch || sel === i) { setSel(null); onPick(series[i]!.month); }
+          else setSel(i);
         }}
         style={{ gridTemplateColumns: `repeat(${series.length}, minmax(0, 1fr))`, cursor: period.chips ? "crosshair" : undefined }}>
         {series.map((m, i) => {
           const jan = m.month.slice(5) === "01";
           return (
-            <div key={m.month} className={`mbar${i === cur ? " cur" : ""}${hover === i ? " on" : ""}${jan && i > 0 ? " jan" : ""}${lo !== null && i >= lo && i <= hi! ? " sel" : ""}`}>
+            <div key={m.month} className={`mbar${i === cur ? " cur" : ""}${hover === i || sel === i ? " on" : ""}${jan && i > 0 ? " jan" : ""}${lo !== null && i >= lo && i <= hi! ? " sel" : ""}`}>
               <div className="mbar-fill" style={{ height: `${m.value.isPos() ? Math.max(3, (m.value.toNumber() / max) * 100) : 0}%` }} />
             </div>
           );
         })}
-        {h && hover !== null && (
-          <div className="mbar-tip" style={tipAt((hover + 0.5) / series.length)}>
-            <span>{new Date(h.month + "-15").toLocaleDateString(locale(), { month: "long", year: "numeric" })}</span>
+        {dragging && (
+          // aperçu de la période choisie pendant le glissement
+          <div className="mbar-range" style={{ left: `${(lo! / series.length) * 100}%`, width: `${((hi! - lo! + 1) / series.length) * 100}%` }}>
+            <span>{shortName(series[lo!]!.month)} → {shortName(series[hi!]!.month)} · {hi! - lo! + 1}{tr(" mois")}</span>
+          </div>
+        )}
+        {showTip && (
+          <div className="mbar-tip" style={tipAt((hover! + 0.5) / series.length)}>
+            <span>{monthName(h!.month)}</span>
             {(() => {
-              const tk = tokens?.get(h.month) ?? [];
-              if (!tk.length) return <strong>{fmt(h.value)}</strong>;
+              const tk = tokens?.get(h!.month) ?? [];
+              if (!tk.length) return <strong>{fmt(h!.value)}</strong>;
               return <>
                 {tk.slice(0, 6).map((t) => <strong key={t.symbol}>+{qtyExact(t.quantity)} {t.symbol}</strong>)}
                 {tk.length > 6 && <small className="faint">+ {tk.length - 6}{tr(" autre(s)")}</small>}
-                {!unit && <small className="faint">{money(h.value, currency)}</small>}
+                {!unit && <small className="faint">{money(h!.value, currency)}</small>}
               </>;
             })()}
             {(() => {
-              const y = yearOf(h.month), yt = yearTokens(y);
+              const y = yearOf(h!.month), yt = yearTokens(y);
               return <span className="mbar-year">{tr("Année ")}{y} : {unit ? `+${fmt(yearTotal(y))}` : <>{yt.length ? yt.slice(0, 3).map(([s, q]) => `+${qtyExact(q)} ${s}`).join(" · ") + (yt.length > 3 ? " …" : "") + " · " : ""}{money(yearTotal(y), currency)}</>}</span>;
             })()}
           </div>
@@ -200,6 +222,18 @@ function MonthBars({ series: all, currency, tokens, unit, id = "mbars", onPick }
           );
         })}
       </div>
+      {onPick && selM && (
+        // mois choisi au doigt : réglable mois par mois, puis ouvert — fini les appuis à côté
+        <div className="mbar-pick">
+          <button type="button" className="btn btn-sm btn-ghost" aria-label={tr("Mois précédent")} disabled={sel === 0} onClick={() => setSel((v) => Math.max(0, (v ?? 0) - 1))}>‹</button>
+          <button type="button" className="mbar-pick-main" onClick={() => { setSel(null); onPick(selM.month); }}>
+            <span>{monthName(selM.month)}</span>
+            <strong className="staking">+{fmt(selM.value)}</strong>
+            <span className="link">{tr("Détail ›")}</span>
+          </button>
+          <button type="button" className="btn btn-sm btn-ghost" aria-label={tr("Mois suivant")} disabled={sel === series.length - 1} onClick={() => setSel((v) => Math.min(series.length - 1, (v ?? 0) + 1))}>›</button>
+        </div>
+      )}
     </div>
   );
 }

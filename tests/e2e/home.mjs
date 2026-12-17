@@ -128,7 +128,10 @@ async function open(viewport, touch) {
   const b = await plot.boundingBox();
   await page.touchscreen.tap(b.x + b.width * 0.85, b.y + b.height - 6);
   await page.waitForTimeout(500);
-  check(await page.locator(".modal").count() === 1, "téléphone : appui sur une barre → détail du mois");
+  check(await page.locator(".mbar-pick").count() === 1 && await page.locator(".modal").count() === 0, "téléphone : appui sur une barre → le mois est choisi (réglable ‹ ›)");
+  await page.touchscreen.tap(b.x + b.width * 0.85, b.y + b.height - 6);
+  await page.waitForTimeout(500);
+  check(await page.locator(".modal").count() === 1, "téléphone : 2e appui sur le même mois → détail du mois");
   await page.screenshot({ path: "/tmp/home-phone-modal.png" });
   await page.evaluate(async () => { await window.__portfoliox.app.setSetting("home_order", ""); });
   await ctx.close();

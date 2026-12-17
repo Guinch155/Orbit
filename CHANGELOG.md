@@ -1,5 +1,10 @@
 # Changelog
 
+## V1.25.2 — Graphique par mois facile au doigt (17/12/2026)
+- **Choisir une période** : en glissant sur les barres, la zone choisie s'affiche en surbrillance avec son étiquette (« sept. 2024 → févr. 2026 · 18 mois ») ; au lâcher, le graphique zoome dessus.
+- **Choisir un mois** : un appui choisit le mois (sa barre s'allume) et l'affiche sous le graphique avec son total ; les flèches ‹ › passent au mois d'avant ou d'après, « Détail › » (ou un 2e appui sur la barre) ouvre le détail. Fini les appuis à côté sur des barres fines.
+- Un doigt qui tremble de quelques pixels ne lance plus de zoom par erreur.
+
 ## V1.25.1 — Tokens gagnés par mois, simple et fixe ; défilement pendant une synchro (16/12/2026)
 - **« Tokens gagnés par mois »** (remplace « Rewards par mois ») : une barre par mois, en tokens (ATOM, INJ… au choix), lus sur la chaîne : les tokens versés par le staking dans le mois (claims et retraits automatiques), corrigés de ce qui reste à réclamer au début et à la fin du mois. Plus de répartition ni de bascule « Gagnés / Reçus » : un mois passé ne bouge plus. Un appui sur une barre : le total du mois, chaque token, et les plus gros versements (date, wallet) pour voir d'où vient un mois élevé.
 - **« Gagnés ce mois-ci »** suit exactement la même règle (versés depuis le 1er + à réclamer maintenant − à réclamer le 1er), du 1er du mois à 00:00 jusqu'à maintenant. Plus de « ≈ » ni d'« estimé ».

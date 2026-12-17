@@ -2136,4 +2136,8 @@ export const EN: Record<string, string> = {
   "Appuie sur une ligne pour le détail": "Tap a row for details",
   "Messages récents": "Recent messages",
   "Effacer": "Clear",
+  " mois": " months",
+  "Mois précédent": "Previous month",
+  "Mois suivant": "Next month",
+  "Détail ›": "Details ›",
 };
