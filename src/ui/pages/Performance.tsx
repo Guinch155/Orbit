@@ -5,7 +5,6 @@ import { useApp, useData } from "../context";
 import { tipAt, usePeriodWindow, Modal } from "../components";
 import { money, qty, qtyExact, tone } from "../format";
 import { tr, locale } from "../i18n";
-import { setUiPref, useUiPref } from "../ui-prefs";
 
 /**
  * Widget de l'accueil : les tokens gagnés en staking, mois par mois, pour un token à la fois
@@ -15,66 +14,49 @@ import { setUiPref, useUiPref } from "../ui-prefs";
 export function RewardsChart() {
   const { app, currency } = useApp();
   const d = useData(() => app.stakingIncome());
-  const st = useData(() => app.settings());
   const [month, setMonth] = useState<string | null>(null);
-  const saved = useUiPref("rewards_token", st.data?.rewards_token);
   if (!d.data) return <div className="skeleton" style={{ height: 200 }} />;
   const x = d.data;
   const byMonth = x.tokensByMonth;
   if (!byMonth.size) return null;
-  // tokens proposés : ceux qui ont rapporté quelque chose, du plus gros (en valeur d'aujourd'hui) au plus petit
-  const totals = new Map<string, { symbol: string; worth: Dec }>();
-  for (const list of byMonth.values()) for (const t of list) {
-    const e = totals.get(t.asset) ?? { symbol: t.symbol, worth: Dec.ZERO };
-    e.worth = e.worth.add(t.worth); totals.set(t.asset, e);
-  }
-  const choices = [...totals].sort((p, q) => q[1].worth.cmp(p[1].worth)).slice(0, 8);
-  const asset = saved && totals.has(saved) ? saved : choices[0]?.[0] ?? "";
-  const symbol = totals.get(asset)?.symbol ?? "";
-  // une barre par mois, du premier reward à aujourd'hui (les mois sans rien restent à 0)
+  // une barre par mois (du premier reward à aujourd'hui) : TOUS les tokens gagnés, en valeur au cours
+  // d'aujourd'hui (on ne peut pas additionner des ATOM et des INJ) ; les quantités exactes de chaque
+  // token sont dans l'infobulle et le détail
   const keys = [...byMonth.keys()].sort();
   const series: { month: string; value: Dec }[] = [];
-  if (keys.length) {
+  const tokens = new Map<string, { symbol: string; quantity: Dec }[]>();
+  {
     let [y, m] = keys[0]!.split("-").map(Number) as [number, number];
     const last = keys[keys.length - 1]!;
     for (let k = keys[0]!; k <= last; ) {
-      series.push({ month: k, value: byMonth.get(k)?.find((t) => t.asset === asset)?.quantity ?? Dec.ZERO });
+      const list = byMonth.get(k) ?? [];
+      series.push({ month: k, value: list.reduce((acc, t) => acc.add(t.worth), Dec.ZERO) });
+      tokens.set(k, list.map((t) => ({ symbol: t.symbol, quantity: t.quantity })));
       m++; if (m > 12) { m = 1; y++; }
       k = `${y}-${String(m).padStart(2, "0")}`;
     }
   }
-  const one = new Map(series.map((p) => [p.month, p.value.isPos() ? [{ symbol, quantity: p.value }] : []]));
   const v = month ? byMonth.get(month) ?? [] : [];
-  const mine = v.find((t) => t.asset === asset);
-  const claims = month ? (x.bigClaims.get(month) ?? []).filter((c) => c.asset === asset).slice(0, 5) : [];
-  const year = month?.slice(0, 4) ?? "";
-  const yearQty = series.filter((p) => p.month.startsWith(year)).reduce((a, p) => a.add(p.value), Dec.ZERO);
+  const total = v.reduce((acc, t) => acc.add(t.worth), Dec.ZERO);
+  const claims = month ? (x.bigClaims.get(month) ?? []).slice(0, 6) : [];
+  const symOf = new Map([...byMonth.values()].flat().map((t) => [t.asset, t.symbol]));
   return (
     <section className="panel" aria-label={tr("Tokens gagnés par mois")}>
       <h2 className="panel-title">{tr("Tokens gagnés par mois ")}<small>{tr("appuie sur une barre pour le détail")}</small></h2>
-      {choices.length > 1 && (
-        <div className="seg seg-sm" role="group" aria-label={tr("Token")} style={{ flexWrap: "wrap", marginBottom: 8 }}>
-          {choices.map(([a, e]) => <button key={a} type="button" aria-pressed={a === asset} className={a === asset ? "on" : ""} onClick={() => void setUiPref(app, "rewards_token", a)}>{e.symbol}</button>)}
-        </div>
-      )}
-      <MonthBars id="mbars-home" series={series} currency={currency} tokens={one} unit={symbol} onPick={setMonth} />
-      <p className="faint" style={{ fontSize: 12, margin: "6px 0 0" }}>{tr("Lu sur la chaîne : les {0} versés par le staking chaque mois (claims et retraits automatiques), corrigés de ce qui reste à réclamer en début et en fin de mois. Rien n'est réparti : un mois passé ne bouge plus.", symbol)}</p>
+      <MonthBars id="mbars-home" series={series} currency={currency} tokens={tokens} onPick={setMonth} />
+      <p className="faint" style={{ fontSize: 12, margin: "6px 0 0" }}>{tr("Lu sur la chaîne : les tokens versés par le staking chaque mois (claims et retraits automatiques), corrigés de ce qui reste à réclamer en début et en fin de mois. Hauteur des barres : leur valeur au cours d'aujourd'hui. Rien n'est réparti : un mois passé ne bouge plus.")}</p>
       {month && (
         <Modal title={new Date(month + "-15").toLocaleDateString(locale(), { month: "long", year: "numeric" })} onClose={() => setMonth(null)}>
-          <div className="big-number staking">+{qty(mine?.quantity ?? Dec.ZERO)} {symbol}</div>
-          {mine && <p className="faint" style={{ fontSize: 12, margin: "2px 0 12px" }}>{tr("{0} au cours d'aujourd'hui", money(mine.worth, currency))}</p>}
-          {v.length > 1 && (
-            <div className="kv-list">
-              {v.map((t) => <div key={t.asset} className="split-line"><span>{t.symbol}</span><strong className="staking">+{qty(t.quantity)}</strong></div>)}
-            </div>
-          )}
+          <div className="kv-list">
+            {v.map((t) => <div key={t.asset} className="split-line"><span>{t.symbol}</span><strong className="staking">+{qty(t.quantity)}</strong></div>)}
+          </div>
+          <p className="faint" style={{ fontSize: 12, margin: "6px 0 12px" }}>{tr("{0} au cours d'aujourd'hui", money(total, currency))}</p>
           {claims.length > 0 && <>
-            <p className="muted" style={{ fontSize: 13, margin: "14px 0 6px" }}>{tr("Plus gros versements de {0} ce mois-là", symbol)}</p>
+            <p className="muted" style={{ fontSize: 13, margin: "8px 0 6px" }}>{tr("Plus gros versements ce mois-là")}</p>
             <div className="kv-list">
-              {claims.map((c, i) => <div key={i} className="split-line"><span>{new Date(c.timestamp).toLocaleDateString(locale(), { day: "numeric", month: "short" })} · {c.wallet}</span><strong>+{qty(c.quantity)}</strong></div>)}
+              {claims.map((c, i) => <div key={i} className="split-line"><span>{new Date(c.timestamp).toLocaleDateString(locale(), { day: "numeric", month: "short" })} · {c.wallet}</span><strong>+{qty(c.quantity)} {symOf.get(c.asset) ?? c.asset.toUpperCase()}</strong></div>)}
             </div>
           </>}
-          <p className="muted" style={{ fontSize: 13, marginTop: 14 }}>{tr("Année ")}{year} : +{qty(yearQty)} {symbol}</p>
           <CoverageNote />
         </Modal>
       )}

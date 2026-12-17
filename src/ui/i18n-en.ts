@@ -2158,4 +2158,6 @@ export const EN: Record<string, string> = {
   " installe-la par-dessus, tes données restent. Sur Android, ne désinstalle PAS Orbit avant.": " install over the old version, your data stays. On Android, do NOT uninstall Orbit first.",
   "🔔 la cloche : ce qui demande ton attention. Chaque bloc explique son calcul. Une question : @Guinch_Roze sur Telegram.": "🔔 the bell: what needs your attention. Each block explains its calculation. A question: @Guinch_Roze on Telegram.",
   "Conçu et développé par Guinch · © 2026 · licence PolyForm Noncommercial : usage personnel libre, usage commercial sur accord de l'auteur.": "Designed and built by Guinch · © 2026 · PolyForm Noncommercial license: free for personal use, commercial use only with the author's permission.",
+  "Lu sur la chaîne : les tokens versés par le staking chaque mois (claims et retraits automatiques), corrigés de ce qui reste à réclamer en début et en fin de mois. Hauteur des barres : leur valeur au cours d'aujourd'hui. Rien n'est réparti : un mois passé ne bouge plus.": "Read on-chain: the tokens paid out by staking each month (claims and automatic withdrawals), adjusted for what is left to claim at the start and end of the month. Bar height: their value at today's price. Nothing is spread out: a past month never changes.",
+  "Plus gros versements ce mois-là": "Largest payouts that month",
 };
