@@ -51,14 +51,14 @@ export const FIELD_LABELS: Record<ImportField, string> = {
 };
 
 const SYNONYMS: Record<ImportField, string[]> = {
-  date: ["date", "date d'achat", "date achat", "jour", "timestamp", "time", "datetime", "date operation", "date de l'operation", "heure", "temps", "utc time", "date utc", "horodatage"],
+  date: ["date", "date (utc)", "date utc", "transaction date", "transaction time", "created at", "date d'achat", "date achat", "jour", "timestamp", "time", "datetime", "date operation", "date de l'operation", "heure", "temps", "utc time", "date utc", "horodatage"],
   type: ["type", "operation", "opération", "nature", "sens", "transaction type", "kind", "type d'operation"],
-  asset: ["token", "actif", "asset", "crypto", "coin", "symbole", "symbol", "cryptomonnaie", "devise crypto", "ticker", "jeton"],
+  asset: ["token", "coin symbol", "coin name", "cryptocurrency", "asset symbol", "actif", "asset", "crypto", "coin", "symbole", "symbol", "cryptomonnaie", "devise crypto", "ticker", "jeton"],
   quantity: ["quantite", "quantité", "nombre de tokens", "nb tokens", "nombre", "qty", "quantity", "amount", "montant tokens", "tokens", "nb"],
-  price: ["prix", "prix d'achat", "prix achat", "prix unitaire", "cours", "price", "unit price", "prix au moment"],
-  total: ["montant investi", "investi", "montant", "total", "cout", "coût", "cost", "valeur", "montant eur", "montant €", "invested", "total eur", "somme"],
+  price: ["prix", "price per coin", "price/coin", "buy price", "sell price", "execution price", "prix d'achat", "prix achat", "prix unitaire", "cours", "price", "unit price", "prix au moment"],
+  total: ["montant investi", "total value", "total spent", "total received", "total cost", "total amount", "investi", "montant", "total", "cout", "coût", "cost", "valeur", "montant eur", "montant €", "invested", "total eur", "somme"],
   fee: ["frais", "fee", "fees", "commission"],
-  feeAsset: ["devise frais", "frais devise", "fee currency", "fee asset"],
+  feeAsset: ["devise frais", "fee coin", "fee symbol", "frais devise", "fee currency", "fee asset"],
   wallet: ["wallet", "portefeuille", "plateforme", "exchange", "compte", "broker", "source"],
   counterAsset: ["actif recu", "actif reçu", "received asset", "token recu", "vers"],
   counterQuantity: ["quantite recue", "quantité reçue", "received quantity", "qte recue"],
@@ -94,6 +94,8 @@ const TYPE_WORDS: Array<[RegExp, TxType]> = [
   [/airdrop/i, "AIRDROP"],
   [/(swap|échange|echange|conversion|convert)/i, "SWAP"],
   [/(transfert interne|internal)/i, "INTERNAL_TRANSFER"],
+  [/^transfer[\s_-]*in$|^transfert entrant$/i, "TRANSFER_IN"],
+  [/^transfer[\s_-]*out$|^transfert sortant$/i, "TRANSFER_OUT"],
   [/(dépôt|depot|deposit|réception|reception|receive)/i, "DEPOSIT"],
   [/(retrait|withdraw|envoi|send)/i, "WITHDRAWAL"],
   [/(frais|fee)/i, "FEE"],
@@ -177,7 +179,32 @@ export function parseNumber(v: Cell, sep: DecimalSep): Dec | null {
 }
 
 /** Série Excel (jours depuis 1899-12-30) ou texte → ISO UTC. */
-export function parseDate(v: Cell): string | null {
+const MONTHS: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+
+/** Ordre des dates JJ/MM ou MM/JJ d'une colonne : américain seulement si une valeur l'impose (2e nombre > 12). */
+export function detectUsDates(values: Cell[]): boolean {
+  let us = false, eu = false;
+  for (const v of values) {
+    const m = typeof v === "string" ? /^(\d{1,2})[/.-](\d{1,2})[/.-]\d{2,4}/.exec(v.trim()) : null;
+    if (!m) continue;
+    if (Number(m[2]) > 12) us = true;
+    if (Number(m[1]) > 12) eu = true;
+  }
+  return us && !eu;
+}
+
+/** Devise des prix d'un fichier : dollars si les en-têtes ou les montants le disent (CoinMarketCap, exports US). */
+export function detectFileCurrency(headers: Cell[], rows: Cell[][] = []): FiatCurrency {
+  const h = headers.map((x) => String(x ?? "").toLowerCase()).join(" | ");
+  if (/€|\beur\b|euro/.test(h)) return "EUR";
+  if (/\$|\busd\b|dollar/.test(h)) return "USD";
+  const cells = rows.slice(0, 50).flat().filter((c): c is string => typeof c === "string");
+  const usd = cells.filter((c) => /^\s*-?\$\s*\d|\d\s*(usd|\$)\s*$/i.test(c)).length;
+  const eur = cells.filter((c) => /€|\d\s*eur\s*$/i.test(c)).length;
+  return usd > eur ? "USD" : "EUR";
+}
+
+export function parseDate(v: Cell, us = false): string | null {
   if (v === null || v === undefined || v === "") return null;
   if (v instanceof Date) return isNaN(v.getTime()) ? null : v.toISOString();
   if (typeof v === "number") {
@@ -189,8 +216,18 @@ export function parseDate(v: Cell): string | null {
   let m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(s);
   if (m) {
     const y = m[3]!.length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
-    const d = new Date(Date.UTC(y, Number(m[2]) - 1, Number(m[1]), Number(m[4] ?? 12), Number(m[5] ?? 0), Number(m[6] ?? 0)));
-    return d.getUTCMonth() === Number(m[2]) - 1 ? d.toISOString() : null;
+    const [dd, mm] = us ? [Number(m[2]), Number(m[1])] : [Number(m[1]), Number(m[2])];
+    const d = new Date(Date.UTC(y, mm - 1, dd, Number(m[4] ?? 12), Number(m[5] ?? 0), Number(m[6] ?? 0)));
+    return d.getUTCMonth() === mm - 1 ? d.toISOString() : null;
+  }
+  // « Mar 5, 2024 10:20 AM », « 5 Mar 2024 10:20 »
+  m = /^(?:([A-Za-z]{3})[a-z]*\.? (\d{1,2})|(\d{1,2}) ([A-Za-z]{3})[a-z]*\.?),? (\d{4})(?:,? (\d{1,2}):(\d{2})(?::(\d{2}))? ?([AaPp][Mm])?)?$/.exec(s);
+  if (m) {
+    const mon = MONTHS[(m[1] ?? m[4])!.toLowerCase()];
+    if (!mon) return null;
+    let hh = Number(m[6] ?? 12);
+    if (m[9]) hh = (hh % 12) + (/p/i.test(m[9]) ? 12 : 0);
+    return new Date(Date.UTC(Number(m[5]), mon - 1, Number(m[2] ?? m[3]), hh, Number(m[7] ?? 0), Number(m[8] ?? 0))).toISOString();
   }
   m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(s);
   if (m) {
@@ -234,6 +271,11 @@ function guessField(header: string): ImportField | null {
   const words = ` ${h.replace(/[^a-z0-9]+/g, " ").trim()} `;
   for (const f of IMPORT_FIELDS) if (SYNONYMS[f].some((s) => norm(s).length > 3 && words.includes(` ${norm(s).replace(/[^a-z0-9]+/g, " ").trim()} `))) return f;
   return null;
+}
+
+/** Nombre de cellules reconnues comme noms de colonnes (repérage de l'en-tête d'un relevé PDF). */
+export function headerScore(cells: Cell[]): number {
+  return cells.filter((c) => typeof c === "string" && guessField(c)).length;
 }
 
 export function suggestMapping(headers: Cell[]): { mapping: ColumnMapping; ignored: number[] } {
@@ -293,6 +335,7 @@ export function buildPreview(
     .filter((x): x is number => x !== undefined);
   const sep = opts.decimalSeparator ?? detectDecimalSeparator(dataRows.flatMap((r) => numericCols.map((c) => r[c])));
   const get = (r: Cell[], f: ImportField) => (mapping[f] === undefined ? undefined : r[mapping[f]!]);
+  const usDates = mapping.date !== undefined && detectUsDates(dataRows.map((r) => r[mapping.date!]));
   const seen = new Set<string>();
   const rows: PreviewRow[] = [];
 
@@ -303,7 +346,7 @@ export function buildPreview(
     const rawDate = get(r, "date");
     const rawAsset = get(r, "asset");
     const empty = (c: Cell) => c === undefined || c === null || String(c).trim() === "";
-    const timestamp = parseDate(rawDate);
+    const timestamp = parseDate(rawDate, usDates);
     if (empty(rawAsset) && (empty(rawDate) || !timestamp)) {
       rows.push({ line, tx: null, errors, warnings: ["Ligne sans actif ignorée (total, sous-titre, ligne vide…)"], duplicate: false, skipped: true });
       return;
@@ -344,8 +387,11 @@ export function buildPreview(
     if (type === "BUY" && !total) warnings.push("Achat sans prix ni montant : cost basis inconnu");
     if (type === "STAKING_REWARD" && !total) warnings.push("Reward sans prix : il sera recherché automatiquement");
 
-    const fee = num("fee", "Frais")?.abs() ?? null;
-    const feeAssetRaw = String(get(r, "feeAsset") ?? "").trim();
+    // frais écrits avec leur token (« 0,01 ATOM ») : nombre lu, token = devise des frais
+    const feeCell = get(r, "fee");
+    const feeUnit = typeof feeCell === "string" ? /^\s*(-?[\d\s.,\u00a0\u202f]+)\s*([A-Za-z][A-Za-z0-9.]{1,11})\s*$/.exec(feeCell) : null;
+    const fee = (feeUnit && !/^(eur|usd)$/i.test(feeUnit[2]!) ? parseNumber(feeUnit[1]!, sep) : num("fee", "Frais"))?.abs() ?? null;
+    const feeAssetRaw = String(get(r, "feeAsset") ?? "").trim() || (feeUnit && !/^(eur|usd)$/i.test(feeUnit[2]!) ? feeUnit[2]! : "");
     const walletName = String(get(r, "wallet") ?? "").trim();
     const walletId = (walletName && opts.walletAliases?.[walletName]) || opts.defaultWalletId;
     const counterSym = String(get(r, "counterAsset") ?? "").trim();

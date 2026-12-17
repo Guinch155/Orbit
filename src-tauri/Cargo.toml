@@ -24,6 +24,11 @@ tauri-plugin-keepalive = { path = "plugins/keepalive" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
+# Version Android de vérification (mode debug) : sans symboles de débogage, l'APK passe de ~360 Mo à quelques dizaines
+[profile.dev]
+debug = false
+strip = "debuginfo"
+
 [profile.release]
 codegen-units = 1
 lto = true

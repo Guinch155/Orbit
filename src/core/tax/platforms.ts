@@ -42,6 +42,8 @@ export const PLATFORMS_3916: Platform3916[] = [
   { brand: "Revolut", match: /revolut/i, entity: "Revolut Digital Assets (Europe) Ltd", address: "Soho Embassy, Omonoias 13, 3052 Limassol", country: "Chypre", url: "www.revolut.com", declare: "yes" },
   { brand: "Bitvavo", match: /bitvavo/i, entity: "Bitvavo B.V.", address: null, country: "Pays-Bas", url: "bitvavo.com", declare: "yes" },
   { brand: "Gate", match: /\bgate(\.io)?\b/i, entity: "Gate Technology Limited", address: null, country: "Malte", url: "www.gate.com", declare: "yes" },
+  { brand: "Bitget", match: /bitget/i, entity: null, address: null, country: null, url: "www.bitget.com", declare: "yes",
+    note: "Bitget n'a pas de société européenne agréée (absente du registre européen, octobre 2026 ; sa filiale autrichienne « Bitget EU » attend toujours son agrément) : ton compte est tenu par la plateforme mondiale, hors de France — il se déclare, même clôturé dans l'année. Recopie la société, l'adresse et le pays indiqués dans tes conditions générales ou sur tes relevés." },
   { brand: "Nexo", match: /\bnexo\b/i, entity: null, address: null, country: null, url: "nexo.com", declare: "doubt",
     note: "Nexo n'est pas agréée MiCA : déclare le compte si la société de tes conditions générales est hors de France." },
   { brand: "Coinhouse", match: /coinhouse/i, entity: "COINHOUSE SAS", address: null, country: "France", url: "www.coinhouse.com", declare: "no" },

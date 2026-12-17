@@ -1,0 +1,45 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildPreview, detectFileCurrency, detectUsDates, findHeaderRow, parseCsv, parseDate, parseType, suggestMapping } from "../src/services/import/importer";
+
+// Export de portfolio façon CoinMarketCap — données INVENTÉES
+const CSV = `Date (UTC),Coin Symbol,Transaction Type,Amount,Price Per Coin (USD),Total Value (USD),Fee (USD),Exchange,Notes
+03/25/2025 14:05,ATOM,Buy,120,5.10,612.00,1.20,Coinbase,ex. achat
+04/02/2025 09:30,ATOM,Transfer Out,50,,,,Coinbase,
+04/02/2025 09:45,ATOM,Transfer In,50,,,,Keplr,
+05/14/2025 18:00,BTC,Sell,0.01,64000,640,0.5,Bybit,
+`;
+
+test("CoinMarketCap : colonnes, types, dates américaines et dollars reconnus", () => {
+  const grid = parseCsv(CSV);
+  const h = findHeaderRow(grid);
+  const { mapping } = suggestMapping(grid[h]!);
+  assert.equal(mapping.date, 0);
+  assert.equal(mapping.asset, 1);
+  assert.equal(mapping.type, 2);
+  assert.equal(mapping.quantity, 3);
+  assert.equal(mapping.price, 4);
+  assert.equal(mapping.total, 5);
+  assert.equal(mapping.fee, 6);
+  assert.equal(mapping.wallet, 7);
+  assert.equal(detectFileCurrency(grid[h]!, grid.slice(h + 1)), "USD");
+  assert.equal(detectUsDates(grid.slice(1).map((r) => r[0])), true);
+  const p = buildPreview(grid, mapping, { currency: "USD", defaultType: "BUY", defaultWalletId: null }, h);
+  assert.equal(p.stats.errors, 0);
+  const txs = p.rows.filter((r) => r.tx).map((r) => r.tx!);
+  assert.deepEqual(txs.map((t) => t.type), ["BUY", "TRANSFER_OUT", "TRANSFER_IN", "SELL"]);
+  assert.equal(txs[0]!.timestamp.slice(0, 10), "2025-03-25");
+  assert.equal(txs[0]!.currency, "USD");
+  assert.equal(txs[0]!.fiatValue, "612");
+});
+
+test("Dates : JJ/MM par défaut, formats anglais lisibles", () => {
+  assert.equal(detectUsDates(["05/03/2025", "25/03/2025"]), false);
+  assert.equal(parseDate("05/03/2025")!.slice(0, 10), "2025-03-05");
+  assert.equal(parseDate("05/03/2025", true)!.slice(0, 10), "2025-05-03");
+  assert.equal(parseDate("Mar 5, 2025 10:20 PM"), "2025-03-05T22:20:00.000Z");
+  assert.equal(parseDate("5 Mar 2025")!.slice(0, 10), "2025-03-05");
+  assert.equal(parseType("Transfer In", "BUY"), "TRANSFER_IN");
+  assert.equal(parseType("Transfer Out", "BUY"), "TRANSFER_OUT");
+  assert.equal(detectFileCurrency(["Date", "Coin", "Prix (€)"]), "EUR");
+});

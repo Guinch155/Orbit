@@ -3319,6 +3319,7 @@ export class PortfolioApp {
     const existing = new Set((await this.allTransactions()).map(fingerprint));
     const preview = buildPreview(grid, mapping, opts, headerRow, existing, batchId);
     const txs = transactionsToImport(preview, includeDuplicates);
+    await this.convertImportCurrency(txs, opts.currency);
     await this.repos.imports.create(batchId, fileName, txs.length, { mapping, headerRow, opts });
     for (const a of new Set(txs.flatMap((t) => [t.asset, t.counterAsset].filter((x): x is string => !!x)))) await this.repos.assets.ensure(a);
     const inserted = (await this.repos.transactions.insertMany(txs)) + (await this.repos.transactions.reviveUndone(txs, batchId));
@@ -3330,6 +3331,34 @@ export class PortfolioApp {
     this.changed();
     await this.rebuildReconciliation().catch(orRecord("app.ts:1486", 0)); // tout le rapprochement refait avec ce nouveau fichier
     return { batchId, inserted, valued: updated.length };
+  }
+
+  /**
+   * Fichier aux prix en dollars (CoinMarketCap, exports US) : montants convertis dans la devise du portefeuille
+   * au cours du jour de chaque opération (cours de l'USDC). Sans cours trouvé, l'opération garde ses dollars,
+   * avec une note — jamais un taux inventé.
+   */
+  private async convertImportCurrency(txs: Transaction[], from: FiatCurrency) {
+    const to = (await this.settings()).currency as FiatCurrency;
+    if (from === to || from !== "USD") return;
+    const need = txs.filter((t) => t.fiatValue || t.priceAtTransaction || t.feeAsset === from);
+    if (!need.length) return;
+    const pe = await this.priceEngine();
+    await pe.prefetch(need.map((t) => ({ assetId: "usdc", iso: t.timestamp }))).catch(orRecord("app.ts : cours du dollar pour l'import", undefined));
+    for (const t of need) {
+      const rate = await pe.cachedAt("usdc", t.timestamp).catch(() => null);
+      if (!rate || !rate.isPos()) {
+        t.notes = [t.notes, "Prix en dollars : cours du dollar introuvable à cette date, montant non converti"].filter(Boolean).join(" — ");
+        continue;
+      }
+      const conv = (v: string | null | undefined) => (v ? Dec.from(v).mul(rate).toString() : v ?? null);
+      const usd = t.fiatValue;
+      t.priceAtTransaction = conv(t.priceAtTransaction);
+      t.fiatValue = conv(t.fiatValue);
+      if (t.feeAsset === from) (t.feeAmount = conv(t.feeAmount)), (t.feeAsset = to);
+      t.currency = to;
+      if (usd) t.notes = [t.notes, `Converti depuis ${Dec.from(usd).toFixed(2)} $ (1 $ = ${rate.toFixed(4)} ${to === "EUR" ? "€" : to})`].filter(Boolean).join(" — ");
+    }
   }
 
   /**

@@ -104,7 +104,9 @@ jobs:
       - name: Rassembler l'APK
         run: |
           mkdir livraison
-          cp "$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -n 1)" livraison/Orbit-${{ github.sha }}.apk
+          # nom fixe par version : une relance remplace l'APK de la release au lieu d'en ajouter un second
+          V=$(node -p "require('./package.json').version")
+          cp "$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -n 1)" "livraison/Orbit_${V}_android.apk"
           ls -la livraison
 
       # Signature TOUJOURS avec la clé d'Orbit (secret ANDROID_DEBUG_KEYSTORE_B64), puis contrôle de
@@ -116,7 +118,7 @@ jobs:
           ATTENDUE: "E3:86:C6:32:34:4E:56:57:6E:07:D9:73:BC:0E:75:B4:6A:CB:DD:5E:B0:E3:D4:11:85:3F:EB:77:EE:7E:3B:12"
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
-          APK=livraison/Orbit-${{ github.sha }}.apk
+          APK="$(ls livraison/*.apk | head -n 1)"
           "$BT/zipalign" -c -p 4 "$APK" || { "$BT/zipalign" -f -p 4 "$APK" "$APK.al" && mv "$APK.al" "$APK"; }
           "$BT/apksigner" sign --ks ~/.android/debug.keystore --ks-pass pass:android --ks-key-alias androiddebugkey --key-pass pass:android "$APK"
           rm -f "$APK.idsig"
@@ -136,7 +138,7 @@ jobs:
           TAG="v$V"
           # note de la release = la partie du CHANGELOG de cette version (ce qu'elle apporte, ce qu'elle corrige)
           awk -v v="## V$V " 'index($0, v) == 1 { on = 1; next } on && /^## V/ { exit } on' CHANGELOG.md > notes.md
-          printf '\n---\n**Installer** : Windows → `Orbit_%s_x64-setup.exe` · Android → `Orbit-….apk` · Linux → `.AppImage` ou `.deb` · Mac → `Orbit_…_universal.dmg`. Mise à jour : installe par-dessus, tes données restent. Guide : [GUIDE-INSTALLATION.md](https://github.com/Guinch155/Orbit/blob/main/GUIDE-INSTALLATION.md)\n' "$V" >> notes.md
+          printf '\n---\n**Installer** : Windows → `Orbit_%s_x64-setup.exe` · Android → `Orbit_…_android.apk` · Linux → `.AppImage` ou `.deb` · Mac → `Orbit_…_universal.dmg`. Mise à jour : installe par-dessus, tes données restent. Guide : [GUIDE-INSTALLATION.md](https://github.com/Guinch155/Orbit/blob/main/GUIDE-INSTALLATION.md)\n' "$V" >> notes.md
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Orbit V$V" --notes-file notes.md --target "${GITHUB_SHA}" || true
           gh release edit "$TAG" --notes-file notes.md || true
           gh release upload "$TAG" livraison/*.apk --clobber

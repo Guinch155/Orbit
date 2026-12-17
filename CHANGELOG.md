@@ -1,6 +1,13 @@
 # Changelog
 
-## V1.26.1 — Icône à la taille des autres applis, mode démo réparé (17/12/2026)
+## V1.27.0 — Import CoinMarketCap et relevés PDF, icône à la taille des autres applis (17/12/2026)
+- **Import CoinMarketCap** : l'export CSV de ton portfolio CoinMarketCap (onglet Transactions → Export, sur ordinateur) s'importe directement — colonnes en anglais reconnues (« Price Per Coin », « Total Value »…), types « Transfer In / Out », dates américaines (mois/jour) détectées d'après le fichier.
+- **Prix en dollars** : un fichier aux prix en $ est repéré tout seul (« Prix du fichier en : dollars ») et chaque montant est converti en euros au cours du jour de l'opération ; sans cours trouvé, le montant reste en dollars avec une note, jamais un taux inventé.
+- **Relevés PDF** : dépose le PDF d'un compte d'exchange (même clôturé) ; Orbit en lit le tableau d'après l'alignement du texte, quelle que soit la plateforme, et tu vérifies les colonnes sur l'aperçu. PDF scanné (image) ou protégé : Orbit le dit au lieu de deviner.
+- **Format retenu** : chaque format de fichier importé garde ton réglage des colonnes ; si une plateforme change son export, Orbit te prévient (« nouveau format ») au lieu de lire de travers.
+- **Frais écrits avec leur token** (« 0,01 ATOM ») lus correctement.
+- **3916-bis** : Bitget ajouté — pas de société européenne agréée, compte tenu par la plateforme mondiale : à déclarer, même clôturé dans l'année.
+- **Android** : APK beaucoup plus léger (symboles de débogage retirés) et nommé d'après sa version (plus de doublons dans les releases).
 - **Icône comme les autres applis** : dans la barre des tâches, le bureau et le menu Démarrer, la planète remplit maintenant toute l'icône, sans le carré noir autour ; son bord est légèrement éclairé pour rester visible sur une barre sombre, et l'anneau est plus épais aux petites tailles.
 - **Téléphone** : le logo en haut de l'écran reprend sa taille, l'indicateur « Prix à jour » ne sort plus de l'écran.
 - **Mode démo** (`Orbit.html?demo`) : les wallets fictifs affichent de nouveau leurs tokens et leur valeur (ils apparaissaient vides).

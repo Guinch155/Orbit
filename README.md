@@ -57,7 +57,7 @@ Tu ajoutes tes wallets par leurs **adresses publiques** — lecture seule : jama
 | Appareil | Fichier à prendre dans [la dernière version](https://github.com/Guinch155/Orbit/releases/latest) | |
 |---|---|---|
 | **Windows** | `Orbit_x.y.z_x64-setup.exe` | Si Windows affiche « Windows a protégé votre ordinateur » : *Informations complémentaires* → *Exécuter quand même*. |
-| **Android** | `Orbit-….apk` | Ouvre-le sur le téléphone et autorise l'installation (« sources inconnues »). |
+| **Android** | `Orbit_…_android.apk` | Ouvre-le sur le téléphone et autorise l'installation (« sources inconnues »). |
 | **Linux** | `Orbit_…_amd64.AppImage` (toutes distributions) ou `Orbit_…_amd64.deb` (Ubuntu, Debian, Mint…) | AppImage : clic droit → *Propriétés* → *Autoriser l'exécution*, puis double-clic. .deb : double-clic pour l'installer. |
 | **Mac** | `Orbit_…_universal.dmg` (Intel et Apple Silicon) | Glisse Orbit dans *Applications*. Premier lancement : clic droit → *Ouvrir* → *Ouvrir* (application non signée par Apple). |
 | **Navigateur** | `Orbit.html` | Sans installation : ouvre-le dans Chrome, Edge ou Firefox. |
@@ -78,7 +78,7 @@ Pas à pas détaillé : [GUIDE-INSTALLATION.md](GUIDE-INSTALLATION.md).
 - **Accueil en blocs** que tu ranges à ta main : chiffres clés (valeur, argent versé, résultat, gagnés ce mois-ci), évolution, tes tokens, staking, rewards par mois, répartition.
 - **Fiche de chaque token** : où il se trouve (wallet par wallet, disponible / staké), prix de revient, gain ou perte, et la courbe « ce que te coûte chaque token » avec et sans tes rewards.
 - **Wallets en lecture seule** et **comptes d'exchange** (Binance, OKX, Coinbase…) d'après leurs relevés, avec contrôle des soldes déclarés.
-- **Import** Excel / ODS / CSV et exports d'historique : aperçu, doublons détectés, annulation possible.
+- **Import** Excel / ODS / CSV, **relevés PDF** (même de comptes clôturés) et **export CoinMarketCap** : colonnes devinées, prix en dollars convertis en euros, aperçu, doublons détectés, annulation possible.
 - **Collection** : tes NFT (Stargaze, réseaux EVM), à part de la valeur du portefeuille.
 
 <a id="staking"></a>

@@ -11,7 +11,7 @@ Toutes les versions se téléchargent ici : **https://github.com/Guinch155/Orbit
 **Mise à jour** : lance le nouvel installeur, il remplace l'ancienne version. Tes données sont conservées.
 
 ## Android
-1. Sur le téléphone, télécharge `Orbit-….apk`.
+1. Sur le téléphone, télécharge `Orbit_…_android.apk`.
 2. Ouvre-le. Android demande d'autoriser l'installation depuis ton navigateur (« sources inconnues ») : accepte pour cette fois.
 3. Installe, puis ouvre Orbit.
 

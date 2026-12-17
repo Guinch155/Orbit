@@ -10,8 +10,10 @@ import {
   IMPORT_FIELDS,
   buildPreview,
   buildSnapshotPreview,
+  detectFileCurrency,
   detectSnapshot,
   findHeaderRow,
+  headerScore,
   parseCsv,
   suggestMapping,
   type Cell,
@@ -30,12 +32,27 @@ interface Loaded {
 }
 
 async function readFile(file: File): Promise<Loaded> {
+  if (/\.pdf$/i.test(file.name)) {
+    // relevé PDF : le texte aligné devient un tableau, traité ensuite comme un CSV (colonnes devinées, aperçu)
+    const { readPdfTable } = await import("../../services/import/pdf");
+    const grid = await readPdfTable(await file.arrayBuffer(), headerScore);
+    if (grid.length < 2) throw new Error(tr("Aucun tableau reconnu dans ce PDF."));
+    return { name: file.name, sheets: { [file.name]: grid } };
+  }
   if (/\.(csv|txt|tsv)$/i.test(file.name)) {
     return { name: file.name, sheets: { [file.name]: parseCsv(await file.text()) } };
   }
   // .xlsx / .ods : lecteur intégré, sans dépendance
   if (/\.xls$/i.test(file.name)) throw new Error(tr("Ancien format .xls : ouvre-le et enregistre-le en .xlsx ou .ods"));
   return { name: file.name, sheets: await readSpreadsheet(await file.arrayBuffer(), file.name) };
+}
+
+/** Signature d'un format de fichier : ses noms de colonnes (une plateforme qui change son export = nouveau format). */
+function formatKey(headers: Cell[]): string {
+  const k = headers.map((h) => String(h ?? "").trim().toLowerCase()).join("|");
+  let x = 0;
+  for (let i = 0; i < k.length; i++) x = (x * 31 + k.charCodeAt(i)) | 0;
+  return `${(x >>> 0).toString(36)}-${headers.length}`;
 }
 
 export function Import() {
@@ -86,6 +103,9 @@ export function Import() {
   const [headerRow, setHeaderRow] = useState(0);
   const [mapping, setMapping] = useState<ColumnMapping>({});
   const [defaultType, setDefaultType] = useState<TxType>("BUY");
+  const [fileCurrency, setFileCurrency] = useState<"EUR" | "USD">("EUR");
+  /** format déjà importé (réglage des colonnes repris) ou nouveau (à vérifier) */
+  const [formatSeen, setFormatSeen] = useState<boolean | null>(null);
   const [walletId, setWalletId] = useState("");
   const [includeDup, setIncludeDup] = useState(false);
   const [over, setOver] = useState(false);
@@ -97,10 +117,10 @@ export function Import() {
 
   const grid = file ? (file.sheets[sheet] ?? []) : [];
   const headers = grid[headerRow] ?? [];
-  const opts = { currency: "EUR" as const, defaultType, defaultWalletId: walletId || null };
+  const opts = { currency: fileCurrency, defaultType, defaultWalletId: walletId || null };
   const preview = useMemo(
     () => (file && mapping.date !== undefined ? buildPreview(grid, mapping, opts, headerRow, existing.data ?? new Set()) : null),
-    [file, sheet, headerRow, JSON.stringify(mapping), defaultType, walletId, existing.data],
+    [file, sheet, headerRow, JSON.stringify(mapping), defaultType, walletId, existing.data, fileCurrency],
   );
 
   async function load(f: File) {
@@ -124,6 +144,13 @@ export function Import() {
     setSheet(name);
     setHeaderRow(h);
     setMapping(suggestMapping(g[h] ?? []).mapping);
+    setFormatSeen(null);
+    void app.settings().then((st) => {
+      const saved = st[`import_format:${formatKey(g[h] ?? [])}`];
+      if (!saved) return setFormatSeen(false);
+      try { const v = JSON.parse(saved) as { mapping: ColumnMapping; currency?: "EUR" | "USD" }; setMapping(v.mapping); if (v.currency) setFileCurrency(v.currency); setFormatSeen(true); } catch { setFormatSeen(false); }
+    });
+    setFileCurrency(detectFileCurrency(g[h] ?? [], g.slice(h + 1)) === "USD" ? "USD" : "EUR");
     setMode(detectSnapshot(g[h] ?? []) ? "snapshot" : "journal");
     setCostEdits({});
   }
@@ -244,6 +271,7 @@ export function Import() {
     setBusy(true);
     try {
       const r = await app.commitImport(file.name + (Object.keys(file.sheets).length > 1 ? ` — ${sheet}` : ""), grid, mapping, opts, headerRow, includeDup);
+      await app.setSetting(`import_format:${formatKey(headers)}`, JSON.stringify({ mapping, currency: fileCurrency }), { silent: true }).catch(() => {});
       toast(tr("{0} transactions importées{1}", r.inserted, r.valued ? tr(", {0} valorisées au prix historique", r.valued) : ""));
       setFile(null);
     } catch (e) {
@@ -257,7 +285,7 @@ export function Import() {
     <div className="page">
       <div className="page-head">
         <div>
-          <h1 className="page-title">{tr("Importer un Excel ou un CSV")}</h1>
+          <h1 className="page-title">{tr("Importer un relevé (Excel, CSV ou PDF)")}</h1>
           <p className="page-sub"><button className="link-btn" onClick={() => navigate("transactions")}>{tr("← Transactions")}</button>{tr(" · Tes données existantes ne sont jamais écrasées. Chaque import peut être annulé. Tes saisies : Transactions → filtre « Saisies ».")}</p>
         </div>
       <section className="panel" style={{ marginBottom: 16 }}>
@@ -402,7 +430,7 @@ export function Import() {
             onDragLeave={() => setOver(false)}
             onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f) load(f); }}
           >
-            <strong style={{ color: "var(--text)", display: "block", marginBottom: 4 }}>{tr("Dépose ton fichier ici ou clique pour le choisir")}</strong>{tr(".xlsx, .ods ou .csv — journal daté ou tableau de positions : les colonnes sont reconnues automatiquement, tu pourras les ajuster.")}<input type="file" accept=".xlsx,.ods,.csv,.tsv,.txt" style={{ display: "none" }} onChange={(e) => e.target.files?.[0] && load(e.target.files[0])} />
+            <strong style={{ color: "var(--text)", display: "block", marginBottom: 4 }}>{tr("Dépose ton fichier ici ou clique pour le choisir")}</strong>{tr(".xlsx, .ods, .csv ou relevé .pdf — journal daté ou tableau de positions : les colonnes sont reconnues automatiquement, tu pourras les ajuster.")}<input type="file" accept=".xlsx,.ods,.csv,.tsv,.txt,.pdf" style={{ display: "none" }} onChange={(e) => e.target.files?.[0] && load(e.target.files[0])} />
           </label>
         </section>
       ) : (
@@ -478,6 +506,14 @@ export function Import() {
           ) : (<>
           <section className="panel">
             <h2 className="panel-title">{tr("Correspondance des colonnes ")}<small>{file.name}</small></h2>
+            {formatSeen !== null && (
+              <p className="muted" style={{ marginTop: -4 }}>
+                {formatSeen
+                  ? tr("Format déjà importé : ton réglage des colonnes est repris.")
+                  : tr("Nouveau format de fichier : vérifie que chaque colonne correspond bien avant d'importer (ton réglage sera retenu pour la prochaine fois).")}
+                {/\.pdf$/i.test(file.name) && tr(" Relevé PDF : les colonnes sont déduites de l'alignement du texte — contrôle l'aperçu ligne par ligne.")}
+              </p>
+            )}
             <div className="filters">
               {Object.keys(file.sheets).length > 1 && (
                 <label className="field"><span>{tr("Feuille")}</span>
@@ -492,6 +528,12 @@ export function Import() {
               <label className="field"><span>{tr("Type si non précisé")}</span>
                 <select className="input" value={defaultType} onChange={(e) => setDefaultType(e.target.value as TxType)}>
                   {TX_TYPES.map((t) => <option key={t} value={t}>{TYPE_LABELS[t]}</option>)}
+                </select>
+              </label>
+              <label className="field"><span>{tr("Prix du fichier en")}</span>
+                <select className="input" value={fileCurrency} onChange={(e) => setFileCurrency(e.target.value as "EUR" | "USD")} title={tr("Dollars : convertis en euros au cours du jour de chaque opération")}>
+                  <option value="EUR">{tr("euros (€)")}</option>
+                  <option value="USD">{tr("dollars ($) — convertis en euros")}</option>
                 </select>
               </label>
               <label className="field"><span>{tr("Wallet")}</span>
@@ -555,7 +597,7 @@ export function Import() {
                         <td>{r.tx ? TYPE_LABELS[r.tx.type] : "—"}</td>
                         <td>{r.tx?.asset.toUpperCase() ?? "—"}</td>
                         <td className="right">{r.tx ? qty(Dec.from(r.tx.quantity)) : "—"}</td>
-                        <td className="right">{r.tx?.fiatValue ? money(Dec.from(r.tx.fiatValue), currency) : "—"}</td>
+                        <td className="right">{r.tx?.fiatValue ? money(Dec.from(r.tx.fiatValue), (r.tx.currency ?? currency) as typeof currency) : "—"}</td>
                         <td style={{ whiteSpace: "normal", fontSize: 13 }}>
                           {r.errors.map((e) => <div key={e} className="loss">{e}</div>)}
                           {r.warnings.map((w) => <div key={w} className="staking">{w}</div>)}
