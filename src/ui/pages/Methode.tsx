@@ -70,7 +70,9 @@ const SECTIONS: { id: string; title: string; body: ReactNode }[] = [
     body: (
       <>
         <p>{tr("Seuls les ")}<strong>{tr("rewards réels")}</strong>{tr(" (datés, trouvés dans ton historique) sont comptés, à leur valeur le jour de la réception — qu'ils aient été gardés, échangés ou recompoundés.")}</p>
-        <p>{tr("Performance : le graphique mois par mois (survole ou touche une barre pour le détail du mois, token par token), le staking en cours (à réclamer, rythme estimé), puis les revenus par token.")}</p>
+        <p><strong>{tr("Tokens gagnés par mois")}</strong>{tr(" (accueil) : pour chaque mois, les tokens versés par le staking (claims et retraits automatiques), corrigés de ce qui restait à réclamer au début et à la fin du mois, lus sur la chaîne. Rien n'est réparti : un mois passé ne bouge plus. Hauteur des barres = leur valeur au cours d'aujourd'hui ; survole ou touche une barre pour les quantités de chaque token et les plus gros versements du mois.")}</p>
+        <p><strong>{tr("Gagnés ce mois-ci")}</strong>{tr(" : même règle, du 1er du mois à maintenant — versés depuis le 1er + à réclamer maintenant − ce qui était à réclamer le 1er (Orbit le relève à chaque synchro).")}</p>
+        <p className="ex">{tr("Exemple : 40 ATOM à réclamer le 1er, un claim de 45 le 3, 12 à réclamer le 16 → 45 + 12 − 40 = 17 ATOM gagnés ce mois-ci.")}</p>
         <p>{tr("Sur le tableau de bord, ils sont montrés ")}<strong>{tr("en tokens accumulés")}</strong>{tr(" (ce mois-ci, puis sur 12 mois) : c'est ce que tu gardes vraiment. L'euro, à la réception, vient en second.")}</p>
         <ul>
           <li><strong>{tr("Rendement réel")}</strong>{tr(" : rewards reçus sur 12 mois ÷ quantité stakée moyenne, ramené à l'année, mesuré uniquement sur les adresses où le token est staké et seulement s'il y a assez de données (au moins 3 rewards sur un mois).")}</li>
@@ -197,7 +199,7 @@ const SECTIONS: { id: string; title: string; body: ReactNode }[] = [
     body: (
       <>
         <p>{tr("Orbit lit tes adresses directement sur les blockchains, sur des serveurs publics. Il les teste tous et garde celui qui remonte le plus loin (envois et réceptions), puis lit l'historique bloc par bloc en restant sur ce serveur.")}</p>
-        <p>{tr("La synchro se lance ")}<strong>{tr("quand tu appuies sur « Synchroniser »")}</strong>{tr(" (ou, sur téléphone, quand tu tires vers le bas la poignée en haut de la page), et jamais toute seule. La relecture de l'historique ancien, quand elle est utile, t'est proposée par une notification : tu la lances quand tu veux.")}</p>
+        <p>{tr("La synchro se lance ")}<strong>{tr("quand tu appuies sur « Synchroniser »")}</strong>{tr(" (ou, sur téléphone, quand tu tires la page vers le bas alors qu'elle est tout en haut), et jamais toute seule. « Arrêter » interrompt la synchro sans rien compter comme un échec : elle reprend au même point la fois suivante. La relecture de l'historique ancien, quand elle est utile, t'est proposée par une notification : tu la lances quand tu veux.")}</p>
         <p>{tr("Une chaîne fermée (Stargaze, migrée sur le Cosmos Hub ; Evmos ; Umee) n'est plus lue : ses wallets sont retirés de ta liste, historique conservé, et une notification le dit. dYdX : la valeur de ton compte de trading vient du service de dYdX ; s'il refuse l'accès depuis ton pays ou ne répond pas, Orbit lit tes USDC directement sur la chaîne et le signale.")}</p>
         <p className="lim">{tr("Les serveurs publics effacent leur historique ancien au bout de quelques mois. Ce qu'Orbit a déjà lu est gardé chez toi (d'où l'importance des sauvegardes) ; pour l'historique plus ancien : exports d'adresse (stake.tax…), export Ledger Live, ou nœud d'archive. Réglages → Avancé → Historique ancien montre chaque serveur essayé et jusqu'où il remonte.")}</p>
       </>
@@ -218,7 +220,8 @@ const SECTIONS: { id: string; title: string; body: ReactNode }[] = [
     title: "Notifications",
     body: (
       <>
-        <p>{tr("Regroupées dans la ")}<strong>{tr("cloche")}</strong>{tr(" en bas de la barre latérale, jamais dans les pages. Un clic sur une notification mène à l'endroit où la régler ; × la ferme ")}<strong>{tr("pour de bon")}</strong>{tr(" : elle ne revient que si quelque chose de nouveau apparaît (un token de plus à justifier, un nombre plus grand). Seul le rappel de sauvegarde revient une fois par mois.")}</p>
+        <p>{tr("Regroupées dans la ")}<strong>{tr("cloche")}</strong>{tr(" (en haut à droite sur téléphone, en bas de la barre latérale sur PC), jamais dans les pages, et seulement l'important. Un appui sur une notification mène à l'endroit où la régler ; × la ferme ")}<strong>{tr("pour de bon")}</strong>{tr(" : elle ne revient que si quelque chose de nouveau apparaît. « Tout effacer » les ferme toutes d'un coup. Seul le rappel de sauvegarde revient une fois par mois.")}</p>
+        <p>{tr("Une coupure de réseau pendant une synchro donne une seule notification (pas une par wallet), et un arrêt voulu n'en donne aucune. Les messages en bas de l'écran disparaissent seuls au bout de quelques secondes ; ils restent relisibles dans la cloche, rubrique « Messages récents ». Le point « Prix » en haut indique si les cours sont à jour (un appui les met à jour).")}</p>
         <p className="lim">{tr("Les montants sous le seuil des petits montants (1 € par défaut) ne sont jamais signalés.")}</p>
       </>
     ),
