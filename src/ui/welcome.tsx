@@ -39,18 +39,12 @@ export function WelcomeModal() {
       </>
     }>
       <div className="welcome">
-        <p><span aria-hidden="true">🔒 </span><strong>{tr("Orbit ne demande jamais ta phrase secrète ni ta clé privée.")}</strong>{tr(" Seulement tes adresses publiques (cosmos1…, 0x…). Si quelque chose te demande ta seed, ce n'est pas Orbit.")}</p>
-        <p><span aria-hidden="true">🧭 </span><strong>{tr("Suis le guide jusqu'au bout, dans l'ordre :")}</strong></p>
-        <ol>
-          <li>{tr("Ajoute TOUTES tes adresses, même les anciennes (Keplr : une seule adresse cosmos1… suffit, Orbit retrouve les autres chaînes).")}</li>
-          <li>{tr("Importe tes relevés d'exchange (Binance : l'historique COMPLET depuis l'ouverture du compte). Excel ou CSV.")}</li>
-          <li>{tr("Lance la synchro et laisse-la finir : la première peut être longue.")}</li>
-          <li>{tr("Vérifie « Tu as versé » : ça doit correspondre à ce que tu as envoyé depuis ta banque.")}</li>
-        </ol>
-        <p><span aria-hidden="true">🔄 </span>{tr("La synchro ne se fait que quand tu la demandes : bouton « Synchroniser », ou sur téléphone en tirant vers le bas la poignée en haut de la page.")}</p>
-        <p><span aria-hidden="true">💾 </span><strong>{tr("Sauvegarde :")}</strong>{tr(" tes données restent sur cet appareil, nulle part ailleurs. Fais « Sauvegarder » (Réglages) une fois tout mis en place, puis de temps en temps ; sur PC, Orbit te le propose aussi quand tu le fermes. Garde bien ton mot de passe de sauvegarde : sans lui, le fichier chiffré est illisible.")}</p>
-        <p><span aria-hidden="true">⬆️ </span><strong>{tr("Nouvelle version :")}</strong>{tr(" installe-la simplement par-dessus l'ancienne, tes données sont conservées. Sur Android, ne désinstalle PAS Orbit avant : ça efface tout. Par précaution, fais une sauvegarde juste avant de mettre à jour.")}</p>
-        <p className="muted"><span aria-hidden="true">ℹ️ </span>{tr("Chaque bloc a un lien « Comment c'est calculé ? ». Orbit t'aide pour la fiscalité, mais ne remplace pas un conseiller. Une question : @Guinch_Roze sur Telegram (Réglages → « Copier le diagnostic », sans aucune adresse).")}</p>
+        <p><span aria-hidden="true">🔒 </span><strong>{tr("Jamais ta phrase secrète ni ta clé privée")}</strong>{tr(" : seulement tes adresses publiques (cosmos1…, 0x…). Si on te demande ta seed, ce n'est pas Orbit.")}</p>
+        <p><span aria-hidden="true">🧭 </span><strong>{tr("Pour bien démarrer, suis le guide :")}</strong>{tr(" ajoute TOUTES tes adresses (Keplr : une seule cosmos1… suffit), importe tes relevés d'exchange COMPLETS, lance la synchro et laisse-la finir, puis vérifie « Tu as versé ».")}</p>
+        <p><span aria-hidden="true">🔄 </span><strong>{tr("Synchro :")}</strong>{tr(" seulement quand tu la demandes. Bouton « Synchroniser », ou sur téléphone tire la page vers le bas quand tu es tout en haut.")}</p>
+        <p><span aria-hidden="true">💾 </span><strong>{tr("Sauvegarde :")}</strong>{tr(" tes données restent sur cet appareil. Réglages → « Sauvegarder » (chiffrée : garde bien ton mot de passe) ou « En clair (.json) », enregistrée où tu veux.")}</p>
+        <p><span aria-hidden="true">⬆️ </span><strong>{tr("Mise à jour :")}</strong>{tr(" installe-la par-dessus, tes données restent. Sur Android, ne désinstalle PAS Orbit avant.")}</p>
+        <p className="muted"><span aria-hidden="true">ℹ️ </span>{tr("🔔 la cloche : ce qui demande ton attention. Chaque bloc explique son calcul. Une question : @Guinch_Roze sur Telegram.")}</p>
       </div>
     </Modal>
   );

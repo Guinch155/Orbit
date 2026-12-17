@@ -1,5 +1,10 @@
 # Changelog
 
+## V1.25.5 — Bienvenue à jour, signature (17/12/2026)
+- **Fenêtre de bienvenue** mise à jour (plus de « poignée » : on tire la page vers le bas tout en haut ; sauvegarde chiffrée ou en clair ; la cloche) et resserrée : elle tient sur un seul écran de téléphone.
+- **Toutes les fenêtres s'ouvrent au début** : sur Android, la case « J'ai compris » en bas faisait s'ouvrir la fenêtre de bienvenue directement en bas.
+- **Signature discrète** en bas de Réglages : conçu et développé par Guinch, licence PolyForm Noncommercial (usage personnel libre, usage commercial sur accord de l'auteur).
+
 ## V1.25.4 — Notifications : le strict important (17/12/2026)
 - **Coupure de réseau pendant une synchro = UNE notification**, pas une par wallet : « 6 wallets n'ont pas pu être lus (connexion impossible : réseau coupé ou appli en arrière-plan)… Ça se règle à la prochaine synchro. » Fermée, elle ne revient que pour une nouvelle coupure.
 - Plus d'adresse web technique dans les messages (« error sending request for url (https://…) » devient « Connexion impossible ») ; seule une vraie erreur propre à un wallet garde sa ligne.

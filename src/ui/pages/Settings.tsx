@@ -264,6 +264,8 @@ export function Settings() {
       </details>
 
       <p className="faint" style={{ fontSize: 13, marginTop: 24 }}>{tr("Orbit ")}{versionLabel()} · {demo ? tr("mode démo (données fictives, rien n'est enregistré)") : IN_APP ? tr("données enregistrées sur cet appareil") : tr("version HTML (données dans ce navigateur)")}{tr(" · aucune seed ni clé privée n'est jamais demandée.")}</p>
+      {/* signature discrète : auteur et licence (fichier LICENSE du dépôt) */}
+      <p className="faint credit">{tr("Conçu et développé par Guinch · © 2026 · licence PolyForm Noncommercial : usage personnel libre, usage commercial sur accord de l'auteur.")}</p>
     </div>
   );
 }

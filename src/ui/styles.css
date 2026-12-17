@@ -1824,3 +1824,16 @@ html { -webkit-tap-highlight-color: transparent; }
 .bell-panel > * { min-width: 0; max-width: 100%; }
 .bell-item, .bell-item > * { min-width: 0; }
 .bell-item, .bell-past-item { overflow-wrap: anywhere; word-break: break-word; }
+
+/* bienvenue : tout tient sur un écran de téléphone, sans défiler */
+@media (max-width: 760px) {
+  .welcome p { margin: 0 0 8px; line-height: 1.4; font-size: 14.5px; }
+}
+.welcome-never { display: inline-flex !important; flex-wrap: nowrap !important; align-items: center; min-width: 0; }
+.welcome-never + .btn, .modal-foot .btn-primary { white-space: nowrap; }
+@media (max-width: 760px) and (max-height: 760px) {
+  .welcome p { font-size: 13.5px; line-height: 1.35; margin-bottom: 6px; }
+}
+/* signature discrète */
+.credit { font-size: 12px; opacity: 0.75; margin-top: 4px; }
+.credit a { color: inherit; text-decoration: underline dotted; }
