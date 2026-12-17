@@ -852,6 +852,7 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
   .sidebar .nav-item, .nav-sep { display: none; }
   .sidebar .brand { display: block; padding: 0; }
   .sidebar .brand svg { height: 34px; width: auto; }
+  .sidebar .brand > span[role="img"] { zoom: calc(34 / 56); } /* logo haute définition (image) : même taille que le SVG */
   .sidebar-foot { display: flex; flex: none; align-items: center; gap: 8px; margin: 0; padding: 0; border: 0; }
   .sidebar-foot > :not(.bell-wrap):not(.price-dot) { display: none !important; } /* en haut : ☰, le logo, les notifications ; le reste est dans le menu */
   .sidebar-foot .btn { min-height: 40px; padding: 0 12px; }

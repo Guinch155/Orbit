@@ -116,7 +116,29 @@ export async function createDemoApp(nowMs = Date.now()): Promise<PortfolioApp> {
   add({ walletId: hub.id, timestamp: at(12), type: "TRANSFER_IN", asset: "atom", quantity: "25", status: "NEEDS_REVIEW", reviewReason: "Réception depuis cosmos1q9…8kx : achat sur exchange, dépôt, airdrop ? Indique le coût d'acquisition.", txHash: "DEMOIN" });
 
   await repos.transactions.insertMany(txs);
-  for (const w of [hub, osmo, ledger, trading]) await repos.wallets.markSynced(w.id, null);
+  // soldes « lus sur la chaîne », déduits des opérations fictives : un wallet synchronisé sans solde perdrait ses tokens
+  const held = new Map<string, Dec>();
+  const move = (w: string | null | undefined, a: string | null | undefined, q: string | null | undefined, sign: 1 | -1) => {
+    if (!w || !a || !q) return;
+    const k = `${w}|${a}`; held.set(k, (held.get(k) ?? Dec.ZERO)[sign > 0 ? "add" : "sub"](Dec.from(q)));
+  };
+  for (const t of txs) {
+    const inn = t.type === "BUY" || t.type === "STAKING_REWARD" || t.type === "TRANSFER_IN";
+    move(t.walletId, t.asset, t.quantity, inn ? 1 : -1);
+    if (t.type === "INTERNAL_TRANSFER") move(t.counterWalletId, t.asset, t.quantity, 1);
+    if (t.type === "SWAP") move(t.walletId, t.counterAsset, t.counterQuantity, 1);
+    if (t.feeAsset && t.feeAsset !== "EUR") move(t.walletId, t.feeAsset, t.feeAmount, -1);
+  }
+  const STAKED: Record<string, string> = { [`${hub.id}|atom`]: "0.9", [`${osmo.id}|osmo`]: "0.7" };
+  for (const w of [hub, osmo, ledger, trading]) {
+    const rows = [...held].filter(([k, q]) => k.startsWith(`${w.id}|`) && q.isPos()).map(([k, q]) => {
+      const asset = k.split("|")[1]!, part = STAKED[k] ? q.mul(STAKED[k]!) : Dec.ZERO;
+      const pending = asset === "atom" ? "3.12" : asset === "osmo" ? "1.85" : "0";
+      return { asset_id: asset, liquid: q.sub(part).toString(), staked: part.toString(), unbonding: "0", pending_rewards: pending, detail: "[]" };
+    });
+    await repos.balances.replaceForWallet(w.id, rows);
+    await repos.wallets.markSynced(w.id, null);
+  }
   // Historique de prix en cache pour les graphiques
   const pe = await app.priceEngine();
   await pe.prefetch(ASSETS.flatMap((a) => Array.from({ length: 201 }, (_, i) => ({ assetId: a.id, iso: at(400 - i * 2) }))));

@@ -1,7 +1,9 @@
 # Changelog
 
-## V1.26.1 — Icône Windows et Linux à la taille des autres applis (17/12/2026)
+## V1.26.1 — Icône à la taille des autres applis, mode démo réparé (17/12/2026)
 - **Icône comme les autres applis** : dans la barre des tâches, le bureau et le menu Démarrer, la planète remplit maintenant toute l'icône, sans le carré noir autour ; son bord est légèrement éclairé pour rester visible sur une barre sombre, et l'anneau est plus épais aux petites tailles.
+- **Téléphone** : le logo en haut de l'écran reprend sa taille, l'indicateur « Prix à jour » ne sort plus de l'écran.
+- **Mode démo** (`Orbit.html?demo`) : les wallets fictifs affichent de nouveau leurs tokens et leur valeur (ils apparaissaient vides).
 
 ## V1.26.0 — Fiscalité guidée, exports calqués sur les formulaires, version Mac (17/12/2026)
 - **Nouveau : version Mac** — un seul `.dmg` pour tous les Mac (Intel et Apple Silicon), macOS 11 ou plus récent. Premier lancement : clic droit → Ouvrir (voir le guide d'installation).
