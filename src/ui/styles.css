@@ -1837,3 +1837,11 @@ html { -webkit-tap-highlight-color: transparent; }
 /* signature discrète */
 .credit { font-size: 12px; opacity: 0.75; margin-top: 4px; }
 .credit a { color: inherit; text-decoration: underline dotted; }
+
+/* Transactions : le choix du wallet se voit comme un bouton (cadre, « Changer ▾ » en couleur) */
+.wp-btn { padding: 8px 10px 8px 14px !important; border: 1.5px solid color-mix(in srgb, var(--accent) 55%, var(--line)) !important; border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface)) !important; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25); transition: background .15s ease, border-color .15s ease; }
+.wp-btn:hover, .wp-btn[aria-expanded="true"] { background: color-mix(in srgb, var(--accent) 18%, var(--surface)) !important; border-color: var(--accent) !important; }
+.wp-change { display: inline-flex; align-items: center; gap: 4px; flex: none; margin-left: 6px; padding: 3px 9px; border-radius: 999px;
+  background: var(--accent); color: var(--on-accent, #0b1020); font-size: 13px; font-weight: 600; }
+.wp-change .wp-caret { color: inherit !important; font-size: 11px; }

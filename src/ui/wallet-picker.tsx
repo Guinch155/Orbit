@@ -42,7 +42,7 @@ export function WalletPicker({ items, value, onChange }: { items: WalletItem[]; 
     <div className="wallet-picker" ref={box}>
       <button type="button" className="wp-btn" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)} title={tr("Changer de wallet")}>
         <span className="wp-name">{cur.name}</span>
-        <span className="wp-caret" aria-hidden="true">▾</span>
+        <span className="wp-change">{tr("Changer")}<span className="wp-caret" aria-hidden="true">▾</span></span>
       </button>
       {open && (
         <div className="wp-panel" role="listbox" aria-label={tr("Wallets")}>
