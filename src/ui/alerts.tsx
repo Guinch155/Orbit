@@ -236,6 +236,19 @@ export function NotificationBell() {
   const [, bump] = useState(0);
   useEffect(() => onToastLog(() => bump((n) => n + 1)), []);
   const past = toastLog();
+  const dismiss = async (a: Alert, st: Record<string, string>) => {
+    await a.onDismiss?.();
+    for (const [k, v] of dismissKeys(a.id, st)) await app.setSetting(k, v);
+  };
+  // « Tout effacer » : toutes les notifications ET les messages récents, d'un coup
+  const clearAll = async () => {
+    const all = list;
+    setClosed((c) => new Set([...c, ...all.map((a) => a.id)]));
+    clearToastLog();
+    const st = await app.settings();
+    for (const a of all) await dismiss(a, st).catch(() => {});
+    alerts.reload();
+  };
   return (
     <div className="bell-wrap">
       <button className={"bell" + (open ? " on" : "")} onClick={() => setOpen(!open)} aria-expanded={open} aria-label={tr("Notifications : {0}", list.length)} title={tr("Notifications")}>
@@ -244,7 +257,14 @@ export function NotificationBell() {
         {list.length > 0 && <span className={"bell-count" + (urgent ? " urgent" : "")}>{list.length}</span>}
       </button>
       {open && createPortal(
+        <>
+        <div className="bell-dim" aria-hidden="true" onClick={() => setOpen(false)} />
         <div className="bell-panel" role="dialog" aria-label={tr("Notifications")}>
+          <div className="bell-head">
+            <strong>{tr("Notifications")}</strong>
+            {(list.length > 0 || past.length > 0) && <button className="btn btn-sm" onClick={() => void clearAll()}>{tr("Tout effacer")}</button>}
+            <button className="bell-x" aria-label={tr("Fermer")} onClick={() => setOpen(false)}>×</button>
+          </div>
           {list.length === 0 && !past.length ? <p className="muted" style={{ margin: 0, fontSize: 13 }}>{tr("Rien à signaler.")}</p> : list.map((a) => (
             <div key={a.id} className={"bell-item" + (a.level === "error" ? " error" : "")}>
               <button className="bell-text" onClick={() => go(a)} disabled={!target(a)} title={target(a) ? tr("Aller régler ce point") : undefined}>{tr(a.text)}</button>
@@ -260,8 +280,8 @@ export function NotificationBell() {
                   } catch (e) { toast((e as Error).message, true); } finally { setBusy(null); }
                 }}>{busy === a.id ? "…" : a.action.label}</button>}
                 {!a.action && target(a) && <button className="btn btn-sm" onClick={() => go(a)}>{tr(a.link?.label ?? "Voir")}</button>}
-                <button className="btn btn-ghost btn-sm" aria-label={tr("Fermer cette notification")} title={tr("Ne plus afficher")} onClick={async () => { setClosed((c) => new Set([...c, a.id])); await a.onDismiss?.(); const st = await app.settings(); for (const [k, v] of dismissKeys(a.id, st)) await app.setSetting(k, v); alerts.reload(); }}>{tr("×")}</button>
               </div>
+              <button className="bell-x" aria-label={tr("Fermer cette notification")} title={tr("Ne plus afficher")} onClick={async () => { setClosed((c) => new Set([...c, a.id])); await dismiss(a, await app.settings()); alerts.reload(); }}>×</button>
             </div>
           ))}
           {past.length > 0 && (
@@ -275,7 +295,8 @@ export function NotificationBell() {
               ))}
             </div>
           )}
-        </div>,
+        </div>
+        </>,
         document.body,
       )}
     </div>

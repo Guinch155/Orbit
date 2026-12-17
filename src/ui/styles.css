@@ -1798,3 +1798,23 @@ html { -webkit-tap-highlight-color: transparent; }
 .mbar-pick-main { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 4px 10px; min-height: 44px; padding: 6px 10px;
   border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; text-transform: capitalize; }
 .mbar-pick-main .link { color: var(--accent); font-size: 13px; text-transform: none; }
+
+/* Notifications : un panneau qui se détache nettement du fond (voile derrière, fond plus clair,
+   ombre), des notifications en cartes, et de vraies cibles pour fermer (40 px). */
+.bell-dim { position: fixed; inset: 0; z-index: 199; background: rgba(4, 7, 14, 0.55); }
+.bell-panel { z-index: 200 !important; background: var(--raised) !important; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)) !important;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.04) inset; padding: 12px !important; display: grid; gap: 8px; }
+.bell-head { display: flex; align-items: center; gap: 8px; position: sticky; top: -12px; margin: -12px -12px 0; padding: 10px 8px 10px 14px;
+  background: var(--raised); border-bottom: 1px solid var(--line); z-index: 1; }
+.bell-head > strong { margin-right: auto; font-size: 15px; }
+.bell-item { background: var(--surface); border-color: var(--line); grid-template-columns: 1fr auto; align-items: start; padding: 10px 6px 10px 12px; }
+.bell-item > .btn-row { grid-column: 1; }
+.bell-item > .bell-x { grid-column: 2; grid-row: 1 / span 2; }
+.bell-x { all: unset; box-sizing: border-box; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; cursor: pointer;
+  font-size: 24px; line-height: 1; color: var(--muted); }
+.bell-x:hover, .bell-x:active { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
+
+/* messages en bas de l'écran : ne plus les confondre avec une carte de la page */
+.toast { background: var(--raised) !important; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)) !important;
+  border-left: 4px solid var(--accent) !important; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55) !important; }
+.toast.error { border-color: color-mix(in srgb, var(--loss) 55%, var(--line)) !important; border-left-color: var(--loss) !important; }

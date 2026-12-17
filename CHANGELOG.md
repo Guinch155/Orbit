@@ -1,5 +1,10 @@
 # Changelog
 
+## V1.25.3 — Notifications plus claires (17/12/2026)
+- **« Tout effacer »** en haut du panneau des notifications : ferme toutes les notifications ET vide les messages récents d'un coup (avant, « Effacer » ne vidait que les messages récents, et chaque notification se fermait une par une).
+- **Croix de fermeture plus grandes** (40 px, faciles au doigt), à droite de chaque notification, et une croix pour fermer le panneau.
+- **Le panneau se détache du fond** : voile sombre derrière, fond plus clair, liseré, ombre ; les notifications sont des cartes. Les messages en bas de l'écran ont un liseré coloré (rouge pour une erreur) : plus de confusion avec une carte de la page.
+
 ## V1.25.2 — Graphique par mois facile au doigt (17/12/2026)
 - **Choisir une période** : en glissant sur les barres, la zone choisie s'affiche en surbrillance avec son étiquette (« sept. 2024 → févr. 2026 · 18 mois ») ; au lâcher, le graphique zoome dessus.
 - **Choisir un mois** : un appui choisit le mois (sa barre s'allume) et l'affiche sous le graphique avec son total ; les flèches ‹ › passent au mois d'avant ou d'après, « Détail › » (ou un 2e appui sur la barre) ouvre le détail. Fini les appuis à côté sur des barres fines.
