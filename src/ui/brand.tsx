@@ -18,11 +18,11 @@ export function Logo({ size = 30 }: { size?: number }) {
 }
 
 /** Le mot « Orbit », écrit d'un seul trait par l'étoile filante (tracé à la main), puis sa traînée. */
-const WORD = "M 66 26 C 40 22, 22 48, 27 70 C 32 92, 64 96, 80 78 C 95 60, 90 30, 68 25 C 60 23, 55 29, 60 33 C 70 40, 88 40, 98 58 "
-  + "C 100 56, 103 53, 105 55 C 107 58, 110 58, 114 55 C 112 66, 110 78, 111 86 C 113 80, 121 74, 129 72 "
-  + "C 137 60, 150 30, 146 20 C 142 12, 132 22, 134 40 C 136 60, 136 76, 138 86 C 140 72, 156 62, 160 72 C 164 84, 150 90, 142 86 C 150 84, 160 70, 170 66 "
-  + "C 172 64, 174 60, 176 58 C 174 70, 172 82, 178 86 C 184 88, 190 78, 194 70 "
-  + "C 198 58, 202 42, 204 34 C 200 52, 198 76, 204 86 C 210 92, 224 82, 236 64 C 250 44, 272 28, 302 12";
+const WORD = "M 14 64 C 20 40, 46 14, 70 16 C 92 18, 96 46, 84 68 C 72 90, 40 96, 30 80 C 22 66, 34 40, 58 30 C 70 26, 80 28, 84 34 C 88 42, 94 52, 100 60 "
+  + "C 102 56, 106 54, 108 57 C 110 60, 114 59, 118 55 C 116 68, 114 80, 115 88 C 117 80, 124 72, 132 70 "
+  + "C 140 56, 152 22, 150 12 C 148 4, 138 10, 138 30 C 138 54, 138 76, 140 88 C 142 74, 158 62, 163 72 C 168 84, 154 92, 146 88 C 154 86, 164 72, 174 66 "
+  + "C 176 64, 178 60, 180 58 C 178 70, 176 82, 182 88 C 188 90, 194 80, 198 70 "
+  + "C 202 56, 206 30, 208 18 C 204 46, 202 76, 208 88 C 214 94, 228 84, 240 66 C 256 42, 282 26, 318 10";
 const RING_FRONT = "M 67.3 342.1 A 205 64 -23 0 0 444.7 181.9";
 const RING_BACK = "M 444.7 181.9 A 205 64 -23 0 0 67.3 342.1";
 /** l'étoile n'écrit le mot qu'une fois par lancement (pas à chaque ouverture du menu) */
@@ -36,7 +36,7 @@ let written = false;
  */
 export function Wordmark({ height = 30 }: { height?: number }) {
   const u = useId().replace(/:/g, "");
-  const W = 450, H = 112;
+  const W = 480, H = 112;
   // décidé une fois pour ce logo, et noté « écrit » seulement une fois affiché (React peut dessiner deux fois)
   const [animate] = useState(() => !written && typeof matchMedia === "function" && !matchMedia("(prefers-reduced-motion: reduce)").matches);
   useEffect(() => { written = true; }, []);
@@ -54,10 +54,10 @@ export function Wordmark({ height = 30 }: { height?: number }) {
         <clipPath id={`c${u}`}><circle cx="256" cy="262" r="150" /></clipPath>
         <filter id={`g${u}`} x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="6" result="a" /><feGaussianBlur in="SourceGraphic" stdDeviation="2" result="b" /><feMerge><feMergeNode in="a" /><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
         <filter id={`f${u}`} x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="34" /></filter>
-        <linearGradient id={`w${u}`} x1="20" y1="90" x2="302" y2="12" gradientUnits="userSpaceOnUse">
+        <linearGradient id={`w${u}`} x1="20" y1="90" x2="318" y2="10" gradientUnits="userSpaceOnUse">
           <stop offset="0" stopColor="#7fe9ff" /><stop offset=".35" stopColor="#d79bff" /><stop offset=".65" stopColor="#ff8fd0" /><stop offset=".9" stopColor="#ffe0b0" /><stop offset="1" stopColor="#ffffff" />
         </linearGradient>
-        <filter id={`s${u}`} x="-10%" y="-40%" width="120%" height="180%"><feGaussianBlur stdDeviation="1.6" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+        <filter id={`s${u}`} x="-10%" y="-40%" width="120%" height="180%"><feGaussianBlur stdDeviation="1.4" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
       </defs>
       {/* la planète (512 → 112) */}
       <g transform="translate(-4 -6) scale(0.235)">
@@ -69,25 +69,25 @@ export function Wordmark({ height = 30 }: { height?: number }) {
       {/* le mot, écrit par l'étoile filante — calligraphie à la plume pointue : le même trait fin, répété
           avec un léger décalage horizontal, donne des pleins épais (descentes) et des déliés fins (liaisons) */}
       <defs>
-        <path id={`p${u}`} d={WORD} pathLength={1} fill="none" stroke={`url(#w${u})`} strokeWidth="0.9" strokeLinecap="round" strokeLinejoin="round"
+        <path id={`p${u}`} d={WORD} pathLength={1} fill="none" stroke={`url(#w${u})`} strokeWidth="0.7" strokeLinecap="round" strokeLinejoin="round"
           strokeDasharray={animate ? "1 1" : undefined} strokeDashoffset={animate ? 1 : undefined}>
           {animate && <animate attributeName="stroke-dashoffset" from="1" to="0" dur={D} fill="freeze" calcMode="spline" keyTimes="0;1" keySplines="0.45 0 0.25 1" />}
         </path>
       </defs>
-      <g transform="translate(126 0) skewX(-14) translate(14 0)" filter={`url(#s${u})`}>
-        {[0, 0.38, 0.76, 1.14, 1.52, 1.9, 2.28, 2.66, 3.04].map((dx) => <use key={dx} href={`#p${u}`} x={dx} />)}
-        <path d="M 190 52 C 200 49, 212 47, 222 47" fill="none" stroke={`url(#w${u})`} strokeWidth="1.1" strokeLinecap="round" opacity={animate ? 0 : 1}>
+      <g transform="translate(122 0) skewX(-18) translate(24 0)" filter={`url(#s${u})`}>
+        {Array.from({ length: 14 }, (_, i) => i * 0.34).map((dx) => <use key={dx} href={`#p${u}`} x={dx} />)}
+        <path d="M 186 44 C 202 40, 222 37, 238 40" fill="none" stroke={`url(#w${u})`} strokeWidth="0.9" strokeLinecap="round" opacity={animate ? 0 : 1}>
           {animate && <animate attributeName="opacity" from="0" to="1" begin="1.1s" dur="0.3s" fill="freeze" />}
         </path>
-        <circle cx="180" cy="46" r="2.2" fill="#fff" opacity={animate ? 0 : 1}>
+        <circle cx="185" cy="44" r="2.2" fill="#fff" opacity={animate ? 0 : 1}>
           {animate && <animate attributeName="opacity" from="0" to="1" begin="0.95s" dur="0.25s" fill="freeze" />}
         </circle>
         {/* tête de l'étoile : elle parcourt le mot, puis brille au bout de sa traînée */}
-        <g transform={animate ? undefined : "translate(302 12)"}>
+        <g transform={animate ? undefined : "translate(318 10)"}>
           {animate && <animateMotion dur={D} fill="freeze" path={WORD} calcMode="spline" keyPoints="0;1" keyTimes="0;1" keySplines="0.45 0 0.25 1" />}
-          <circle r="7" fill="#fff" opacity=".18" />
-          <path d="M0 -10 L1.5 -1.5 L10 0 L1.5 1.5 L0 10 L-1.5 1.5 L-10 0 L-1.5 -1.5 Z" fill="#fff" />
-          <circle r="2.6" fill="#fff" />
+          <circle r="9.5" fill="#fff" opacity=".2" />
+          <path d="M0 -13.5 L2 -2 L13.5 0 L2 2 L0 13.5 L-2 2 L-13.5 0 L-2 -2 Z" fill="#fff" />
+          <circle r="3.4" fill="#fff" />
         </g>
       </g>
     </svg>
