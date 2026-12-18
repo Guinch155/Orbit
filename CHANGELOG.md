@@ -1,5 +1,10 @@
 # Changelog
 
+## V1.29.1 — Glisser un relevé, guide plus clair, mot de passe visible (18/12/2026)
+- **Glisser-déposer un relevé** : un fichier de plateforme (.csv, .xlsx, .ods, .pdf) glissé sur Orbit part directement dans l'import (depuis n'importe quelle page) au lieu du message « ce n'est pas une sauvegarde ».
+- **Guide** : un clic sur « Étape suivante » réagit tout de suite (« Un instant… », « Ouverture de l'étape N… », barre de chargement en haut) pendant que la page suivante charge ses données.
+- **Restauration chiffrée** : un mauvais mot de passe s'affiche en rouge dans la fenêtre du mot de passe (il n'était qu'une notification cachée derrière le voile) ; les notifications passent désormais au-dessus de toutes les fenêtres.
+
 ## V1.29.0 — Imports guidés et vérifiés, Kraken, Bitcoin sur Ledger complet, NFT sur demande (18/12/2026)
 - **Import guidé** : « Quelle plateforme ? » indique exactement quel fichier télécharger et comment (Binance, Kraken, Coinbase, SwissBorg, Bybit / Bitget / OKX, CoinMarketCap, Ledger Live, autre) — période complète, tous les actifs, bon export.
 - **Vérification après chaque import** : période couverte (alerte si le fichier s'arrête longtemps avant aujourd'hui), trous dans l'historique (un token qui sort plus qu'il n'est entré = fichier plus ancien ou dépôt manquant), soldes comparés à ceux de la plateforme, opérations à vérifier — en vert ou en orange, avec quoi faire.

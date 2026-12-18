@@ -2298,4 +2298,9 @@ export const EN: Record<string, string> = {
   "Soldes non vérifiés": "Balances not checked",
   "Soldes identiques à ceux de la plateforme": "Balances match the platform",
   "Aucune opération importée": "No operation imported",
+  " Retour…": " Going back…",
+  "Ouverture du tableau de bord…": "Opening the dashboard…",
+  "Ouverture de l'étape {0}…": "Opening step {0}…",
+  " Un instant…": " One moment…",
+  "Fichier non reconnu : glisse une sauvegarde Orbit (Orbit-donnees….json, .zip, .html) ou un relevé de plateforme (.csv, .xlsx, .ods, .pdf).": "Unrecognized file: drop an Orbit backup (Orbit-donnees….json, .zip, .html) or a platform statement (.csv, .xlsx, .ods, .pdf).",
 };

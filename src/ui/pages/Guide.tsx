@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { SyncBar } from "../sync-progress";
 import { useApp, useData, useProgress } from "../context";
 import { money } from "../format";
@@ -315,22 +315,30 @@ function GuideFooter({ step, go, finish }: { step: number; go: (n: number) => Pr
   const c = chk.data;
   const ok = !c || c.done;
   const last = step === GUIDE_STEPS.length - 1;
+  // retour immédiat au clic : la page de l'étape suivante peut mettre un instant à charger ses données —
+  // sans signe, on croirait que rien ne se passe (et on quitterait le guide)
+  const [pending, setPending] = useState<"next" | "prev" | "finish" | null>(null);
+  useEffect(() => { setPending(null); }, [step]);
+  useEffect(() => { if (!pending) return; const t = setTimeout(() => setPending(null), 15000); return () => clearTimeout(t); }, [pending]);
+  const move = (dir: "next" | "prev") => { if (pending) return; setPending(dir); void go(step + (dir === "next" ? 1 : -1)).catch(() => setPending(null)); };
   return (
-    <div className="guide-footer" role="navigation" aria-label={tr("Étapes du guide")}>
-      <button className="btn" disabled={step === 0} onClick={() => void go(step - 1)}>{tr("← Précédent")}</button>
+    <div className="guide-footer" role="navigation" aria-label={tr("Étapes du guide")} aria-busy={!!pending}>
+      {pending && <div className="guide-loading" aria-hidden="true" />}
+      <button className="btn" disabled={step === 0 || !!pending} onClick={() => move("prev")}>{pending === "prev" ? <><Spinner />{tr(" Retour…")}</> : tr("← Précédent")}</button>
       <div className="guide-todo">
-        {c && !c.done && <span>{c.todo}</span>}
-        {c && !c.done && c.later && (
+        {pending && <span className="muted">{pending === "finish" ? tr("Ouverture du tableau de bord…") : tr("Ouverture de l'étape {0}…", step + (pending === "next" ? 2 : 0))}</span>}
+        {!pending && c && !c.done && <span>{c.todo}</span>}
+        {!pending && c && !c.done && c.later && (
           <label className="btn-row" style={{ gap: 6 }}>
             <input type="checkbox" onChange={async (e) => { await app.setSetting(`guide_later:${c.later}`, e.target.checked ? "1" : ""); chk.reload(); }} />
             {c.later === "checked" ? tr("C'est vérifié") : tr("Je le ferai plus tard")}
           </label>
         )}
-        {c && c.done && <span className="gain">{tr("Étape terminée")}</span>}
+        {!pending && c && c.done && <span className="gain">{tr("Étape terminée")}</span>}
       </div>
       {last
-        ? <button className="btn btn-primary guide-next" onClick={() => void finish()}>{tr("Terminer le guide")}</button>
-        : <button className="btn btn-primary guide-next" disabled={!ok} onClick={() => void go(step + 1)}>{tr("Étape suivante →")}</button>}
+        ? <button className="btn btn-primary guide-next" disabled={!!pending} onClick={() => { setPending("finish"); void finish().catch(() => setPending(null)); }}>{pending === "finish" ? <><Spinner />{tr(" Un instant…")}</> : tr("Terminer le guide")}</button>
+        : <button className="btn btn-primary guide-next" disabled={!ok || !!pending} onClick={() => move("next")}>{pending === "next" ? <><Spinner />{tr(" Un instant…")}</> : tr("Étape suivante →")}</button>}
     </div>
   );
 }

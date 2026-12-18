@@ -3,6 +3,7 @@ import { browserRepos } from "./backup";
 import { IN_APP } from "./save-file";
 import { embeddedData } from "../database/browser-store";
 import { tr, locale, lang } from "./i18n";
+import { sendToImport } from "./drop-bridge";
 
 /**
  * Protections pour ne jamais rouvrir une ancienne version d'Orbit par erreur.
@@ -163,7 +164,12 @@ export function useDropRestore(toast: (text: string, error?: boolean) => void): 
       e.preventDefault(); // sinon le navigateur ouvrirait le fichier (= l'ancienne version)
       const f = await droppedBackup(e.dataTransfer!);
       if (!f) return;
-      if (!isBackupName(f)) { toast(tr("Glisse ici une sauvegarde Orbit (dossier de sauvegarde, fichier Orbit-donnees….json, .zip ou .html). Les relevés se déposent dans la page Importer."), true); return; }
+      // pas une sauvegarde : c'est un relevé (CSV, Excel, PDF…) → directement à l'import
+      if (!isBackupName(f)) {
+        if (/\.(csv|tsv|txt|xlsx|xls|ods|pdf)$/i.test(f.name)) { sendToImport(f, () => { location.hash = "#/import"; }); return; }
+        toast(tr("Fichier non reconnu : glisse une sauvegarde Orbit (Orbit-donnees….json, .zip, .html) ou un relevé de plateforme (.csv, .xlsx, .ods, .pdf)."), true);
+        return;
+      }
       let text = "";
       try {
         const r = await readBackupFile(f);

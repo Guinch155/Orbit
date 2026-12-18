@@ -4,6 +4,7 @@ import { Dec } from "../../core/decimal/decimal";
 import { TX_TYPES, type TxType } from "../../domain/types";
 import { useApp, useData } from "../context";
 import { Spinner } from "../components";
+import { setImportReceiver } from "../drop-bridge";
 import { TYPE_LABELS, date, qty, money } from "../format";
 import {
   FIELD_LABELS,
@@ -124,6 +125,10 @@ export function Import() {
     [file, sheet, headerRow, JSON.stringify(mapping), defaultType, walletId, existing.data, fileCurrency],
   );
 
+  // fichier glissé n'importe où dans la fenêtre (hors cadre de dépôt) : repris ici
+  const loadRef = useRef<(f: File) => void>(() => {});
+  loadRef.current = (f: File) => void load(f);
+  useEffect(() => { setImportReceiver((f) => loadRef.current(f)); return () => setImportReceiver(null); }, []);
   async function load(f: File) {
     setErr(null);
     rawFile.current = { file: f, at: Date.now() };

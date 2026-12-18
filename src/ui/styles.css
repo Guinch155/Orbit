@@ -275,7 +275,7 @@ td .scroll-x { max-width: 340px; }
 @media (max-width: 700px) { .restore-modal .modal-foot > * { flex: 1 1 100%; } .restore-modal .modal-foot { flex-direction: column-reverse; } }
 @keyframes pop { from { transform: translateY(6px); opacity: 0; } }
 
-.toasts { position: fixed; right: 20px; bottom: 20px; display: grid; gap: 8px; z-index: 400; }
+.toasts { position: fixed; right: 20px; bottom: 20px; display: grid; gap: 8px; z-index: 10000; } /* toujours au-dessus des fenêtres et voiles */
 .toast { background: var(--raised); border: 1px solid var(--line); padding: 10px 14px; border-radius: var(--r-md); max-width: 380px; box-shadow: none; }
 .toast.error { border-color: var(--loss); display: flex; gap: 10px; align-items: flex-start; }
 .toast-x { background: none; border: 0; color: var(--muted, inherit); font-size: 18px; line-height: 1; padding: 0 2px; cursor: pointer; margin-left: auto; }
@@ -1908,3 +1908,13 @@ html { -webkit-tap-highlight-color: transparent; }
 .platform-help { margin-bottom: 14px; }
 .platform-steps { margin-top: 8px; padding: 10px 14px; border-radius: 10px; background: color-mix(in srgb, var(--accent, #7c5cff) 8%, transparent); }
 .platform-steps ol { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; }
+
+/* guide : barre de chargement en haut de l'écran pendant l'ouverture d'une étape */
+.guide-loading { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 1000; overflow: hidden; background: color-mix(in srgb, var(--accent, #7c5cff) 18%, transparent); }
+.guide-loading::after { content: ""; position: absolute; top: 0; bottom: 0; width: 35%; background: linear-gradient(90deg, transparent, var(--accent, #7c5cff), #ff8fd0, transparent); animation: guide-load 1.1s ease-in-out infinite; }
+@keyframes guide-load { from { left: -35%; } to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .guide-loading::after { animation: none; left: 0; width: 100%; opacity: .6; } }
+
+/* erreur dans la fenêtre du mot de passe de restauration */
+.restore-pw-err { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; font-size: 14px; color: var(--loss, #ff6b6b); background: color-mix(in srgb, var(--loss, #ff6b6b) 12%, transparent); border: 1px solid color-mix(in srgb, var(--loss, #ff6b6b) 40%, transparent); }
+.input.input-error { border-color: var(--loss, #ff6b6b); }

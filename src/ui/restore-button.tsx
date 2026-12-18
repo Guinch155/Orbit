@@ -70,6 +70,7 @@ export function RestoreButton({ label = "Restaurer", className = "btn", confirmF
   const input = useRef<HTMLInputElement>(null);
   const [enc, setEnc] = useState<{ text: string; name: string } | null>(null);
   const [pw, setPw] = useState("");
+  const [pwErr, setPwErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   // téléphone : mot de passe visible par défaut (on voit ce que le clavier écrit)
   const [show, setShow] = useState(IS_ANDROID);
@@ -117,6 +118,8 @@ export function RestoreButton({ label = "Restaurer", className = "btn", confirmF
       await restoreFromText(r.json, enc.name);
     } catch (err) {
       setBusy(null);
+      // erreur affichée DANS la fenêtre du mot de passe (une notification passerait derrière le voile)
+      if (enc) { setPwErr((err as Error).message || tr("Mot de passe incorrect.")); return; }
       toast((err as Error).message, true);
     }
   };
@@ -143,11 +146,12 @@ export function RestoreButton({ label = "Restaurer", className = "btn", confirmF
               <h2 id="restore-title">{tr("Sauvegarde chiffrée")}</h2>
               <p className="muted">« {enc.name}{tr(" » — tape le mot de passe choisi lors de la sauvegarde.")}</p>
               <div className="restore-pw">
-                <input className="input" type={show ? "text" : "password"} autoCapitalize="off" autoCorrect="off" spellCheck={false} autoFocus placeholder={tr("Mot de passe")} value={pw} onChange={(e) => setPw(e.target.value)} aria-label={tr("Mot de passe de la sauvegarde")} />
+                <input className={"input" + (pwErr ? " input-error" : "")} type={show ? "text" : "password"} autoCapitalize="off" autoCorrect="off" spellCheck={false} autoFocus placeholder={tr("Mot de passe")} value={pw} onChange={(e) => { setPw(e.target.value); setPwErr(null); }} aria-label={tr("Mot de passe de la sauvegarde")} aria-invalid={!!pwErr} aria-describedby={pwErr ? "restore-pw-err" : undefined} />
                 <button className="btn btn-ghost btn-sm" type="button" onClick={() => setShow(!show)} aria-label={show ? tr("Masquer le mot de passe") : tr("Afficher le mot de passe")}>{show ? "🙈" : "👁"}</button>
               </div>
+              {pwErr && <p id="restore-pw-err" className="restore-pw-err" role="alert">{pwErr}</p>}
               <div className="modal-foot">
-                <button className="btn btn-ghost" type="button" onClick={() => setEnc(null)}>{tr("Annuler")}</button>
+                <button className="btn btn-ghost" type="button" onClick={() => { setEnc(null); setPwErr(null); }}>{tr("Annuler")}</button>
                 <button className="btn btn-primary restore-go" type="submit" disabled={!pw}>{tr("Restaurer ma sauvegarde")}</button>
               </div>
             </form>
