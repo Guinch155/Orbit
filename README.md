@@ -118,7 +118,7 @@ Pas à pas détaillé : [GUIDE-INSTALLATION.md](GUIDE-INSTALLATION.md).
 
 | Famille | Réseaux |
 |---|---|
-| **Cosmos** | Cosmos Hub, Osmosis, Injective, Celestia, Stride, Neutron, dYdX, Stargaze, Nolus… |
+| **Cosmos** | Cosmos Hub, Osmosis, Injective (historique complet via l'indexeur officiel, pont Peggy), Celestia, Stride, Neutron, dYdX, Stargaze, Nolus… — historique ancien lu sur des nœuds d'archive |
 | **EVM** | Ethereum, Arbitrum, Base et autres réseaux compatibles |
 | **Autres** | Bitcoin, Hyperliquid, Bittensor (saisie manuelle) |
 | **Exchanges** | relevés Binance, OKX, Coinbase, Kraken… importés en fichier |

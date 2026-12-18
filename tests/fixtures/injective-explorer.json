@@ -1,0 +1,6092 @@
+{
+ "//": "Réponses de l'indexeur Injective (format réel) — adresses, hash et montants INVENTÉS (remplacés), aucune donnée d'une personne réelle",
+ "address": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+ "data": [
+  {
+   "id": "",
+   "block_number": 196183736,
+   "block_timestamp": "2026-12-15 22:14:47.14 +0000 UTC",
+   "hash": "086BF81A059228483A767771A7286D31CD386D2AB3C7B6D2B454B709A21F1205",
+   "code": 0,
+   "gas_wanted": 196912,
+   "gas_used": 167453,
+   "gas_fee": {
+    "amount": [
+     {
+      "denom": "inj",
+      "amount": "11666642176001"
+     }
+    ],
+    "gas_limit": 196912,
+    "payer": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+    "granter": ""
+   },
+   "codespace": "",
+   "tx_type": "injective-web3",
+   "messages": [
+    {
+     "type": "/injective.peggy.v1.MsgSendToEth",
+     "value": {
+      "sender": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+      "eth_dest": "0x4852774fe59cff6c10f26c51ad442007905884b3",
+      "amount": {
+       "denom": "inj",
+       "amount": "2043450000000000001"
+      },
+      "bridge_fee": {
+       "denom": "inj",
+       "amount": "489329938709918647"
+      }
+     }
+    }
+   ],
+   "memo": "",
+   "tx_number": 3228473294,
+   "block_unix_timestamp": 1797372887140,
+   "error_log": "",
+   "logs": [
+    {
+     "msg_index": "0",
+     "events": [
+      {
+       "type": "message",
+       "attributes": [
+        {
+         "key": "action",
+         "value": "/injective.peggy.v1.MsgSendToEth",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+         "index": true
+        },
+        {
+         "key": "module",
+         "value": "peggy",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "2917955606103150897inj",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj14azek75ukvqhjqwvx9ssct7ld78dsklsuvapa2",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "2917955606103150897inj",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj14azek75ukvqhjqwvx9ssct7ld78dsklsuvapa2",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "2917955606103150897inj",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "message",
+       "attributes": [
+        {
+         "key": "sender",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj14azek75ukvqhjqwvx9ssct7ld78dsklsuvapa2",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "2917955606103150897inj",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "burn",
+       "attributes": [
+        {
+         "key": "burner",
+         "value": "inj14azek75ukvqhjqwvx9ssct7ld78dsklsuvapa2",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "2917955606103150897inj",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "injective.peggy.v1.EventSendToEth",
+       "attributes": [
+        {
+         "key": "amount",
+         "value": "{\"denom\":\"inj\",\"amount\":\"2043450000000000001\"}",
+         "index": true
+        },
+        {
+         "key": "bridge_fee",
+         "value": "{\"denom\":\"inj\",\"amount\":\"489329938709918647\"}",
+         "index": true
+        },
+        {
+         "key": "outgoing_tx_id",
+         "value": "\"33307\"",
+         "index": true
+        },
+        {
+         "key": "receiver",
+         "value": "\"0x4852774fe59cff6c10f26c51ad442007905884b3\"",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "\"inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4\"",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "",
+   "block_number": 195751523,
+   "block_timestamp": "2026-12-12 21:25:22.729 +0000 UTC",
+   "hash": "E15CCA4515E1C5CB53AAD677B33844A90FE54B8B8E52DA302A146642A01CA2C8",
+   "code": 0,
+   "gas_wanted": 237427,
+   "gas_used": 201216,
+   "gas_fee": {
+    "amount": [
+     {
+      "denom": "inj",
+      "amount": "25292623456001"
+     }
+    ],
+    "gas_limit": 237427,
+    "payer": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+    "granter": ""
+   },
+   "codespace": "",
+   "tx_type": "injective-web3",
+   "messages": [
+    {
+     "type": "/cosmos.distribution.v1beta1.MsgWithdrawDelegatorReward",
+     "value": {
+      "delegator_address": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+      "validator_address": "injvaloper18sc5w9l68sg5c9924u8ptpuvekgn38suj3hhsq"
+     }
+    }
+   ],
+   "memo": "",
+   "tx_number": 3222047587,
+   "block_unix_timestamp": 1797110722729,
+   "error_log": "",
+   "logs": [
+    {
+     "msg_index": "0",
+     "events": [
+      {
+       "type": "message",
+       "attributes": [
+        {
+         "key": "action",
+         "value": "/cosmos.distribution.v1beta1.MsgWithdrawDelegatorReward",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+         "index": true
+        },
+        {
+         "key": "module",
+         "value": "distribution",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1p66xcnpdxa2tj0ph9ymgf3e48nxq0r9m2gtxpz",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "857722518588804651inj",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "857722518588804651inj",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1p66xcnpdxa2tj0ph9ymgf3e48nxq0r9m2gtxpz",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "857722518588804651inj",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "message",
+       "attributes": [
+        {
+         "key": "sender",
+         "value": "inj1p66xcnpdxa2tj0ph9ymgf3e48nxq0r9m2gtxpz",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "withdraw_rewards",
+       "attributes": [
+        {
+         "key": "amount",
+         "value": "857722518588804651inj",
+         "index": true
+        },
+        {
+         "key": "validator",
+         "value": "injvaloper18sc5w9l68sg5c9924u8ptpuvekgn38suj3hhsq",
+         "index": true
+        },
+        {
+         "key": "delegator",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "",
+   "block_number": 192750575,
+   "block_timestamp": "2026-11-21 21:14:24.614 +0000 UTC",
+   "hash": "D415E82993C745B93C69F910BDE29B96EF0D54F8B6DDDEAB377FF5593DD80990",
+   "code": 0,
+   "gas_wanted": 119398,
+   "gas_used": 115205,
+   "gas_fee": {
+    "amount": [
+     {
+      "denom": "inj",
+      "amount": "3866584832001"
+     }
+    ],
+    "gas_limit": 119398,
+    "payer": "inj1jdyzg27erxg72sthszt75sf5gp5sxyzxe4f79k",
+    "granter": ""
+   },
+   "codespace": "",
+   "tx_type": "injective",
+   "messages": [
+    {
+     "type": "/injective.peggy.v1.MsgDepositClaim",
+     "value": {
+      "event_nonce": "97309",
+      "block_height": "7777692",
+      "token_contract": "0xe28b3B32B6c345A34Ff64674606124Dd5Aceca30",
+      "amount": "2345504715258577",
+      "ethereum_sender": "0xd8f3fa6888846e0a5b1c1c2745600411f9237de0",
+      "cosmos_receiver": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+      "orchestrator": "inj1jdyzg27erxg72sthszt75sf5gp5sxyzxe4f79k"
+     }
+    }
+   ],
+   "memo": "",
+   "tx_number": 3178743282,
+   "block_unix_timestamp": 1795295664614,
+   "error_log": "",
+   "logs": [
+    {
+     "msg_index": "0",
+     "events": [
+      {
+       "type": "message",
+       "attributes": [
+        {
+         "key": "action",
+         "value": "/injective.peggy.v1.MsgDepositClaim",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1jdyzg27erxg72sthszt75sf5gp5sxyzxe4f79k",
+         "index": true
+        },
+        {
+         "key": "module",
+         "value": "peggy",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "injective.peggy.v1.EventDepositClaim",
+       "attributes": [
+        {
+         "key": "amount",
+         "value": "\"2345504715258577\"",
+         "index": true
+        },
+        {
+         "key": "attestation_id",
+         "value": "\"BQAAAAAAAXwdfelSGjdLWrr5pz5Yu5GuUTpHDP3AnnxXbT7s5i78Eho=\"",
+         "index": true
+        },
+        {
+         "key": "cosmos_receiver",
+         "value": "\"inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4\"",
+         "index": true
+        },
+        {
+         "key": "data",
+         "value": "\"\"",
+         "index": true
+        },
+        {
+         "key": "ethereum_sender",
+         "value": "\"0xd8f3fa6888846e0a5b1c1c2745600411f9237de0\"",
+         "index": true
+        },
+        {
+         "key": "event_height",
+         "value": "\"7777692\"",
+         "index": true
+        },
+        {
+         "key": "event_nonce",
+         "value": "\"97309\"",
+         "index": true
+        },
+        {
+         "key": "orchestrator_address",
+         "value": "\"inj1jdyzg27erxg72sthszt75sf5gp5sxyzxe4f79k\"",
+         "index": true
+        },
+        {
+         "key": "token_contract",
+         "value": "\"0xe28b3B32B6c345A34Ff64674606124Dd5Aceca30\"",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "injective.peggy.v1.EventAttestationVote",
+       "attributes": [
+        {
+         "key": "attestation_id",
+         "value": "\"BQAAAAAAAXwdfelSGjdLWrr5pz5Yu5GuUTpHDP3AnnxXbT7s5i78Eho=\"",
+         "index": true
+        },
+        {
+         "key": "event_nonce",
+         "value": "\"97309\"",
+         "index": true
+        },
+        {
+         "key": "voter",
+         "value": "\"injvaloper1ct7vwxuyylu5sv6072da087c0m98y24y45vytr\"",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "claim_id": [
+    97309
+   ]
+  },
+  {
+   "id": "",
+   "block_number": 189343538,
+   "block_timestamp": "2026-10-28 21:13:49.334 +0000 UTC",
+   "hash": "BF354256D9278775A19938CD2BBDC5597D7464BB220286C2AE916D0A3C841CA8",
+   "code": 0,
+   "gas_wanted": 300000,
+   "gas_used": 276945,
+   "gas_fee": {
+    "amount": [
+     {
+      "denom": "inj",
+      "amount": "38664000000001"
+     }
+    ],
+    "gas_limit": 300000,
+    "payer": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+    "granter": ""
+   },
+   "codespace": "",
+   "tx_type": "injective-web3",
+   "messages": [
+    {
+     "type": "/injective.exchange.v1beta1.MsgCreateSpotLimitOrder",
+     "value": {
+      "sender": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+      "order": {
+       "market_id": "00BDB347A0A9F0149C2930D35F4B5FA900C16FFD9A11CF22D7EE8B58AC69F8DA",
+       "order_info": {
+        "subaccount_id": "578C7334776FB598A88BE57954E51A1E1DFC74748310A64DA6AE2D65916D720C",
+        "fee_recipient": "inj1d69qzs6r7p9k55v0qlarhrcqugzcrv7s6pxklj",
+        "price": "1.381700000000001",
+        "quantity": "19500222.1",
+        "cid": ""
+       },
+       "order_type": "SELL",
+       "trigger_price": "0.1"
+      }
+     }
+    }
+   ],
+   "memo": "",
+   "tx_number": 3145515982,
+   "block_unix_timestamp": 1793222029334,
+   "error_log": "",
+   "logs": [
+    {
+     "msg_index": "0",
+     "events": [
+      {
+       "type": "message",
+       "attributes": [
+        {
+         "key": "action",
+         "value": "/injective.exchange.v1beta1.MsgCreateSpotLimitOrder",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+         "index": true
+        },
+        {
+         "key": "module",
+         "value": "exchange",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "19500222erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "19500222erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "19500222erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "message",
+       "attributes": [
+        {
+         "key": "sender",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "",
+   "block_number": 189343263,
+   "block_timestamp": "2026-10-28 21:11:03.772 +0000 UTC",
+   "hash": "62F3028F693CB605344C03B2DD82C9C6E919A4795BBF6D70421BC4369EE26777",
+   "code": 0,
+   "gas_wanted": 185000,
+   "gas_used": 159560,
+   "gas_fee": {
+    "amount": [
+     {
+      "denom": "inj",
+      "amount": "19932640000001"
+     }
+    ],
+    "gas_limit": 185000,
+    "payer": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+    "granter": ""
+   },
+   "codespace": "",
+   "tx_type": "injective-web3",
+   "messages": [
+    {
+     "type": "/injective.exchange.v1beta1.MsgCancelSpotOrder",
+     "value": {
+      "sender": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+      "market_id": "BE36318A121A970A1C3D8205D032190A718EC1650A4882EDBBBCD74545286D79",
+      "subaccount_id": "578C7334776FB598A88BE57954E51A1E1DFC74748310A64DA6AE2D65916D720C",
+      "order_hash": "127A6B934D6427C6FB66F955FC23C95EA8187A168B8BC578BFF376EB05A6F4D9",
+      "cid": ""
+     }
+    }
+   ],
+   "memo": "",
+   "tx_number": 3145513493,
+   "block_unix_timestamp": 1793221863772,
+   "error_log": "",
+   "logs": [
+    {
+     "msg_index": "0",
+     "events": [
+      {
+       "type": "message",
+       "attributes": [
+        {
+         "key": "action",
+         "value": "/injective.exchange.v1beta1.MsgCancelSpotOrder",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+         "index": true
+        },
+        {
+         "key": "module",
+         "value": "exchange",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "1689487200000000001inj",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "1689487200000000001inj",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "1689487200000000001inj",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "message",
+       "attributes": [
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "injective.exchange.v2.EventCancelSpotOrder",
+       "attributes": [
+        {
+         "key": "market_id",
+         "value": "\"BE36318A121A970A1C3D8205D032190A718EC1650A4882EDBBBCD74545286D79\"",
+         "index": true
+        },
+        {
+         "key": "order",
+         "value": "{\"order_info\":{\"subaccount_id\":\"578C7334776FB598A88BE57954E51A1E1DFC74748310A64DA6AE2D65916D720C\",\"fee_recipient\":\"inj1d69qzs6r7p9k55v0qlarhrcqugzcrv7s6pxklj\",\"price\":\"8.66717000000000001\",\"quantity\":\"9.142652400000000001\",\"cid\":\"\"},\"order_type\":\"SELL\",\"fillable\":\"9.142652400000000001\",\"trigger_price\":\"0.1\",\"order_hash\":\"V/SKZmj362kT4yVDDYTobyW5IWddCJVb2KERkuBLrDg=\",\"expiration_block\":\"0\"}",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "injective.exchange.v1beta1.EventCancelSpotOrder",
+       "attributes": [
+        {
+         "key": "market_id",
+         "value": "\"BE36318A121A970A1C3D8205D032190A718EC1650A4882EDBBBCD74545286D79\"",
+         "index": true
+        },
+        {
+         "key": "order",
+         "value": "{\"order_info\":{\"subaccount_id\":\"578C7334776FB598A88BE57954E51A1E1DFC74748310A64DA6AE2D65916D720C\",\"fee_recipient\":\"inj1d69qzs6r7p9k55v0qlarhrcqugzcrv7s6pxklj\",\"price\":\"0.1057364\",\"quantity\":\"1689487200000000001.1\",\"cid\":\"\"},\"order_type\":\"SELL\",\"fillable\":\"1689487200000000001.1\",\"trigger_price\":\"0.1\",\"order_hash\":\"V/SKZmj362kT4yVDDYTobyW5IWddCJVb2KERkuBLrDg=\"}",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "",
+   "block_number": 185542174,
+   "block_timestamp": "2026-10-02 14:51:09.582 +0000 UTC",
+   "hash": "FB11BBA586A0D41BF4E7F58BA166C27F38032768CC7C597553497A1B8CC169C0",
+   "code": 0,
+   "gas_wanted": 5000000,
+   "gas_used": 3209869,
+   "gas_fee": {
+    "amount": [
+     {
+      "denom": "inj",
+      "amount": "859500000000001"
+     }
+    ],
+    "gas_limit": 5000000,
+    "payer": "inj1zqggvh2lqg2tdyatagcfkrrxwryf3znedn72dh",
+    "granter": ""
+   },
+   "codespace": "",
+   "tx_type": "injective",
+   "messages": [
+    {
+     "type": "/cosmwasm.wasm.v1.MsgExecuteContract",
+     "value": {
+      "sender": "inj1zqggvh2lqg2tdyatagcfkrrxwryf3znedn72dh",
+      "contract": "inj1pgct9n3h7fgzga6vz475xp78v6eypwyynsy6ul",
+      "msg": {
+       "execute_route": {
+        "minimum_receive": "21521290980000000001",
+        "stages": [
+         {
+          "splits": [
+           {
+            "percent": 100,
+            "path": [
+             {
+              "orderbook_swap": {
+               "market_id": "00BDB347A0A9F0149C2930D35F4B5FA900C16FFD9A11CF22D7EE8B58AC69F8DA",
+               "target_denom": "erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0"
+              }
+             },
+             {
+              "orderbook_swap": {
+               "market_id": "BE36318A121A970A1C3D8205D032190A718EC1650A4882EDBBBCD74545286D79",
+               "target_denom": "inj"
+              }
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "funds": [
+       {
+        "denom": "peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+        "amount": "233537634"
+       }
+      ]
+     }
+    }
+   ],
+   "memo": "",
+   "tx_number": 3105716278,
+   "block_unix_timestamp": 1790952669582,
+   "error_log": "",
+   "logs": [
+    {
+     "msg_index": "0",
+     "events": [
+      {
+       "type": "message",
+       "attributes": [
+        {
+         "key": "action",
+         "value": "/cosmwasm.wasm.v1.MsgExecuteContract",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1zqggvh2lqg2tdyatagcfkrrxwryf3znedn72dh",
+         "index": true
+        },
+        {
+         "key": "module",
+         "value": "wasm",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1zqggvh2lqg2tdyatagcfkrrxwryf3znedn72dh",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "233537634peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1pgct9n3h7fgzga6vz475xp78v6eypwyynsy6ul",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "233537634peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1pgct9n3h7fgzga6vz475xp78v6eypwyynsy6ul",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1zqggvh2lqg2tdyatagcfkrrxwryf3znedn72dh",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "233537634peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "execute",
+       "attributes": [
+        {
+         "key": "_contract_address",
+         "value": "inj1pgct9n3h7fgzga6vz475xp78v6eypwyynsy6ul",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "wasm",
+       "attributes": [
+        {
+         "key": "_contract_address",
+         "value": "inj1pgct9n3h7fgzga6vz475xp78v6eypwyynsy6ul",
+         "index": true
+        },
+        {
+         "key": "action",
+         "value": "executing_planned_swaps",
+         "index": true
+        },
+        {
+         "key": "stage_index",
+         "value": "0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1pgct9n3h7fgzga6vz475xp78v6eypwyynsy6ul",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "198564269peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "198564269peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1pgct9n3h7fgzga6vz475xp78v6eypwyynsy6ul",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "198564269peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "128770313erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1pgct9n3h7fgzga6vz475xp78v6eypwyynsy6ul",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "128770313erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1pgct9n3h7fgzga6vz475xp78v6eypwyynsy6ul",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "128770313erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "9peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1d69qzs6r7p9k55v0qlarhrcqugzcrv7s6pxklj",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "9peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1d69qzs6r7p9k55v0qlarhrcqugzcrv7s6pxklj",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "9peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "106070938peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1hq84wg3qt8d89gj9sd6kgx3pkkq2gpxudf25u7",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "106070938peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1hq84wg3qt8d89gj9sd6kgx3pkkq2gpxudf25u7",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "106070938peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "271peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1pgct9n3h7fgzga6vz475xp78v6eypwyynsy6ul",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "271peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1pgct9n3h7fgzga6vz475xp78v6eypwyynsy6ul",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "271peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "854792peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "854792peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "854792peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "2919530peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1mfwpydq4ry22jh9xj4rkc3eg0y8tv4px6yg5zj",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "2919530peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1mfwpydq4ry22jh9xj4rkc3eg0y8tv4px6yg5zj",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "2919530peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "126peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1ax8yry0886vv4az06mds28pa9gez7hfxr655q8",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "126peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1ax8yry0886vv4az06mds28pa9gez7hfxr655q8",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "126peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "injective.exchange.v2.EventBatchSpotExecution",
+       "attributes": [
+        {
+         "key": "executionType",
+         "value": "\"Market\"",
+         "index": true
+        },
+        {
+         "key": "is_buy",
+         "value": "true",
+         "index": true
+        },
+        {
+         "key": "market_id",
+         "value": "\"00BDB347A0A9F0149C2930D35F4B5FA900C16FFD9A11CF22D7EE8B58AC69F8DA\"",
+         "index": true
+        },
+        {
+         "key": "trades",
+         "value": "[{\"quantity\":\"337.238608000000000001\",\"price\":\"1.1316550000000001\",\"subaccount_id\":\"Pf/7MOdoYymGXdoh8NMi1w/RRBUAAAAAAAAAAAAAAAA=\",\"fee\":\"0.199151758617601\",\"order_hash\":\"7JlR1zqE2kUW2WnQjcybPnfxr/TCSFu6Y/RKcf/Y7AI=\",\"fee_recipient_address\":\"Pf/7MOdoYymGXdoh8NMi1w/RRBU=\",\"cid\":\"\",\"notional\":\"337.220666992000000001\"}]",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "injective.exchange.v1beta1.EventBatchSpotExecution",
+       "attributes": [
+        {
+         "key": "executionType",
+         "value": "\"Market\"",
+         "index": true
+        },
+        {
+         "key": "is_buy",
+         "value": "true",
+         "index": true
+        },
+        {
+         "key": "market_id",
+         "value": "\"00BDB347A0A9F0149C2930D35F4B5FA900C16FFD9A11CF22D7EE8B58AC69F8DA\"",
+         "index": true
+        },
+        {
+         "key": "trades",
+         "value": "[{\"quantity\":\"128770313.1\",\"price\":\"1.1316550000000001\",\"subaccount_id\":\"Pf/7MOdoYymGXdoh8NMi1w/RRBUAAAAAAAAAAAAAAAA=\",\"fee\":\"405.283666358400000001\",\"order_hash\":\"7JlR1zqE2kUW2WnQjcybPnfxr/TCSFu6Y/RKcf/Y7AI=\",\"fee_recipient_address\":\"Pf/7MOdoYymGXdoh8NMi1w/RRBU=\",\"cid\":\"\",\"notional\":\"66492037.1\"}]",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "injective.exchange.v2.EventBatchSpotExecution",
+       "attributes": [
+        {
+         "key": "executionType",
+         "value": "\"LimitFill\"",
+         "index": true
+        },
+        {
+         "key": "is_buy",
+         "value": "false",
+         "index": true
+        },
+        {
+         "key": "market_id",
+         "value": "\"00BDB347A0A9F0149C2930D35F4B5FA900C16FFD9A11CF22D7EE8B58AC69F8DA\"",
+         "index": true
+        },
+        {
+         "key": "trades",
+         "value": "[{\"quantity\":\"20.325840000000000001\",\"price\":\"1.1316550000000001\",\"subaccount_id\":\"dMbftWr3wCnYiCP55kMHhJ9LkC0AAAAAAAAAAAAAAAA=\",\"fee\":\"0.5036142900001\",\"order_hash\":\"JKs0QNpfZHblgZ/WtiSSsydxJtRbRy3ZZeqiL0sHMAs=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"20.375655440000000001\"},{\"quantity\":\"2.64356000000000001\",\"price\":\"1.1316550000000001\",\"subaccount_id\":\"X5zY7H9gi732PbwJZFyAoALOkLAAAAAAAAAAAAAAAAA=\",\"fee\":\"0.1194925704001\",\"order_hash\":\"MNxRdpmlvLtB5WHJc21zA2V4HyZ32BfYDgixrgoiAu0=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"2.18969720000000001\"},{\"quantity\":\"314.263508000000000001\",\"price\":\"1.1316550000000001\",\"subaccount_id\":\"H389h/3pWjZ+/c8Im+h1EoRpM8gAAAAAAAAAAAAAAAA=\",\"fee\":\"0.186191889530001\",\"order_hash\":\"2D3LigJujaOYGoHXQDj7lClMfSXc700Wb7gN8e4r/mI=\",\"fee_recipient_address\":\"kHVtBYZTxsI8g0AJgSShsvyD8eg=\",\"cid\":\"\",\"notional\":\"315.76285118000000001\"}]",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "injective.exchange.v1beta1.EventBatchSpotExecution",
+       "attributes": [
+        {
+         "key": "executionType",
+         "value": "\"LimitFill\"",
+         "index": true
+        },
+        {
+         "key": "is_buy",
+         "value": "false",
+         "index": true
+        },
+        {
+         "key": "market_id",
+         "value": "\"00BDB347A0A9F0149C2930D35F4B5FA900C16FFD9A11CF22D7EE8B58AC69F8DA\"",
+         "index": true
+        },
+        {
+         "key": "trades",
+         "value": "[{\"quantity\":\"14877721.1\",\"price\":\"1.1316550000000001\",\"subaccount_id\":\"dMbftWr3wCnYiCP55kMHhJ9LkC0AAAAAAAAAAAAAAAA=\",\"fee\":\"20.375655440000000001\",\"order_hash\":\"JKs0QNpfZHblgZ/WtiSSsydxJtRbRy3ZZeqiL0sHMAs=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"7816748.1\"},{\"quantity\":\"850545.1\",\"price\":\"1.1316550000000001\",\"subaccount_id\":\"X5zY7H9gi732PbwJZFyAoALOkLAAAAAAAAAAAAAAAAA=\",\"fee\":\"2.18969720000000001\",\"order_hash\":\"MNxRdpmlvLtB5WHJc21zA2V4HyZ32BfYDgixrgoiAu0=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"1761603.1\"},{\"quantity\":\"306024481.1\",\"price\":\"1.1316550000000001\",\"subaccount_id\":\"H389h/3pWjZ+/c8Im+h1EoRpM8gAAAAAAAAAAAAAAAA=\",\"fee\":\"315.76285118000000001\",\"order_hash\":\"2D3LigJujaOYGoHXQDj7lClMfSXc700Wb7gN8e4r/mI=\",\"fee_recipient_address\":\"kHVtBYZTxsI8g0AJgSShsvyD8eg=\",\"cid\":\"\",\"notional\":\"181903643.1\"}]",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "reply",
+       "attributes": [
+        {
+         "key": "_contract_address",
+         "value": "inj1pgct9n3h7fgzga6vz475xp78v6eypwyynsy6ul",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "wasm",
+       "attributes": [
+        {
+         "key": "_contract_address",
+         "value": "inj1pgct9n3h7fgzga6vz475xp78v6eypwyynsy6ul",
+         "index": true
+        },
+        {
+         "key": "action",
+         "value": "proceeding_to_next_op_in_path",
+         "index": true
+        },
+        {
+         "key": "split_index",
+         "value": "0",
+         "index": true
+        },
+        {
+         "key": "op_index",
+         "value": "1",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1pgct9n3h7fgzga6vz475xp78v6eypwyynsy6ul",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "154981844erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "154981844erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1pgct9n3h7fgzga6vz475xp78v6eypwyynsy6ul",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "154981844erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "1erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1pgct9n3h7fgzga6vz475xp78v6eypwyynsy6ul",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "1erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1pgct9n3h7fgzga6vz475xp78v6eypwyynsy6ul",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "1erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "28297160900000000001inj",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1pgct9n3h7fgzga6vz475xp78v6eypwyynsy6ul",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "28297160900000000001inj",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1pgct9n3h7fgzga6vz475xp78v6eypwyynsy6ul",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "28297160900000000001inj",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "105erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1d69qzs6r7p9k55v0qlarhrcqugzcrv7s6pxklj",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "105erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1d69qzs6r7p9k55v0qlarhrcqugzcrv7s6pxklj",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "105erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "4erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj18j0ulaf3c4fj50rlcglpsm4eha26a6dl090a0q",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "4erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj18j0ulaf3c4fj50rlcglpsm4eha26a6dl090a0q",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "4erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "144296erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1pgct9n3h7fgzga6vz475xp78v6eypwyynsy6ul",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "144296erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1pgct9n3h7fgzga6vz475xp78v6eypwyynsy6ul",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "144296erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "9erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1q8kkvy4dga58a5dqczh66820z8zwvw686lufc5",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "9erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1q8kkvy4dga58a5dqczh66820z8zwvw686lufc5",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "9erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "2erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1ce53n2wzxdk94uelr08m25dwcfgxn6ya6sx5lk",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "2erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1ce53n2wzxdk94uelr08m25dwcfgxn6ya6sx5lk",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "2erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "14erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1kgfsp80rwaydv4nnf0c2ujv24hac3vmf5h9paw",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "14erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1kgfsp80rwaydv4nnf0c2ujv24hac3vmf5h9paw",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "14erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "injective.exchange.v2.EventBatchSpotExecution",
+       "attributes": [
+        {
+         "key": "executionType",
+         "value": "\"Market\"",
+         "index": true
+        },
+        {
+         "key": "is_buy",
+         "value": "true",
+         "index": true
+        },
+        {
+         "key": "market_id",
+         "value": "\"BE36318A121A970A1C3D8205D032190A718EC1650A4882EDBBBCD74545286D79\"",
+         "index": true
+        },
+        {
+         "key": "trades",
+         "value": "[{\"quantity\":\"44.277063200000000001\",\"price\":\"7.231547463256808212\",\"subaccount_id\":\"Pf/7MOdoYymGXdoh8NMi1w/RRBUAAAAAAAAAAAAAAAA=\",\"fee\":\"0.112362235934401\",\"order_hash\":\"BeoVFrtpzH843GbIcyqq9Ffq+YMMyXPWDZ7i/JGKX5o=\",\"fee_recipient_address\":\"Pf/7MOdoYymGXdoh8NMi1w/RRBU=\",\"cid\":\"\",\"notional\":\"336.146860543800000001\"}]",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "injective.exchange.v1beta1.EventBatchSpotExecution",
+       "attributes": [
+        {
+         "key": "executionType",
+         "value": "\"Market\"",
+         "index": true
+        },
+        {
+         "key": "is_buy",
+         "value": "true",
+         "index": true
+        },
+        {
+         "key": "market_id",
+         "value": "\"BE36318A121A970A1C3D8205D032190A718EC1650A4882EDBBBCD74545286D79\"",
+         "index": true
+        },
+        {
+         "key": "trades",
+         "value": "[{\"quantity\":\"28297160900000000001.1\",\"price\":\"0.6993746\",\"subaccount_id\":\"Pf/7MOdoYymGXdoh8NMi1w/RRBUAAAAAAAAAAAAAAAA=\",\"fee\":\"404.77341654400000001\",\"order_hash\":\"BeoVFrtpzH843GbIcyqq9Ffq+YMMyXPWDZ7i/JGKX5o=\",\"fee_recipient_address\":\"Pf/7MOdoYymGXdoh8NMi1w/RRBU=\",\"cid\":\"\",\"notional\":\"103975487.1\"}]",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "injective.exchange.v2.EventBatchSpotExecution",
+       "attributes": [
+        {
+         "key": "executionType",
+         "value": "\"LimitFill\"",
+         "index": true
+        },
+        {
+         "key": "is_buy",
+         "value": "false",
+         "index": true
+        },
+        {
+         "key": "market_id",
+         "value": "\"BE36318A121A970A1C3D8205D032190A718EC1650A4882EDBBBCD74545286D79\"",
+         "index": true
+        },
+        {
+         "key": "trades",
+         "value": "[{\"quantity\":\"4.443982900000000001\",\"price\":\"7.315250000000000001\",\"subaccount_id\":\"8aTt6wxYMW5vyNuCO7O+K4ZJEIQAAAAAaW5qLXVzZGM=\",\"fee\":\"0.16990246110601\",\"order_hash\":\"Qp8eau9zaM9hT6lhRR7bDgXSs7rxTHryaJM0Mwl7LZA=\",\"fee_recipient_address\":\"8aTt6wxYMW5vyNuCO7O+K4ZJEIQ=\",\"cid\":\"\",\"notional\":\"36.481664662500000001\"},{\"quantity\":\"0.68692000000000001\",\"price\":\"7.93844900000000001\",\"subaccount_id\":\"a6hL077ktFaOGYuOX0RCqNquZ+EAAAAAaW5qLXVzZGM=\",\"fee\":\"0.2950686596001\",\"order_hash\":\"ct559mNpEKXL17h9f/RMcowga635ksLZ5OUh+tX+z9k=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"3.477079484000000001\"},{\"quantity\":\"3.44224000000000001\",\"price\":\"7.237460800000000001\",\"subaccount_id\":\"JjPj11DYcoKnjSSUrxLq1N3JTwwAAAAAaW5qLXVzZGM=\",\"fee\":\"0.4323062016001\",\"order_hash\":\"few8MVRnZMWNCY+YVr625U1tvOCY45nXab2DMHleUns=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"23.141552704000000001\"},{\"quantity\":\"0.128117400000000001\",\"price\":\"7.438962400000000001\",\"subaccount_id\":\"gVkryURSKfUQGoL6tTWiyzwXEZsAAAAAaW5qLXVzZGM=\",\"fee\":\"0.417433262401\",\"order_hash\":\"eMLDVhcaRet7gPERSmABdzi8hSNGI6+iWZ4VPC5AkLA=\",\"fee_recipient_address\":\"MfljnNyhrpTVfwvltjwCl9dipzI=\",\"cid\":\"\",\"notional\":\"3.6924278400000001\"},{\"quantity\":\"0.371720800000000001\",\"price\":\"7.438962400000000001\",\"subaccount_id\":\"io5oXbykdG9l2APBjBI9Bvm77nwAAAAAaW5qLXVzZGM=\",\"fee\":\"0.5944253942001\",\"order_hash\":\"5bdm9wIe48X1Z9Jn6pa0MCZzHZt7hsafZWh8P605Kyc=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"5.745240557600000001\"},{\"quantity\":\"3.46412100000000001\",\"price\":\"7.126208000000000001\",\"subaccount_id\":\"JjPj11DYcoKnjSSUrxLq1N3JTwwAAAAAaW5qLXVzZGM=\",\"fee\":\"0.6609904992001\",\"order_hash\":\"OlpDX7T8qY8WscyCDEDR05MyW6Di5cJOifJC481k7XE=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"22.261826542700000001\"},{\"quantity\":\"0.68692000000000001\",\"price\":\"7.126208000000000001\",\"subaccount_id\":\"a6hL077ktFaOGYuOX0RCqNquZ+EAAAAAaW5qLXVzZGM=\",\"fee\":\"0.852133932001\",\"order_hash\":\"g2x6DgztocW+ypIKSV9YjFweDNN6S/fb3c3yn4k2h+g=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"3.521950428000000001\"},{\"quantity\":\"1.456852900000000001\",\"price\":\"7.294769800000000001\",\"subaccount_id\":\"WMc/MMn6pMfUrzQWIVVeZZoCI4gAAAAAaW5qLXVzZGM=\",\"fee\":\"0.1959175904401\",\"order_hash\":\"jOxIqGgazWhI9MLiiTpFozvTUBEwEG7KZS7k7bqhumc=\",\"fee_recipient_address\":\"3zxUvewgiWU/9zDxustceq0cmMk=\",\"cid\":\"\",\"notional\":\"11.604837585000000001\"},{\"quantity\":\"3.22014900000000001\",\"price\":\"7.455819400000000001\",\"subaccount_id\":\"JjPj11DYcoKnjSSUrxLq1N3JTwwAAAAAaW5qLXVzZGM=\",\"fee\":\"0.10709112974801\",\"order_hash\":\"Jt6qWNnWqt4R0gKFvk8+dmnz4Ts06ROMnVRgzqPVyJc=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"22.694315664400000001\"},{\"quantity\":\"0.98067200000000001\",\"price\":\"7.455819400000000001\",\"subaccount_id\":\"io5oXbykdG9l2APBjBI9Bvm77nwAAAAAaW5qLXVzZGM=\",\"fee\":\"0.4515100652001\",\"order_hash\":\"L9X1BPXM/IZQ2OQ0kPc1YiZtRDwuSWlqZXpIzEcTXnU=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"5.611452811200000001\"},{\"quantity\":\"0.336345600000000001\",\"price\":\"7.437074100000000001\",\"subaccount_id\":\"GBNAZmbz23vQAZ+1Ixsv/KgsaKQAAAAAaW5qLXVzZGM=\",\"fee\":\"0.3488390819201\",\"order_hash\":\"atJEJ0prtJhDrH303sexl628+mgvusFEgVdod3jZuWU=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"4.268731916800000001\"},{\"quantity\":\"0.68692000000000001\",\"price\":\"7.437074100000000001\",\"subaccount_id\":\"a6hL077ktFaOGYuOX0RCqNquZ+EAAAAAaW5qLXVzZGM=\",\"fee\":\"0.1669757336001\",\"order_hash\":\"+L2GwccMgWDSDLrSiQah5wVrdgLd2Upz/AqyzvDMmXo=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"3.491026132000000001\"},{\"quantity\":\"0.128117400000000001\",\"price\":\"7.404650000000000001\",\"subaccount_id\":\"gVkryURSKfUQGoL6tTWiyzwXEZsAAAAAaW5qLXVzZGM=\",\"fee\":\"0.1027512000001\",\"order_hash\":\"qbi0q7+L9vS5JpidbCr4fxGCHDMzuQNF2AHeIdOt/Qk=\",\"fee_recipient_address\":\"MfljnNyhrpTVfwvltjwCl9dipzI=\",\"cid\":\"\",\"notional\":\"3.7846500000000001\"},{\"quantity\":\"0.528644700000000001\",\"price\":\"7.404657700000000001\",\"subaccount_id\":\"F5KAVF4PsucT39WYoZ0F+4WS6VkAAAAAaW5qLXVzZGM=\",\"fee\":\"0.2602195163101\",\"order_hash\":\"Kn53PMY4sA5k1AOB8dMCPvzCZobj6MpOnlD4lfzr/wY=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"4.656084580800000001\"},{\"quantity\":\"3.3094200000000001\",\"price\":\"7.254015000000000001\",\"subaccount_id\":\"JjPj11DYcoKnjSSUrxLq1N3JTwwAAAAAaW5qLXVzZGM=\",\"fee\":\"0.7675132325401\",\"order_hash\":\"BzK8GQXHmLjTxKxZT+cKYPb1/GM8rUQ475T0ArvPoVc=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"22.172853616000000001\"},{\"quantity\":\"4.216477500000000001\",\"price\":\"7.471542400000000001\",\"subaccount_id\":\"6ON+G2JVuM8k5NM+ByfubsRLLe0AAAAAaW5qLXVzZGM=\",\"fee\":\"0.15530375952001\",\"order_hash\":\"Y8jfGw8xSvnLF8UxT7yVacoRwM7zVPsK1lnsyKcZO6g=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"34.608021360000000001\"},{\"quantity\":\"0.330163500000000001\",\"price\":\"7.471542400000000001\",\"subaccount_id\":\"io5oXbykdG9l2APBjBI9Bvm77nwAAAAAaW5qLXVzZGM=\",\"fee\":\"0.3794769048001\",\"order_hash\":\"hL6fjBjTaf8dnLNJHttK/jjJgccfoLfYStsqB0xBN9Q=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"5.284682464000000001\"},{\"quantity\":\"0.162862200000000001\",\"price\":\"7.54489500000000001\",\"subaccount_id\":\"a6hL077ktFaOGYuOX0RCqNquZ+EAAAAAaW5qLXVzZGM=\",\"fee\":\"0.1342249737001\",\"order_hash\":\"VLRKZe/TOyD7Wyc7EtP6jgLEdM8ujUEWPqYcDm2IgBM=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"3.640619491500000001\"},{\"quantity\":\"3.2795500000000001\",\"price\":\"7.347599200000000001\",\"subaccount_id\":\"JjPj11DYcoKnjSSUrxLq1N3JTwwAAAAAaW5qLXVzZGM=\",\"fee\":\"0.20661362206501\",\"order_hash\":\"ZE2ye8S8Vr+iOIXcBBDBYe8wa7vsdQM/6v1wWl1aU9A=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"22.282227735500000001\"},{\"quantity\":\"0.85211000000000001\",\"price\":\"7.347599200000000001\",\"subaccount_id\":\"gRm+e5wjQ3ucUvdsLwM9xQcQDSsAAAAAaW5qLXVzZGM=\",\"fee\":\"0.1351297535001\",\"order_hash\":\"kj6IRAxaslp+UtBOx6R4g4P4iWt6Nfjp4EhkcJGJKAI=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"3.654650774200000001\"},{\"quantity\":\"1.167303000000000001\",\"price\":\"7.347599200000000001\",\"subaccount_id\":\"WMc/MMn6pMfUrzQWIVVeZZoCI4gAAAAAaW5qLXVzZGM=\",\"fee\":\"0.11602442348601\",\"order_hash\":\"//UsSUTx+9EHVRz+SLwMSaGbZK55vd0s2SBSXeevXJM=\",\"fee_recipient_address\":\"3zxUvewgiWU/9zDxustceq0cmMk=\",\"cid\":\"\",\"notional\":\"11.682724818800000001\"},{\"quantity\":\"0.128117400000000001\",\"price\":\"7.454180700000000001\",\"subaccount_id\":\"gVkryURSKfUQGoL6tTWiyzwXEZsAAAAAaW5qLXVzZGM=\",\"fee\":\"0.522824637601\",\"order_hash\":\"OdFVFRv7EugW/x3NTtA1DgN6kFOeW2qFfjHhxorvUbo=\",\"fee_recipient_address\":\"MfljnNyhrpTVfwvltjwCl9dipzI=\",\"cid\":\"\",\"notional\":\"3.15892324800000001\"},{\"quantity\":\"4.227613200000000001\",\"price\":\"7.454180700000000001\",\"subaccount_id\":\"6ON+G2JVuM8k5NM+ByfubsRLLe0AAAAAaW5qLXVzZGM=\",\"fee\":\"0.21497071567201\",\"order_hash\":\"o05NsOK6gkse3sAF5AYgFREvjJCfkm8lPozGMUKCNgQ=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"34.789664943200000001\"},{\"quantity\":\"0.330163500000000001\",\"price\":\"7.132651000000000001\",\"subaccount_id\":\"io5oXbykdG9l2APBjBI9Bvm77nwAAAAAaW5qLXVzZGM=\",\"fee\":\"0.5619387540001\",\"order_hash\":\"XN6uKlMjaYJqsBQ+WhW+O3qMbKMcBOr7kN9DUwjfJEE=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"5.153039965000000001\"},{\"quantity\":\"0.422477800000000001\",\"price\":\"7.117121200000000001\",\"subaccount_id\":\"cCQJSAM/vmrhaCKj+hK1muK+IwIAAAAAaW5qLXVzZGM=\",\"fee\":\"0.1517479627301\",\"order_hash\":\"ehLfPFr3g4xBDRjNxKGQVOGiGQ4v1iGf1id/2fFD8bo=\",\"fee_recipient_address\":\"6gZ+hJYe9IB5+atQAcmTzvVn9pg=\",\"cid\":\"\",\"notional\":\"5.6106809600000001\"},{\"quantity\":\"0.162862200000000001\",\"price\":\"7.117121200000000001\",\"subaccount_id\":\"a6hL077ktFaOGYuOX0RCqNquZ+EAAAAAaW5qLXVzZGM=\",\"fee\":\"0.1947545216401\",\"order_hash\":\"fjBk4ljmwPFdfg0xntyEwwdPI3hwjJphWsefLG2ZNPU=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"3.653536868400000001\"},{\"quantity\":\"2.340204500000000001\",\"price\":\"7.262502400000000001\",\"subaccount_id\":\"JjPj11DYcoKnjSSUrxLq1N3JTwwAAAAAaW5qLXVzZGM=\",\"fee\":\"0.3953569356001\",\"order_hash\":\"2O9YcUusT9esg17u71EGndVLf5b3wxekTyxB+Ntg+hY=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"21.239021040000000001\"}]",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "injective.exchange.v1beta1.EventBatchSpotExecution",
+       "attributes": [
+        {
+         "key": "executionType",
+         "value": "\"LimitFill\"",
+         "index": true
+        },
+        {
+         "key": "is_buy",
+         "value": "false",
+         "index": true
+        },
+        {
+         "key": "market_id",
+         "value": "\"BE36318A121A970A1C3D8205D032190A718EC1650A4882EDBBBCD74545286D79\"",
+         "index": true
+        },
+        {
+         "key": "trades",
+         "value": "[{\"quantity\":\"1858899000000000001.1\",\"price\":\"0.3631723\",\"subaccount_id\":\"8aTt6wxYMW5vyNuCO7O+K4ZJEIQAAAAAaW5qLXVzZGM=\",\"fee\":\"21.327533927700000001\",\"order_hash\":\"Qp8eau9zaM9hT6lhRR7bDgXSs7rxTHryaJM0Mwl7LZA=\",\"fee_recipient_address\":\"8aTt6wxYMW5vyNuCO7O+K4ZJEIQ=\",\"cid\":\"\",\"notional\":\"6368969.1\"},{\"quantity\":\"68692000000000001.1\",\"price\":\"0.3552582\",\"subaccount_id\":\"a6hL077ktFaOGYuOX0RCqNquZ+EAAAAAaW5qLXVzZGM=\",\"fee\":\"3.477079484000000001\",\"order_hash\":\"ct559mNpEKXL17h9f/RMcowga635ksLZ5OUh+tX+z9k=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"2037333.1\"},{\"quantity\":\"1129068000000000001.1\",\"price\":\"0.4456109\",\"subaccount_id\":\"JjPj11DYcoKnjSSUrxLq1N3JTwwAAAAAaW5qLXVzZGM=\",\"fee\":\"23.141552704000000001\",\"order_hash\":\"few8MVRnZMWNCY+YVr625U1tvOCY45nXab2DMHleUns=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"22800781.1\"},{\"quantity\":\"128117400000000001.1\",\"price\":\"0.5289353\",\"subaccount_id\":\"gVkryURSKfUQGoL6tTWiyzwXEZsAAAAAaW5qLXVzZGM=\",\"fee\":\"3.6924278400000001\",\"order_hash\":\"eMLDVhcaRet7gPERSmABdzi8hSNGI6+iWZ4VPC5AkLA=\",\"fee_recipient_address\":\"MfljnNyhrpTVfwvltjwCl9dipzI=\",\"cid\":\"\",\"notional\":\"2941610.1\"},{\"quantity\":\"371720800000000001.1\",\"price\":\"0.5289353\",\"subaccount_id\":\"io5oXbykdG9l2APBjBI9Bvm77nwAAAAAaW5qLXVzZGM=\",\"fee\":\"5.745240557600000001\",\"order_hash\":\"5bdm9wIe48X1Z9Jn6pa0MCZzHZt7hsafZWh8P605Kyc=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"1988385.1\"},{\"quantity\":\"2778753600000000001.1\",\"price\":\"0.2467445\",\"subaccount_id\":\"JjPj11DYcoKnjSSUrxLq1N3JTwwAAAAAaW5qLXVzZGM=\",\"fee\":\"22.261826542700000001\",\"order_hash\":\"OlpDX7T8qY8WscyCDEDR05MyW6Di5cJOifJC481k7XE=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"18030352.1\"},{\"quantity\":\"68692000000000001.1\",\"price\":\"0.2467445\",\"subaccount_id\":\"a6hL077ktFaOGYuOX0RCqNquZ+EAAAAAaW5qLXVzZGM=\",\"fee\":\"3.521950428000000001\",\"order_hash\":\"g2x6DgztocW+ypIKSV9YjFweDNN6S/fb3c3yn4k2h+g=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"2348726.1\"},{\"quantity\":\"286600600000000001.1\",\"price\":\"0.5232311\",\"subaccount_id\":\"WMc/MMn6pMfUrzQWIVVeZZoCI4gAAAAAaW5qLXVzZGM=\",\"fee\":\"11.604837585000000001\",\"order_hash\":\"jOxIqGgazWhI9MLiiTpFozvTUBEwEG7KZS7k7bqhumc=\",\"fee_recipient_address\":\"3zxUvewgiWU/9zDxustceq0cmMk=\",\"cid\":\"\",\"notional\":\"1721058.1\"},{\"quantity\":\"2952028400000000001.1\",\"price\":\"0.5125633\",\"subaccount_id\":\"JjPj11DYcoKnjSSUrxLq1N3JTwwAAAAAaW5qLXVzZGM=\",\"fee\":\"22.694315664400000001\",\"order_hash\":\"Jt6qWNnWqt4R0gKFvk8+dmnz4Ts06ROMnVRgzqPVyJc=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"12171116.1\"},{\"quantity\":\"98067200000000001.1\",\"price\":\"0.5125633\",\"subaccount_id\":\"io5oXbykdG9l2APBjBI9Bvm77nwAAAAAaW5qLXVzZGM=\",\"fee\":\"5.611452811200000001\",\"order_hash\":\"L9X1BPXM/IZQ2OQ0kPc1YiZtRDwuSWlqZXpIzEcTXnU=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"3545832.1\"},{\"quantity\":\"336345600000000001.1\",\"price\":\"0.1683526\",\"subaccount_id\":\"GBNAZmbz23vQAZ+1Ixsv/KgsaKQAAAAAaW5qLXVzZGM=\",\"fee\":\"4.268731916800000001\",\"order_hash\":\"atJEJ0prtJhDrH303sexl628+mgvusFEgVdod3jZuWU=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"4045549.1\"},{\"quantity\":\"68692000000000001.1\",\"price\":\"0.1683526\",\"subaccount_id\":\"a6hL077ktFaOGYuOX0RCqNquZ+EAAAAAaW5qLXVzZGM=\",\"fee\":\"3.491026132000000001\",\"order_hash\":\"+L2GwccMgWDSDLrSiQah5wVrdgLd2Upz/AqyzvDMmXo=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"646144.1\"},{\"quantity\":\"128117400000000001.1\",\"price\":\"0.6513001\",\"subaccount_id\":\"gVkryURSKfUQGoL6tTWiyzwXEZsAAAAAaW5qLXVzZGM=\",\"fee\":\"3.7846500000000001\",\"order_hash\":\"qbi0q7+L9vS5JpidbCr4fxGCHDMzuQNF2AHeIdOt/Qk=\",\"fee_recipient_address\":\"MfljnNyhrpTVfwvltjwCl9dipzI=\",\"cid\":\"\",\"notional\":\"1392931.1\"},{\"quantity\":\"528644700000000001.1\",\"price\":\"0.1347180\",\"subaccount_id\":\"F5KAVF4PsucT39WYoZ0F+4WS6VkAAAAAaW5qLXVzZGM=\",\"fee\":\"4.656084580800000001\",\"order_hash\":\"Kn53PMY4sA5k1AOB8dMCPvzCZobj6MpOnlD4lfzr/wY=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"1329617.1\"},{\"quantity\":\"1545384600000000001.1\",\"price\":\"0.1239496\",\"subaccount_id\":\"JjPj11DYcoKnjSSUrxLq1N3JTwwAAAAAaW5qLXVzZGM=\",\"fee\":\"22.172853616000000001\",\"order_hash\":\"BzK8GQXHmLjTxKxZT+cKYPb1/GM8rUQ475T0ArvPoVc=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"4740855.1\"},{\"quantity\":\"3291550500000000001.1\",\"price\":\"0.1956293\",\"subaccount_id\":\"6ON+G2JVuM8k5NM+ByfubsRLLe0AAAAAaW5qLXVzZGM=\",\"fee\":\"34.608021360000000001\",\"order_hash\":\"Y8jfGw8xSvnLF8UxT7yVacoRwM7zVPsK1lnsyKcZO6g=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"11293232.1\"},{\"quantity\":\"330163500000000001.1\",\"price\":\"0.1956293\",\"subaccount_id\":\"io5oXbykdG9l2APBjBI9Bvm77nwAAAAAaW5qLXVzZGM=\",\"fee\":\"5.284682464000000001\",\"order_hash\":\"hL6fjBjTaf8dnLNJHttK/jjJgccfoLfYStsqB0xBN9Q=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"3639662.1\"},{\"quantity\":\"162862200000000001.1\",\"price\":\"0.2033856\",\"subaccount_id\":\"a6hL077ktFaOGYuOX0RCqNquZ+EAAAAAaW5qLXVzZGM=\",\"fee\":\"3.640619491500000001\",\"order_hash\":\"VLRKZe/TOyD7Wyc7EtP6jgLEdM8ujUEWPqYcDm2IgBM=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"1507792.1\"},{\"quantity\":\"985339500000000001.1\",\"price\":\"0.1159081\",\"subaccount_id\":\"JjPj11DYcoKnjSSUrxLq1N3JTwwAAAAAaW5qLXVzZGM=\",\"fee\":\"22.282227735500000001\",\"order_hash\":\"ZE2ye8S8Vr+iOIXcBBDBYe8wa7vsdQM/6v1wWl1aU9A=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"12044002.1\"},{\"quantity\":\"85211000000000001.1\",\"price\":\"0.1159081\",\"subaccount_id\":\"gRm+e5wjQ3ucUvdsLwM9xQcQDSsAAAAAaW5qLXVzZGM=\",\"fee\":\"3.654650774200000001\",\"order_hash\":\"kj6IRAxaslp+UtBOx6R4g4P4iWt6Nfjp4EhkcJGJKAI=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"499300.1\"},{\"quantity\":\"1491350300000000001.1\",\"price\":\"0.1159081\",\"subaccount_id\":\"WMc/MMn6pMfUrzQWIVVeZZoCI4gAAAAAaW5qLXVzZGM=\",\"fee\":\"11.682724818800000001\",\"order_hash\":\"//UsSUTx+9EHVRz+SLwMSaGbZK55vd0s2SBSXeevXJM=\",\"fee_recipient_address\":\"3zxUvewgiWU/9zDxustceq0cmMk=\",\"cid\":\"\",\"notional\":\"3911903.1\"},{\"quantity\":\"128117400000000001.1\",\"price\":\"0.7077233\",\"subaccount_id\":\"gVkryURSKfUQGoL6tTWiyzwXEZsAAAAAaW5qLXVzZGM=\",\"fee\":\"3.15892324800000001\",\"order_hash\":\"OdFVFRv7EugW/x3NTtA1DgN6kFOeW2qFfjHhxorvUbo=\",\"fee_recipient_address\":\"MfljnNyhrpTVfwvltjwCl9dipzI=\",\"cid\":\"\",\"notional\":\"357707.1\"},{\"quantity\":\"1230454000000000001.1\",\"price\":\"0.7077233\",\"subaccount_id\":\"6ON+G2JVuM8k5NM+ByfubsRLLe0AAAAAaW5qLXVzZGM=\",\"fee\":\"34.789664943200000001\",\"order_hash\":\"o05NsOK6gkse3sAF5AYgFREvjJCfkm8lPozGMUKCNgQ=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"31990605.1\"},{\"quantity\":\"330163500000000001.1\",\"price\":\"0.5973455\",\"subaccount_id\":\"io5oXbykdG9l2APBjBI9Bvm77nwAAAAAaW5qLXVzZGM=\",\"fee\":\"5.153039965000000001\",\"order_hash\":\"XN6uKlMjaYJqsBQ+WhW+O3qMbKMcBOr7kN9DUwjfJEE=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"1203643.1\"},{\"quantity\":\"422477800000000001.1\",\"price\":\"0.2524448\",\"subaccount_id\":\"cCQJSAM/vmrhaCKj+hK1muK+IwIAAAAAaW5qLXVzZGM=\",\"fee\":\"5.6106809600000001\",\"order_hash\":\"ehLfPFr3g4xBDRjNxKGQVOGiGQ4v1iGf1id/2fFD8bo=\",\"fee_recipient_address\":\"6gZ+hJYe9IB5+atQAcmTzvVn9pg=\",\"cid\":\"\",\"notional\":\"2603112.1\"},{\"quantity\":\"162862200000000001.1\",\"price\":\"0.2524448\",\"subaccount_id\":\"a6hL077ktFaOGYuOX0RCqNquZ+EAAAAAaW5qLXVzZGM=\",\"fee\":\"3.653536868400000001\",\"order_hash\":\"fjBk4ljmwPFdfg0xntyEwwdPI3hwjJphWsefLG2ZNPU=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"2125304.1\"},{\"quantity\":\"2059648500000000001.1\",\"price\":\"0.5386856\",\"subaccount_id\":\"JjPj11DYcoKnjSSUrxLq1N3JTwwAAAAAaW5qLXVzZGM=\",\"fee\":\"21.239021040000000001\",\"order_hash\":\"2O9YcUusT9esg17u71EGndVLf5b3wxekTyxB+Ntg+hY=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"3389697.1\"}]",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "reply",
+       "attributes": [
+        {
+         "key": "_contract_address",
+         "value": "inj1pgct9n3h7fgzga6vz475xp78v6eypwyynsy6ul",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "wasm",
+       "attributes": [
+        {
+         "key": "_contract_address",
+         "value": "inj1pgct9n3h7fgzga6vz475xp78v6eypwyynsy6ul",
+         "index": true
+        },
+        {
+         "key": "action",
+         "value": "aggregate_swap_complete",
+         "index": true
+        },
+        {
+         "key": "final_received",
+         "value": "28297160900000000001",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "wasm-aggregator_swap",
+       "attributes": [
+        {
+         "key": "_contract_address",
+         "value": "inj1pgct9n3h7fgzga6vz475xp78v6eypwyynsy6ul",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1zqggvh2lqg2tdyatagcfkrrxwryf3znedn72dh",
+         "index": true
+        },
+        {
+         "key": "recipient",
+         "value": "inj1zqggvh2lqg2tdyatagcfkrrxwryf3znedn72dh",
+         "index": true
+        },
+        {
+         "key": "swap_input_denom",
+         "value": "peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "swap_input_amount",
+         "value": "233537634",
+         "index": true
+        },
+        {
+         "key": "swap_final_denom",
+         "value": "inj",
+         "index": true
+        },
+        {
+         "key": "swap_final_amount",
+         "value": "28297160900000000001",
+         "index": true
+        },
+        {
+         "key": "minimum_receive",
+         "value": "21521290980000000001",
+         "index": true
+        },
+        {
+         "key": "stage_count",
+         "value": "1",
+         "index": true
+        },
+        {
+         "key": "leg_count",
+         "value": "2",
+         "index": true
+        },
+        {
+         "key": "swap_results",
+         "value": "[{\"kind\":\"orderbook\",\"venue\":\"00BDB347A0A9F0149C2930D35F4B5FA900C16FFD9A11CF22D7EE8B58AC69F8DA\",\"offer_denom\":\"peggy0xdAC17F958D2ee523a2206206994597C13D831ec7\",\"offer_amount\":\"233537634\",\"ask_denom\":\"erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0\",\"ask_amount\":\"128770313\",\"fee_amount\":\"0\"},{\"kind\":\"orderbook\",\"venue\":\"BE36318A121A970A1C3D8205D032190A718EC1650A4882EDBBBCD74545286D79\",\"offer_denom\":\"erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0\",\"offer_amount\":\"128770313\",\"ask_denom\":\"inj\",\"ask_amount\":\"28297160900000000001\",\"fee_amount\":\"0\"}]",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1pgct9n3h7fgzga6vz475xp78v6eypwyynsy6ul",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "28297160900000000001inj",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1zqggvh2lqg2tdyatagcfkrrxwryf3znedn72dh",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "28297160900000000001inj",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1zqggvh2lqg2tdyatagcfkrrxwryf3znedn72dh",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1pgct9n3h7fgzga6vz475xp78v6eypwyynsy6ul",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "28297160900000000001inj",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "",
+   "block_number": 185534816,
+   "block_timestamp": "2026-10-02 13:37:45.624 +0000 UTC",
+   "hash": "DF8A03C32ED425BB7F4F4214848F0861CD703F3281B50BB95D37BF782CF78D00",
+   "code": 0,
+   "gas_wanted": 3500000,
+   "gas_used": 2214255,
+   "gas_fee": {
+    "amount": [
+     {
+      "denom": "inj",
+      "amount": "231560000000001"
+     }
+    ],
+    "gas_limit": 3500000,
+    "payer": "inj17jtjyac40ew7zej5xu7kkpevs2rk3s3ykqphr5",
+    "granter": ""
+   },
+   "codespace": "",
+   "tx_type": "injective",
+   "messages": [
+    {
+     "type": "/injective.oracle.v1beta1.MsgRelayPythPrices",
+     "value": {
+      "sender": "inj17jtjyac40ew7zej5xu7kkpevs2rk3s3ykqphr5",
+      "price_attestations": []
+     }
+    },
+    {
+     "type": "/cosmwasm.wasm.v1.MsgExecuteContract",
+     "value": {
+      "sender": "inj17jtjyac40ew7zej5xu7kkpevs2rk3s3ykqphr5",
+      "contract": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+      "msg": {
+       "execute_route": {
+        "minimum_receive": "955201",
+        "stages": [
+         {
+          "splits": [
+           {
+            "percent": 100,
+            "path": [
+             {
+              "clmm_swap": {
+               "offer_asset_info": {
+                "native_token": {
+                 "denom": "erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0"
+                }
+               },
+               "pool_address": "inj15ns42kfz3psg4uyftwz8zw7lpq90tpzuf724qd"
+              }
+             },
+             {
+              "orderbook_swap": {
+               "market_id": "1034C127522A23E47E107216529FF348D490A2A62C53B7D40F8103A189205ED1",
+               "target_denom": "factory/inj1yv2ca5m3a0lrhfzcqsyslszfqwwcj9kjzwqj5l/nept"
+              }
+             },
+             {
+              "orderbook_swap": {
+               "market_id": "8E11393437B714FCC0110D6C35069CAC73F3F05C9FD10F6D524059F26C9BAE17",
+               "target_denom": "peggy0xdAC17F958D2ee523a2206206994597C13D831ec7"
+              }
+             },
+             {
+              "orderbook_swap": {
+               "market_id": "00BDB347A0A9F0149C2930D35F4B5FA900C16FFD9A11CF22D7EE8B58AC69F8DA",
+               "target_denom": "erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0"
+              }
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "funds": [
+       {
+        "denom": "erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+        "amount": "955201"
+       }
+      ]
+     }
+    }
+   ],
+   "memo": "",
+   "tx_number": 3105594386,
+   "block_unix_timestamp": 1790948265624,
+   "error_log": "",
+   "logs": [
+    {
+     "msg_index": "0",
+     "events": [
+      {
+       "type": "message",
+       "attributes": [
+        {
+         "key": "action",
+         "value": "/injective.oracle.v1beta1.MsgRelayPythPrices",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj17jtjyac40ew7zej5xu7kkpevs2rk3s3ykqphr5",
+         "index": true
+        },
+        {
+         "key": "module",
+         "value": "oracle",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "msg_index": "1",
+     "events": [
+      {
+       "type": "message",
+       "attributes": [
+        {
+         "key": "action",
+         "value": "/cosmwasm.wasm.v1.MsgExecuteContract",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj17jtjyac40ew7zej5xu7kkpevs2rk3s3ykqphr5",
+         "index": true
+        },
+        {
+         "key": "module",
+         "value": "wasm",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj17jtjyac40ew7zej5xu7kkpevs2rk3s3ykqphr5",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "955201erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "955201erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj17jtjyac40ew7zej5xu7kkpevs2rk3s3ykqphr5",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "955201erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "execute",
+       "attributes": [
+        {
+         "key": "_contract_address",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "wasm",
+       "attributes": [
+        {
+         "key": "_contract_address",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "action",
+         "value": "executing_planned_swaps",
+         "index": true
+        },
+        {
+         "key": "stage_index",
+         "value": "0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "amount",
+         "value": "955201erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "spender",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "amount",
+         "value": "955201erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "receiver",
+         "value": "inj15ns42kfz3psg4uyftwz8zw7lpq90tpzuf724qd",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "amount",
+         "value": "955201erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "recipient",
+         "value": "inj15ns42kfz3psg4uyftwz8zw7lpq90tpzuf724qd",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "execute",
+       "attributes": [
+        {
+         "key": "_contract_address",
+         "value": "inj15ns42kfz3psg4uyftwz8zw7lpq90tpzuf724qd",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "wasm",
+       "attributes": [
+        {
+         "key": "_contract_address",
+         "value": "inj15ns42kfz3psg4uyftwz8zw7lpq90tpzuf724qd",
+         "index": true
+        },
+        {
+         "key": "action",
+         "value": "swap",
+         "index": true
+        },
+        {
+         "key": "amount_in",
+         "value": "955201",
+         "index": true
+        },
+        {
+         "key": "amount_out",
+         "value": "70296236967307489",
+         "index": true
+        },
+        {
+         "key": "ask_asset",
+         "value": "inj",
+         "index": true
+        },
+        {
+         "key": "fee_amount",
+         "value": "12004",
+         "index": true
+        },
+        {
+         "key": "fee_ppm",
+         "value": "3001",
+         "index": true
+        },
+        {
+         "key": "final_price",
+         "value": "22997887357874575493305771083629562",
+         "index": true
+        },
+        {
+         "key": "final_tick",
+         "value": "144228",
+         "index": true
+        },
+        {
+         "key": "protocol_fee",
+         "value": "0",
+         "index": true
+        },
+        {
+         "key": "zero_for_one",
+         "value": "true",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "amount",
+         "value": "70296236967307489inj",
+         "index": true
+        },
+        {
+         "key": "spender",
+         "value": "inj15ns42kfz3psg4uyftwz8zw7lpq90tpzuf724qd",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "amount",
+         "value": "70296236967307489inj",
+         "index": true
+        },
+        {
+         "key": "receiver",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "amount",
+         "value": "70296236967307489inj",
+         "index": true
+        },
+        {
+         "key": "recipient",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj15ns42kfz3psg4uyftwz8zw7lpq90tpzuf724qd",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "reply",
+       "attributes": [
+        {
+         "key": "_contract_address",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "wasm",
+       "attributes": [
+        {
+         "key": "_contract_address",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "action",
+         "value": "proceeding_to_next_op_in_path",
+         "index": true
+        },
+        {
+         "key": "split_index",
+         "value": "0",
+         "index": true
+        },
+        {
+         "key": "op_index",
+         "value": "1",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "326880322849080001inj",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "326880322849080001inj",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "326880322849080001inj",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "119091057factory/inj1yv2ca5m3a0lrhfzcqsyslszfqwwcj9kjzwqj5l/nept",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "119091057factory/inj1yv2ca5m3a0lrhfzcqsyslszfqwwcj9kjzwqj5l/nept",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "119091057factory/inj1yv2ca5m3a0lrhfzcqsyslszfqwwcj9kjzwqj5l/nept",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "612812566850001inj",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "612812566850001inj",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "612812566850001inj",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "injective.exchange.v2.EventBatchSpotExecution",
+       "attributes": [
+        {
+         "key": "executionType",
+         "value": "\"Market\"",
+         "index": true
+        },
+        {
+         "key": "is_buy",
+         "value": "true",
+         "index": true
+        },
+        {
+         "key": "market_id",
+         "value": "\"1034C127522A23E47E107216529FF348D490A2A62C53B7D40F8103A189205ED1\"",
+         "index": true
+        },
+        {
+         "key": "trades",
+         "value": "[{\"quantity\":\"133.339255000000000001\",\"price\":\"0.2820385058070793\",\"subaccount_id\":\"HHz+qD0EufMegIbYFfKB+EoCI44AAAAAAAAAAAAAAAA=\",\"fee\":\"0.168150055446001\",\"order_hash\":\"KA5muwaJk+kTLz2+gh55V7pqz3aFsNkqS2ghZJ8a7ms=\",\"fee_recipient_address\":\"HHz+qD0EufMegIbYFfKB+EoCI44=\",\"cid\":\"\",\"notional\":\"0.236947835810000001\"}]",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "injective.exchange.v1beta1.EventBatchSpotExecution",
+       "attributes": [
+        {
+         "key": "executionType",
+         "value": "\"Market\"",
+         "index": true
+        },
+        {
+         "key": "is_buy",
+         "value": "true",
+         "index": true
+        },
+        {
+         "key": "market_id",
+         "value": "\"1034C127522A23E47E107216529FF348D490A2A62C53B7D40F8103A189205ED1\"",
+         "index": true
+        },
+        {
+         "key": "trades",
+         "value": "[{\"quantity\":\"119091057.1\",\"price\":\"1388260153.343019364600000001\",\"subaccount_id\":\"HHz+qD0EufMegIbYFfKB+EoCI44AAAAAAAAAAAAAAAA=\",\"fee\":\"48667511808001.1\",\"order_hash\":\"KA5muwaJk+kTLz2+gh55V7pqz3aFsNkqS2ghZJ8a7ms=\",\"fee_recipient_address\":\"HHz+qD0EufMegIbYFfKB+EoCI44=\",\"cid\":\"\",\"notional\":\"236947835810000001.1\"}]",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "injective.exchange.v2.EventBatchSpotExecution",
+       "attributes": [
+        {
+         "key": "executionType",
+         "value": "\"LimitFill\"",
+         "index": true
+        },
+        {
+         "key": "is_buy",
+         "value": "false",
+         "index": true
+        },
+        {
+         "key": "market_id",
+         "value": "\"1034C127522A23E47E107216529FF348D490A2A62C53B7D40F8103A189205ED1\"",
+         "index": true
+        },
+        {
+         "key": "trades",
+         "value": "[{\"quantity\":\"109.161330000000000001\",\"price\":\"0.2019240000000001\",\"subaccount_id\":\"ZgFrMBDwRg557QtamXrAyBLRUQgAAAAAAAAAAAAAADw=\",\"fee\":\"0.1\",\"order_hash\":\"hv/rHVaTOZyLYr1D3DF4W6AmMlRhUcvZJ0fPJwXtbTc=\",\"fee_recipient_address\":\"ZgFrMBDwRg557QtamXrAyBLRUQg=\",\"cid\":\"\",\"notional\":\"0.85653340500000001\"},{\"quantity\":\"23.296868000000000001\",\"price\":\"0.1860408000000001\",\"subaccount_id\":\"ZgFrMBDwRg557QtamXrAyBLRUQgAAAAAAAAAAAAAADw=\",\"fee\":\"0.1\",\"order_hash\":\"KiYdw+h7AmkRvPHsTzQTGSbGE/EZLNj3ey4OkcyPX08=\",\"fee_recipient_address\":\"ZgFrMBDwRg557QtamXrAyBLRUQg=\",\"cid\":\"\",\"notional\":\"0.15594353280000001\"}]",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "injective.exchange.v1beta1.EventBatchSpotExecution",
+       "attributes": [
+        {
+         "key": "executionType",
+         "value": "\"LimitFill\"",
+         "index": true
+        },
+        {
+         "key": "is_buy",
+         "value": "false",
+         "index": true
+        },
+        {
+         "key": "market_id",
+         "value": "\"1034C127522A23E47E107216529FF348D490A2A62C53B7D40F8103A189205ED1\"",
+         "index": true
+        },
+        {
+         "key": "trades",
+         "value": "[{\"quantity\":\"92328926.1\",\"price\":\"3161975001.1\",\"subaccount_id\":\"ZgFrMBDwRg557QtamXrAyBLRUQgAAAAAAAAAAAAAADw=\",\"fee\":\"0.1\",\"order_hash\":\"hv/rHVaTOZyLYr1D3DF4W6AmMlRhUcvZJ0fPJwXtbTc=\",\"fee_recipient_address\":\"ZgFrMBDwRg557QtamXrAyBLRUQg=\",\"cid\":\"\",\"notional\":\"85653340500000001.1\"},{\"quantity\":\"15407063.1\",\"price\":\"1439460001.1\",\"subaccount_id\":\"ZgFrMBDwRg557QtamXrAyBLRUQgAAAAAAAAAAAAAADw=\",\"fee\":\"0.1\",\"order_hash\":\"KiYdw+h7AmkRvPHsTzQTGSbGE/EZLNj3ey4OkcyPX08=\",\"fee_recipient_address\":\"ZgFrMBDwRg557QtamXrAyBLRUQg=\",\"cid\":\"\",\"notional\":\"10546905600000001.1\"}]",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "reply",
+       "attributes": [
+        {
+         "key": "_contract_address",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "wasm",
+       "attributes": [
+        {
+         "key": "_contract_address",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "action",
+         "value": "proceeding_to_next_op_in_path",
+         "index": true
+        },
+        {
+         "key": "split_index",
+         "value": "0",
+         "index": true
+        },
+        {
+         "key": "op_index",
+         "value": "2",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "119091057factory/inj1yv2ca5m3a0lrhfzcqsyslszfqwwcj9kjzwqj5l/nept",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "119091057factory/inj1yv2ca5m3a0lrhfzcqsyslszfqwwcj9kjzwqj5l/nept",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "119091057factory/inj1yv2ca5m3a0lrhfzcqsyslszfqwwcj9kjzwqj5l/nept",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "3998483peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "3998483peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "3998483peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "injective.exchange.v2.EventBatchSpotExecution",
+       "attributes": [
+        {
+         "key": "executionType",
+         "value": "\"Market\"",
+         "index": true
+        },
+        {
+         "key": "is_buy",
+         "value": "false",
+         "index": true
+        },
+        {
+         "key": "market_id",
+         "value": "\"8E11393437B714FCC0110D6C35069CAC73F3F05C9FD10F6D524059F26C9BAE17\"",
+         "index": true
+        },
+        {
+         "key": "trades",
+         "value": "[{\"quantity\":\"133.339255000000000001\",\"price\":\"0.8814000000000001\",\"subaccount_id\":\"HHz+qD0EufMegIbYFfKB+EoCI44AAAAAAAAAAAAAAAA=\",\"fee\":\"0.1267373646000001\",\"order_hash\":\"1PJQ7Tiwy0Cs6amGQ4aDapSxLpDy3jJmSvTQZw/G9YI=\",\"fee_recipient_address\":\"HHz+qD0EufMegIbYFfKB+EoCI44=\",\"cid\":\"\",\"notional\":\"4.4424190000000001\"}]",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "injective.exchange.v1beta1.EventBatchSpotExecution",
+       "attributes": [
+        {
+         "key": "executionType",
+         "value": "\"Market\"",
+         "index": true
+        },
+        {
+         "key": "is_buy",
+         "value": "false",
+         "index": true
+        },
+        {
+         "key": "market_id",
+         "value": "\"8E11393437B714FCC0110D6C35069CAC73F3F05C9FD10F6D524059F26C9BAE17\"",
+         "index": true
+        },
+        {
+         "key": "trades",
+         "value": "[{\"quantity\":\"119091057.1\",\"price\":\"0.8814000000000001\",\"subaccount_id\":\"HHz+qD0EufMegIbYFfKB+EoCI44AAAAAAAAAAAAAAAA=\",\"fee\":\"2405.94520000000000001\",\"order_hash\":\"1PJQ7Tiwy0Cs6amGQ4aDapSxLpDy3jJmSvTQZw/G9YI=\",\"fee_recipient_address\":\"HHz+qD0EufMegIbYFfKB+EoCI44=\",\"cid\":\"\",\"notional\":\"1142537.1\"}]",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "injective.exchange.v2.EventBatchSpotExecution",
+       "attributes": [
+        {
+         "key": "executionType",
+         "value": "\"LimitFill\"",
+         "index": true
+        },
+        {
+         "key": "is_buy",
+         "value": "true",
+         "index": true
+        },
+        {
+         "key": "market_id",
+         "value": "\"8E11393437B714FCC0110D6C35069CAC73F3F05C9FD10F6D524059F26C9BAE17\"",
+         "index": true
+        },
+        {
+         "key": "trades",
+         "value": "[{\"quantity\":\"133.339255000000000001\",\"price\":\"0.8814000000000001\",\"subaccount_id\":\"ZgFrMBDwRg557QtamXrAyBLRUQgAAAAAAAAAAAAAAEU=\",\"fee\":\"0.1\",\"order_hash\":\"ZfngWF8hNQMXjD0EWaUWwQ2iM5Kohnu4jYLFUQPFp5A=\",\"fee_recipient_address\":\"ZgFrMBDwRg557QtamXrAyBLRUQg=\",\"cid\":\"\",\"notional\":\"4.4424190000000001\"}]",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "injective.exchange.v1beta1.EventBatchSpotExecution",
+       "attributes": [
+        {
+         "key": "executionType",
+         "value": "\"LimitFill\"",
+         "index": true
+        },
+        {
+         "key": "is_buy",
+         "value": "true",
+         "index": true
+        },
+        {
+         "key": "market_id",
+         "value": "\"8E11393437B714FCC0110D6C35069CAC73F3F05C9FD10F6D524059F26C9BAE17\"",
+         "index": true
+        },
+        {
+         "key": "trades",
+         "value": "[{\"quantity\":\"119091057.1\",\"price\":\"0.8814000000000001\",\"subaccount_id\":\"ZgFrMBDwRg557QtamXrAyBLRUQgAAAAAAAAAAAAAAEU=\",\"fee\":\"0.1\",\"order_hash\":\"ZfngWF8hNQMXjD0EWaUWwQ2iM5Kohnu4jYLFUQPFp5A=\",\"fee_recipient_address\":\"ZgFrMBDwRg557QtamXrAyBLRUQg=\",\"cid\":\"\",\"notional\":\"1142537.1\"}]",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "reply",
+       "attributes": [
+        {
+         "key": "_contract_address",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "wasm",
+       "attributes": [
+        {
+         "key": "_contract_address",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "action",
+         "value": "proceeding_to_next_op_in_path",
+         "index": true
+        },
+        {
+         "key": "split_index",
+         "value": "0",
+         "index": true
+        },
+        {
+         "key": "op_index",
+         "value": "3",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "1123686peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "1123686peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "1123686peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "1peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "1peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "1peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "955201erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "955201erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "955201erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "2peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1d69qzs6r7p9k55v0qlarhrcqugzcrv7s6pxklj",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "2peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1d69qzs6r7p9k55v0qlarhrcqugzcrv7s6pxklj",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "2peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "3peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "3peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "3peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "1360437peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "1360437peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "1360437peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "injective.exchange.v2.EventBatchSpotExecution",
+       "attributes": [
+        {
+         "key": "executionType",
+         "value": "\"Market\"",
+         "index": true
+        },
+        {
+         "key": "is_buy",
+         "value": "true",
+         "index": true
+        },
+        {
+         "key": "market_id",
+         "value": "\"00BDB347A0A9F0149C2930D35F4B5FA900C16FFD9A11CF22D7EE8B58AC69F8DA\"",
+         "index": true
+        },
+        {
+         "key": "trades",
+         "value": "[{\"quantity\":\"4.1\",\"price\":\"1.1316550000000001\",\"subaccount_id\":\"HHz+qD0EufMegIbYFfKB+EoCI44AAAAAAAAAAAAAAAA=\",\"fee\":\"0.3673662240001\",\"order_hash\":\"hHnxo/nugYA1c5KkZ1V3vBLz7wQpI77WqQSyAkjuCf0=\",\"fee_recipient_address\":\"HHz+qD0EufMegIbYFfKB+EoCI44=\",\"cid\":\"\",\"notional\":\"4.3094200000000001\"}]",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "injective.exchange.v1beta1.EventBatchSpotExecution",
+       "attributes": [
+        {
+         "key": "executionType",
+         "value": "\"Market\"",
+         "index": true
+        },
+        {
+         "key": "is_buy",
+         "value": "true",
+         "index": true
+        },
+        {
+         "key": "market_id",
+         "value": "\"00BDB347A0A9F0149C2930D35F4B5FA900C16FFD9A11CF22D7EE8B58AC69F8DA\"",
+         "index": true
+        },
+        {
+         "key": "trades",
+         "value": "[{\"quantity\":\"955201.1\",\"price\":\"1.1316550000000001\",\"subaccount_id\":\"HHz+qD0EufMegIbYFfKB+EoCI44AAAAAAAAAAAAAAAA=\",\"fee\":\"4.593695600000000001\",\"order_hash\":\"hHnxo/nugYA1c5KkZ1V3vBLz7wQpI77WqQSyAkjuCf0=\",\"fee_recipient_address\":\"HHz+qD0EufMegIbYFfKB+EoCI44=\",\"cid\":\"\",\"notional\":\"3800893.1\"}]",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "injective.exchange.v2.EventBatchSpotExecution",
+       "attributes": [
+        {
+         "key": "executionType",
+         "value": "\"LimitFill\"",
+         "index": true
+        },
+        {
+         "key": "is_buy",
+         "value": "false",
+         "index": true
+        },
+        {
+         "key": "market_id",
+         "value": "\"00BDB347A0A9F0149C2930D35F4B5FA900C16FFD9A11CF22D7EE8B58AC69F8DA\"",
+         "index": true
+        },
+        {
+         "key": "trades",
+         "value": "[{\"quantity\":\"4.1\",\"price\":\"1.1316550000000001\",\"subaccount_id\":\"X5zY7H9gi732PbwJZFyAoALOkLAAAAAAAAAAAAAAAAA=\",\"fee\":\"0.2861485800001\",\"order_hash\":\"MNxRdpmlvLtB5WHJc21zA2V4HyZ32BfYDgixrgoiAu0=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"4.3094200000000001\"}]",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "injective.exchange.v1beta1.EventBatchSpotExecution",
+       "attributes": [
+        {
+         "key": "executionType",
+         "value": "\"LimitFill\"",
+         "index": true
+        },
+        {
+         "key": "is_buy",
+         "value": "false",
+         "index": true
+        },
+        {
+         "key": "market_id",
+         "value": "\"00BDB347A0A9F0149C2930D35F4B5FA900C16FFD9A11CF22D7EE8B58AC69F8DA\"",
+         "index": true
+        },
+        {
+         "key": "trades",
+         "value": "[{\"quantity\":\"955201.1\",\"price\":\"1.1316550000000001\",\"subaccount_id\":\"X5zY7H9gi732PbwJZFyAoALOkLAAAAAAAAAAAAAAAAA=\",\"fee\":\"4.3094200000000001\",\"order_hash\":\"MNxRdpmlvLtB5WHJc21zA2V4HyZ32BfYDgixrgoiAu0=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"3800893.1\"}]",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "reply",
+       "attributes": [
+        {
+         "key": "_contract_address",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "wasm",
+       "attributes": [
+        {
+         "key": "_contract_address",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "action",
+         "value": "aggregate_swap_complete",
+         "index": true
+        },
+        {
+         "key": "final_received",
+         "value": "955201",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "wasm-aggregator_swap",
+       "attributes": [
+        {
+         "key": "_contract_address",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj17jtjyac40ew7zej5xu7kkpevs2rk3s3ykqphr5",
+         "index": true
+        },
+        {
+         "key": "recipient",
+         "value": "inj17jtjyac40ew7zej5xu7kkpevs2rk3s3ykqphr5",
+         "index": true
+        },
+        {
+         "key": "swap_input_denom",
+         "value": "erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "swap_input_amount",
+         "value": "955201",
+         "index": true
+        },
+        {
+         "key": "swap_final_denom",
+         "value": "erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "swap_final_amount",
+         "value": "955201",
+         "index": true
+        },
+        {
+         "key": "minimum_receive",
+         "value": "955201",
+         "index": true
+        },
+        {
+         "key": "stage_count",
+         "value": "1",
+         "index": true
+        },
+        {
+         "key": "leg_count",
+         "value": "4",
+         "index": true
+        },
+        {
+         "key": "swap_results",
+         "value": "[{\"kind\":\"clmm\",\"venue\":\"inj15ns42kfz3psg4uyftwz8zw7lpq90tpzuf724qd\",\"offer_denom\":\"erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0\",\"offer_amount\":\"955201\",\"ask_denom\":\"inj\",\"ask_amount\":\"70296236967307489\",\"fee_amount\":\"0\"},{\"kind\":\"orderbook\",\"venue\":\"1034C127522A23E47E107216529FF348D490A2A62C53B7D40F8103A189205ED1\",\"offer_denom\":\"inj\",\"offer_amount\":\"70296236967307489\",\"ask_denom\":\"factory/inj1yv2ca5m3a0lrhfzcqsyslszfqwwcj9kjzwqj5l/nept\",\"ask_amount\":\"119091057\",\"fee_amount\":\"0\"},{\"kind\":\"orderbook\",\"venue\":\"8E11393437B714FCC0110D6C35069CAC73F3F05C9FD10F6D524059F26C9BAE17\",\"offer_denom\":\"factory/inj1yv2ca5m3a0lrhfzcqsyslszfqwwcj9kjzwqj5l/nept\",\"offer_amount\":\"119091057\",\"ask_denom\":\"peggy0xdAC17F958D2ee523a2206206994597C13D831ec7\",\"ask_amount\":\"2041710\",\"fee_amount\":\"0\"},{\"kind\":\"orderbook\",\"venue\":\"00BDB347A0A9F0149C2930D35F4B5FA900C16FFD9A11CF22D7EE8B58AC69F8DA\",\"offer_denom\":\"peggy0xdAC17F958D2ee523a2206206994597C13D831ec7\",\"offer_amount\":\"2041710\",\"ask_denom\":\"erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0\",\"ask_amount\":\"955201\",\"fee_amount\":\"0\"}]",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "955201erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj17jtjyac40ew7zej5xu7kkpevs2rk3s3ykqphr5",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "955201erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj17jtjyac40ew7zej5xu7kkpevs2rk3s3ykqphr5",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj10egkpusrlddwjdd80dw9cq7adk7uywsgz3h4uw",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "955201erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "1",
+         "index": true
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "",
+   "block_number": 185534679,
+   "block_timestamp": "2026-10-02 13:36:22.834 +0000 UTC",
+   "hash": "FBCB2842F58CD3BC81C6279908CC9762AF9F7E8BDADAA082738E8AECECC9824A",
+   "code": 0,
+   "gas_wanted": 1200000,
+   "gas_used": 1048037,
+   "gas_fee": {
+    "amount": [
+     {
+      "denom": "inj",
+      "amount": "1067400000000001"
+     }
+    ],
+    "gas_limit": 1200000,
+    "payer": "inj1xcxzckq6t8ckh506vvfyt09aa3c46rr42w8wtr",
+    "granter": ""
+   },
+   "codespace": "",
+   "tx_type": "injective-web3",
+   "messages": [
+    {
+     "type": "/injective.wasmx.v1.MsgExecuteContractCompat",
+     "value": {
+      "sender": "inj1xcxzckq6t8ckh506vvfyt09aa3c46rr42w8wtr",
+      "contract": "inj1w7rzwpl9wa6dvwdpdpvs9nfs24csf57hzmafrf",
+      "msg": "{\"execute_route\":{\"stages\":[{\"splits\":[{\"path\":[{\"orderbook_swap\":{\"market_id\":\"00BDB347A0A9F0149C2930D35F4B5FA900C16FFD9A11CF22D7EE8B58AC69F8DA\",\"target_denom\":\"erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0\"}}],\"percent\":100}]}],\"minimum_receive\":\"2939151\"}}",
+      "funds": "3599288peggy0xdAC17F958D2ee523a2206206994597C13D831ec7"
+     }
+    }
+   ],
+   "memo": "Choice Exchange",
+   "tx_number": 3105591636,
+   "block_unix_timestamp": 1790948182834,
+   "error_log": "",
+   "logs": [
+    {
+     "msg_index": "0",
+     "events": [
+      {
+       "type": "message",
+       "attributes": [
+        {
+         "key": "action",
+         "value": "/injective.wasmx.v1.MsgExecuteContractCompat",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1xcxzckq6t8ckh506vvfyt09aa3c46rr42w8wtr",
+         "index": true
+        },
+        {
+         "key": "module",
+         "value": "wasmx",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1xcxzckq6t8ckh506vvfyt09aa3c46rr42w8wtr",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "3599288peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1w7rzwpl9wa6dvwdpdpvs9nfs24csf57hzmafrf",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "3599288peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1w7rzwpl9wa6dvwdpdpvs9nfs24csf57hzmafrf",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1xcxzckq6t8ckh506vvfyt09aa3c46rr42w8wtr",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "3599288peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "execute",
+       "attributes": [
+        {
+         "key": "_contract_address",
+         "value": "inj1w7rzwpl9wa6dvwdpdpvs9nfs24csf57hzmafrf",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "wasm",
+       "attributes": [
+        {
+         "key": "_contract_address",
+         "value": "inj1w7rzwpl9wa6dvwdpdpvs9nfs24csf57hzmafrf",
+         "index": true
+        },
+        {
+         "key": "action",
+         "value": "executing_planned_swaps",
+         "index": true
+        },
+        {
+         "key": "stage_index",
+         "value": "0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1w7rzwpl9wa6dvwdpdpvs9nfs24csf57hzmafrf",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "697172peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "697172peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1w7rzwpl9wa6dvwdpdpvs9nfs24csf57hzmafrf",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "697172peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "1peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1w7rzwpl9wa6dvwdpdpvs9nfs24csf57hzmafrf",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "1peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1w7rzwpl9wa6dvwdpdpvs9nfs24csf57hzmafrf",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "1peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "714951erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1w7rzwpl9wa6dvwdpdpvs9nfs24csf57hzmafrf",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "714951erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1w7rzwpl9wa6dvwdpdpvs9nfs24csf57hzmafrf",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "714951erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "1peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1d69qzs6r7p9k55v0qlarhrcqugzcrv7s6pxklj",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "1peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1d69qzs6r7p9k55v0qlarhrcqugzcrv7s6pxklj",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "1peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "3019980peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "3019980peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "3019980peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "3peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1w7rzwpl9wa6dvwdpdpvs9nfs24csf57hzmafrf",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "3peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1w7rzwpl9wa6dvwdpdpvs9nfs24csf57hzmafrf",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1frgthnqfudc3xcw6kev5j6zpgzgpyvp9ah99nx",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "3peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "injective.exchange.v2.EventBatchSpotExecution",
+       "attributes": [
+        {
+         "key": "executionType",
+         "value": "\"Market\"",
+         "index": true
+        },
+        {
+         "key": "is_buy",
+         "value": "true",
+         "index": true
+        },
+        {
+         "key": "market_id",
+         "value": "\"00BDB347A0A9F0149C2930D35F4B5FA900C16FFD9A11CF22D7EE8B58AC69F8DA\"",
+         "index": true
+        },
+        {
+         "key": "trades",
+         "value": "[{\"quantity\":\"3.386942000000000001\",\"price\":\"1.1316550000000001\",\"subaccount_id\":\"op44QgXpLXsnfEnLO9LhVJzveeIAAAAAAAAAAAAAAAA=\",\"fee\":\"0.2361895136401\",\"order_hash\":\"3Uugr8dKgGFlB+fyK2K5zfryYGj9XVtYjH0OA/TM1TQ=\",\"fee_recipient_address\":\"op44QgXpLXsnfEnLO9LhVJzveeI=\",\"cid\":\"\",\"notional\":\"3.292451068000000001\"}]",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "injective.exchange.v1beta1.EventBatchSpotExecution",
+       "attributes": [
+        {
+         "key": "executionType",
+         "value": "\"Market\"",
+         "index": true
+        },
+        {
+         "key": "is_buy",
+         "value": "true",
+         "index": true
+        },
+        {
+         "key": "market_id",
+         "value": "\"00BDB347A0A9F0149C2930D35F4B5FA900C16FFD9A11CF22D7EE8B58AC69F8DA\"",
+         "index": true
+        },
+        {
+         "key": "trades",
+         "value": "[{\"quantity\":\"714951.1\",\"price\":\"1.1316550000000001\",\"subaccount_id\":\"op44QgXpLXsnfEnLO9LhVJzveeIAAAAAAAAAAAAAAAA=\",\"fee\":\"4.204350828000000001\",\"order_hash\":\"3Uugr8dKgGFlB+fyK2K5zfryYGj9XVtYjH0OA/TM1TQ=\",\"fee_recipient_address\":\"op44QgXpLXsnfEnLO9LhVJzveeI=\",\"cid\":\"\",\"notional\":\"1537183.1\"}]",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "injective.exchange.v2.EventBatchSpotExecution",
+       "attributes": [
+        {
+         "key": "executionType",
+         "value": "\"LimitFill\"",
+         "index": true
+        },
+        {
+         "key": "is_buy",
+         "value": "false",
+         "index": true
+        },
+        {
+         "key": "market_id",
+         "value": "\"00BDB347A0A9F0149C2930D35F4B5FA900C16FFD9A11CF22D7EE8B58AC69F8DA\"",
+         "index": true
+        },
+        {
+         "key": "trades",
+         "value": "[{\"quantity\":\"3.386942000000000001\",\"price\":\"1.1316550000000001\",\"subaccount_id\":\"X5zY7H9gi732PbwJZFyAoALOkLAAAAAAAAAAAAAAAAA=\",\"fee\":\"0.2599433310001\",\"order_hash\":\"MNxRdpmlvLtB5WHJc21zA2V4HyZ32BfYDgixrgoiAu0=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"3.292451068000000001\"}]",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "injective.exchange.v1beta1.EventBatchSpotExecution",
+       "attributes": [
+        {
+         "key": "executionType",
+         "value": "\"LimitFill\"",
+         "index": true
+        },
+        {
+         "key": "is_buy",
+         "value": "false",
+         "index": true
+        },
+        {
+         "key": "market_id",
+         "value": "\"00BDB347A0A9F0149C2930D35F4B5FA900C16FFD9A11CF22D7EE8B58AC69F8DA\"",
+         "index": true
+        },
+        {
+         "key": "trades",
+         "value": "[{\"quantity\":\"714951.1\",\"price\":\"1.1316550000000001\",\"subaccount_id\":\"X5zY7H9gi732PbwJZFyAoALOkLAAAAAAAAAAAAAAAAA=\",\"fee\":\"3.292451068000000001\",\"order_hash\":\"MNxRdpmlvLtB5WHJc21zA2V4HyZ32BfYDgixrgoiAu0=\",\"fee_recipient_address\":\"ERERERERERERERERERERERERERE=\",\"cid\":\"\",\"notional\":\"1537183.1\"}]",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "reply",
+       "attributes": [
+        {
+         "key": "_contract_address",
+         "value": "inj1w7rzwpl9wa6dvwdpdpvs9nfs24csf57hzmafrf",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "wasm",
+       "attributes": [
+        {
+         "key": "_contract_address",
+         "value": "inj1w7rzwpl9wa6dvwdpdpvs9nfs24csf57hzmafrf",
+         "index": true
+        },
+        {
+         "key": "action",
+         "value": "aggregate_swap_complete",
+         "index": true
+        },
+        {
+         "key": "final_received",
+         "value": "714951",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "wasm-aggregator_swap",
+       "attributes": [
+        {
+         "key": "_contract_address",
+         "value": "inj1w7rzwpl9wa6dvwdpdpvs9nfs24csf57hzmafrf",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1xcxzckq6t8ckh506vvfyt09aa3c46rr42w8wtr",
+         "index": true
+        },
+        {
+         "key": "recipient",
+         "value": "inj1xcxzckq6t8ckh506vvfyt09aa3c46rr42w8wtr",
+         "index": true
+        },
+        {
+         "key": "swap_input_denom",
+         "value": "peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "swap_input_amount",
+         "value": "3599288",
+         "index": true
+        },
+        {
+         "key": "swap_final_denom",
+         "value": "erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "swap_final_amount",
+         "value": "714951",
+         "index": true
+        },
+        {
+         "key": "minimum_receive",
+         "value": "2939151",
+         "index": true
+        },
+        {
+         "key": "stage_count",
+         "value": "1",
+         "index": true
+        },
+        {
+         "key": "leg_count",
+         "value": "1",
+         "index": true
+        },
+        {
+         "key": "swap_results",
+         "value": "[{\"kind\":\"orderbook\",\"venue\":\"00BDB347A0A9F0149C2930D35F4B5FA900C16FFD9A11CF22D7EE8B58AC69F8DA\",\"offer_denom\":\"peggy0xdAC17F958D2ee523a2206206994597C13D831ec7\",\"offer_amount\":\"3599288\",\"ask_denom\":\"erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0\",\"ask_amount\":\"714951\",\"fee_amount\":\"0\"}]",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1w7rzwpl9wa6dvwdpdpvs9nfs24csf57hzmafrf",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "714951erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1xcxzckq6t8ckh506vvfyt09aa3c46rr42w8wtr",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "714951erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1xcxzckq6t8ckh506vvfyt09aa3c46rr42w8wtr",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1w7rzwpl9wa6dvwdpdpvs9nfs24csf57hzmafrf",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "714951erc20:0xb055ac2b0e31819eb54c4c4e758c45b969fb09d0",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1w7rzwpl9wa6dvwdpdpvs9nfs24csf57hzmafrf",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "8008peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1xcxzckq6t8ckh506vvfyt09aa3c46rr42w8wtr",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "8008peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1xcxzckq6t8ckh506vvfyt09aa3c46rr42w8wtr",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "inj1w7rzwpl9wa6dvwdpdpvs9nfs24csf57hzmafrf",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "8008peggy0xdAC17F958D2ee523a2206206994597C13D831ec7",
+         "index": true
+        },
+        {
+         "key": "msg_index",
+         "value": "0",
+         "index": true
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "",
+   "block_number": 56786764,
+   "block_timestamp": "2024-01-08 13:33:16.216 +0000 UTC",
+   "hash": "D55C3AC56A1D2C3F4E70943F2F25CABD198A7AB1C752AF975E4E6A2E1C438B6D",
+   "code": 0,
+   "gas_wanted": 400000,
+   "gas_used": 87228,
+   "gas_fee": {
+    "amount": [
+     {
+      "denom": "inj",
+      "amount": "39814400000001"
+     }
+    ],
+    "gas_limit": 400000,
+    "payer": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+    "granter": ""
+   },
+   "codespace": "",
+   "tx_type": "",
+   "messages": [
+    {
+     "type": "/cosmos.bank.v1beta1.MsgSend",
+     "value": {
+      "from_address": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+      "to_address": "inj1jfzdk57cmth7k0lwsnc6770lfjrskc095u84z4",
+      "amount": [
+       {
+        "denom": "inj",
+        "amount": "162197000000000000001"
+       }
+      ]
+     }
+    }
+   ],
+   "memo": "",
+   "tx_number": 402678404,
+   "block_unix_timestamp": 1704720796216,
+   "error_log": "",
+   "logs": [
+    {
+     "msg_index": 0,
+     "events": [
+      {
+       "type": "message",
+       "attributes": [
+        {
+         "key": "action",
+         "value": "/cosmos.bank.v1beta1.MsgSend"
+        },
+        {
+         "key": "sender",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4"
+        },
+        {
+         "key": "module",
+         "value": "bank"
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4"
+        },
+        {
+         "key": "amount",
+         "value": "162197000000000000001inj"
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1jfzdk57cmth7k0lwsnc6770lfjrskc095u84z4"
+        },
+        {
+         "key": "amount",
+         "value": "162197000000000000001inj"
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1jfzdk57cmth7k0lwsnc6770lfjrskc095u84z4"
+        },
+        {
+         "key": "sender",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4"
+        },
+        {
+         "key": "amount",
+         "value": "162197000000000000001inj"
+        }
+       ]
+      },
+      {
+       "type": "message",
+       "attributes": [
+        {
+         "key": "sender",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "",
+   "block_number": 54448036,
+   "block_timestamp": "2023-12-15 13:20:39.505 +0000 UTC",
+   "hash": "84E2EA06205434550572CCD93B93F23EFE09224C06B1F4714A5F18921F815CDE",
+   "code": 0,
+   "gas_wanted": 400000,
+   "gas_used": 360405,
+   "gas_fee": {
+    "amount": [
+     {
+      "denom": "inj",
+      "amount": "39814400000001"
+     }
+    ],
+    "gas_limit": 400000,
+    "payer": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+    "granter": ""
+   },
+   "codespace": "",
+   "tx_type": "",
+   "messages": [
+    {
+     "type": "/cosmos.staking.v1beta1.MsgBeginRedelegate",
+     "value": {
+      "delegator_address": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+      "validator_src_address": "injvaloper18sc5w9l68sg5c9924u8ptpuvekgn38suj3hhsq",
+      "validator_dst_address": "injvaloper1nfq0dluhuvmew795179df6fc20ggdwh8j4gzvf",
+      "amount": {
+       "denom": "inj",
+       "amount": "4740000000000000001"
+      }
+     }
+    }
+   ],
+   "memo": "",
+   "tx_number": 370672782,
+   "block_unix_timestamp": 1702646439505,
+   "error_log": "",
+   "logs": [
+    {
+     "msg_index": 0,
+     "events": [
+      {
+       "type": "message",
+       "attributes": [
+        {
+         "key": "action",
+         "value": "/cosmos.staking.v1beta1.MsgBeginRedelegate"
+        },
+        {
+         "key": "sender",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4"
+        },
+        {
+         "key": "module",
+         "value": "staking"
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1p66xcnpdxa2tj0ph9ymgf3e48nxq0r9m2gtxpz"
+        },
+        {
+         "key": "amount",
+         "value": "1142681897551660inj"
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4"
+        },
+        {
+         "key": "amount",
+         "value": "1142681897551660inj"
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4"
+        },
+        {
+         "key": "sender",
+         "value": "inj1p66xcnpdxa2tj0ph9ymgf3e48nxq0r9m2gtxpz"
+        },
+        {
+         "key": "amount",
+         "value": "1142681897551660inj"
+        }
+       ]
+      },
+      {
+       "type": "message",
+       "attributes": [
+        {
+         "key": "sender",
+         "value": "inj1p66xcnpdxa2tj0ph9ymgf3e48nxq0r9m2gtxpz"
+        }
+       ]
+      },
+      {
+       "type": "withdraw_rewards",
+       "attributes": [
+        {
+         "key": "amount",
+         "value": "1142681897551660inj"
+        },
+        {
+         "key": "validator",
+         "value": "injvaloper18sc5w9l68sg5c9924u8ptpuvekgn38suj3hhsq"
+        },
+        {
+         "key": "delegator",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4"
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1p66xcnpdxa2tj0ph9ymgf3e48nxq0r9m2gtxpz"
+        },
+        {
+         "key": "amount",
+         "value": "70168395780603inj"
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4"
+        },
+        {
+         "key": "amount",
+         "value": "70168395780603inj"
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4"
+        },
+        {
+         "key": "sender",
+         "value": "inj1p66xcnpdxa2tj0ph9ymgf3e48nxq0r9m2gtxpz"
+        },
+        {
+         "key": "amount",
+         "value": "70168395780603inj"
+        }
+       ]
+      },
+      {
+       "type": "message",
+       "attributes": [
+        {
+         "key": "sender",
+         "value": "inj1p66xcnpdxa2tj0ph9ymgf3e48nxq0r9m2gtxpz"
+        }
+       ]
+      },
+      {
+       "type": "withdraw_rewards",
+       "attributes": [
+        {
+         "key": "amount",
+         "value": "70168395780603inj"
+        },
+        {
+         "key": "validator",
+         "value": "injvaloper1nfq0dluhuvmew795179df6fc20ggdwh8j4gzvf"
+        },
+        {
+         "key": "delegator",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4"
+        }
+       ]
+      },
+      {
+       "type": "redelegate",
+       "attributes": [
+        {
+         "key": "source_validator",
+         "value": "injvaloper18sc5w9l68sg5c9924u8ptpuvekgn38suj3hhsq"
+        },
+        {
+         "key": "destination_validator",
+         "value": "injvaloper1nfq0dluhuvmew795179df6fc20ggdwh8j4gzvf"
+        },
+        {
+         "key": "amount",
+         "value": "4740000000000000001inj"
+        },
+        {
+         "key": "completion_time",
+         "value": "2024-01-05T13:20:39Z"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "",
+   "block_number": 54447827,
+   "block_timestamp": "2023-12-15 13:17:54.921 +0000 UTC",
+   "hash": "14D00CBB7FDA934E3EC7D8FB58B1E5EE596E5B24FB109FCA744F3B29572C250E",
+   "code": 0,
+   "gas_wanted": 400000,
+   "gas_used": 149121,
+   "gas_fee": {
+    "amount": [
+     {
+      "denom": "inj",
+      "amount": "39814400000001"
+     }
+    ],
+    "gas_limit": 400000,
+    "payer": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+    "granter": ""
+   },
+   "codespace": "",
+   "tx_type": "",
+   "messages": [
+    {
+     "type": "/cosmos.staking.v1beta1.MsgDelegate",
+     "value": {
+      "delegator_address": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+      "validator_address": "injvaloper1nfq0dluhuvmew795179df6fc20ggdwh8j4gzvf",
+      "amount": {
+       "denom": "inj",
+       "amount": "44569000000000000001"
+      }
+     }
+    }
+   ],
+   "memo": "",
+   "tx_number": 370670315,
+   "block_unix_timestamp": 1702646274921,
+   "error_log": "",
+   "logs": [
+    {
+     "msg_index": 0,
+     "events": [
+      {
+       "type": "message",
+       "attributes": [
+        {
+         "key": "action",
+         "value": "/cosmos.staking.v1beta1.MsgDelegate"
+        },
+        {
+         "key": "sender",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4"
+        },
+        {
+         "key": "module",
+         "value": "staking"
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4"
+        },
+        {
+         "key": "amount",
+         "value": "44569000000000000001inj"
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1td3ueh389ej9gyw9kam3uq0xalrs5g5gmhr664"
+        },
+        {
+         "key": "amount",
+         "value": "44569000000000000001inj"
+        }
+       ]
+      },
+      {
+       "type": "delegate",
+       "attributes": [
+        {
+         "key": "validator",
+         "value": "injvaloper1nfq0dluhuvmew795179df6fc20ggdwh8j4gzvf"
+        },
+        {
+         "key": "amount",
+         "value": "44569000000000000001inj"
+        },
+        {
+         "key": "new_shares",
+         "value": "44569000000000000001.1"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "",
+   "block_number": 54447731,
+   "block_timestamp": "2023-12-15 13:16:41.166 +0000 UTC",
+   "hash": "C4B3A16C727C80D45EF8138035DB5DD5EFCF9891A4AD55B0FF1552689AE166C9",
+   "code": 0,
+   "gas_wanted": 400000,
+   "gas_used": 249941,
+   "gas_fee": {
+    "amount": [
+     {
+      "denom": "inj",
+      "amount": "39814400000001"
+     }
+    ],
+    "gas_limit": 400000,
+    "payer": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+    "granter": ""
+   },
+   "codespace": "",
+   "tx_type": "",
+   "messages": [
+    {
+     "type": "/cosmos.staking.v1beta1.MsgUndelegate",
+     "value": {
+      "delegator_address": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4",
+      "validator_address": "injvaloper18sc5w9l68sg5c9924u8ptpuvekgn38suj3hhsq",
+      "amount": {
+       "denom": "inj",
+       "amount": "543782000000000000001"
+      }
+     }
+    }
+   ],
+   "memo": "",
+   "tx_number": 370669446,
+   "block_unix_timestamp": 1702646201166,
+   "error_log": "",
+   "logs": [
+    {
+     "msg_index": 0,
+     "events": [
+      {
+       "type": "message",
+       "attributes": [
+        {
+         "key": "action",
+         "value": "/cosmos.staking.v1beta1.MsgUndelegate"
+        },
+        {
+         "key": "sender",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4"
+        },
+        {
+         "key": "module",
+         "value": "staking"
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1p66xcnpdxa2tj0ph9ymgf3e48nxq0r9m2gtxpz"
+        },
+        {
+         "key": "amount",
+         "value": "175047792760817511inj"
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4"
+        },
+        {
+         "key": "amount",
+         "value": "175047792760817511inj"
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4"
+        },
+        {
+         "key": "sender",
+         "value": "inj1p66xcnpdxa2tj0ph9ymgf3e48nxq0r9m2gtxpz"
+        },
+        {
+         "key": "amount",
+         "value": "175047792760817511inj"
+        }
+       ]
+      },
+      {
+       "type": "message",
+       "attributes": [
+        {
+         "key": "sender",
+         "value": "inj1p66xcnpdxa2tj0ph9ymgf3e48nxq0r9m2gtxpz"
+        }
+       ]
+      },
+      {
+       "type": "withdraw_rewards",
+       "attributes": [
+        {
+         "key": "amount",
+         "value": "175047792760817511inj"
+        },
+        {
+         "key": "validator",
+         "value": "injvaloper18sc5w9l68sg5c9924u8ptpuvekgn38suj3hhsq"
+        },
+        {
+         "key": "delegator",
+         "value": "inj14hz83gwpv5t0030qdc80srn6p9t778k9feufr4"
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "inj1td3ueh389ej9gyw9kam3uq0xalrs5g5gmhr664"
+        },
+        {
+         "key": "amount",
+         "value": "543782000000000000001inj"
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "inj1phgf8gd9jj350ldr42pg4dk5938c9w4vepmqqt"
+        },
+        {
+         "key": "amount",
+         "value": "543782000000000000001inj"
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "inj1phgf8gd9jj350ldr42pg4dk5938c9w4vepmqqt"
+        },
+        {
+         "key": "sender",
+         "value": "inj1td3ueh389ej9gyw9kam3uq0xalrs5g5gmhr664"
+        },
+        {
+         "key": "amount",
+         "value": "543782000000000000001inj"
+        }
+       ]
+      },
+      {
+       "type": "message",
+       "attributes": [
+        {
+         "key": "sender",
+         "value": "inj1td3ueh389ej9gyw9kam3uq0xalrs5g5gmhr664"
+        }
+       ]
+      },
+      {
+       "type": "unbond",
+       "attributes": [
+        {
+         "key": "validator",
+         "value": "injvaloper18sc5w9l68sg5c9924u8ptpuvekgn38suj3hhsq"
+        },
+        {
+         "key": "amount",
+         "value": "543782000000000000001inj"
+        },
+        {
+         "key": "completion_time",
+         "value": "2024-01-05T13:16:41Z"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

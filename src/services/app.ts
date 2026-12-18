@@ -2746,7 +2746,11 @@ export class PortfolioApp {
     // réseau sans indexeur (Arc) : la lecture « longue » en arrière-plan CONTINUE de remonter le
     // passé là où elle s'était arrêtée — rien n'est relu ni effacé
     const logsChain = !!EVM_CHAINS[(await this.repos.wallets.get(walletId))?.network ?? ""]?.logsFrom;
-    const wipe = (archiveOnly && !logsChain) || (await this.settings())[`resync_needed:${walletId}`] === "1";
+    // Injective : wallet lu autrefois sur les nœuds (quelques semaines d'historique) → une relecture complète,
+    // une seule fois, sur l'indexeur officiel qui a tout l'historique
+    const w0 = await this.repos.wallets.get(walletId);
+    const injFull = w0?.network === "injective" && !!w0.syncCursor && (await this.settings())[`inj_full:${walletId}`] !== "1";
+    const wipe = (archiveOnly && !logsChain) || (await this.settings())[`resync_needed:${walletId}`] === "1" || injFull;
     if (archiveOnly && logsChain) onProgress?.("Historique ancien : lecture du passé (environ une heure au plus, en arrière-plan)…");
     else if (archiveOnly) onProgress?.("Relecture complète depuis le serveur d'archive (peut prendre de longues minutes)…");
     else if (wipe) onProgress?.("Nouveau téléchargement complet de l'historique…");
@@ -2779,7 +2783,10 @@ export class PortfolioApp {
     // classement n'est pas encore prêt ; les autres serveurs ne lisent que les blocs récents. Une archive écartée
     // (pas de réponse depuis moins de 24 h) est laissée de côté : l'ancien historique sera lu à son retour.
     const deadNow = chain ? await this.deadNodes(w.network) : {};
-    const archiveFirst = chain ? knownArchives.filter((b) => !deadNow[b] && !ranking?.probes.some((p) => p.base === b && !p.ok)) : [];
+    // première lecture du wallet (ou relecture complète) : TOUTES les archives d'office, même écartées par
+    // un test raté — c'est le seul moment où l'historique ancien est lu en entier
+    const firstRead = !w.syncCursor || wipe;
+    const archiveFirst = chain ? knownArchives.filter((b) => firstRead || (!deadNow[b] && !ranking?.probes.some((p) => p.base === b && !p.ok))) : [];
     const endpoints = chain ? (archiveOnly && archives.length ? archives : [...new Set([...archiveFirst, ...(ranking?.endpoints.slice(0, 4) ?? []), ...chain.restEndpoints])]) : undefined;
     const c = createConnector(w.network, this.deps.fetchFn, store, endpoints);
     if (!c) throw new Error(`Réseau non supporté : ${w.network}`);
@@ -2795,7 +2802,7 @@ export class PortfolioApp {
     const deepFrom = wipe ? undefined : Number((s[deepKey] ?? "").split("|")[0]) || undefined;
     const gapsKey = `deep_gaps:${w.id}`;
     const gaps = wipe ? [] : (() => { try { return JSON.parse(s[gapsKey] || "[]") as [number, number][]; } catch { return []; } })();
-    const res = await c.sync({ walletId: w.id, address: w.address, cursor: wipe ? null : w.syncCursor, ownedAddresses: owned, currency: s.currency as FiatCurrency, onProgress, signal, trackUnsolicited: s.track_unsolicited === "1", perpHistory, perpSince: w.network === "dydx" && !wipe ? (await this.repos.transactions.all()).filter((t) => t.walletId === w.id && t.source === "dydx:pnl").reduce<string | null>((m, t) => (!m || t.timestamp > m ? t.timestamp : m), null) : null, deepFrom, gaps, deepBudgetMs: archiveOnly ? 2 * 3600_000 : undefined });
+    const res = await c.sync({ walletId: w.id, address: w.address, cursor: wipe ? null : w.syncCursor, ownedAddresses: owned, currency: s.currency as FiatCurrency, onProgress, signal, trackUnsolicited: s.track_unsolicited === "1", perpHistory, perpSince: w.network === "dydx" && !wipe ? (await this.repos.transactions.all()).filter((t) => t.walletId === w.id && t.source === "dydx:pnl").reduce<string | null>((m, t) => (!m || t.timestamp > m ? t.timestamp : m), null) : null, deepFrom, gaps, deepBudgetMs: archiveOnly ? 2 * 3600_000 : undefined, patientDeep: !!chain && (firstRead || archiveOnly) });
     // arrêtée pendant la lecture : rien n'est enregistré (ni transactions ni curseur) — la synchro
     // suivante reprendra au même point
     if (signal?.aborted) throw new Error("Synchronisation arrêtée");
@@ -2861,6 +2868,7 @@ export class PortfolioApp {
       onProgress?.(`${kept.length} transaction(s) ancienne(s) conservée(s) : les serveurs publics ne les fournissent plus`);
     }
     if (wipe && !res.historyError) await this.repos.settings.set(`resync_needed:${w.id}`, "");
+    if (w.network === "injective" && res.fullHistory) await this.repos.settings.set(`inj_full:${w.id}`, "1");
     await this.applyTokenMeta(w.network, res.balances);
     if (res.tokens?.length) await this.applyHistoryTokens(w.network, res.tokens);
     if (res.nolusLeases) await this.saveNolusLeases(w.id, res.nolusLeases);

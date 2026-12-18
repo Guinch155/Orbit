@@ -58,11 +58,18 @@ export interface SyncContext {
   deepFrom?: number;
   /** temps accordé à l'historique ancien pour cette synchro (ms) ; 3 min par défaut */
   deepBudgetMs?: number;
+  /**
+   * Première lecture d'un wallet (ou relecture complète) : l'ancien historique n'existe que sur l'archive —
+   * on insiste (nouveaux essais espacés) avant de reporter la suite à la synchro suivante.
+   */
+  patientDeep?: boolean;
   /** Tranches de blocs que l'archive a refusées lors des lectures précédentes : réessayées. */
   gaps?: [number, number][];
 }
 
 export interface SyncResult {
+  /** Historique complet lu sur un indexeur (Injective : explorer officiel), pas sur des nœuds élagués */
+  fullHistory?: boolean;
   transactions: Transaction[];
   balances: OnChainBalance[];
   cursor: string | null;

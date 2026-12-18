@@ -51,3 +51,35 @@ describe("Lecture d'historique : on reste sur le même serveur", () => {
     assert.notEqual((await app.settings())[`resync_needed:${w.id}`], "1", "2e fois : pas de nouvelle relecture pour la même raison");
   });
 });
+
+describe("Première lecture d'un wallet : l'archive coûte que coûte", () => {
+  test("l'archive cale dans l'ancien historique : on insiste et tout est lu dès la première synchro", async () => {
+    // 1 500 transactions réparties sur 3 M de blocs (l'ancien historique est bien « ancien » : > 4 semaines)
+    const deep = Array.from({ length: 1500 }, (_, i) => ({ height: String((i + 1) * 2000), txhash: `D${i + 1}`, timestamp: new Date(T0 + i * 86400000).toISOString(), code: 0, tx: { body: { messages: [] } }, logs: [], events: [] }));
+    let down = 0;
+    const fetchFn = async (url: string) => {
+      const u = new URL(url);
+      if (u.pathname.endsWith("/blocks/latest")) return new Response(JSON.stringify({ block: { header: { height: "3000000" } } }));
+      const q = u.searchParams.get("query") ?? "";
+      const lo = Number(q.match(/tx\.height>=(\d+)/)?.[1] ?? 1), hi = Number(q.match(/tx\.height<=(\d+)/)?.[1] ?? 3e6);
+      if (u.host === "pruned.example" && lo < 2_500_000) return new Response(JSON.stringify({ tx_responses: [] }));
+      // panne de l'archive vers 1 M de blocs, plus longue que ce qu'une lecture absorbe seule (60 refus d'affilée)
+      if (u.host === "archive.example" && hi < 1_000_000 && down < 60) { down++; return new Response("", { status: 503 }); }
+      if (!q.includes("transfer.recipient")) return new Response(JSON.stringify({ tx_responses: [] }));
+      const pool = deep.filter((t) => Number(t.height) >= lo && Number(t.height) <= hi).sort((a, b) => Number(b.height) - Number(a.height));
+      return new Response(JSON.stringify({ tx_responses: pool.slice(0, 100) }));
+    };
+    const read = async (patient: boolean) => {
+      down = 0;
+      const c = new CosmosConnector(COSMOS_CHAINS.cosmoshub!, fetchFn as never, undefined, ["https://archive.example", "https://pruned.example"]);
+      c.patient = patient;
+      const txs = await c.fetchTxs(ADDR, 0);
+      return { n: txs.length, stop: c.deepStop };
+    };
+    const before = await read(false);
+    assert.ok(before.n < 1500 && before.stop, `sans insister : historique reporté à la synchro suivante (${before.n})`);
+    const now = await read(true);
+    assert.equal(now.n, 1500, `en insistant : tout l'historique dès la première synchro (${now.n})`);
+    assert.equal(now.stop, null);
+  });
+});

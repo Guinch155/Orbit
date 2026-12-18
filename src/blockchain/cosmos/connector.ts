@@ -17,6 +17,7 @@ import { isValidCosmosAddress } from "./bech32";
 import { readNolusLeases, leaseAssetId, debtAssetId, type NolusLease } from "./nolus";
 import { BASE_DENOMS, SOLANA_MINTS, COSMOS_CHAINS, HOME_CHAIN, parseCoins, type CosmosChain, type Coin } from "./chains";
 import { parseCosmosTx, decodeEvents, type DenomInfo, type TxResponse } from "./tx-parser";
+import { readInjectiveHistory } from "./injective-explorer";
 import { readDydx, DYDX_INTERNAL_MSGS } from "./dydx-indexer";
 
 /** Persistance des correspondances denom → actif (table asset_denoms). */
@@ -406,6 +407,10 @@ export class CosmosConnector implements BlockchainConnector {
 
   /** Bloc où la lecture de l'historique ancien s'est arrêtée (à reprendre), ou null. */
   deepStop: number | null = null;
+  /** Première lecture du wallet : insister sur l'archive (voir SyncContext.patientDeep). */
+  patient = false;
+  /** Pause entre deux essais sur l'archive (×1, ×2, ×3, ×4) ; quasi nulle sous le lanceur de tests de Node. */
+  patienceMs = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.NODE_TEST_CONTEXT ? 5 : 15000;
   /**
    * Dernier bloc jusqu'où les blocs RÉCENTS (au-dessus du curseur) ont été lus en entier, pour
    * chacune des deux recherches (envoyées, reçues). Le curseur avance jusque-là même sans aucune
@@ -517,7 +522,13 @@ export class CosmosConnector implements BlockchainConnector {
       try {
         // un serveur précédent qui a refusé ou échoué d'emblée (rien lu) ne compte pas : le suivant devient
         // le principal et lit tout l'historique (avant : il ne lisait que les blocs récents)
-        const stop = await this.readWindows(q, kind, floor, byHash, ctx, i, hi, k > useless);
+        let stop = await this.readWindows(q, kind, floor, byHash, ctx, i, hi, k > useless);
+        // première lecture : l'archive a calé dans l'ancien historique → on insiste (4 essais, pauses de 15 s à 1 min)
+        for (let n = 1; stop !== null && this.patient && n <= 4 && !ctx?.signal?.aborted; n++) {
+          ctx?.onProgress?.(`${this.chain.displayName} : le serveur d'archive peine vers le bloc ${stop.toLocaleString("fr-FR")}, nouvel essai dans ${Math.round(this.patienceMs * n / 1000)} s (${n}/4)…`);
+          await sleep(this.patienceMs * n);
+          try { stop = await this.readWindows(q, kind, floor, byHash, ctx, i, stop, false); } catch (e2) { if (ctx?.signal?.aborted) throw e2; if (!(e2 instanceof WindowError)) break; stop = e2.reached; }
+        }
         if (stop !== null) stopAt(stop);
         // nouveautés lues jusqu'au dernier bloc (l'ancien historique éventuellement resté à lire est
         // repris plus tard depuis `deepStop`)
@@ -532,8 +543,22 @@ export class CosmosConnector implements BlockchainConnector {
           // répondrait « rien » sur l'ancien historique, qui serait cru complet
           if (e.reached >= (hi ?? e.latest) && /HTTP 4\d\d/.test(e.message)) useless++;
           hi = e.reached;
-          // historique ancien : seule l'archive l'a — on s'arrête là, reprise à la prochaine synchro
-          if (e.latest - e.reached > this.recentBlocks) { stopAt(e.reached); return; }
+          // historique ancien : seule l'archive l'a — première lecture : on insiste ; sinon on s'arrête là,
+          // reprise à la prochaine synchro
+          if (e.latest - e.reached > this.recentBlocks) {
+            let reached = e.reached;
+            for (let n = 1; this.patient && k === 0 && n <= 4 && !ctx?.signal?.aborted; n++) {
+              ctx?.onProgress?.(`${this.chain.displayName} : le serveur d'archive ne répond plus vers le bloc ${reached.toLocaleString("fr-FR")}, nouvel essai dans ${Math.round(this.patienceMs * n / 1000)} s (${n}/4)…`);
+              await sleep(this.patienceMs * n);
+              try {
+                const s2 = await this.readWindows(q, kind, floor, byHash, ctx, i, reached, false);
+                if (s2 === null) { if (top === null && this.lastLatest.has(q)) this.readTop.set(q, Math.max(this.readTop.get(q) ?? 0, this.lastLatest.get(q)!)); return; }
+                reached = s2;
+              } catch (e2) { if (ctx?.signal?.aborted) throw e2; if (e2 instanceof WindowError) reached = e2.reached; }
+            }
+            stopAt(reached);
+            return;
+          }
         } else if (e instanceof ConnectorError && !e.retryable && /HTTP (400|501)/.test(e.message)) { refused++; useless++; }
         // (requête refusée comme mal formée par CE serveur : le suivant est essayé ; avant, un seul
         // serveur trop ancien faisait passer toute la chaîne en lecture « par pages », qui échoue)
@@ -624,7 +649,7 @@ export class CosmosConnector implements BlockchainConnector {
           throw new WindowError((e as Error).message, hi, latest);
         }
         w = Math.max(WINDOW_TINY, Math.floor(w / 2));
-        await sleep(2500 * failures);
+        await sleep((this.patienceMs < 1000 ? 2 : 2500) * failures);
         continue;
       }
       let added = 0, minH = Number.POSITIVE_INFINITY;
@@ -675,8 +700,26 @@ export class CosmosConnector implements BlockchainConnector {
     let raw: TxResponse[] = [];
     let historyError: string | undefined;
     let partialError: string | undefined;
+    let fullHistory = false;
+    this.patient = !!ctx.patientDeep;
     try {
-      raw = await this.fetchTxs(ctx.address, since, ctx, since ? ctx.deepFrom : undefined, since ? ctx.gaps : []);
+      // Injective : historique complet sur l'indexeur officiel (les nœuds publics n'en gardent que quelques
+      // semaines) ; indexeur injoignable → lecture habituelle sur les nœuds, en secours
+      const viaExplorer = this.chain.network === "injective"
+        ? await readInjectiveHistory(this.fetchFn, ctx.address, since, { signal: ctx.signal, onProgress: ctx.onProgress }).catch((e) => {
+          if (ctx.signal?.aborted) throw e;
+          ctx.onProgress?.(`Injective : indexeur officiel injoignable (${(e as Error).message}), lecture sur les nœuds…`);
+          return null;
+        })
+        : null;
+      if (viaExplorer) {
+        this.deepStop = null;
+        this.readTop = new Map();
+        this.gaps = [];
+        this.undecodable = [];
+        raw = viaExplorer;
+        fullHistory = true;
+      } else raw = await this.fetchTxs(ctx.address, since, ctx, since ? ctx.deepFrom : undefined, since ? ctx.gaps : []);
     } catch (e) {
       historyError = (e as Error).message;
       ctx.onProgress?.(`${this.chain.displayName} : historique indisponible, lecture des soldes…`);
@@ -796,7 +839,7 @@ export class CosmosConnector implements BlockchainConnector {
     const tops = [...this.readTop.values()];
     const readUpTo = this.readTop.size === 2 ? Math.min(...tops) : 0;
     const cursorHeight = Math.max(maxHeight, readUpTo);
-    return { transactions, balances, cursor: historyError ? ctx.cursor : String(cursorHeight), unknownDenoms: [...unknown], historyError, partialError, oldestSeen, deepFrom, gaps, nolusLeases };
+    return { transactions, balances, cursor: historyError ? ctx.cursor : String(cursorHeight), unknownDenoms: [...unknown], historyError, partialError, oldestSeen, deepFrom, gaps, nolusLeases, ...(fullHistory ? { fullHistory } : {}) };
   }
 }
 
