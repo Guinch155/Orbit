@@ -12,6 +12,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        // après fs : remet les dossiers choisis par l'utilisateur dans le périmètre autorisé
+        .plugin(tauri_plugin_persisted_scope::init())
         .plugin(tauri_plugin_keepalive::init())
         .run(tauri::generate_context!())
         .expect("erreur au lancement d'Orbit");

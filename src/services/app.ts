@@ -2773,8 +2773,14 @@ export class PortfolioApp {
     // classement se termine en arrière-plan (il servira aux synchros suivantes)
     const ranking = chain ? await Promise.race([this.nodeRanking(w.network, w.address).catch(orRecord("app.ts:1239", null)), new Promise<null>((r) => setTimeout(() => r(null), 10000))]) : null;
     // archives connues d'abord (citizenweb3 : historique depuis 2019), puis le serveur le plus profond du classement
-    const archives = chain ? [...new Set([...(ARCHIVE_REST[w.network] ?? []), ...(ranking?.probes ?? []).filter((p) => p.ok && p.oldest).sort((a, b) => Date.parse(a.oldest!) - Date.parse(b.oldest!)).slice(0, 1).map((p) => p.base)])] : [];
-    const endpoints = chain ? (archiveOnly && archives.length ? archives : [...new Set([...(ranking?.endpoints.slice(0, 4) ?? []), ...chain.restEndpoints])]) : undefined;
+    const knownArchives = chain ? await this.archiveNodes(w.network) : [];
+    const archives = chain ? [...new Set([...knownArchives, ...(ranking?.probes ?? []).filter((p) => p.ok && p.oldest).sort((a, b) => Date.parse(a.oldest!) - Date.parse(b.oldest!)).slice(0, 1).map((p) => p.base)])] : [];
+    // synchro ordinaire : une archive disponible passe en tête (elle seule lit l'historique ancien) même si le
+    // classement n'est pas encore prêt ; les autres serveurs ne lisent que les blocs récents. Une archive écartée
+    // (pas de réponse depuis moins de 24 h) est laissée de côté : l'ancien historique sera lu à son retour.
+    const deadNow = chain ? await this.deadNodes(w.network) : {};
+    const archiveFirst = chain ? knownArchives.filter((b) => !deadNow[b] && !ranking?.probes.some((p) => p.base === b && !p.ok)) : [];
+    const endpoints = chain ? (archiveOnly && archives.length ? archives : [...new Set([...archiveFirst, ...(ranking?.endpoints.slice(0, 4) ?? []), ...chain.restEndpoints])]) : undefined;
     const c = createConnector(w.network, this.deps.fetchFn, store, endpoints);
     if (!c) throw new Error(`Réseau non supporté : ${w.network}`);
     const owned = await this.ownedAddresses();
@@ -2887,10 +2893,25 @@ export class PortfolioApp {
    */
   private rankings = new Map<string, Promise<NodeRanking>>();
   /** Serveurs écartés d'une chaîne (adresse → date de l'échec), encore valables (30 jours). */
+  /**
+   * Nœuds qui gardent l'historique ancien, pour TOUTE chaîne Cosmos : archives publiques connues
+   * (ARCHIVE_REST) + nœuds que le classement a vus remonter loin (≥ 4 mois de plus que la normale),
+   * mémorisés dans `node_deep:<réseau>`. Ils sont protégés : écartés 24 h seulement s'ils ne répondent
+   * pas, ressondés ensuite, et placés en tête pour lire l'ancien historique.
+   */
+  private async archiveNodes(network: string): Promise<string[]> {
+    let deep: Record<string, string> = {};
+    try { deep = JSON.parse((await this.settings())[`node_deep:${network}`] || "{}"); } catch { /* aucun */ }
+    return [...new Set([...(ARCHIVE_REST[network] ?? []), ...Object.keys(deep)])];
+  }
+
   private async deadNodes(network: string): Promise<Record<string, number>> {
     try {
       const all = JSON.parse((await this.settings())[`node_dead:${network}`] || "{}") as Record<string, number>;
-      return Object.fromEntries(Object.entries(all).filter(([, at]) => this.now() - at < 30 * 86400000));
+      // nœud d'archive : écarté 24 h seulement (lent ou en maintenance, il revient — et lui seul a l'historique
+      // ancien ; avant, un seul délai dépassé l'écartait 30 jours et l'historique s'arrêtait à ~3 mois)
+      const archive = new Set(await this.archiveNodes(network));
+      return Object.fromEntries(Object.entries(all).filter(([b, at]) => this.now() - at < (archive.has(b) ? 86400000 : 30 * 86400000)));
     } catch { return {}; }
   }
   async nodeRanking(network: string, address: string, force = false): Promise<NodeRanking> {
@@ -2901,8 +2922,11 @@ export class PortfolioApp {
         const cached = raw ? (JSON.parse(raw) as NodeRanking) : null;
         // un nœud d'archive ajouté depuis le dernier classement : on reclasse tout de suite
         const dead = await this.deadNodes(network);
-        const archivesTried = (ARCHIVE_REST[network] ?? []).every((b) => dead[b] || cached?.probes.some((p) => p.base === b));
-        if (cached && cached.v === RANK_VERSION && this.now() - cached.at < RANK_TTL_MS && cached.endpoints.length && archivesTried) return cached;
+        const known = await this.archiveNodes(network);
+        const archivesTried = known.every((b) => dead[b] || cached?.probes.some((p) => p.base === b));
+        // une archive qui n'avait pas répondu est ressondée au bout de 24 h (sans attendre les 7 jours du classement)
+        const archiveRetry = !!cached && this.now() - cached.at > 86400000 && known.some((b) => !dead[b] && cached.probes.some((p) => p.base === b && !p.ok));
+        if (cached && cached.v === RANK_VERSION && this.now() - cached.at < RANK_TTL_MS && cached.endpoints.length && archivesTried && !archiveRetry) return cached;
       } catch { /* recalcul */ }
       const pending = this.rankings.get(network);
       if (pending) return pending;
@@ -2915,8 +2939,17 @@ export class PortfolioApp {
       // Serveurs qui n'ont pas répondu au dernier essai : écartés 30 jours (ni essayés, ni
       // affichés) — la place va aux nœuds d'archive et aux serveurs qui marchent.
       const dead = await this.deadNodes(network);
-      const candidates = [...(ARCHIVE_REST[network] ?? []), ...chain.restEndpoints, ...fromRegistry].filter((b) => !dead[b]);
-      const r = await rankEndpoints(this.deps.fetchFn, [...new Set([...(custom ? [custom] : []), ...candidates])].slice(0, 16), address, this.now());
+      const known = await this.archiveNodes(network);
+      const candidates = [...known, ...chain.restEndpoints, ...fromRegistry].filter((b) => !dead[b]);
+      const r = await rankEndpoints(this.deps.fetchFn, [...new Set([...(custom ? [custom] : []), ...candidates])].slice(0, 16), address, this.now(), new Set(known));
+      // nœuds qui remontent loin : retenus comme « archives » de cette chaîne (la normale d'un nœud élagué : ~3 mois)
+      const deepAt = this.now() - 210 * 86400000;
+      const deepSeen = Object.fromEntries(r.probes.filter((p) => p.ok && p.oldest && Date.parse(p.oldest) < deepAt && p.base !== custom).map((p) => [p.base, p.oldest!]));
+      if (Object.keys(deepSeen).length) {
+        let prev: Record<string, string> = {};
+        try { prev = JSON.parse((await this.settings())[`node_deep:${network}`] || "{}"); } catch { /* aucun */ }
+        await this.repos.settings.set(`node_deep:${network}`, JSON.stringify({ ...prev, ...deepSeen }));
+      }
       for (const p of r.probes) {
         if (p.base === custom) continue; // ton nœud : toujours essayé
         if (p.ok) delete dead[p.base];

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissions de la fenêtre principale. Réseau : lecture de données publiques en https uniquement (nœuds Cosmos découverts automatiquement, explorateurs, indexeurs, prix).",
+  "description": "Permissions de la fenêtre principale. Réseau : lecture de données publiques en https uniquement (nœuds Cosmos découverts automatiquement, explorateurs, indexeurs, prix). Disque : uniquement les dossiers d'Orbit (cache, données, Documents/Orbit-sauvegardes) et les fichiers ou dossiers que l'utilisateur choisit lui-même dans une fenêtre du système (sauvegarde, restauration, dossier Drive) — jamais le reste du disque.",
   "windows": [
     "main"
   ],
@@ -44,13 +44,22 @@
       "identifier": "fs:scope",
       "allow": [
         {
-          "path": "$DOCUMENT/**"
+          "path": "$APPCACHE"
         },
         {
-          "path": "$HOME/**"
+          "path": "$APPCACHE/**"
         },
         {
-          "path": "**"
+          "path": "$APPDATA"
+        },
+        {
+          "path": "$APPDATA/**"
+        },
+        {
+          "path": "$DOCUMENT/Orbit-sauvegardes"
+        },
+        {
+          "path": "$DOCUMENT/Orbit-sauvegardes/**"
         }
       ]
     }

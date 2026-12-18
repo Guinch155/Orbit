@@ -19,6 +19,8 @@ tauri-plugin-http = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
+# accès disque limité : les fichiers et dossiers choisis dans une fenêtre du système restent autorisés après un redémarrage (sauvegarde automatique)
+tauri-plugin-persisted-scope = "2"
 # synchro en arrière-plan sur Android (service de premier plan) — plugin local
 tauri-plugin-keepalive = { path = "plugins/keepalive" }
 serde = { version = "1", features = ["derive"] }

@@ -109,6 +109,8 @@ async function keepLatest(dir: string, re: RegExp, keep: number) {
 /** Message lisible pour une écriture refusée. */
 function explain(msg: string, where: string): string {
   if (isDiskFull(msg)) return tr("disque plein ({0}) : libère de la place sur ton PC (Corbeille, Téléchargements…) puis réessaie. Tes données dans Orbit ne sont pas touchées.", where);
+  // depuis V1.27.1, Orbit n'a accès qu'aux dossiers choisis dans une fenêtre du système : un dossier réglé avant doit être rechoisi une fois
+  if (/forbidden|not allowed|scope|denied/i.test(msg)) return tr("Orbit n'a plus accès à ce dossier ({0}) : pour ta sécurité, il n'accède désormais qu'aux dossiers que tu choisis toi-même. Rechoisis-le une fois dans Réglages → Sauvegarde automatique (« Changer »).", where);
   return msg;
 }
 

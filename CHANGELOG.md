@@ -1,6 +1,8 @@
 # Changelog
 
-## V1.27.1 — Sauvegarde et restauration continuent en arrière-plan sur Android (18/12/2026)
+## V1.27.1 — Historique complet grâce aux nœuds d'archive, accès disque restreint, sauvegarde en arrière-plan sur Android (18/12/2026)
+- **Historique complet (toutes les chaînes Cosmos)** : un nœud d'archive lent à répondre une fois était écarté pendant 30 jours ; la synchro passait alors par des nœuds ordinaires qui ne gardent que ~3 mois, et l'historique s'arrêtait là. Désormais, les archives connues ET tout nœud repéré comme gardant l'historique ancien (sur chaque chaîne Cosmos) ne sont écartés que 24 h, sont ressondés avec un délai adapté (20 s), passent en tête pour lire l'ancien historique, et une relecture complète se déclenche dès qu'ils remontent plus loin que ce qui a été lu.
+- **Sécurité — accès au disque restreint** : l'application de bureau ne peut plus lire ni écrire n'importe où sur ton ordinateur. Elle n'accède qu'à ses propres dossiers (cache, données, Documents/Orbit-sauvegardes) et aux fichiers ou dossiers que tu choisis toi-même dans une fenêtre du système (sauvegarde, restauration, dossier Drive), choix retenus après un redémarrage. Si tu avais réglé une sauvegarde automatique ailleurs, Orbit te demandera de rechoisir le dossier une fois.
 - **Android** : une sauvegarde ou une restauration ne se met plus en pause quand tu passes sur une autre appli — comme la synchro, elle continue, avec une notification « Orbit sauvegarde » / « Orbit restaure ». Si plusieurs tâches tournent en même temps (synchro + sauvegarde), Orbit reste actif jusqu'à la fin de la dernière.
 
 ## V1.27.0 — Import CoinMarketCap et relevés PDF, icône à la taille des autres applis (17/12/2026)

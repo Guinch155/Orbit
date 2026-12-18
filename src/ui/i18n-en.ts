@@ -2269,4 +2269,5 @@ export const EN: Record<string, string> = {
   "Orbit restaure": "Orbit is restoring",
   "Sauvegarde de tes données en cours…": "Backing up your data…",
   "Restauration de tes données en cours…": "Restoring your data…",
+  "Orbit n'a plus accès à ce dossier ({0}) : pour ta sécurité, il n'accède désormais qu'aux dossiers que tu choisis toi-même. Rechoisis-le une fois dans Réglages → Sauvegarde automatique (« Changer »).": "Orbit can no longer access this folder ({0}): for your security, it now only accesses folders you choose yourself. Choose it again once in Settings → Automatic backup (\"Change\").",
 };

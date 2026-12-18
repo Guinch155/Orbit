@@ -145,9 +145,12 @@ async function probeWindowed(fetchFn: FetchFn, base: string, query: string, time
  * Classe les nœuds : d'abord ceux qui répondent, puis ceux qui remontent le
  * plus loin dans l'historique de l'adresse, puis les plus rapides.
  */
-export async function rankEndpoints(fetchFn: FetchFn, candidates: string[], address: string, now = Date.now()): Promise<NodeRanking> {
+/** Délai de sondage d'un nœud d'archive : il fouille tout l'historique, il répond lentement. */
+export const ARCHIVE_PROBE_TIMEOUT_MS = 20000;
+
+export async function rankEndpoints(fetchFn: FetchFn, candidates: string[], address: string, now = Date.now(), archives: ReadonlySet<string> = new Set()): Promise<NodeRanking> {
   const uniq = [...new Map(candidates.map((u) => [host(u), u.replace(/\/+$/, "")])).values()];
-  const probes = await mapLimit(uniq, 6, (b) => probeDepth(fetchFn, b, address));
+  const probes = await mapLimit(uniq, 6, (b) => probeDepth(fetchFn, b, address, archives.has(b) ? ARCHIVE_PROBE_TIMEOUT_MS : PROBE_TIMEOUT_MS));
   const score = (p: NodeProbe) => (p.oldest ? Date.parse(p.oldest) : Number.MAX_SAFE_INTEGER);
   const sorted = [...probes].sort((a, b) => Number(b.ok) - Number(a.ok) || score(a) - score(b) || a.ms - b.ms);
   return { at: now, v: RANK_VERSION, endpoints: sorted.filter((p) => p.ok).map((p) => p.base).concat(sorted.filter((p) => !p.ok).map((p) => p.base)), probes: sorted };
