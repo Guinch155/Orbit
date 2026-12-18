@@ -290,7 +290,7 @@ function MobileSyncBar({ onStop }: { onStop: () => void }) {
     <div className="m-sync" ref={ref}>
       <div className="m-sync-row">
         <div style={{ flex: 1, minWidth: 0 }}><SyncBar short /></div>
-        {fin?.status !== "running" && <button className="btn btn-sm btn-ghost" onClick={onStop} aria-label={tr("Arrêter la synchronisation")}>{tr("■ Arrêter")}</button>}
+        {fin?.status !== "running" && <button className="btn m-sync-stop" onClick={onStop} aria-label={tr("Arrêter la synchronisation")}>{tr("■ Arrêter")}</button>}
       </div>
       <SyncOriginNote origin={progress.origin} />
     </div>

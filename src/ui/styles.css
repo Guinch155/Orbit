@@ -855,7 +855,15 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
   .sidebar .brand { display: block; padding: 0; }
   .sidebar .brand svg { height: 34px; width: auto; }
   .sidebar .brand > span[role="img"] { zoom: calc(34 / 56); } /* logo haute définition (image) : même taille que le SVG */
-  .sidebar-foot { display: flex; flex: none; align-items: center; gap: 8px; margin: 0; padding: 0; border: 0; }
+  /* la barre du haut tient TOUJOURS dans l'écran : la pastille des prix rétrécit, la cloche ne sort jamais */
+  .sidebar-foot { display: flex; flex: 0 1 auto; min-width: 0; align-items: center; gap: 8px; margin: 0; padding: 0; border: 0; }
+  .sidebar-foot .bell-wrap { flex: none; }
+  .sidebar-foot .price-dot { min-width: 0; flex: 0 1 auto; }
+  .sidebar-foot .price-dot .lbl { overflow: hidden; text-overflow: ellipsis; }
+  /* prix à jour : la pastille verte suffit (le texte reste pour un retard ou une panne, qui comptent) */
+  .sidebar-foot .price-dot.ok .lbl { display: none; }
+  .sidebar-foot .price-dot.ok { padding: 0 12px; height: 40px; }
+  .sidebar .brand { flex: 0 1 auto; min-width: 0; }
   .sidebar-foot > :not(.bell-wrap):not(.price-dot) { display: none !important; } /* en haut : ☰, le logo, les notifications ; le reste est dans le menu */
   .sidebar-foot .btn { min-height: 40px; padding: 0 12px; }
   .bell-wrap { margin: 0; }
@@ -1964,3 +1972,6 @@ body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #ma
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sync-bar-note-short[aria-expanded="true"] { white-space: normal; max-height: 40vh; overflow-y: auto; }
 .sync-note-i { color: var(--accent); }
+
+/* téléphone : « Arrêter » la synchro, cible large (48 px de haut) */
+.m-sync-stop { flex: none; min-height: 44px; padding: 0 16px; font-size: 15px; font-weight: 600; border: 1px solid var(--line-strong, var(--line)); border-radius: 12px; }

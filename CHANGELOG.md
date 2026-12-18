@@ -1,5 +1,9 @@
 # Changelog
 
+## V1.32.3 — Barre du haut du téléphone (18/12/2026)
+- Téléphone : la cloche des notifications ne sort plus de l'écran (en anglais, « Prices up to date » la poussait dehors). Prix à jour : la pastille verte seule ; le texte reste affiché pour un retard ou une panne.
+- Téléphone : « ■ Arrêter » la synchro est un vrai bouton, facile à toucher.
+
 ## V1.32.2 — Synchros plus rapides, wallets de tips toujours lus, boutons tactiles (18/12/2026)
 - **Synchro plus rapide sur les chaînes lentes** : une synchro ordinaire lit les nouveautés d'un wallet pendant 75 s au plus ; ce qui reste est noté et lu à la synchro suivante (rien n'est perdu). Sur dYdX (un bloc par seconde, nœuds publics lents), une synchro sans rien de nouveau pouvait prendre 5 minutes.
 - **Wallets de tips** : toujours vérifiés dans une synchro complète, même vides et inactifs (un don peut arriver à tout moment). Les wallets vides déjà vérifiés dans la journée apparaissent dans la progression (« déjà vérifié aujourd'hui ») au lieu de sembler oubliés.
