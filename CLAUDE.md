@@ -54,6 +54,6 @@ Suivi de portefeuille crypto personnel (Tauri 2 + React 19 + TypeScript strict).
 - Mode discret : tout montant passe par `money` / `qty` / `formatUnit` (ou teste `isPrivate()`). Test : `tests/e2e/privscan.mjs` (toutes les pages, démo).
 - Dictionnaire anglais : clés SANS espace en bord (`tr` cherche le texte rogné) — test `tests/i18n-keys.test.ts`.
 - Fiscalité : `taxReport` mémorisé (`taxCache`, clé version|année|mode, 60 s), sauf simulation.
-- Synchro Cosmos ordinaire : `RECENT_BUDGET_MS` (75 s) pour les nouveautés ; au-delà, `addGap` et `budgetCut` (suite lue à la synchro suivante via `deep_gaps:<wallet>`). Première lecture : sans limite. Wallets de tips jamais « dormants ».
+- Synchro Cosmos ordinaire : `RECENT_BUDGET_MS` (75 s) pour les nouveautés ; au-delà, `addGap` et `budgetCut` (suite lue à la synchro suivante via `deep_gaps:<wallet>`). Première lecture : sans limite. Wallets marqués « tip » jamais « dormants » (ne pas le citer dans le CHANGELOG ni les notes de version).
 - Écran tactile : effets `:hover` des boutons et du menu sous `@media (hover: hover)` (sinon l'état reste collé après un appui).
 - dYdX : indexer en échec = `partialError` (n'empêche pas le curseur) ; `blockSeconds` par chaîne (`recentBlocks`).

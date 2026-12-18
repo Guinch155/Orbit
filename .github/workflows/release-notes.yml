@@ -1,0 +1,24 @@
+name: Notes de version
+# Réécrit la note d'une version publiée depuis le CHANGELOG (après une correction du texte), sans rien reconstruire.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version (ex. 1.32.2)"
+        required: true
+permissions:
+  contents: write
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Note de la version depuis le CHANGELOG
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ inputs.version }}
+        run: |
+          awk -v v="## V$V " 'index($0, v) == 1 { on = 1; next } on && /^## V/ { exit } on' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "Version $V absente du CHANGELOG"; exit 1; }
+          printf '\n---\n**Installer** : Windows → `Orbit_%s_x64-setup.exe` · Android → `Orbit_…_android.apk` · Linux → `.AppImage` ou `.deb` · Mac → `Orbit_…_universal.dmg`. Mise à jour : installe par-dessus, tes données restent. Guide : [GUIDE-INSTALLATION.md](https://github.com/Guinch155/Orbit/blob/main/GUIDE-INSTALLATION.md)\n' "$V" >> notes.md
+          gh release edit "v$V" --notes-file notes.md
