@@ -1936,3 +1936,10 @@ body.orbit-locked > :not(.lock-screen), body.orbit-shield > :not(.lock-screen) {
 /* nouvelle version d'Orbit (Réglages) */
 .update-status { margin-top: 8px; }
 .update-new { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 13px; }
+
+/* « Comprendre l'écart » d'un compte d'exchange */
+.gap-explain-row > td { background: color-mix(in srgb, var(--surface) 70%, transparent); padding: 12px; }
+.gap-explain .gap-table td, .gap-explain .gap-table th { font-size: 13px; padding: 6px 8px; }
+.gap-dup td { background: color-mix(in srgb, #f5a524 12%, transparent); }
+.gap-dup-note { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; font-size: 13px; background: color-mix(in srgb, #f5a524 14%, transparent); border: 1px solid color-mix(in srgb, #f5a524 40%, transparent); }
+.badge-warn { color: #f5a524; font-size: 12px; font-weight: 600; }

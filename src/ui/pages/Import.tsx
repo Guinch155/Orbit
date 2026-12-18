@@ -611,6 +611,13 @@ export function Import() {
                 {preview.stats.duplicates > 0 && <span><strong>{preview.stats.duplicates}</strong>{tr(" doublons")}</span>}
                 <span className="muted">{tr("séparateur décimal « ")}{preview.decimalSeparator} »</span>
               </div>
+              {fiatOnlyFile(grid, mapping, preview.stats.valid) && (
+                <div className="gap-dup-note" role="note" style={{ marginBottom: 12 }}>
+                  <div><strong>{tr("Ce fichier ressemble à des virements en euros, pas à des opérations crypto")}</strong>
+                    <p className="muted" style={{ margin: "4px 0 0" }}>{tr("Des euros envoyés de ta banque vers un exchange ne s'importent pas : Orbit compte l'argent investi d'après tes achats (relevés d'exchange, CoinMarketCap…). Les importer le ferait compter deux fois. Ton tableau reste un bon contrôle : son total doit être proche de « Tu as versé » sur le tableau de bord (« Détail par source »). S'il est nettement plus grand, il manque des achats — un relevé d'exchange à importer.")}</p>
+                  </div>
+                </div>
+              )}
               <div className="table-wrap" style={{ maxHeight: 420, overflowY: "auto" }}>
                 <table>
                   <thead><tr><th>{tr("Ligne")}</th><th>{tr("Date")}</th><th>{tr("Type")}</th><th>{tr("Actif")}</th><th className="right">{tr("Quantité")}</th><th className="right">{tr("Montant")}</th><th>{tr("Remarques")}</th></tr></thead>
@@ -691,14 +698,25 @@ function ImportCheckPanel({ batchId, onClose }: { batchId: string; onClose: () =
 }
 
 /** Le bon fichier à télécharger, plateforme par plateforme (les menus changent parfois de nom). */
+/** Fichier sans aucune crypto (virements banque → exchange en euros, tableau fait à la main…) ? */
+function fiatOnlyFile(grid: unknown[][], mapping: ColumnMapping, valid: number): boolean {
+  if (valid > 0 || grid.length < 2) return false;
+  const cells = grid.slice(0, 200).flat().map((c) => String(c ?? "").trim());
+  const fiatWord = cells.some((c) => /^(eur|€|euros?)$/i.test(c)) || cells.some((c) => /virement|banque|bank|sepa|iban/i.test(c));
+  const a = mapping.asset;
+  const assetsFiat = a === undefined || grid.slice(1).every((r) => { const v = String(r[a] ?? "").trim(); return !v || /^(eur|usd|chf|gbp|€|\$|euros?)$/i.test(v); });
+  return fiatWord && assetsFiat;
+}
+
 const PLATFORM_HELP: { name: string; steps: string[]; note?: string }[] = [
   { name: "Binance", steps: ["Ordinateur : Portefeuille → Historique des transactions → « Générer un relevé de compte » (Account statement).", "Période : depuis l'ouverture du compte (Binance limite à un an par fichier : fais-en plusieurs, Orbit les assemble).", "Format CSV ou Excel, toutes les cryptos."], note: "Compte clôturé : le relevé PDF envoyé par Binance fonctionne aussi." },
   { name: "Kraken", steps: ["Documents → Exporter → « Ledgers » (pas « Trades » : le Ledgers contient tout).", "Toutes les dates, tous les actifs, format CSV.", "Orbit reconnaît le nouveau format (16 colonnes) comme l'ancien, et vérifie les soldes tout seul."] },
   { name: "Coinbase", steps: ["Profil → Relevés (Statements) → « Générer » un historique des transactions.", "Toutes les dates, tous les actifs, format CSV."] },
   { name: "SwissBorg", steps: ["Profil → Relevé de compte (Account statement).", "Période complète depuis l'ouverture, format Excel."] },
   { name: "Bybit / Bitget / OKX", steps: ["Actifs (Assets) → Historique / Relevés → export de l'historique des transactions ou des fonds.", "Période complète, format CSV ou Excel ; plusieurs fichiers si la plateforme limite la durée."], note: "Compte clôturé : importe les relevés PDF (Orbit lit leurs tableaux) ; vérifie bien l'aperçu." },
-  { name: "CoinMarketCap (portfolio)", steps: ["Sur ordinateur : Portfolio → ton portfolio → onglet Transactions → Export (CSV).", "Les prix en dollars et le fuseau horaire du fichier sont convertis automatiquement."] },
+  { name: "CoinMarketCap (portfolio)", steps: ["Sur ordinateur : Portfolio → ton portfolio → onglet Transactions → Export (CSV).", "Les prix en dollars et le fuseau horaire du fichier sont convertis automatiquement."], note: "Attention aux doublons : une opération déjà présente dans un relevé d'exchange importé (Kraken, Binance…) ne doit pas être importée une seconde fois depuis CoinMarketCap. Orbit te signale après l'import les opérations qui ressemblent à un autre import." },
   { name: "Ledger Live", steps: ["Comptes → ⋯ → « Exporter l'historique des opérations » (CSV).", "Pour Bitcoin, ajoute plutôt la clé publique du compte (xpub) dans Wallets : Orbit lit tout seul."] },
+  { name: "Mon fichier perso (Excel, tableau fait à la main)", steps: ["Une ligne par opération, avec au moins : date, token, quantité, et le sens (achat, vente, dépôt, retrait…). Le prix ou le montant en euros rend le calcul exact.", "Orbit devine les colonnes et retient ton format pour la prochaine fois ; vérifie l'aperçu avant d'importer."], note: "Virements banque → exchange (euros seulement) : ce ne sont pas des cryptos, ils ne s'importent pas — Orbit compte l'argent investi d'après tes achats. Ton tableau sert de contrôle : son total doit être proche de « Tu as versé » sur le tableau de bord (« Détail par source »). Si Orbit affiche nettement moins, il manque des achats : un relevé d'exchange à importer." },
   { name: "Autre plateforme", steps: ["Cherche « Historique », « Relevé », « Export » ou « Statement » dans le profil ou la page des actifs.", "Prends la période complète depuis l'ouverture et tous les actifs ; CSV, Excel ou PDF.", "Orbit devine les colonnes ; vérifie l'aperçu avant d'importer."] },
 ];
 

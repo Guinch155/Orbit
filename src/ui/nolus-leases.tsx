@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Dec } from "../core/decimal/decimal";
 import { useApp, useData } from "./context";
-import { money, qty } from "./format";
+import { formatUnit, isPrivate, money, qty } from "./format";
 import { tr, locale } from "./i18n";
 import type { NolusLease } from "../blockchain/cosmos/nolus";
 
@@ -23,7 +23,8 @@ export function NolusLeases() {
   const closed = list.filter((l) => l.status === "closed" && l.close);
   const realized = Dec.sum(closed.map((l) => Dec.from(l.close!.pnlUsd)));
   const date = (iso: string) => new Date(iso).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" });
-  const usd = (x: Dec | string) => { const v = Dec.from(x); return `${v.isNeg() ? "−" : ""}${Number(v.abs().toFixed(2)).toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`; };
+  // montant en dollars donné par Nolus : masqué en mode discret comme tous les montants
+  const usd = (x: Dec | string) => { if (isPrivate()) return formatUnit(0, "USD"); const v = Dec.from(x); return `${v.isNeg() ? "−" : ""}${Number(v.abs().toFixed(2)).toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`; };
   const sym = (l: NolusLease) => d.data?.symbols.get(l.asset) ?? l.ticker.replace(/_/g, "");
   const lev = (l: NolusLease) => (l.leverage ? ` ×${Number(l.leverage).toLocaleString(locale(), { maximumFractionDigits: 1 })}` : "");
 

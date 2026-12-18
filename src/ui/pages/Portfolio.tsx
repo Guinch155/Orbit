@@ -4,7 +4,7 @@ import type { Position } from "../../core/portfolio-engine/valuation";
 import type { Range } from "../../core/performance-engine/performance";
 import { useApp, useData } from "../context";
 import { AssetBadge, LineChart, Money, Stat, Empty, Icon, PageSkeleton, Spinner, Segmented, usePeriodWindow } from "../components";
-import { money, pct, qty, tone, date, formatUnit, displayRate } from "../format";
+import { money, pct, qty, tone, date, formatUnit, displayRate, isPrivate } from "../format";
 import { DustToggle, useDust } from "../dust";
 import { useUnitRates } from "../unit-series";
 import { costSplit } from "../../core/cost";
@@ -567,6 +567,7 @@ function knownGain(p: { quantity: Dec; price: Dec | null; costBasis: Dec; unreal
 
 /** Montant à deux décimales, format français (pour un vault libellé en dollars). */
 function two(d: Dec): string {
+  if (isPrivate()) return "••••"; // mode discret : masqué comme tous les montants
   return new Intl.NumberFormat(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(d.toFixed(2)));
 }
 

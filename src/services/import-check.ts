@@ -75,7 +75,23 @@ export function checkImport(all: Transaction[], opts: { batchId: string; now: nu
     items.push({ level: "warn", title: "Soldes non vérifiés", detail: "Pour être sûr que rien ne manque, compare avec les soldes affichés dans l'appli de la plateforme : Wallets → ce compte → « Contrôler avec le solde affiché »." });
   }
 
-  // 4. à vérifier
+  // 4. doublons avec un AUTRE import ou une saisie (ex. le même achat dans CoinMarketCap et dans le relevé Kraken)
+  {
+    const kind = (t: Transaction) => t.type === "BUY" || t.type === "SELL" || t.type === "SWAP" ? t.type : IN.has(t.type) ? "IN" : OUT.has(t.type) ? "OUT" : null;
+    const others = all.filter((t) => t.importBatchId !== opts.batchId && (t.source === "manual" || (t.source ?? "").startsWith("import:")) && t.type !== "STAKING_REWARD");
+    const dups: Transaction[] = [];
+    for (const t of batch) {
+      const k = kind(t);
+      if (!k || t.type === "STAKING_REWARD" || /^(eur|usd|chf|gbp)$/i.test(t.asset)) continue;
+      const q = Dec.tryFrom(t.quantity); if (!q || q.isZero()) continue;
+      const at = Date.parse(t.timestamp);
+      if (others.some((o) => o.asset === t.asset && kind(o) === k && Math.abs(Date.parse(o.timestamp) - at) <= 36 * 3600_000
+        && (Dec.tryFrom(o.quantity) ?? Dec.ZERO).sub(q).abs().lte(q.mul("0.005")))) dups.push(t);
+    }
+    if (dups.length) items.push({ level: "warn", title: `${dups.length} opération(s) ressemblent à un autre import`, detail: `Même token, même quantité, à moins de 36 h d'une opération déjà présente (ex. ${dups.slice(0, 3).map((t) => `${day(t.timestamp)} ${Dec.from(t.quantity).toFixed(8).replace(/\.?0+$/, "")} ${sym(t.asset)}`).join(", ")}). Si c'est la même opération importée deux fois (CoinMarketCap + relevé d'exchange, par exemple), garde une seule source : Importer → « Tes imports » → « Annuler cet import » sur celui en trop.` });
+  }
+
+  // 5. à vérifier
   const review = batch.filter((t) => t.status === "NEEDS_REVIEW").length;
   items.push(review
     ? { level: "warn", title: `${review} opération(s) à vérifier`, detail: "Retraits vers une adresse inconnue, opérations inhabituelles… Ouvre Transactions → filtre « À vérifier » : une réponse en un clic suffit le plus souvent." }

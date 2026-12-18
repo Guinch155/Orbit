@@ -33,6 +33,11 @@ ok(/1 lease\(s\) fermé\(s\)/.test(txt) && /résultat réalisé 11,40 \$/.test(t
 await box.locator("button.linklike").click(); await page.waitForTimeout(200);
 ok(/cbBTC ×5/.test(await box.innerText()), "tableau des leases fermés (cbBTC)");
 if (process.env.SHOT) { await box.scrollIntoViewIfNeeded(); await box.screenshot({ path: process.env.SHOT }); }
+// mode discret : plus aucun montant lisible dans le bloc (ouvert et fermés)
+await page.evaluate(() => { localStorage.setItem("orbit_private", "1"); }); await page.reload(); await page.waitForTimeout(5000);
+await box.locator("button.linklike").click(); await page.waitForTimeout(300);
+const hidden = await box.innerText();
+ok(!/\d,\d\d\s?\$|\d+,\d\d\s?€|402 USDC|10 SOL/.test(hidden), "mode discret : montants des leases masqués " + (hidden.match(/[^\n]*\d,\d\d\s?[$€][^\n]*/g) ?? []).join(" | "));
 ok(errs.length === 0, "aucune erreur JavaScript " + errs.join(" | "));
 await ctx.close();
 console.log(process.exitCode ? "NOLUS : ÉCHEC" : "NOLUS OK");

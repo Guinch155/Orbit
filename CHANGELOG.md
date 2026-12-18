@@ -1,5 +1,13 @@
 # Changelog
 
+## V1.31.0 — Comprendre un écart d'exchange, doublons entre imports, mode discret complet (18/12/2026)
+- **« Comprendre l'écart »** (Wallets → compte d'exchange → ligne en écart) : tous les mouvements de ce token sur le compte, dans l'ordre et exactement comme Orbit les compte, avec le total au fil du temps, l'origine de chaque ligne (relevé importé, envoi d'un de tes wallets rapproché, saisie, ajustement d'Orbit) et les **doublons possibles** signalés — pour trouver soi-même la ligne en trop ou manquante.
+- La notification d'écart d'un compte d'exchange revient si l'écart change (une notification fermée ne masquait plus un nouvel écart).
+- **Après un import** : Orbit signale les opérations qui ressemblent à un **autre import** (ex. le même achat dans CoinMarketCap et dans un relevé d'exchange) et dit comment annuler l'import en trop.
+- **Fichier de virements en euros** (banque → exchange) : Orbit explique qu'il ne s'importe pas (l'argent investi se compte d'après les achats) et comment s'en servir comme contrôle de « Tu as versé ». Nouvelle aide « Mon fichier perso (Excel) » ; aide CoinMarketCap : attention aux doublons.
+- **Mode discret** : les montants en dollars des **leases Nolus** et des **vaults Hydro** sont désormais masqués aussi (toutes les pages vérifiées).
+- Bitcoin : l'aide sur la clé xpub précise qu'elle est sans risque pour les fonds (lecture seule, reste sur l'appareil).
+
 ## V1.30.3 — Bitcoin : adresse « Recevoir » de Ledger expliquée (18/12/2026)
 - Une adresse Bitcoin neuve (celle que Ledger Live affiche pour recevoir) ne donnait que « Aucun token sur cette adresse ». Orbit explique maintenant pourquoi (une nouvelle adresse à chaque réception) et comment ajouter la clé publique du compte (xpub), qui retrouve toutes les adresses : après la synchro, sur la carte du wallet et dès qu'on tape une adresse Bitcoin dans « Ajouter un wallet ».
 

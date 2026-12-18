@@ -3,7 +3,7 @@ import { TokenPicker } from "../token-picker";
 import { saveFile } from "../save-file";
 import { RestakeChip } from "../restake";
 import { TxForm } from "../tx-ui";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { useReorder } from "../reorder";
 import { EVM_CHAINS } from "../../blockchain/evm/connector";
 import { Dec } from "../../core/decimal/decimal";
@@ -292,7 +292,7 @@ function WalletTokens({ walletId, network, address, bal, showAll }: { walletId: 
     </tr>
   );
   // Bitcoin : une adresse seule et vide = presque toujours une adresse de réception neuve d'un wallet HD (Ledger…)
-  if (rows.length === 0 && network === "bitcoin" && address && !/^[xyzt]pub/i.test(address)) return <p className="muted btc-xpub-hint" style={{ fontSize: 13 }}><strong>{tr("Aucun bitcoin sur cette adresse.")}</strong> {tr("Ledger Live (ou un autre wallet Bitcoin) donne une nouvelle adresse à chaque réception : tes bitcoins sont répartis sur plusieurs adresses. Ajoute plutôt la clé publique du compte (xpub) : Ledger Live → ton compte Bitcoin → ⋯ → Modifier le compte → Avancé → copie la clé « xpub ». Orbit retrouvera toutes les adresses du compte.")}</p>;
+  if (rows.length === 0 && network === "bitcoin" && address && !/^[xyzt]pub/i.test(address)) return <p className="muted btc-xpub-hint" style={{ fontSize: 13 }}><strong>{tr("Aucun bitcoin sur cette adresse.")}</strong> {tr("Ledger Live (ou un autre wallet Bitcoin) donne une nouvelle adresse à chaque réception : tes bitcoins sont répartis sur plusieurs adresses. Ajoute plutôt la clé publique du compte (xpub) : Ledger Live → ton compte Bitcoin → ⋯ → Modifier le compte → Avancé → copie la clé « xpub ». Orbit retrouvera toutes les adresses du compte. Sans risque pour tes fonds : la xpub permet seulement de voir le compte (jamais de dépenser) et reste sur ton appareil ; elle dévoile ton solde à qui l'aurait, donc préfère des sauvegardes chiffrées.")}</p>;
   if (rows.length === 0) return <p className="muted" style={{ fontSize: 13 }}>{COSMOS_CHAINS[network] || network !== "manual" ? tr("Aucun token sur cette adresse.") : tr("Registre d'historique (relevé importé) : sert pour tes transactions et ta fiscalité. Les tokens comptés sont ceux de tes adresses publiques.")}</p>;
   return (
     <div className="table-wrap">
@@ -567,7 +567,7 @@ function AddWallet({ onClose }: { onClose: () => void }) {
             <span>{tr("Adresse publique")}</span>
             <input className="input mono" autoFocus value={address} onChange={(e) => setAddress(e.target.value)} placeholder={tr("cosmos1…, osmo1…, 0x…, bc1…, Solana…")} autoComplete="off" spellCheck={false} />
             <small>{tr("Une seule adresse suffit : Orbit trouve celles de la même clé sur les autres chaînes. Jamais de phrase secrète ni de clé privée.")}</small>
-            {/^(bc1|[13])[a-zA-HJ-NP-Z0-9]{20,}$/.test(address.trim()) && <small className="btc-xpub-hint" style={{ display: "block", marginTop: 6 }}>{tr("Adresse Bitcoin seule : Orbit ne lira que celle-ci.")} {tr("Ledger Live (ou un autre wallet Bitcoin) donne une nouvelle adresse à chaque réception : tes bitcoins sont répartis sur plusieurs adresses. Ajoute plutôt la clé publique du compte (xpub) : Ledger Live → ton compte Bitcoin → ⋯ → Modifier le compte → Avancé → copie la clé « xpub ». Orbit retrouvera toutes les adresses du compte.")}</small>}
+            {/^(bc1|[13])[a-zA-HJ-NP-Z0-9]{20,}$/.test(address.trim()) && <small className="btc-xpub-hint" style={{ display: "block", marginTop: 6 }}>{tr("Adresse Bitcoin seule : Orbit ne lira que celle-ci.")} {tr("Ledger Live (ou un autre wallet Bitcoin) donne une nouvelle adresse à chaque réception : tes bitcoins sont répartis sur plusieurs adresses. Ajoute plutôt la clé publique du compte (xpub) : Ledger Live → ton compte Bitcoin → ⋯ → Modifier le compte → Avancé → copie la clé « xpub ». Orbit retrouvera toutes les adresses du compte. Sans risque pour tes fonds : la xpub permet seulement de voir le compte (jamais de dépenser) et reste sur ton appareil ; elle dévoile ton solde à qui l'aurait, donc préfère des sauvegardes chiffrées.")}</small>}
           </label>
 
           {unknown && (
@@ -836,11 +836,50 @@ function WalletList(props: {
 }
 
 /** Compte d'exchange : actif ou non, avoirs calculés d'après les mouvements, contrôle de solde. */
+/**
+ * « Comprendre l'écart » : chaque mouvement de ce token sur le compte, comme Orbit le compte, avec le
+ * total au fil du temps et l'origine de chaque ligne — pour trouver soi-même le mouvement en trop ou manquant.
+ */
+function GapExplainer({ walletId, asset, symbol, declared }: { walletId: string; asset: string; symbol: string; declared: Dec | null }) {
+  const { app } = useApp();
+  const m = useData(() => app.exchangeMovements(walletId, asset), [walletId, asset]);
+  if (!m.data) return <p className="muted" style={{ fontSize: 13 }}><Spinner /> {tr("Calcul…")}</p>;
+  const ORIGIN: Record<string, string> = { import: tr("relevé importé"), linked: tr("depuis / vers ton wallet"), manual: tr("saisi à la main"), orbit: tr("ajustement d'Orbit") };
+  const dups = m.data.rows.filter((r) => r.duplicate).length;
+  return (
+    <div className="gap-explain">
+      <p className="muted" style={{ margin: "0 0 8px", fontSize: 13 }}>
+        {tr("Tous les mouvements {0} de ce compte, dans l'ordre, comme Orbit les compte. Cherche l'endroit où le total s'écarte de ce que tu sais : une ligne en double, un retrait absent du relevé, un envoi relié au mauvais compte…", symbol)}
+        {declared !== null && <> {tr("L'exchange affiche {0} {1}.", qty(declared), symbol)}</>}
+      </p>
+      {dups > 0 && <p className="gap-dup-note" role="note">{tr("{0} lignes signalées « doublon possible » : la même quantité entre deux fois à quelques jours d'écart, par deux chemins différents (ex. ton envoi rapproché ET le dépôt du relevé).", dups)}</p>}
+      <div className="table-wrap">
+        <table className="gap-table">
+          <thead><tr><th>{tr("Date")}</th><th>{tr("Mouvement")}</th><th>{tr("Origine")}</th><th className="right">{tr("Quantité")}</th><th className="right">{tr("Total")}</th></tr></thead>
+          <tbody>
+            {m.data.rows.map((r) => (
+              <tr key={r.id} className={r.duplicate ? "gap-dup" : undefined}>
+                <td data-label={tr("Date")}>{date(r.timestamp)}</td>
+                <td data-label={tr("Mouvement")}>{TYPE_LABELS[r.type as keyof typeof TYPE_LABELS] ?? r.type}{r.detail ? <span className="faint"> · {r.origin === "linked" ? tr("wallet {0}", r.detail) : r.detail}</span> : null}{r.duplicate && <span className="badge-warn"> {tr("doublon possible")}</span>}</td>
+                <td data-label={tr("Origine")}>{ORIGIN[r.origin]}</td>
+                <td data-label={tr("Quantité")} className={"right " + (r.delta.isNeg() ? "loss" : "gain")}>{r.delta.isNeg() ? "−" : "+"}{qty(r.delta.abs())}</td>
+                <td data-label={tr("Total")} className="right">{qty(r.total)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="faint" style={{ fontSize: 12, margin: "6px 0 0" }}>{tr("Une ligne en trop ou fausse se corrige dans Transactions (supprimer, modifier) ; un mouvement absent s'ajoute avec « Ajouter une opération » ou en important un relevé plus complet.")}</p>
+    </div>
+  );
+}
+
 function ExchangeAccount({ walletId }: { walletId: string }) {
   const { app, currency, toast } = useApp();
   const x = useData(() => app.exchangeAccounts());
   const [op, setOp] = useState(false);
   const [check, setCheck] = useState(false);
+  const [explain, setExplain] = useState<string | null>(null);
   const found = x.data?.find((a) => a.id === walletId);
   if (!found) return null;
   const acc = { ...found, computedOnly: false };
@@ -860,7 +899,8 @@ function ExchangeAccount({ walletId }: { walletId: string }) {
             <thead><tr><th>{tr("Token")}</th><th className="right">{tr("Quantité")}</th><th className="right">{tr("Valeur")}</th>{showCheck && <><th className="right">{tr("Solde affiché par l'exchange")}</th><th className="right">{tr("Écart")}</th></>}</tr></thead>
             <tbody>
               {acc.rows.map((r) => (
-                <tr key={r.asset}>
+                <Fragment key={r.asset}>
+                <tr>
                   <td><strong>{r.symbol}</strong></td>
                   <td className="right">{qty(r.quantity)}</td>
                   <td className="right">{r.value ? money(r.value, currency) : <span className="faint">{tr("prix manquant")}</span>}</td>
@@ -868,8 +908,11 @@ function ExchangeAccount({ walletId }: { walletId: string }) {
                     <input className="input" style={{ width: 130, textAlign: "right", padding: "4px 8px" }} inputMode="decimal" placeholder={tr("à contrôler")} defaultValue={r.declared ? r.declared.toString().replace(".", ",") : ""} aria-label={tr("Solde {0} affiché par l'exchange", r.symbol)}
                       onBlur={async (e) => { try { await app.setDeclaredBalance(walletId, r.asset, e.target.value || null); } catch { toast(tr("Nombre invalide"), true); } }} />
                   </td>
-                  <td className="right">{r.gap === null ? <span className="faint">—</span> : r.gap.abs().lt("0.000001") ? <span className="gain">{tr("conforme")}</span> : <span className="loss" title={tr("Différence entre le calcul d'Orbit et le solde que tu as relevé : un mouvement manque ou est en trop (achat, retrait, frais…)")}>{r.gap.isPos() ? "+" : "−"}{qty(r.gap.abs())}</span>}</td></>}
+                  <td className="right">{r.gap === null ? <span className="faint">—</span> : r.gap.abs().lt("0.000001") ? <span className="gain">{tr("conforme")}</span> : <span className="loss" title={tr("Différence entre le calcul d'Orbit et le solde que tu as relevé : un mouvement manque ou est en trop (achat, retrait, frais…)")}>{r.gap.isPos() ? "+" : "−"}{qty(r.gap.abs())}</span>}
+                    {r.gap !== null && !r.gap.abs().lt("0.000001") && <div><button className="link-btn" style={{ fontSize: 12 }} aria-expanded={explain === r.asset} onClick={() => setExplain(explain === r.asset ? null : r.asset)}>{explain === r.asset ? tr("Masquer le détail") : tr("Comprendre l'écart")}</button></div>}</td></>}
                 </tr>
+                {explain === r.asset && <tr className="gap-explain-row"><td colSpan={showCheck ? 5 : 3}><GapExplainer walletId={walletId} asset={r.asset} symbol={r.symbol} declared={r.declared} /></td></tr>}
+                </Fragment>
               ))}
             </tbody>
           </table>

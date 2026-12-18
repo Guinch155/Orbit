@@ -2560,6 +2560,47 @@ export class PortfolioApp {
   }
 
   /**
+   * « Comprendre l'écart » d'un compte d'exchange : chaque mouvement de ce token sur ce compte,
+   * EXACTEMENT comme le moteur le compte (même rejeu, observé), avec le total au fil du temps,
+   * l'origine de chaque ligne (relevé importé, envoi d'un de tes wallets rapproché, saisie,
+   * ajustement d'Orbit) et les doublons probables (même quantité entrée deux fois à quelques jours d'écart).
+   */
+  async exchangeMovements(accountId: string, asset: string): Promise<{ rows: { id: string; timestamp: string; type: string; delta: Dec; total: Dec; origin: "import" | "linked" | "manual" | "orbit"; detail: string; duplicate: boolean }[]; total: Dec }> {
+    const s = await this.settings();
+    const d = await this.dashboard();
+    const txs = await this.activeTransactions();
+    const names = new Map((await this.repos.wallets.all()).map((w) => [w.id, w.name]));
+    const eo = this.engineOpts(s);
+    const ledger = new PortfolioLedger(eo.method, eo.swapMode, eo.rewardsFirst, eo.rewardFunded);
+    const per = new Map<string, { tx: Transaction; delta: Dec }>();
+    ledger.walletTrace = (tx, w, a, delta) => {
+      if (w !== accountId || a !== asset) return;
+      const cur = per.get(tx.id);
+      per.set(tx.id, { tx, delta: (cur?.delta ?? Dec.ZERO).add(delta) });
+    };
+    ledger.applyAll([...txs, ...spreadEstimatedRewards(d.adjustments, txs, this.now())]);
+    let total = Dec.ZERO;
+    const rows = [...per.values()].filter((r) => !r.delta.isZero()).sort((a, b) => (a.tx.timestamp < b.tx.timestamp ? -1 : a.tx.timestamp > b.tx.timestamp ? 1 : 0)).map(({ tx, delta }) => {
+      total = total.add(delta);
+      const other = tx.walletId === accountId ? tx.counterWalletId : tx.walletId;
+      const origin: "import" | "linked" | "manual" | "orbit" =
+        tx.source === "adjust" || tx.source === "scope" ? "orbit"
+        : tx.walletId !== accountId ? "linked" // mouvement d'un de tes wallets relié à ce compte
+        : tx.source === "manual" ? "manual"
+        : "import";
+      const detail = origin === "linked" ? `${names.get(other ?? "") ?? "un de tes wallets"}` : (tx.notes ?? "").replace(/\s*\[[^\]]*\]/g, "").slice(0, 140);
+      return { id: tx.id, timestamp: tx.timestamp, type: tx.type, delta, total, origin, detail, duplicate: false };
+    });
+    // doublons probables : deux entrées de même quantité (±0,5 %) à moins de 4 jours, d'origines différentes
+    for (const a of rows) for (const b of rows) {
+      if (a === b || !a.delta.isPos() || !b.delta.isPos() || a.origin === b.origin) continue;
+      if (Math.abs(Date.parse(a.timestamp) - Date.parse(b.timestamp)) > 4 * 86400000) continue;
+      if (a.delta.sub(b.delta).abs().lte(Dec.max(a.delta, b.delta).mul("0.005"))) { a.duplicate = true; b.duplicate = true; }
+    }
+    return { rows, total };
+  }
+
+  /**
    * Tokens à « coût d'acquisition manquant » (origine à justifier), par token : arrivés sans
    * achat retrouvé. Jamais comptés comme gratuits dans le PRU (voir core/cost.ts).
    */

@@ -121,6 +121,12 @@ export class PortfolioLedger {
   readonly effects = new Map<string, TxEffect>();
   /** Frais payés directement en fiat hors achat/vente (rare). */
   standaloneFiatFees = Dec.ZERO;
+  /**
+   * Observation facultative (diagnostic « Comprendre l'écart ») : chaque mouvement de quantité
+   * attribué à un wallet, avec la transaction qui le cause. Sans effet sur les calculs.
+   */
+  walletTrace: ((tx: Transaction, walletId: string, asset: string, delta: Dec) => void) | null = null;
+  private current: Transaction | null = null;
   lastTimestamp: string | null = null;
 
   constructor(
@@ -178,6 +184,7 @@ export class PortfolioLedger {
 
   private moveWallet(s: AssetState, walletId: string | null | undefined, delta: Dec) {
     const w = walletId ?? UNASSIGNED_WALLET;
+    if (this.walletTrace && this.current) this.walletTrace(this.current, w, s.asset, delta);
     const next = (s.byWallet.get(w) ?? Dec.ZERO).add(delta);
     if (next.isZero()) s.byWallet.delete(w);
     else s.byWallet.set(w, next);
@@ -343,6 +350,7 @@ export class PortfolioLedger {
   // ───────────────────────────────── apply ───────────────────────────────────
 
   apply(tx: Transaction): void {
+    this.current = tx;
     const qty = Dec.tryFrom(tx.quantity) ?? Dec.ZERO;
     const effect: TxEffect = {
       txId: tx.id,

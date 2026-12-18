@@ -70,7 +70,8 @@ export function useAlerts() {
       if (stc[`wallet_closed:${acc.id}`]) continue; // compte clôturé : plus d'écart à surveiller
       const gaps = acc.rows.filter((r) => r.gap && r.gap.abs().gte("0.000001"));
       if (gaps.length) out.push({
-        id: `exchange-gap:${acc.id}`, level: "warn", pages: ["dashboard", "wallets"],
+        // l'id porte les écarts (token=écart arrondi) : une notification fermée revient si l'écart change
+        id: `exchange-gap:${acc.id}:${gaps.map((r) => `${r.symbol}=${r.gap!.toFixed(2)}`).join(",")}`, level: "warn", pages: ["dashboard", "wallets"],
         text: tr("{0} : le calcul d'Orbit diffère du solde que tu as relevé ({1}). Un mouvement manque ou est en trop : achat, retrait, frais…", acc.name, gaps.map((r) => `${r.gap!.isPos() ? "+" : "−"}${qty(r.gap!.abs())} ${r.symbol}`).join(", ")),
         link: { label: tr("Voir le compte"), to: "wallets" },
       });

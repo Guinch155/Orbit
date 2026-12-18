@@ -26,3 +26,17 @@ test("Contrôle après import : écart de solde signalé, fichier récent sans t
   assert.equal(items.find((i) => /cohérentes/.test(i.title))!.level, "ok");
   assert.match(items.find((i) => /Soldes/.test(i.title))!.detail, /Orbit 10\.1 \/ plateforme 12/);
 });
+
+test("doublon avec un autre import (ex. le même achat dans CoinMarketCap et dans le relevé d'un exchange)", () => {
+  const base = { currency: "EUR" as const, status: "OK" as const };
+  const all = [
+    { ...base, id: "k1", type: "BUY" as const, asset: "atom", quantity: "100", walletId: "kraken", timestamp: "2025-03-01T10:00:00.000Z", source: "import:kraken", importBatchId: "A" },
+    { ...base, id: "c1", type: "BUY" as const, asset: "atom", quantity: "100.2", walletId: "cmc", timestamp: "2025-03-01T20:00:00.000Z", source: "import:generic", importBatchId: "B" },
+    { ...base, id: "c2", type: "BUY" as const, asset: "osmo", quantity: "50", walletId: "cmc", timestamp: "2025-04-01T10:00:00.000Z", source: "import:generic", importBatchId: "B" },
+  ];
+  const items = checkImport(all as never, { batchId: "B", now: Date.parse("2025-04-02T00:00:00.000Z") });
+  const dup = items.find((i) => /ressemblent à un autre import/.test(i.title));
+  assert.ok(dup, "doublon signalé");
+  assert.match(dup!.title, /^1 opération/);
+  assert.match(dup!.detail, /ATOM/);
+});

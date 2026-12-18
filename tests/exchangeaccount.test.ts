@@ -59,3 +59,25 @@ describe("Comptes d'exchange actifs", () => {
     assert.equal((await app.exchangeAccounts()).find((a) => a.id === okx.id)!.rows[0]!.gap, null);
   });
 });
+
+describe("Comprendre l'écart d'un compte d'exchange", () => {
+  test("chaque mouvement du compte, son origine, le total au fil du temps et les doublons probables", async () => {
+    const { app, okx } = await setup();
+    // le même dépôt, aussi présent dans un relevé importé (exemple inventé) : compté deux fois
+    await app.repos.transactions.insertMany([
+      { ...tx("TRANSFER_IN", "atom", "40", { walletId: okx.id, timestamp: "2026-11-08T14:00:00.000Z", notes: "Dépôt sur l'exchange" }), source: "import:test", externalId: "d" },
+    ]);
+    (app as unknown as { changed(): void }).changed();
+    await app.setExchangeActive(okx.id, true);
+    const m = await app.exchangeMovements(okx.id, "atom");
+    assert.deepEqual(m.rows.map((r) => [r.origin, r.delta.toFixed(0), r.total.toFixed(0)]), [
+      ["linked", "40", "40"], // envoi de l'adresse Keplr rapproché
+      ["import", "40", "80"], // dépôt du relevé
+      ["manual", "20", "100"],
+    ]);
+    assert.equal(m.rows[0]!.detail, "Keplr");
+    assert.deepEqual(m.rows.map((r) => r.duplicate), [true, true, false], "même quantité entrée deux fois le même jour : signalé");
+    const acc = (await app.exchangeAccounts()).find((a) => a.id === okx.id)!;
+    assert.equal(m.total.toFixed(0), acc.rows[0]!.quantity.toFixed(0), "même total que le calcul du compte");
+  });
+});
