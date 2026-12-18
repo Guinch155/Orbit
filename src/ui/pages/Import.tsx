@@ -31,6 +31,8 @@ const copyText = async (t: string) => { try { await navigator.clipboard.writeTex
 import { detectSwissborg, detectLedgerLive, detectChainExport, detectTaxSoftwareCsv } from "../../services/import/exchanges";
 import { detectKraken } from "../../services/import/kraken";
 import { adaptExport } from "../../services/import/adapters";
+import { detectDerivatives } from "../../services/import/derivatives";
+import { DerivativesNote } from "../derivatives-note";
 import { tr, locale } from "../i18n";
 
 interface Loaded {
@@ -155,7 +157,11 @@ export function Import() {
     // formats lus par un import dédié : laissés tels quels ; sinon, export d'une plateforme connue
     // réécrit dans le tableau standard, que la lecture générique relit ensuite
     const dedicated = isBinanceStatement(raw[0] ?? []) || !!normalizeBinanceStatement(raw) || detectKraken(raw) !== null
-      || detectSwissborg(raw) !== null || detectLedgerLive(raw) || detectChainExport(raw) || detectTaxSoftwareCsv(raw);
+      || detectSwissborg(raw) !== null || detectLedgerLive(raw) || detectChainExport(raw) || detectTaxSoftwareCsv(raw)
+      // export de futures / perpétuels : jamais lu comme des achats et ventes de cryptos
+      || !!detectDerivatives(raw, l.name)
+      // exports dYdX / Hyperliquid : déjà lus directement (adresse) — laissés tels quels pour l'avertissement
+      || !!detectDydxExport(raw[0] ?? []) || detectHyperliquidExport(raw[0] ?? []);
     const a = dedicated ? null : adaptExport(raw);
     if (a) l = { ...l, sheets: { ...l.sheets, [name]: a.grid } };
     setAdapted(a ? { platform: a.platform, skipped: a.skipped } : null);
@@ -182,11 +188,12 @@ export function Import() {
   const [forceGeneric, setForceGeneric] = useState(false);
   const [mappingOpen, setMappingOpen] = useState(false);
   // Autres formats reconnus automatiquement (importés sans écran à remplir)
-  const known = !file || isBinance ? null : detectKraken(grid) !== null ? "kraken" : detectSwissborg(grid) !== null ? "swissborg" : detectLedgerLive(grid) ? "ledger" : detectChainExport(grid) ? "chain" : detectTaxSoftwareCsv(grid) ? "taxcsv" : null;
+  const known = !file || isBinance || detectHyperliquidExport(grid[0] ?? []) ? null : detectKraken(grid) !== null ? "kraken" : detectSwissborg(grid) !== null ? "swissborg" : detectLedgerLive(grid) ? "ledger" : detectChainExport(grid) ? "chain" : detectTaxSoftwareCsv(grid) ? "taxcsv" : detectDerivatives(grid, file?.name ?? "") ? "derivatives" : null;
   const partial = file && !isBinance && !known && !forceGeneric ? detectBinancePartialExport(grid[0] ?? [], file.name) : null;
   // Exports de l'interface dYdX (trades, transferts, funding, vault) : inutiles, Orbit lit
   // dYdX directement par ton adresse dydx1… ; les importer compterait tout deux fois
   const dydxExport = file && !isBinance && !known && !forceGeneric ? detectDydxExport(grid[0] ?? []) : null;
+  const hlExport = file && !isBinance && !forceGeneric && detectHyperliquidExport(grid[0] ?? []);
   const autoOk = mapping.date !== undefined && mapping.asset !== undefined && mapping.quantity !== undefined;
   const [binanceDone, setBinanceDone] = useState<Awaited<ReturnType<typeof app.importBinance>> | null>(null);
   const opening = useData(() => app.openingBalances());
@@ -205,7 +212,7 @@ export function Import() {
       setBusy(false);
     }
   }
-  const [knownDone, setKnownDone] = useState<{ title: string; lines: [string, string][] } | null>(null);
+  const [knownDone, setKnownDone] = useState<{ title: string; lines: [string, string][]; derivatives?: { byCoin: { coin: string; net: Dec; gains: Dec; losses: Dec }[]; days: number; platform: string } } | null>(null);
   /** dernier import réussi : contrôle affiché juste après (période, trous, soldes, à vérifier) */
   const [lastBatch, setLastBatch] = useState<string | null>(null);
   async function commitKnown() {
@@ -226,6 +233,14 @@ export function Import() {
         const r = await app.importSwissborg(file.name, grid);
         setLastBatch(r.batchId);
         setKnownDone({ title: tr("Relevé SwissBorg importé"), lines: [[tr("Opérations ajoutées"), String(r.inserted)], [tr("Euros déposés sur SwissBorg"), money(r.fiatDeposited, "EUR")], [tr("Retraits rapprochés de tes wallets"), String(r.matched)]] });
+      } else if (known === "derivatives") {
+        const r = await app.importDerivatives(file.name, grid);
+        setLastBatch(r.batchId);
+        setKnownDone({ title: tr("Export de futures / perpétuels importé"), lines: [
+          [tr("Compte"), r.account],
+          [tr("Résultats ajoutés (un par jour et par monnaie)"), String(r.inserted)],
+          ...(r.skipped ? [[tr("Lignes sans monnaie de règlement reconnue (ignorées)"), String(r.skipped)] as [string, string]] : []),
+        ], derivatives: { byCoin: r.byCoin, days: r.days, platform: r.platform } });
       } else if (known === "taxcsv") {
         let r;
         try { r = await app.importTaxSoftwareCsv(file.name, grid); setLastBatch(r.batchId); }
@@ -396,7 +411,7 @@ export function Import() {
       </div>
       {err && (
         <div className="notice error">
-          <span>{err}</span>
+          <span>{tr(err)}</span>
           {/* le fichier n'a pas pu être importé : revenir au dépôt d'un fichier */}
           {file && <button className="btn btn-sm" style={{ marginLeft: "auto" }} onClick={() => { setFile(null); setErr(null); setForceGeneric(false); }}>{tr("Choisir un autre fichier")}</button>}
         </div>
@@ -407,6 +422,7 @@ export function Import() {
         <section className="panel" style={{ marginBottom: 16 }}>
           <h2 className="panel-title"><span><span className="gain"></span> {tr(knownDone.title)}</span></h2>
           <dl className="kv">{knownDone.lines.map(([k, v]) => <><dt key={k}>{tr(k)}</dt><dd>{v}</dd></>)}</dl>
+          {knownDone.derivatives && <DerivativesNote {...knownDone.derivatives} />}
         </section>
       )}
       {busy && file && known && (
@@ -442,6 +458,7 @@ export function Import() {
             <dt>{tr("Euros retirés vers ta banque")}</dt><dd>{money(binanceDone.fiat.withdrawn, currency)}</dd>
             <dt style={{ fontWeight: 600, color: "var(--text)" }}>{tr("Capital net versé")}</dt><dd style={{ fontWeight: 700 }}>{money(binanceDone.fiat.deposited.sub(binanceDone.fiat.withdrawn), currency)}</dd>
           </dl>
+          {binanceDone.derivatives.days > 0 && <DerivativesNote byCoin={binanceDone.derivatives.byCoin} days={binanceDone.derivatives.days} platform="Binance" />}
           {binanceDone.unknownOperations.length > 0 && <p className="muted" style={{ fontSize: 13 }}>{tr("Opérations non reconnues, à vérifier : ")}{binanceDone.unknownOperations.join(", ")}</p>}
           {(opening.data ?? []).length > 0 && (
             <div className="notice" style={{ marginTop: 14, marginBottom: 0 }}>
@@ -456,6 +473,14 @@ export function Import() {
         <section className="panel">
           <h2 className="panel-title">{tr("Export dYdX (")}{dydxExport}{tr(") : rien à importer ")}<small>{file.name}</small></h2>
           <p style={{ marginTop: 0 }}>{tr("Orbit lit ton compte dYdX ")}<strong>{tr("directement")}</strong>{tr(", avec ton adresse ")}<span className="mono">{tr("dydx1…")}</span>{tr(" ajoutée dans Wallets : trades, funding, dépôts et retraits sont déjà comptés (accueil, « Ton résultat » → « Détail par token »). Importer ce fichier en plus les compterait ")}<strong>{tr("deux fois")}</strong>.</p>
+          <div className="btn-row" style={{ justifyContent: "flex-end" }}>
+            <button className="btn btn-primary" onClick={() => setFile(null)}>{tr("Choisir un autre fichier")}</button>
+          </div>
+        </section>
+      ) : file && hlExport ? (
+        <section className="panel">
+          <h2 className="panel-title">{tr("Export Hyperliquid : rien à importer ")}<small>{file.name}</small></h2>
+          <p style={{ marginTop: 0 }}>{tr("Orbit lit ton compte Hyperliquid directement, avec ton adresse 0x… ajoutée dans Wallets (réseau Hyperliquid) : résultats de trading, financement, dépôts et retraits sont déjà comptés (accueil, « Ton résultat » → « Futures et perpétuels »). Importer ce fichier en plus les compterait deux fois.")}</p>
           <div className="btn-row" style={{ justifyContent: "flex-end" }}>
             <button className="btn btn-primary" onClick={() => setFile(null)}>{tr("Choisir un autre fichier")}</button>
           </div>
@@ -688,6 +713,12 @@ export function Import() {
 }
 
 /** Export CSV de l'interface dYdX, reconnu à ses en-têtes. */
+/** Historique de trading exporté de Hyperliquid (« time, coin, dir, px, sz, ntl, fee, closedPnl »). */
+function detectHyperliquidExport(header: unknown[]): boolean {
+  const h = header.map((x) => String(x ?? "").replace(/^\uFEFF/, "").trim().toLowerCase());
+  return h.includes("closedpnl") && h.includes("dir") && h.includes("coin");
+}
+
 function detectDydxExport(header: unknown[]): string | null {
   const h = header.map((x) => String(x ?? "").replace(/^\uFEFF/, "").trim().toLowerCase()).join("|");
   if (h === "time|market|side|amount|price|total|fee|type|liquidity") return "trades";

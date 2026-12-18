@@ -21,6 +21,11 @@ export interface TransferMatch {
 
 const OUT_TYPES = new Set(["TRANSFER_OUT", "WITHDRAWAL"]);
 const IN_TYPES = new Set(["TRANSFER_IN", "DEPOSIT"]);
+/**
+ * Résultat de trading de produits dérivés (futures, perpétuels : gain reçu, perte payée) : ce n'est
+ * PAS un transfert. Jamais rapproché d'un envoi (un gain de 100 USDT n'est pas l'envoi de 100 USDT).
+ */
+const isTradingResult = (t: { source: string }) => t.source === "dydx:pnl" || t.source.startsWith("perp:");
 const H = 3600_000;
 /**
  * Tolérance d'horloge : une réception on-chain peut apparaître jusqu'à 3 h AVANT la sortie
@@ -33,7 +38,7 @@ export function matchTransfers(txs: readonly Transaction[], opts: { windowHours?
   const window = (opts.windowHours ?? 72) * H;
   const maxRatio = Dec.from(opts.maxFeeRatio ?? "0.03");
   const outs = txs.filter((t) => OUT_TYPES.has(t.type)).sort((a, b) => (a.timestamp < b.timestamp ? -1 : 1));
-  const ins = txs.filter((t) => IN_TYPES.has(t.type) && !t.externalId?.startsWith("snapshot:"));
+  const ins = txs.filter((t) => IN_TYPES.has(t.type) && !isTradingResult(t) && !t.externalId?.startsWith("snapshot:"));
   const used = new Set<string>();
   const matches: TransferMatch[] = [];
   for (const o of outs) {
@@ -92,7 +97,7 @@ export interface CrossSwapMatch {
 export function matchCrossChainSwaps(txs: readonly Transaction[], windowHours = 2, arrivals: ReadonlyMap<string, string> = new Map()): CrossSwapMatch[] {
   const outs = txs.filter((t) => t.type === "TRANSFER_OUT" && t.notes?.includes("[swap-ibc]")).sort((a, b) => (a.timestamp < b.timestamp ? -1 : 1));
   // Toute réception externe peut être l'arrivée d'un swap (même déjà classée automatiquement)
-  const ins = txs.filter((t) => t.type === "TRANSFER_IN" && !t.source.startsWith("adjust") && !t.source.startsWith("import:"));
+  const ins = txs.filter((t) => t.type === "TRANSFER_IN" && !isTradingResult(t) && !t.source.startsWith("adjust") && !t.source.startsWith("import:"));
   const used = new Set<string>();
   const res: CrossSwapMatch[] = [];
   // 1) lien EXACT par le paquet IBC : la transaction qui accuse réception de l'envoi livre le token
@@ -160,7 +165,7 @@ export function coveredReceptions(txs: readonly Transaction[], windowHours = 72)
   ];
   const used = new Set<string>();
   const out: Transaction[] = [];
-  for (const i of txs.filter((t) => t.type === "TRANSFER_IN")) {
+  for (const i of txs.filter((t) => t.type === "TRANSFER_IN" && !isTradingResult(t))) {
     const t = Date.parse(i.timestamp);
     const m = internals.find(
       (x) =>
@@ -187,7 +192,7 @@ export function coveredReceptions(txs: readonly Transaction[], windowHours = 72)
  */
 export function relinkParked(txs: readonly Transaction[], windowHours = 72): TransferMatch[] {
   const parked = txs.filter((t) => t.type === "INTERNAL_TRANSFER" && !t.counterWalletId && t.walletId).sort((a, b) => (a.timestamp < b.timestamp ? -1 : 1));
-  const ins = txs.filter((t) => t.type === "TRANSFER_IN");
+  const ins = txs.filter((t) => t.type === "TRANSFER_IN" && !isTradingResult(t));
   const used = new Set<string>();
   const out: TransferMatch[] = [];
   for (const p of parked) {
@@ -242,7 +247,7 @@ function readIntentLocal(notes: string | null | undefined) {
  */
 export function matchPurchaseDeliveries(txs: readonly Transaction[]): { buy: Transaction; delivery: Transaction }[] {
   const buys = txs.filter((t) => t.type === "BUY" && t.walletId && !t.txHash && (t.source === "manual" || t.source.startsWith("import:")) && !t.source.startsWith("import:binance"));
-  const ins = txs.filter((t) => t.type === "TRANSFER_IN" && t.source.startsWith("sync:"));
+  const ins = txs.filter((t) => t.type === "TRANSFER_IN" && !isTradingResult(t) && t.source.startsWith("sync:"));
   const used = new Set<string>();
   const out: { buy: Transaction; delivery: Transaction }[] = [];
   for (const b of buys) {
@@ -267,7 +272,7 @@ export function matchValueSwaps(txs: readonly Transaction[]): { out: Transaction
   const val = (t: Transaction) => (t.fiatValue ? Dec.from(t.fiatValue) : null);
   // dès 5 € ; sous 50 €, la réception doit suivre l'envoi de 10 minutes au plus (moins de coïncidences)
   const outs = txs.filter((t) => t.type === "TRANSFER_OUT" && val(t)?.gte(5));
-  const ins = txs.filter((t) => t.type === "TRANSFER_IN" && val(t)?.gte(5) && !t.source.startsWith("adjust"));
+  const ins = txs.filter((t) => t.type === "TRANSFER_IN" && !isTradingResult(t) && val(t)?.gte(5) && !t.source.startsWith("adjust"));
   const used = new Set<string>();
   const res: { out: Transaction; in: Transaction }[] = [];
   for (const o of outs.sort((a, b) => (a.timestamp < b.timestamp ? -1 : 1))) {
@@ -291,7 +296,7 @@ export function matchValueSwaps(txs: readonly Transaction[]): { out: Transaction
 export function refineEstimatedSwaps(txs: readonly Transaction[], windowHours = 2): { swap: Transaction; in: Transaction }[] {
   // swaps estimés (minimum garanti) ou exacts (paquet IBC lu) dont le token part vers une autre adresse
   const est = txs.filter((t) => t.type === "SWAP" && /\[swap-ibc:(estimé|exact)\]/.test(t.notes ?? ""));
-  const ins = txs.filter((t) => t.type === "TRANSFER_IN" && !t.source.startsWith("adjust") && !t.source.startsWith("import:"));
+  const ins = txs.filter((t) => t.type === "TRANSFER_IN" && !isTradingResult(t) && !t.source.startsWith("adjust") && !t.source.startsWith("import:"));
   const used = new Set<string>();
   const out: { swap: Transaction; in: Transaction }[] = [];
   for (const s of est) {

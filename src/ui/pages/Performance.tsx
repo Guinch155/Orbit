@@ -310,9 +310,9 @@ export function ResultBreakdown() {
       },
     },
     {
-      id: "perps", label: tr("Trading de contrats perpétuels"), v: perpTotal, show: !perpTotal.isZero(),
-      hint: tr("Positions, frais et financement : gain ou perte réellement encaissé."),
-      body: () => kv((perp.data?.byPlatform ?? []).map((p) => [`${p.platform} · ${p.usdc.isNeg() ? "−" : "+"}${qty(p.usdc.abs())} USDC`, p.eur] as [string, Dec]), tr("Positions, frais et financement, tels que calculés par chaque plateforme (en USDC), convertis au cours de l'USDC du jour de chaque résultat. Produits dérivés : déclarés à part, pas dans l'annexe 2086.")),
+      id: "perps", label: tr("Futures et perpétuels"), v: perpTotal, show: !perpTotal.isZero() || (perp.data?.byPlatform.length ?? 0) > 0,
+      hint: tr("Trading à levier (futures, perpétuels) : gains et pertes à la clôture, frais et financement, réellement encaissés ou payés."),
+      body: () => kv((perp.data?.byPlatform ?? []).map((p) => [`${p.platform} · ${p.usdc.isNeg() ? "−" : "+"}${qty(p.usdc.abs())} ${sym(p.asset)}${p.unpriced ? tr(" (sans cours : non converti)") : ""}`, p.eur] as [string, Dec]), tr("Une position à levier ne fait ni acheter ni vendre de cryptos : seul son résultat (positions fermées, frais, financement, liquidation), calculé par la plateforme dans la monnaie du contrat, arrive sur ton compte ou en part. Converti au cours du jour de chaque résultat. Rangé à part du prix de revient de tes cryptos ; impôts : pas dans l'annexe 2086.")),
     },
   ];
   return (

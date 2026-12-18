@@ -2,6 +2,7 @@ import { Dec } from "../../core/decimal/decimal";
 import { isFiat, type FiatCurrency, type Transaction, type TxType } from "../../domain/types";
 import type { Cell } from "./importer";
 import { detectUsDates, parseDate } from "./importer";
+import { tradingResults, type TradingSummary } from "./derivatives";
 
 /**
  * IMPORT DU RELEVÉ BINANCE (« Historique des transactions » / Transaction History)
@@ -26,6 +27,8 @@ const IGNORE = /loan|repay|borrow|transfer between|inter-wallet|transfer_(in|out
 const FEE = /fee|margin interest|interest.*(margin|loan)/i;
 
 /** Achat par carte : le débit en euros et le crédit en crypto peuvent avoir quelques secondes d'écart. */
+/** Comptes de produits dérivés du relevé (« USDT-Futures », « USDⓈ-M Futures », « Coin-M Futures », « Options »…) */
+const DERIV_ACCOUNT = /futures|options|delivery/i;
 const CARD = /buy crypto with fiat|credit card|card purchase/i;
 const CARD_WINDOW_MS = 10 * 60_000;
 /** Opérations dont les deux jambes peuvent être écrites à des instants différents. */
@@ -66,6 +69,8 @@ export interface BinanceImport {
     byLabel: { label: string; total: string; count: number; first: string; last: string }[];
   };
   unknownOperations: string[];
+  /** comptes Futures / Options : résultats de trading rangés à part (source « perp:Binance ») */
+  derivatives: { byCoin: TradingSummary[]; days: number };
 }
 
 /** Repère un relevé Binance à partir de son en-tête. */
@@ -102,6 +107,12 @@ export function parseBinance(
     if (!time || !change || change.isZero()) return;
     rows.push({ time, account: String(r[cA] ?? ""), operation: String(r[cO] ?? ""), coin: String(r[cC] ?? ""), change, remark: cR >= 0 ? String(r[cR] ?? "") : "", line: i + 2 });
   });
+
+  // Comptes Futures / Options : résultats de trading (P&L réalisé, financement, commissions,
+  // liquidation), jamais des achats ou ventes de cryptos. Les passages Spot ↔ Futures restent internes.
+  const derivRows = rows.filter((r) => DERIV_ACCOUNT.test(r.account) && !IGNORE.test(r.operation) && !/transfer/i.test(r.operation));
+  for (const r of derivRows) rows.splice(rows.indexOf(r), 1);
+  const derivatives = tradingResults(derivRows.map((r) => ({ time: r.time, coin: binanceAsset(r.coin).toUpperCase(), amount: r.change })), { walletId: opts.walletId, currency: opts.currency, batchId: opts.batchId ?? "binance", platform: "Binance" });
 
   // Conversions et achats par carte : la jambe payée et la jambe reçue sont
   // souvent écrites à 1 seconde d'écart (Convert) ou quelques minutes (carte).
@@ -266,7 +277,8 @@ export function parseBinance(
     }
   }
   fiat.byLabel = [...labels].map(([label, e]) => ({ label, total: e.total.toString(), count: e.count, first: e.first, last: e.last })).sort((a, b) => (a.first < b.first ? -1 : 1));
-  return { transactions: out, stats, fiat, unknownOperations: [...unknown] };
+  out.push(...derivatives.transactions);
+  return { transactions: out, stats, fiat, unknownOperations: [...unknown], derivatives: { byCoin: derivatives.byCoin, days: derivatives.days } };
 }
 
 /**

@@ -40,6 +40,7 @@ import { parseBinance, normalizeBinanceStatement, binanceAsset, type BinanceImpo
 import { parseBinanceTransfers, partialToTx, alreadyKnown } from "./import/binance-partial";
 import { parseSwissborg, parseLedgerLive, parseChainExport, parseTaxSoftwareCsv } from "./import/exchanges";
 import { parseKraken } from "./import/kraken";
+import { parseDerivatives, USD_STABLES } from "./import/derivatives";
 import { checkImport } from "./import-check";
 import { parseCsv } from "./import/importer";
 import { simplifyTokenName, CHAIN_REGISTRY, registryLogo, type RegistryAsset } from "./tokens";
@@ -2632,11 +2633,12 @@ export class PortfolioApp {
         : tx.source === "manual" ? "manual"
         : "import";
       const detail = origin === "linked" ? `${names.get(other ?? "") ?? "un de tes wallets"}` : (tx.notes ?? "").replace(/\s*\[[^\]]*\]/g, "").slice(0, 140);
-      return { id: tx.id, timestamp: tx.timestamp, type: tx.type, delta, total, origin, detail, duplicate: false };
+      // résultat de futures / perpétuels : nommé comme tel (ni vente, ni transfert)
+      return { id: tx.id, timestamp: tx.timestamp, type: isPerpPnl(tx) ? (tx.type === "SELL" ? "PERP_LOSS" : "PERP_GAIN") : tx.type, delta, total, origin, detail, duplicate: false };
     });
     // doublons probables : deux entrées de même quantité (±0,5 %) à moins de 4 jours, d'origines différentes
     for (const a of rows) for (const b of rows) {
-      if (a === b || !a.delta.isPos() || !b.delta.isPos() || a.origin === b.origin) continue;
+      if (a === b || !a.delta.isPos() || !b.delta.isPos() || a.origin === b.origin || a.type.startsWith("PERP_") || b.type.startsWith("PERP_")) continue;
       if (Math.abs(Date.parse(a.timestamp) - Date.parse(b.timestamp)) > 4 * 86400000) continue;
       if (a.delta.sub(b.delta).abs().lte(Dec.max(a.delta, b.delta).mul("0.005"))) { a.duplicate = true; b.duplicate = true; }
     }
@@ -4373,6 +4375,31 @@ export class PortfolioApp {
   }
 
   /**
+   * Export de futures / perpétuels d'un exchange (Binance, Bybit, OKX, Bitget…) : un résultat par jour et par
+   * monnaie de règlement, rangé comme le trading dYdX / Hyperliquid (source « perp:<plateforme> »). Attribué au
+   * compte d'exchange de la plateforme (créé s'il n'existe pas).
+   */
+  async importDerivatives(fileName: string, grid: Cell[][]) {
+    const s = await this.settings();
+    const batchId = newId("fut");
+    const probe = parseDerivatives(grid, { walletId: "", currency: s.currency as FiatCurrency, batchId, fileName });
+    if (!probe) throw new Error("Ce fichier n'est pas un export de futures / perpétuels reconnu.");
+    const name = probe.platform === "Futures" ? "Futures" : probe.platform;
+    const found = (await this.repos.wallets.all()).find((x) => !x.address && x.name.toLowerCase().startsWith(name.toLowerCase()));
+    let walletId = found?.id;
+    if (!walletId) {
+      walletId = (await this.addWallet({ name, network: "manual", address: "" })).id;
+      await this.repos.settings.set(`exchange_active:${walletId}`, "1");
+    }
+    const p = parseDerivatives(grid, { walletId, currency: s.currency as FiatCurrency, batchId, fileName })!;
+    await this.repos.imports.create(batchId, fileName, p.transactions.length, { derivatives: true, platform: p.platform });
+    for (const a of new Set(p.transactions.map((t) => t.asset))) await this.repos.assets.ensure(a);
+    const inserted = (await this.repos.transactions.insertMany(p.transactions)) + (await this.repos.transactions.reviveUndone(p.transactions, batchId));
+    this.changed();
+    return { inserted, platform: p.platform, account: name, byCoin: p.byCoin, days: p.days, rows: p.rows, skipped: p.skipped, batchId };
+  }
+
+  /**
    * Export Ledger Live : historique des comptes qu'Orbit ne lit pas lui-même
    * (Ethereum, Bitcoin). Les comptes Cosmos, déjà synchronisés, sont ignorés.
    */
@@ -5183,8 +5210,11 @@ export class PortfolioApp {
       derivatives: (() => {
         const d = txs.filter((t) => inYear(t) && isPerpPnl(t));
         const signed = (t: Transaction) => (t.type === "SELL" ? Dec.from(t.quantity).neg() : Dec.from(t.quantity));
-        const byPlatform = [...new Set(d.map(perpPlatform))].map((p) => ({ platform: p, net: Dec.sum(d.filter((t) => perpPlatform(t) === p).map(signed)) }));
-        return { events: d.length, net: Dec.sum(d.map(signed)), byPlatform };
+        // par plateforme et monnaie ; le total « en dollars » n'additionne que les stablecoins (jamais des BTC avec des USDT)
+        const keys = [...new Set(d.map((t) => `${perpPlatform(t)}|${t.asset}`))];
+        const byPlatform = keys.map((k) => { const [platform, asset] = k.split("|") as [string, string]; return { platform, asset: asset.toUpperCase(), net: Dec.sum(d.filter((t) => perpPlatform(t) === platform && t.asset === asset).map(signed)) }; });
+        const usd = d.filter((t) => USD_STABLES.has(t.asset.toUpperCase()));
+        return { events: new Set(d.map((t) => t.timestamp.slice(0, 10))).size, net: Dec.sum(usd.map(signed)), byPlatform };
       })(),
       exchanges,
       selfCustody,
@@ -6090,22 +6120,27 @@ export class PortfolioApp {
   perpSummary() {
     return this.memo(`perpSummary`, () => this.perpSummaryImpl());
   }
-  private async perpSummaryImpl(): Promise<{ byPlatform: { platform: string; usdc: Dec; eur: Dec }[]; usdc: Dec; eur: Dec }> {
+  private async perpSummaryImpl(): Promise<{ byPlatform: { platform: string; asset: string; usdc: Dec; eur: Dec; unpriced: boolean }[]; usdc: Dec; eur: Dec }> {
     const s = await this.settings();
     const perps = (await this.activeTransactions()).filter(isPerpPnl);
-    const nowPrice = (await this.dashboard()).prices.get("usdc")?.price ?? null;
-    const by = new Map<string, { usdc: Dec; eur: Dec }>();
+    const d = await this.dashboard();
+    // par plateforme ET monnaie de règlement (USDC chez dYdX, USDT chez Binance, BTC pour un contrat inverse)
+    const by = new Map<string, { platform: string; asset: string; usdc: Dec; eur: Dec; unpriced: boolean }>();
     for (const t of perps) {
       const q = t.type === "SELL" ? Dec.from(t.quantity).neg() : Dec.from(t.quantity);
       const hist = await this.repos.prices.nearest(t.asset, s.currency, t.timestamp, 5 * 86400000).catch(orRecord("app.ts:3194", null));
-      const rate = hist ? Dec.from(hist.price) : nowPrice ?? Dec.ONE;
-      const e = by.get(perpPlatform(t)) ?? { usdc: Dec.ZERO, eur: Dec.ZERO };
+      const now = d.prices.get(t.asset)?.price ?? null;
+      // cours du jour du résultat ; à défaut, celui d'aujourd'hui ; jamais un cours inventé (signalé « sans cours »)
+      const rate = hist ? Dec.from(hist.price) : now;
+      const k = `${perpPlatform(t)}|${t.asset}`;
+      const e = by.get(k) ?? { platform: perpPlatform(t), asset: t.asset, usdc: Dec.ZERO, eur: Dec.ZERO, unpriced: false };
       e.usdc = e.usdc.add(q);
-      e.eur = e.eur.add(q.mul(rate));
-      by.set(perpPlatform(t), e);
+      if (rate) e.eur = e.eur.add(q.mul(rate)); else e.unpriced = true;
+      by.set(k, e);
     }
-    const byPlatform = [...by].map(([platform, v]) => ({ platform, ...v })).sort((a, b) => a.eur.cmp(b.eur));
-    return { byPlatform, usdc: Dec.sum(byPlatform.map((x) => x.usdc)), eur: Dec.sum(byPlatform.map((x) => x.eur)) };
+    const byPlatform = [...by.values()].sort((a, b) => a.eur.cmp(b.eur));
+    const stable = byPlatform.filter((x) => USD_STABLES.has(x.asset.toUpperCase()));
+    return { byPlatform, usdc: Dec.sum(stable.map((x) => x.usdc)), eur: Dec.sum(byPlatform.map((x) => x.eur)) };
   }
 
   /**

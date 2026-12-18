@@ -49,3 +49,10 @@ Référence : jeu déterministe `tests/fixtures/reference.ts`, calcul à la main
 - Après (`stakingTokensByMonth`) : par mois et par token, versés dans le mois + à réclamer en fin de mois − à réclamer en début de mois (relevé à ±36 h, sinon 0). Aucune répartition.
 - Exemples inventés (tests/earned-thismonth.test.ts) : 40 à réclamer le 1er, claim de 45 le 3, 12 à réclamer le 16 → 17 ; sans relevé : 45 + 12 = 57 (≈).
 - Valeur, résultat, PRU, fiscalité : inchangés.
+
+## V1.33.0 — Gains de trading de dérivés (futures, perpétuels : dYdX, Hyperliquid, exchanges importés)
+- Avant : un gain du jour entrait à 0 € (`costBasisOverride: "0"`). Les tokens gagnés apparaissaient donc DEUX fois dans la décomposition du résultat : en plus-value latente des « Tokens détenus » et dans « Trading », une ligne « Ventes et frais » négative compensant l'écart.
+- Après (ledger, `isTradingResult`) : un gain de trading entre à son cours du jour (valeur remplie par la valorisation) et compte comme résultat réalisé ; aucun capital versé ajouté. Les pertes ne changent pas (tokens partis pour 0 €).
+- Exemple inventé (tests/derivatives.test.ts) : 1 000 USDT achetés 900 €, +100 USDT de gain futures puis −30 USDT de perte, USDT à 0,90 € → résultat 63 € (inchangé). Décomposition avant : Tokens détenus +87,55 · Trading +63,00 · Ventes et frais −87,55 ; après : 0,00 · +63,00 · 0,00. Prix de revient des USDT : 875,45 € → 963,00 €.
+- Valeur, résultat total, capital versé et fiscalité (annexe 2086, méthode du portefeuille global) : inchangés. Snapshot de référence identique (aucun dérivé dedans).
+- Futures importés (relevé Binance : comptes Futures / Options ; exports de résultats Bybit, Binance, OKX, Bitget…) : un résultat par jour et par monnaie de règlement, somme exacte du fichier ; jamais rapprochés d'un transfert ; total fiscal « en dollars » limité aux stablecoins (un contrat inverse réglé en BTC est montré à part).

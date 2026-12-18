@@ -1984,3 +1984,8 @@ body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #ma
 @media (max-width: 520px) { .contrib-sum { grid-template-columns: 1fr; } }
 
 .import-adapted { color: var(--pos, #2e9e6a); font-weight: 500; }
+
+/* Futures et perpétuels : encart court, explication au toucher */
+.deriv-note { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2, rgba(127,127,127,.08)); font-size: 13.5px; line-height: 1.45; }
+.deriv-explain { margin: 8px 0 0; padding-left: 18px; color: var(--muted, inherit); font-size: 13px; }
+.deriv-explain li { margin: 3px 0; }

@@ -85,6 +85,9 @@ const emptyBucket = (): IncomeBucket => ({
   unpricedCount: 0,
 });
 
+/** Résultat de trading de produits dérivés (dYdX, Hyperliquid, futures importés : source « perp:… »). */
+const isTradingResult = (t: Transaction) => t.source === "dydx:pnl" || (t.source ?? "").startsWith("perp:");
+
 const TYPE_ORDER: Record<TxType, number> = {
   BUY: 0,
   DEPOSIT: 0,
@@ -502,6 +505,20 @@ export class PortfolioLedger {
 
       case "TRANSFER_IN":
       case "DEPOSIT": {
+        if (isTradingResult(tx)) {
+          // Gain de trading de dérivés (futures, perpétuels) : les tokens reçus valent leur cours du jour,
+          // et ce gain est un résultat RÉALISÉ (pas du capital versé). Compté une seule fois : avec un coût
+          // de 0 €, il apparaissait aussi comme plus-value latente des tokens détenus (double compte).
+          const value = this.mainValue(tx, qty);
+          if (!value) this.warn("MISSING_PRICE", tx, "Gain de trading sans cours du jour : compté à 0 € en attendant son cours.");
+          const v = value ?? Dec.ZERO;
+          this.acquire(s, qty, v, tx.walletId, tx.timestamp);
+          s.realizedPnl = s.realizedPnl.add(v);
+          effect.realizedPnl = v;
+          effect.costBasisDelta = effect.costBasisDelta.add(v);
+          this.feeAsExpense(tx, effect);
+          break;
+        }
         let basis = Dec.tryFrom(tx.costBasisOverride) ?? this.mainValue(tx, qty);
         if (!basis) {
           this.warn(

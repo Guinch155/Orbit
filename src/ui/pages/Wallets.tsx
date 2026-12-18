@@ -860,7 +860,7 @@ function GapExplainer({ walletId, asset, symbol, declared }: { walletId: string;
             {m.data.rows.map((r) => (
               <tr key={r.id} className={r.duplicate ? "gap-dup" : undefined}>
                 <td data-label={tr("Date")}>{date(r.timestamp)}</td>
-                <td data-label={tr("Mouvement")}>{TYPE_LABELS[r.type as keyof typeof TYPE_LABELS] ?? r.type}{r.detail ? <span className="faint"> · {r.origin === "linked" ? tr("wallet {0}", r.detail) : r.detail}</span> : null}{r.duplicate && <span className="badge-warn"> {tr("doublon possible")}</span>}</td>
+                <td data-label={tr("Mouvement")}>{r.type === "PERP_LOSS" ? tr("Perte de trading (futures)") : r.type === "PERP_GAIN" ? tr("Gain de trading (futures)") : TYPE_LABELS[r.type as keyof typeof TYPE_LABELS] ?? r.type}{r.detail ? <span className="faint"> · {r.origin === "linked" ? tr("wallet {0}", r.detail) : r.detail}</span> : null}{r.duplicate && <span className="badge-warn"> {tr("doublon possible")}</span>}</td>
                 <td data-label={tr("Origine")}>{ORIGIN[r.origin]}</td>
                 <td data-label={tr("Quantité")} className={"right " + (r.delta.isNeg() ? "loss" : "gain")}>{r.delta.isNeg() ? "−" : "+"}{qty(r.delta.abs())}</td>
                 <td data-label={tr("Total")} className="right">{qty(r.total)}</td>

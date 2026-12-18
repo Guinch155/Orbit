@@ -82,7 +82,8 @@ export function checkImport(all: Transaction[], opts: { batchId: string; now: nu
     const dups: Transaction[] = [];
     for (const t of batch) {
       const k = kind(t);
-      if (!k || t.type === "STAKING_REWARD" || /^(eur|usd|chf|gbp)$/i.test(t.asset)) continue;
+      // résultats de futures / perpétuels : jamais le double d'un achat ou d'un dépôt
+      if (!k || t.type === "STAKING_REWARD" || (t.source ?? "").startsWith("perp:") || /^(eur|usd|chf|gbp)$/i.test(t.asset)) continue;
       const q = Dec.tryFrom(t.quantity); if (!q || q.isZero()) continue;
       const at = Date.parse(t.timestamp);
       if (others.some((o) => o.asset === t.asset && kind(o) === k && Math.abs(Date.parse(o.timestamp) - at) <= 36 * 3600_000

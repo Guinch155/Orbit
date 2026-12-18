@@ -176,7 +176,7 @@ function ResultSplit({ gain }: { gain: Dec }) {
   const rest = gain.sub(x.data.current).sub(x.data.perps);
   const parts = [
     { label: tr("Tokens détenus"), v: x.data.current, hint: tr("Valeur d'aujourd'hui − prix de revient des tokens que tu détiens") },
-    ...(x.data.perps.isZero() ? [] : [{ label: "Trading", v: x.data.perps, hint: tr("Contrats perpétuels (dYdX, Hyperliquid…)") }]),
+    ...(x.data.perps.isZero() ? [] : [{ label: tr("Futures et perpétuels"), v: x.data.perps, hint: tr("Trading à levier (Binance, Bybit, dYdX, Hyperliquid…) : résultat des positions fermées, frais et financement. Rangé à part de tes cryptos.") }]),
     ...(rest.isZero() ? [] : [{ label: tr("Ventes et frais"), v: rest, hint: tr("Gains ou pertes réalisés en vendant, et frais payés") }]),
   ];
   return (

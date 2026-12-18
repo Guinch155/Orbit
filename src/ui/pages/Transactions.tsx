@@ -1,4 +1,4 @@
-import { destinationOf, sourceOf } from "../../services/app";
+import { destinationOf, isPerpPnl, sourceOf } from "../../services/app";
 import { useEffect, useState, type ReactNode } from "react";
 import { Dec } from "../../core/decimal/decimal";
 import { type Transaction, type TxType } from "../../domain/types";
@@ -128,6 +128,8 @@ export function Transactions({ reviewOnly }: { reviewOnly?: boolean }) {
     if (t.type === "INTERNAL_TRANSFER" && isAll) return t.counterWalletId ? tr("Entre tes wallets") : tr("Vers un autre wallet");
     if (t.type === "INTERNAL_TRANSFER") return t.counterWalletId === current && t.walletId !== current ? tr("Reçu de {0}", wname(t.walletId)) : `Vers ${t.counterWalletId ? wname(t.counterWalletId) : tr("un autre wallet")}`;
     if (t.type === "TRANSFER_IN" && (t.notes ?? "").includes("[swap-arrival]")) return tr("Arrivée d'un swap");
+    // résultat de trading de futures / perpétuels : ni un achat, ni une vente, ni un transfert
+    if (isPerpPnl(t)) return t.type === "SELL" ? tr("Perte de trading (futures)") : tr("Gain de trading (futures)");
     return TYPE_LABELS[t.type] ?? t.type;
   };
   const ago = (iso: string) => {

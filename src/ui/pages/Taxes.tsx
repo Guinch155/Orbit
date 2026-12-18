@@ -114,7 +114,7 @@ export function Taxes() {
   if (d.derivatives.events) {
     todos.push({
       id: "derivatives",
-      title: tr("Trading de contrats perpétuels en {0} : {1} d'environ {2} USDC{3}", year, d.derivatives.net.isNeg() ? tr("perte") : tr("gain"), qty(d.derivatives.net.abs()), d.derivatives.byPlatform.length > 1 || d.derivatives.byPlatform[0]?.platform ? ` (${d.derivatives.byPlatform.map((p) => `${p.platform} ${p.net.isNeg() ? "−" : "+"}${qty(p.net.abs())}`).join(" · ")})` : ""),
+      title: tr("Futures et perpétuels en {0} : {1}", year, d.derivatives.byPlatform.map((p) => `${p.platform} ${p.net.isNeg() ? "−" : "+"}${qty(p.net.abs())} ${p.asset}`).join(" · ")),
       why: tr("Positions, frais et financement compris. Ces produits dérivés ne relèvent pas des ventes de cryptos (annexe 2086) : ils ne sont pas inclus ci-dessus. Leur régime fiscal est différent et dépend de ta situation (activité occasionnelle ou habituelle) : vérifie-le avec un professionnel ou sur impots.gouv.fr avant de les déclarer."),
       when: "declaration",
       actions: [{ label: tr("Page officielle (impots.gouv) ↗"), run: () => openExternal(LINKS.faq) }],

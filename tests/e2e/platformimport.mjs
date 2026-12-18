@@ -17,7 +17,7 @@ const csv = [
   "aa04,2025-03-01 08:00:00 UTC,Deposit,EUR,500,EUR,€1.00,€500.00,€500.00,€0.00,Deposit from bank",
 ].join("\n");
 writeFileSync("/tmp/coinbase-exemple.csv", csv);
-await page.goto(url + "#/import"); await page.waitForTimeout(1200);
+await page.waitForTimeout(800); await page.goto(url + "#/import"); await page.waitForTimeout(1200);
 await page.locator("input[type=file]").first().setInputFiles("/tmp/coinbase-exemple.csv");
 await page.waitForTimeout(1500);
 const msg = await page.locator(".import-adapted").textContent().catch(() => null);
