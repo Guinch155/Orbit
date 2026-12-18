@@ -1227,7 +1227,7 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
 .period-chip.on { background: rgba(255,255,255,.12); color: var(--text); }
 
 /* mode discret */
-.privacy-toggle, .notepad-side { display: inline-flex; align-items: center; gap: 6px; justify-content: flex-start; }
+.privacy-toggle, .notepad-side, .lock-side { display: inline-flex; align-items: center; gap: 6px; justify-content: flex-start; }
 .privacy-toggle.on { color: var(--accent); }
 
 /* Dashboard · Rewards ce mois-ci : une ligne par token, toutes identiques ; défile dans la case si besoin */
@@ -1918,3 +1918,38 @@ html { -webkit-tap-highlight-color: transparent; }
 /* erreur dans la fenêtre du mot de passe de restauration */
 .restore-pw-err { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; font-size: 14px; color: var(--loss, #ff6b6b); background: color-mix(in srgb, var(--loss, #ff6b6b) 12%, transparent); border: 1px solid color-mix(in srgb, var(--loss, #ff6b6b) 40%, transparent); }
 .input.input-error { border-color: var(--loss, #ff6b6b); }
+
+/* ── Verrouillage (code à 4 chiffres) ── */
+.lock-screen { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; padding: 20px calc(20px + var(--sar, 0px)) calc(20px + var(--sab, 0px)) calc(20px + var(--sal, 0px)); background: var(--bg, #070b14); overflow-y: auto; }
+.lock-box { display: grid; justify-items: center; gap: 6px; width: min(340px, 100%); text-align: center; }
+.lock-title { margin: 10px 0 4px; font-size: 18px; font-weight: 600; }
+.lock-hint { font-size: 12px; margin: 6px 0 0; }
+.lock-forgot { margin-top: 4px; }
+.lock-forgot-box { font-size: 13px; display: grid; gap: 10px; margin-top: 6px; }
+.lock-forgot-box p { margin: 0; }
+.pinpad { display: grid; justify-items: center; gap: 10px; }
+.pin-dots { display: flex; gap: 14px; margin-top: 4px; }
+.pin-dots span { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--muted, #8b93a7); transition: background .12s, border-color .12s, transform .12s; }
+.pin-dots span.on { background: var(--accent, #7c5cff); border-color: var(--accent, #7c5cff); transform: scale(1.08); }
+.pin-error .pin-dots { animation: pin-shake .35s; }
+.pin-error .pin-dots span { border-color: var(--loss, #ff6b6b); }
+.pin-msg { margin: 0; min-height: 20px; font-size: 13px; color: var(--muted, #8b93a7); }
+.pin-error .pin-msg { color: var(--loss, #ff6b6b); }
+.pin-keys { display: grid; grid-template-columns: repeat(3, 64px); gap: 12px; }
+.pin-key { width: 64px; height: 64px; border-radius: 50%; border: 1px solid var(--line); background: var(--raised, rgba(255,255,255,.04)); color: inherit; font-size: 24px; font-weight: 500; cursor: pointer; font-variant-numeric: tabular-nums; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.pin-key:hover:not(:disabled) { border-color: var(--accent, #7c5cff); }
+.pin-key:active:not(:disabled) { background: color-mix(in srgb, var(--accent, #7c5cff) 25%, transparent); }
+.pin-key:disabled { opacity: .4; cursor: default; }
+.pin-back { font-size: 20px; border-color: transparent; background: none; }
+@keyframes pin-shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+@media (prefers-reduced-motion: reduce) { .pin-error .pin-dots { animation: none; } }
+.lock-setup { display: grid; justify-items: center; gap: 8px; padding: 8px 0; }
+.lock-suggest { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + var(--sab, 0px)); z-index: 350; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; padding: 10px 14px; border-radius: 12px; background: var(--raised); border: 1px solid var(--line); font-size: 13px; max-width: calc(100vw - 24px); }
+/* verrouillé : les notifications ordinaires restent cachées (seules les erreurs passent) ; la fenêtre de restauration passe au-dessus */
+.orbit-locked .toast:not(.error) { display: none; }
+.orbit-locked .restore-veil { z-index: 9500; }
+.orbit-locked .notepad, .orbit-locked .drop-veil { display: none !important; }
+
+/* nouvelle version d'Orbit (Réglages) */
+.update-status { margin-top: 8px; }
+.update-new { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 13px; }

@@ -11,6 +11,7 @@ import { createDemoApp } from "../services/demo";
 import { noteBuild } from "./backup-guard";
 import { tr, locale } from "./i18n";
 import { applyBootTheme } from "./theme";
+import { AppLock } from "./app-lock";
 // dernier thème connu (sombre, clair ou image perso) appliqué avant tout le reste
 applyBootTheme();
 
@@ -97,7 +98,7 @@ async function boot() {
     if (!demo) void import("./keepalive").then((m) => m.watchSyncInBackground(app)).catch((e) => recordError("main.tsx : synchro en arrière-plan", e));
   }
   createRoot(document.getElementById("root")!).render(
-    <AppProvider app={app} demo={demo}>{(toasts, closeToast) => <App toasts={toasts} closeToast={closeToast} />}</AppProvider>,
+    <AppProvider app={app} demo={demo}>{(toasts, closeToast) => <><App toasts={toasts} closeToast={closeToast} /><AppLock /></>}</AppProvider>,
   );
   // application Windows : sauvegarde automatique (fermeture, une fois par jour) si elle est réglée
   startMobileTables();

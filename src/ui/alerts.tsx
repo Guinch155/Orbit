@@ -6,6 +6,9 @@ import { Dec } from "../core/decimal/decimal";
 import { qty } from "./format";
 import { useApp, useData } from "./context";
 import { tr, locale } from "./i18n";
+import { UPDATE_EVENT, availableUpdate } from "./update-check";
+import { updateText } from "./update-ui";
+import { openExternal } from "./open-external";
 
 /**
  * ALERTES — un seul endroit les calcule, chaque page n'affiche que les siennes.
@@ -183,6 +186,9 @@ export function useAlerts() {
         pages: ["dashboard"], link: { label: "Voir", to: "wallets" } });
     }
     });
+    // nouvelle version d'Orbit (vérifiée une fois par jour, réglable dans Réglages)
+    const up = s.update_check !== "0" ? availableUpdate() : null;
+    if (up) out.push({ id: `update:${up.latest}`, level: "info", pages: ["dashboard"], text: updateText(up), action: { label: tr("Télécharger"), run: async () => { await openExternal(up.url); return tr("Page de téléchargement ouverte"); } } });
     void navigate;
     // une notification fermée ne revient pas ; elle ne réapparaît que si quelque chose de NOUVEAU
     // apparaît (un token de plus dans la liste, un nombre plus grand) — voir dismissedEnough()
@@ -234,6 +240,7 @@ export function NotificationBell() {
   const { app, navigate } = useApp();
   const alerts = useAlerts();
   const [open, setOpen] = useState(false);
+  useEffect(() => { const on = () => alerts.reload(); window.addEventListener(UPDATE_EVENT, on); return () => window.removeEventListener(UPDATE_EVENT, on); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // clic ailleurs ou Échap : le panneau se ferme
   useEffect(() => {
     if (!open) return;

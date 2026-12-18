@@ -1,5 +1,10 @@
 # Changelog
 
+## V1.30.0 — Verrouillage par code, alerte de nouvelle version (18/12/2026)
+- **Verrouillage** (Réglages → Verrouillage) : un code à 4 chiffres, tapé sur un pavé numérique (ou au clavier), cache Orbit à l'ouverture et après un temps sans utilisation au choix (1, 5, 15, 30 min, 1 h ou jamais), ou tout de suite avec « Verrouiller » (barre latérale, menu du téléphone, Alt+L). Une synchro ou une sauvegarde en cours continue derrière l'écran verrouillé.
+- Le code reste sur l'appareil : seule une empreinte (PBKDF2, sel aléatoire) est gardée, jamais dans les sauvegardes. Après 5 erreurs, attente de 30 s, puis de plus en plus longue. Code oublié : restaurer une sauvegarde le retire. Après la restauration d'une sauvegarde venant d'un appareil protégé, Orbit propose d'en créer un.
+- **Nouvelle version d'Orbit** : une vérification par jour auprès de GitHub (rien n'est envoyé). Quand une version plus récente sort, une notification dans la cloche indique le fichier à prendre pour l'appareil, avec « Télécharger » ; état et « Vérifier maintenant » dans Réglages → Tes données. Désactivable.
+
 ## V1.29.1 — Glisser un relevé, guide plus clair, mot de passe visible (18/12/2026)
 - **Glisser-déposer un relevé** : un fichier de plateforme (.csv, .xlsx, .ods, .pdf) glissé sur Orbit part directement dans l'import (depuis n'importe quelle page) au lieu du message « ce n'est pas une sauvegarde ».
 - **Guide** : un clic sur « Étape suivante » réagit tout de suite (« Un instant… », « Ouverture de l'étape N… », barre de chargement en haut) pendant que la page suivante charge ses données.

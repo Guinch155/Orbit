@@ -16,6 +16,8 @@ import { isPrivate, setPrivate, relative } from "../format";
 import { tr, locale, applyLang } from "../i18n";
 import { applyTheme, dimOf, imageToDataUrl, tfOf, type ThemeSettings } from "../theme";
 import { WallEditor } from "../wall-editor";
+import { LockSettings } from "../app-lock";
+import { UpdateStatus } from "../update-ui";
 
 function download(name: string, content: string, type: string) {
   void saveFile(new Blob([content], { type }), name);
@@ -110,6 +112,8 @@ export function Settings() {
         </div>
       </section>
 
+      <LockSettings />
+
       <section className="panel data-panel" style={{ marginTop: 16 }}>
         <h2 className="panel-title">{tr("Tes données ")}<small><HowLink to="donnees" /></small></h2>
         {!browserRepos() ? (
@@ -153,6 +157,7 @@ export function Settings() {
             <AutoBackupPanel onDone={() => s.reload()} />
             <p className="faint" style={{ fontSize: 12, margin: "10px 0 0" }}>{tr("Version ")}{versionLabel()}{s.data.last_restore_at ? tr(" · dernière restauration {0}", relative(s.data.last_restore_at)) : ""}
             </p>
+            {!demo && <UpdateStatus />}
           </>
         )}
 

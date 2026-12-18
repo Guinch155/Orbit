@@ -154,7 +154,8 @@ export function useDropRestore(toast: (text: string, error?: boolean) => void): 
     if (!browserRepos()) return;
     let depth = 0;
     const hasFiles = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes("Files");
-    const enter = (e: DragEvent) => { if (hasFiles(e)) { depth++; setOver(true); } };
+    const locked = () => document.body.classList.contains("orbit-locked"); // Orbit verrouillé : aucun dépôt
+    const enter = (e: DragEvent) => { if (hasFiles(e) && !locked()) { depth++; setOver(true); } };
     const leave = (e: DragEvent) => { if (hasFiles(e)) { depth = Math.max(0, depth - 1); if (!depth) setOver(false); } };
     const dragover = (e: DragEvent) => { if (hasFiles(e)) e.preventDefault(); };
     const drop = async (e: DragEvent) => {
@@ -162,6 +163,7 @@ export function useDropRestore(toast: (text: string, error?: boolean) => void): 
       if (!hasFiles(e)) return;
       if (e.defaultPrevented) return; // déjà traité par une zone de dépôt de la page (Importer)
       e.preventDefault(); // sinon le navigateur ouvrirait le fichier (= l'ancienne version)
+      if (locked()) return;
       const f = await droppedBackup(e.dataTransfer!);
       if (!f) return;
       // pas une sauvegarde : c'est un relevé (CSV, Excel, PDF…) → directement à l'import
@@ -238,6 +240,7 @@ export async function restoreFromText(text: string, fileName?: string): Promise<
   // gardée active si Orbit passe en arrière-plan (Android : notification « Orbit restaure ») ; service arrêté avant le rechargement
   const summary = await keepAwakeDuring(tr("Orbit restaure"), tr("Restauration de tes données en cours…"), () => importBackup(browserRepos()!, text, restoreSettings(fileName)));
   rememberRestore(summary, fileName);
+  (await import("./lock-core")).consumeResetAfterRestore(); // « code oublié » : la restauration retire le verrou
   location.hash = "#/dashboard";
   location.reload();
 }
