@@ -1277,11 +1277,11 @@ html.app-android { --sat: max(env(safe-area-inset-top, 0px), 38px); --sab: max(e
   .menu-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; flex: none; }
   .sidebar .brand { margin-right: auto; }
   .bell-panel { top: calc(62px + var(--sat)); }
-  .drawer-veil { display: block; position: fixed; inset: 0; z-index: 80; background: rgba(0, 0, 0, 0.5); opacity: 0; pointer-events: none; transition: opacity 0.3s ease; }
+  .drawer-veil { display: block; position: fixed; inset: 0; z-index: 80; background: rgba(0, 0, 0, 0.5); opacity: 0; pointer-events: none; transition: opacity 0.24s ease; will-change: opacity; }
   .drawer-veil.on { opacity: 1; pointer-events: auto; }
   .drawer { display: flex; flex-direction: column; gap: 4px; position: fixed; top: 0; bottom: 0; left: 0; z-index: 81; width: min(84vw, 330px); overflow-y: auto;
     padding: calc(10px + var(--sat)) 12px calc(14px + var(--sab)); background: var(--bg); border-right: 1px solid var(--line); box-shadow: 10px 0 40px rgba(0, 0, 0, 0.5);
-    transform: translateX(-105%); transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); will-change: transform; touch-action: pan-y; }
+    transform: translateX(-105%); transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1); will-change: transform; touch-action: pan-y; }
   .drawer.on { transform: none; }
   .drawer-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
   .drawer .nav-item { display: flex; min-height: 50px; }
@@ -1943,3 +1943,6 @@ body.orbit-locked > :not(.lock-screen), body.orbit-shield > :not(.lock-screen) {
 .gap-dup td { background: color-mix(in srgb, #f5a524 12%, transparent); }
 .gap-dup-note { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; font-size: 13px; background: color-mix(in srgb, #f5a524 14%, transparent); border: 1px solid color-mix(in srgb, #f5a524 40%, transparent); }
 .badge-warn { color: #f5a524; font-size: 12px; font-weight: 600; }
+
+/* menu du téléphone ouvert : la page derrière ne s'anime plus (glissement du menu fluide) */
+body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #main *::after { animation-play-state: paused !important; }

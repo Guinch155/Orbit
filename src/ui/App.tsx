@@ -201,9 +201,9 @@ export function App({ toasts, closeToast }: { toasts: Toast[]; closeToast?: (id:
   useEffect(() => {
     if (allowedNow && !allowedNow.has(current)) navigate(guidePage(guideStep));
   }, [guideOn, guideStep, current]);
-  // téléphone : menu latéral (toutes les pages), ouvert par ☰ ou en glissant vers la droite (il suit le doigt)
-  const [drawer, setDrawer] = useState(false);
-  useSwipeDrawer(drawer, setDrawer);
+  // téléphone : menu latéral (toutes les pages), ouvert par ☰ ou en glissant vers la droite (il suit le doigt).
+  // Son état vit dans DrawerHost, PAS ici : l'ouvrir ne redessine que le menu, jamais la page en cours
+  // (redessiner tout Orbit à chaque appui sur ☰ causait un petit temps mort sur téléphone)
   // téléphone : tirer la page vers le bas = synchroniser (en plus du bouton)
   usePullToRefresh(() => { if (app.isSyncing()) toast(tr("Synchronisation déjà en cours")); else void syncNow(); }, false);
 
@@ -213,9 +213,7 @@ export function App({ toasts, closeToast }: { toasts: Toast[]; closeToast?: (id:
       {!demo && <WelcomeModal />}
       <nav className="sidebar" aria-label={tr("Navigation principale")}>
         <MobileSyncBar onStop={() => { app.stopSync(); toast(tr("Synchronisation arrêtée")); }} />
-        <button className="menu-btn" onClick={() => setDrawer(true)} aria-label={tr("Menu : toutes les pages")} aria-expanded={drawer}>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
-        </button>
+        <MenuButton />
         <div className="brand"><Wordmark height={56} /><span className="sr-only">{APP_NAME}</span>{ORBIT_VERSION && <span className="brand-version" title={tr("Version {0}", versionLabel())}>{versionNumber()}</span>}</div>
         {NAV.map(([id, label, icon]) => (
           <Fragment key={id}>
@@ -247,7 +245,7 @@ export function App({ toasts, closeToast }: { toasts: Toast[]; closeToast?: (id:
         </div>
       </nav>
       <main key={priv ? "p" : "v"} className={"main" + (guideOn ? " with-guide" : "")} id="main"><RestoredBanner /><BackupBanner /><GuideBanner />{content}</main>
-      <MobileDrawer open={drawer} onClose={() => setDrawer(false)} current={navCurrent} locked={locked} syncing={syncing} onSync={() => syncNow()} onStop={() => { app.stopSync(); toast(tr("Synchronisation arrêtée")); }} />
+      <DrawerHost current={navCurrent} locked={locked} syncing={syncing} onSync={() => syncNow()} onStop={() => { app.stopSync(); toast(tr("Synchronisation arrêtée")); }} />
       <DropVeil on={dropping} />
       <GuideFooterGlobal />
       <Notepad />
@@ -330,7 +328,40 @@ function LastSync({ at }: { at: string | null }) {
  * à gauche ou en glissant le doigt depuis le bord gauche ; se ferme en choisissant une page,
  * en touchant à côté, ou en glissant vers la gauche.
  */
-function MobileDrawer({ open, onClose, current, locked, syncing, onSync, onStop }: { open: boolean; onClose: () => void; current: string; locked: (id: string) => boolean; syncing: boolean; onSync: () => void; onStop: () => void }) {
+const DRAWER_OPEN = "orbit:drawer-open";
+const DRAWER_STATE = "orbit:drawer-state";
+
+/** ☰ : demande l'ouverture du menu (sans toucher à l'état de l'application). */
+function MenuButton() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => { const on = (e: Event) => setOpen(!!(e as CustomEvent<boolean>).detail); window.addEventListener(DRAWER_STATE, on); return () => window.removeEventListener(DRAWER_STATE, on); }, []);
+  return (
+    // ouvert dès que le doigt touche (le « click » d'Android n'arrive qu'au lever du doigt) ; clic et clavier gardés
+    <button className="menu-btn" onPointerDown={(e) => { if (e.pointerType === "touch") { e.preventDefault(); window.dispatchEvent(new Event(DRAWER_OPEN)); } }}
+      onClick={() => window.dispatchEvent(new Event(DRAWER_OPEN))} aria-label={tr("Menu : toutes les pages")} aria-expanded={open}>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+    </button>
+  );
+}
+
+/** Menu latéral du téléphone avec son propre état : l'ouvrir ou le fermer ne redessine que lui. */
+function DrawerHost(props: Omit<Parameters<typeof MobileDrawer>[0], "open" | "onClose" | "onVeil">) {
+  const [open, setOpen] = useState(false);
+  useSwipeDrawer(open, setOpen);
+  // ouvert au toucher : l'appui « clic » qu'Android envoie au lever du doigt tombe sur le voile qui vient
+  // d'apparaître — il ne doit pas refermer le menu
+  const openedAt = useRef(0);
+  useEffect(() => { const on = () => { openedAt.current = Date.now(); setOpen(true); }; window.addEventListener(DRAWER_OPEN, on); return () => window.removeEventListener(DRAWER_OPEN, on); }, []);
+  const close = () => { if (Date.now() - openedAt.current > 450) setOpen(false); }; // appui sur le voile
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent(DRAWER_STATE, { detail: open }));
+    // menu ouvert : les animations de la page derrière s'arrêtent (le téléphone n'a plus qu'à faire glisser le menu)
+    document.body.classList.toggle("drawer-open", open);
+  }, [open]);
+  return <MobileDrawer {...props} open={open} onClose={() => setOpen(false)} onVeil={close} />;
+}
+
+function MobileDrawer({ open, onClose, onVeil, current, locked, syncing, onSync, onStop }: { open: boolean; onClose: () => void; onVeil: () => void; current: string; locked: (id: string) => boolean; syncing: boolean; onSync: () => void; onStop: () => void }) {
   const { navigate } = useApp();
   const iconOf = (id: string, icon: string) => (id === "liens" ? "link" : id === "methode" ? "help" : icon);
   // mode discret à portée de doigt (un appui, le menu reste ouvert pour voir l'effet)
@@ -339,7 +370,7 @@ function MobileDrawer({ open, onClose, current, locked, syncing, onSync, onStop 
   const lockCfg = useLockConfig();
   return (
     <>
-      <div className={"drawer-veil" + (open ? " on" : "")} onClick={onClose} aria-hidden="true" />
+      <div className={"drawer-veil" + (open ? " on" : "")} onClick={onVeil} aria-hidden="true" />
       <aside className={"drawer" + (open ? " on" : "")} aria-label={tr("Toutes les pages")} aria-hidden={!open}>
         <div className="drawer-head"><Wordmark height={44} /><button className="btn-icon" onClick={onClose} aria-label={tr("Fermer le menu")}><Icon name="close" size={20} /></button></div>
         {NAV.map(([id, text, icon]) => (

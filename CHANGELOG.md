@@ -1,5 +1,9 @@
 # Changelog
 
+## V1.31.1 — Menu du téléphone plus réactif (18/12/2026)
+- Android : le menu ☰ s'ouvre dès que le doigt touche le bouton (au lieu d'attendre qu'il se lève), glisse plus vite, et les animations de la page derrière se mettent en pause pendant qu'il est ouvert.
+- L'ouverture du menu ne redessine plus toute la page en cours, seulement le menu.
+
 ## V1.31.0 — Comprendre un écart d'exchange, doublons entre imports, mode discret complet (18/12/2026)
 - **« Comprendre l'écart »** (Wallets → compte d'exchange → ligne en écart) : tous les mouvements de ce token sur le compte, dans l'ordre et exactement comme Orbit les compte, avec le total au fil du temps, l'origine de chaque ligne (relevé importé, envoi d'un de tes wallets rapproché, saisie, ajustement d'Orbit) et les **doublons possibles** signalés — pour trouver soi-même la ligne en trop ou manquante.
 - La notification d'écart d'un compte d'exchange revient si l'écart change (une notification fermée ne masquait plus un nouvel écart).
