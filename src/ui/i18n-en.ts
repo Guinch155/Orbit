@@ -2264,4 +2264,9 @@ export const EN: Record<string, string> = {
   "Nouveau format de fichier : vérifie que chaque colonne correspond bien avant d'importer (ton réglage sera retenu pour la prochaine fois).": "New file format: check that each column matches before importing (your settings will be remembered next time).",
   " Relevé PDF : les colonnes sont déduites de l'alignement du texte — contrôle l'aperçu ligne par ligne.": " PDF statement: columns are inferred from the text alignment — check the preview line by line.",
   ".xlsx, .ods, .csv ou relevé .pdf — journal daté ou tableau de positions : les colonnes sont reconnues automatiquement, tu pourras les ajuster.": ".xlsx, .ods, .csv or .pdf statement — dated log or holdings table: columns are recognised automatically, you can adjust them.",
+  "Orbit synchronise": "Orbit is syncing",
+  "Orbit sauvegarde": "Orbit is backing up",
+  "Orbit restaure": "Orbit is restoring",
+  "Sauvegarde de tes données en cours…": "Backing up your data…",
+  "Restauration de tes données en cours…": "Restoring your data…",
 };

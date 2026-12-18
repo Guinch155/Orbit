@@ -15,15 +15,16 @@ struct Native<R: Runtime>(tauri::plugin::PluginHandle<R>);
 
 #[derive(serde::Serialize)]
 struct Note {
+    title: Option<String>,
     text: String,
     done: u32,
     total: u32,
 }
 
-/// Démarre le service (ou met à jour sa notification : texte et barre de progression done/total).
+/// Démarre le service (ou met à jour sa notification : titre — synchro, sauvegarde, restauration —, texte et barre de progression done/total).
 #[tauri::command]
-async fn start<R: Runtime>(app: AppHandle<R>, text: String, done: u32, total: u32) -> Result<(), String> {
-    let note = Note { text, done, total };
+async fn start<R: Runtime>(app: AppHandle<R>, title: Option<String>, text: String, done: u32, total: u32) -> Result<(), String> {
+    let note = Note { title, text, done, total };
     #[cfg(target_os = "android")]
     app.state::<Native<R>>()
         .0

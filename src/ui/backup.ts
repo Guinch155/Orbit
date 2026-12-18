@@ -73,7 +73,13 @@ type DirPicker = (o?: { id?: string; mode?: "readwrite"; startIn?: string }) => 
  *  - « zip » : les mêmes fichiers dans un dossier compressé ; « html » : logiciel et données
  *    en un seul fichier ; « json » : les données seules.
  */
+/** Sauvegarde, gardée active si Orbit passe en arrière-plan (Android : notification « Orbit sauvegarde »). */
 export async function saveBackup(app: PortfolioApp, kind: "dossier" | "zip" | "html" | "json" = "dossier"): Promise<string | null> {
+  const { keepAwakeDuring } = await import("./keepalive");
+  return keepAwakeDuring(tr("Orbit sauvegarde"), tr("Sauvegarde de tes données en cours…"), () => saveBackupNow(app, kind));
+}
+
+async function saveBackupNow(app: PortfolioApp, kind: "dossier" | "zip" | "html" | "json"): Promise<string | null> {
   const repos = browserRepos();
   if (!repos) return null;
   const { exportBackup } = await import("../database/browser-store");

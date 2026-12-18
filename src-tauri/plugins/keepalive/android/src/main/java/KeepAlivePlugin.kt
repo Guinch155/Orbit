@@ -31,13 +31,14 @@ class CopyArgs {
 
 @InvokeArg
 class StartArgs {
+  var title: String? = null
   var text: String? = null
   var done: Int = 0
   var total: Int = 0
 }
 
 /**
- * Synchro en arrière-plan : le service de premier plan garde le processus, et la page (WebView,
+ * Synchro, sauvegarde et restauration en arrière-plan : le service de premier plan garde le processus, et la page (WebView,
  * où tourne la synchro) est gardée active tant qu'elle dure — sinon Android met la page en pause
  * dès qu'Orbit passe en arrière-plan et la synchro s'arrête.
  */
@@ -104,10 +105,12 @@ class KeepAlivePlugin(private val activity: Activity) : Plugin(activity) {
       }
       val text = args.text ?: "Synchronisation en cours…"
       // déjà lancé : seule la notification change (Android interdit de relancer un service depuis l'arrière-plan)
-      if (KeepAliveService.running) KeepAliveService.update(activity, text, args.done, args.total)
+      val title = args.title ?: "Orbit synchronise"
+      if (KeepAliveService.running) KeepAliveService.update(activity, title, text, args.done, args.total)
       else {
         pagePriority(true)
         ContextCompat.startForegroundService(activity, Intent(activity, KeepAliveService::class.java)
+          .putExtra(KeepAliveService.EXTRA_TITLE, title)
           .putExtra(KeepAliveService.EXTRA_TEXT, text)
           .putExtra(KeepAliveService.EXTRA_DONE, args.done)
           .putExtra(KeepAliveService.EXTRA_TOTAL, args.total))

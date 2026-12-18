@@ -79,7 +79,7 @@ async function boot() {
           if (empty || confirm(tr("Ce fichier contient tes données Orbit{0}.\n\nLes charger dans ce navigateur ? Elles remplacent les données actuelles de ce navigateur.\n(Annuler : garder les données actuelles.)", when))) {
             const { importBackup } = await import("../database/browser-store");
             const { restoreSettings, rememberRestore } = await import("./backup-guard");
-            rememberRestore(await importBackup(repos, json, restoreSettings("sauvegarde ouverte directement")));
+            rememberRestore(await (await import("./keepalive")).keepAwakeDuring(tr("Orbit restaure"), tr("Restauration de tes données en cours…"), () => importBackup(repos, json, restoreSettings("sauvegarde ouverte directement"))));
           }
           await repos.settings.set(seen, "1");
         }

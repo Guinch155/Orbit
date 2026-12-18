@@ -228,7 +228,9 @@ export function rememberRestore(summary: object, fileName?: string): void {
  */
 export async function restoreFromText(text: string, fileName?: string): Promise<void> {
   const { importBackup } = await import("../database/browser-store");
-  const summary = await importBackup(browserRepos()!, text, restoreSettings(fileName));
+  const { keepAwakeDuring } = await import("./keepalive");
+  // gardée active si Orbit passe en arrière-plan (Android : notification « Orbit restaure ») ; service arrêté avant le rechargement
+  const summary = await keepAwakeDuring(tr("Orbit restaure"), tr("Restauration de tes données en cours…"), () => importBackup(browserRepos()!, text, restoreSettings(fileName)));
   rememberRestore(summary, fileName);
   location.hash = "#/dashboard";
   location.reload();

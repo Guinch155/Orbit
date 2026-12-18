@@ -1,5 +1,8 @@
 # Changelog
 
+## V1.27.1 — Sauvegarde et restauration continuent en arrière-plan sur Android (18/12/2026)
+- **Android** : une sauvegarde ou une restauration ne se met plus en pause quand tu passes sur une autre appli — comme la synchro, elle continue, avec une notification « Orbit sauvegarde » / « Orbit restaure ». Si plusieurs tâches tournent en même temps (synchro + sauvegarde), Orbit reste actif jusqu'à la fin de la dernière.
+
 ## V1.27.0 — Import CoinMarketCap et relevés PDF, icône à la taille des autres applis (17/12/2026)
 - **Import CoinMarketCap** : l'export CSV de ton portfolio CoinMarketCap (onglet Transactions → Export, sur ordinateur) s'importe directement — colonnes en anglais reconnues (« Price Per Coin », « Total Value »…), types « Transfer In / Out », dates américaines (mois/jour) détectées d'après le fichier.
 - **Prix en dollars** : un fichier aux prix en $ est repéré tout seul (« Prix du fichier en : dollars ») et chaque montant est converti en euros au cours du jour de l'opération ; sans cours trouvé, le montant reste en dollars avec une note, jamais un taux inventé.

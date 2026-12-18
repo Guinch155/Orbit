@@ -19,3 +19,19 @@ test("Android : notification de synchro avec progression — démarrée, mise à
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(calls, ["start 0/2 0/2 · hub — lecture", "start 1/2 1/2 · dydx — trading", "stop"]);
 });
+
+test("Sauvegarde et synchro en même temps : le service ne s'arrête qu'à la fin de la dernière tâche", async () => {
+  const { keepAwakeDuring, hold, release, setKeepAliveInvoke } = await import("../src/ui/keepalive");
+  const calls: string[] = [];
+  setKeepAliveInvoke(async (cmd, a) => { const n = a as { title: string } | undefined; calls.push(n ? `${cmd.split("|")[1]} ${n.title}` : cmd.split("|")[1]!); });
+  let finish!: () => void;
+  const backup = keepAwakeDuring("Orbit sauvegarde", "…", () => new Promise<void>((r) => (finish = r)));
+  hold("sync", { title: "Orbit synchronise", text: "1/2", done: 1, total: 2 });
+  await release("sync");
+  assert.deepEqual(calls, ["start Orbit sauvegarde", "start Orbit synchronise", "start Orbit sauvegarde"]);
+  finish();
+  await backup;
+  assert.deepEqual(calls.at(-1), "stop");
+  await assert.rejects(keepAwakeDuring("Orbit restaure", "…", async () => { throw new Error("fichier illisible"); }));
+  assert.deepEqual(calls.slice(-2), ["start Orbit restaure", "stop"]); // arrêté même en cas d'erreur
+});
