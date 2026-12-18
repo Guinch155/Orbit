@@ -1920,7 +1920,10 @@ html { -webkit-tap-highlight-color: transparent; }
 .input.input-error { border-color: var(--loss, #ff6b6b); }
 
 /* ── Verrouillage (application Android : code, schéma ou empreinte du téléphone) ── */
-.lock-screen { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; padding: 20px calc(20px + var(--sar, 0px)) calc(20px + var(--sab, 0px)) calc(20px + var(--sal, 0px)); background: var(--bg, #070b14); overflow-y: auto; }
+.lock-screen { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; padding: 20px calc(20px + var(--sar, 0px)) calc(20px + var(--sab, 0px)) calc(20px + var(--sal, 0px)); background: color-mix(in srgb, var(--bg, #070b14) 62%, transparent); overflow-y: auto; }
+/* verrouillé ou en arrière-plan : Orbit flouté derrière (illisible), voile sombre par-dessus */
+body.orbit-locked > :not(.lock-screen), body.orbit-shield > :not(.lock-screen) { filter: blur(26px) saturate(.7); pointer-events: none; user-select: none; }
+.orbit-shield::after { content: ""; position: fixed; inset: 0; z-index: 8999; background: color-mix(in srgb, var(--bg, #070b14) 62%, transparent); }
 .lock-box { display: grid; justify-items: center; gap: 10px; width: min(340px, 100%); text-align: center; }
 .lock-title { margin: 10px 0 0; font-size: 18px; font-weight: 600; }
 .lock-hint { font-size: 13px; margin: 0 0 8px; }
@@ -1928,7 +1931,6 @@ html { -webkit-tap-highlight-color: transparent; }
 .lock-go { display: inline-flex; align-items: center; gap: 8px; padding: 12px 22px; font-size: 15px; }
 .lock-suggest { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + var(--sab, 0px)); z-index: 350; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; padding: 10px 14px; border-radius: 12px; background: var(--raised); border: 1px solid var(--line); font-size: 13px; max-width: calc(100vw - 24px); }
 /* verrouillé : les notifications ordinaires restent cachées (seules les erreurs passent) ; la fenêtre de restauration passe au-dessus */
-.orbit-locked .toast:not(.error) { display: none; }
 .orbit-locked .notepad, .orbit-locked .drop-veil { display: none !important; }
 
 /* nouvelle version d'Orbit (Réglages) */

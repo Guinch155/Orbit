@@ -35,6 +35,7 @@ console.log("verrouiller maintenant :", await locked());
 await page.evaluate(() => window.__lockSay("User canceled")); await page.waitForTimeout(400);
 console.log("annulé → reste verrouillé :", await locked(), "| message :", await page.locator(".lock-err").count());
 await page.screenshot({ path: "/tmp/lock-screen.png" });
+console.log("Orbit flouté derrière :", await page.evaluate(() => getComputedStyle(document.getElementById("root")).filter));
 await page.locator(".lock-go").click(); await page.waitForTimeout(200);
 await page.evaluate(() => window.__lockSay(true)); await page.waitForTimeout(500);
 console.log("empreinte OK → ouvert :", (await locked()) === 0);
@@ -50,6 +51,12 @@ await page.evaluate(() => sessionStorage.setItem("orbit_lock_active", String(Dat
 await page.waitForTimeout(11_000);
 console.log("inactivité 1 min :", await locked());
 await page.evaluate(() => window.__lockSay(true)); await page.waitForTimeout(400);
+// arrière-plan : flouté tout de suite, voile retiré au retour si pas besoin de verrouiller
+await page.evaluate(() => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" }); document.dispatchEvent(new Event("visibilitychange")); });
+console.log("arrière-plan → flouté :", await page.evaluate(() => document.body.classList.contains("orbit-shield") && getComputedStyle(document.getElementById("root")).filter));
+await page.evaluate(() => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" }); document.dispatchEvent(new Event("visibilitychange")); });
+await page.waitForTimeout(300);
+console.log("retour rapide → net :", await page.evaluate(() => !document.body.classList.contains("orbit-shield")), "| verrouillé :", await locked());
 // nouvelle ouverture
 const p2 = await ctx.newPage(); await p2.goto(URL0); await p2.waitForTimeout(2500);
 console.log("verrouillé à l'ouverture :", await p2.locator(".lock-screen").count());

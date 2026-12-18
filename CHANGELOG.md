@@ -1,5 +1,9 @@
 # Changelog
 
+## V1.30.1 — Verrouillage : Orbit flouté derrière (18/12/2026)
+- Android : derrière l'écran verrouillé et la fenêtre de déverrouillage du téléphone, Orbit est maintenant flouté (illisible) au lieu d'être visible.
+- Dès qu'Orbit passe en arrière-plan, il est flouté tout de suite : l'aperçu des applis récentes et le retour dans Orbit ne montrent plus les montants avant le verrouillage.
+
 ## V1.30.0 — Verrouillage sur Android, alerte de nouvelle version (18/12/2026)
 - **Verrouillage (application Android, Réglages → Verrouillage)** : Orbit se cache à l'ouverture et après un temps sans utilisation au choix (1, 5, 15, 30 min, 1 h ou jamais), ou tout de suite avec « Verrouiller » (menu). Il se déverrouille comme le téléphone : code, schéma ou empreinte, dans la fenêtre du système Android. Orbit ne garde aucun code ; une synchro ou une sauvegarde en cours continue derrière l'écran verrouillé. Après la restauration d'une sauvegarde venant d'un téléphone verrouillé, Orbit propose de l'activer. Pas de verrouillage sur PC (l'ordinateur a déjà le sien).
 - **Nouvelle version d'Orbit** : une vérification par jour auprès de GitHub (rien n'est envoyé). Quand une version plus récente sort, une notification dans la cloche indique le fichier à prendre pour l'appareil, avec « Télécharger » ; état et « Vérifier maintenant » dans Réglages → Tes données. Désactivable.

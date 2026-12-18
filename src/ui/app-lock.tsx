@@ -78,6 +78,22 @@ export function AppLock() {
 
   useEffect(() => { window.addEventListener(LOCK_NOW, lock); return () => window.removeEventListener(LOCK_NOW, lock); }, [lock]);
 
+  // passage en arrière-plan : Orbit est flouté tout de suite — l'aperçu des applis récentes et le
+  // retour au premier plan ne montrent rien, le temps de décider s'il faut verrouiller
+  useEffect(() => {
+    if (!cfg) { document.body.classList.remove("orbit-shield"); return; }
+    const vis = () => {
+      if (document.visibilityState === "hidden") { document.body.classList.add("orbit-shield"); return; }
+      const c = readLock(); const last = lastActive();
+      if (c && last != null && isIdle(c, last)) setLocked(true);
+      // le voile tombe une fois l'écran verrouillé dessiné (ou tout de suite si pas besoin de verrouiller)
+      requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove("orbit-shield")));
+    };
+    document.addEventListener("visibilitychange", vis);
+    window.addEventListener("pagehide", vis);
+    return () => { document.removeEventListener("visibilitychange", vis); window.removeEventListener("pagehide", vis); };
+  }, [cfg]);
+
   // inactivité : chaque geste repousse l'échéance ; contrôle régulier et au retour au premier plan
   useEffect(() => {
     if (!cfg || locked) return;
