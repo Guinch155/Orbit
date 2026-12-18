@@ -1975,3 +1975,12 @@ body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #ma
 
 /* téléphone : « Arrêter » la synchro, cible large (48 px de haut) */
 .m-sync-stop { flex: none; min-height: 44px; padding: 0 16px; font-size: 15px; font-weight: 600; border: 1px solid var(--line-strong, var(--line)); border-radius: 12px; }
+
+/* « Mes versements » */
+.contrib-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+.contrib-sum > div { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.contrib-sum span { font-size: 12px; }
+.contrib-sum strong { font-size: 17px; }
+@media (max-width: 520px) { .contrib-sum { grid-template-columns: 1fr; } }
+
+.import-adapted { color: var(--pos, #2e9e6a); font-weight: 500; }

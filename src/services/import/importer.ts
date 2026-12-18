@@ -115,11 +115,29 @@ const norm = (s: string) =>
 
 // ─────────────────────────── CSV ─────────────────────────────────────────
 
+/**
+ * Séparateur de colonnes : celui qui découpe le plus de lignes en un MÊME nombre de colonnes (≥ 2), hors
+ * guillemets — et pas seulement d'après la première ligne (un titre « Mon export » en tête de fichier
+ * faisait tout lire comme une seule colonne).
+ */
+function detectDelimiter(t: string): string {
+  const lines = t.split(/\r?\n/).filter((l) => l.trim()).slice(0, 30);
+  const count = (l: string, d: string) => { let n = 0, q = false; for (const c of l) { if (c === '"') q = !q; else if (!q && c === d) n++; } return n; };
+  let best = ",", bestScore = -1;
+  for (const d of [";", ",", "\t", "|"]) {
+    const freq = new Map<number, number>();
+    for (const l of lines) { const n = count(l, d); if (n > 0) freq.set(n, (freq.get(n) ?? 0) + 1); }
+    // nombre de lignes qui partagent le découpage le plus courant, départagé par le nombre de colonnes
+    const [cols, rows] = [...freq].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0] ?? [0, 0];
+    const score = rows * 1000 + cols;
+    if (score > bestScore) { best = d; bestScore = score; }
+  }
+  return best;
+}
+
 export function parseCsv(text: string): string[][] {
   const t = text.replace(/^\uFEFF/, "");
-  const firstLine = t.split(/\r?\n/, 1)[0] ?? "";
-  const counts = [";", ",", "\t"].map((d) => [d, firstLine.split(d).length] as const);
-  const delim = counts.sort((a, b) => b[1] - a[1])[0]![0];
+  const delim = detectDelimiter(t);
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
@@ -178,6 +196,41 @@ export function detectDecimalSeparator(values: Cell[]): DecimalSep {
   return comma > dot ? "," : ".";
 }
 
+/**
+ * Lecteurs d'un fichier entier pour les imports dédiés : nombre (séparateur décimal du fichier, « 1e-7 »,
+ * milliers) et date (ISO, JJ/MM ou MM/JJ selon la colonne, horodatage Unix, RFC 1123…). Une seule façon de lire
+ * pour tous les formats, celle qu'éprouve la matrice des imports.
+ */
+export function fileReaders(grid: Cell[][], dateCol?: number) {
+  const sample = grid.slice(0, 600);
+  const sep = detectDecimalSeparator(sample.flat());
+  const us = dateCol !== undefined && dateCol >= 0 ? detectUsDates(sample.map((r) => r[dateCol])) : false;
+  return {
+    num: (v: Cell): Dec => parseNumber(v, sep) ?? Dec.ZERO,
+    date: (v: Cell): string | null => {
+      const d = parseDate(v, us);
+      if (d || typeof v !== "string" || !/[a-z]/i.test(v)) return d;
+      const t = Date.parse(v.trim()); // « Tue, 04 Mar 2025 10:20:30 +0000 »
+      return Number.isFinite(t) ? new Date(t).toISOString() : null;
+    },
+  };
+}
+
+/** Séparateur décimal d'UNE écriture de nombre, quand elle n'admet qu'une lecture ; sinon null. */
+function decimalOf(s: string): DecimalSep | null {
+  const t = s.replace(/^[-+]/, "").replace(/[eE][-+]?\d+$/, "");
+  const lastComma = t.lastIndexOf(","), lastDot = t.lastIndexOf(".");
+  if (lastComma >= 0 && lastDot >= 0) return lastComma > lastDot ? "," : "."; // 1.234,56 / 1,234.56
+  const one = lastComma >= 0 ? "," : lastDot >= 0 ? "." : null;
+  if (!one) return null;
+  const parts = t.split(one);
+  // plusieurs fois le même signe : séparateur de milliers (1,234,567)
+  if (parts.length > 2) return one === "," ? "." : ",";
+  // « 1,234 » ou « 1.234 » : 3 chiffres après, 1 à 3 avant (et pas « 0,123 ») → ambigu
+  if (/^[1-9]\d{0,2}$/.test(parts[0]!) && /^\d{3}$/.test(parts[1]!)) return null;
+  return one;
+}
+
 export function parseNumber(v: Cell, sep: DecimalSep): Dec | null {
   if (v === null || v === undefined || v === "") return null;
   if (typeof v === "number") return Number.isFinite(v) ? Dec.from(v) : null;
@@ -186,7 +239,11 @@ export function parseNumber(v: Cell, sep: DecimalSep): Dec | null {
   if (s === "" || s === "-") return null;
   let neg = false;
   if (/^\(.*\)$/.test(s)) (neg = true), (s = s.slice(1, -1));
-  if (sep === ",") s = s.replace(/\./g, "").replace(",", ".");
+  // le séparateur décimal se décide d'abord CELLULE PAR CELLULE quand l'écriture est sans ambiguïté
+  // (« 0,0125 », « 1,5 », « 1.234,56 ») ; celui du fichier ne tranche que « 1,234 » / « 1.234 ».
+  // Un fichier qui mélange les deux écritures (réenregistré à moitié par Excel) lisait « 0,0125 » = 125.
+  const cellSep = decimalOf(s) ?? sep;
+  if (cellSep === ",") s = s.replace(/\./g, "").replace(",", ".");
   else s = s.replace(/,/g, "");
   const d = Dec.tryFrom(s);
   return d && neg ? d.neg() : d;
@@ -230,11 +287,18 @@ export function parseDate(v: Cell, us = false): string | null {
   if (v === null || v === undefined || v === "") return null;
   if (v instanceof Date) return isNaN(v.getTime()) ? null : v.toISOString();
   if (typeof v === "number") {
+    if (v > 1.2e9 && v < 4.2e9) return new Date(Math.round(v * 1000)).toISOString(); // secondes Unix
+    if (v > 1.2e12 && v < 4.2e12) return new Date(Math.round(v)).toISOString(); // millisecondes Unix
     if (v < 20000 || v > 80000) return null;
     return new Date(Date.UTC(1899, 11, 30) + Math.round(v * 86400000)).toISOString();
   }
   if (typeof v !== "string") return null;
   const s = v.trim();
+  // horodatage Unix (exports d'API : 1709633700 en secondes, 1709633700000 en millisecondes), années 2009 à 2100
+  if (/^\d{10}(\.\d+)?$|^\d{13}$/.test(s)) {
+    const ms = s.length === 13 ? Number(s) : Math.round(Number(s) * 1000);
+    if (ms > Date.UTC(2009, 0, 1) && ms < Date.UTC(2100, 0, 1)) return new Date(ms).toISOString();
+  }
   let m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(s);
   if (m) {
     const y = m[3]!.length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
@@ -411,6 +475,9 @@ export function buildPreview(
       if (gap.gt("0.02")) warnings.push(`Incohérence : ${qty} × ${price} = ${implied.toFixed(2)} ≠ montant ${total.toFixed(2)} (montant retenu)`);
     }
     if (!total && qty && price) total = qty.mul(price);
+    // valeur absurde (séparateur décimal mal lu, prix d'un autre token, quantité en plus petite unité…) :
+    // signalée AVANT l'import — sinon on se retrouve « millionnaire »
+    if (total && total.gt("250000")) warnings.push(`Montant très élevé (${magnitude(total)} ${opts.currency}) : vérifie le séparateur décimal et l'unité de cette ligne`);
     if (type === "BUY" && !total) warnings.push("Achat sans prix ni montant : cost basis inconnu");
     if (type === "STAKING_REWARD" && !total) warnings.push("Reward sans prix : il sera recherché automatiquement");
 
@@ -469,6 +536,44 @@ export function buildPreview(
     skipped: rows.filter((r) => r.skipped).length,
   };
   return { headerRow, rows, stats, decimalSeparator: sep };
+}
+
+/** Ordre de grandeur, sans le montant exact : « ~50 », « ~3 000 », « ~2 millions ». */
+export function magnitude(v: Dec | number): string {
+  const n = Math.abs(typeof v === "number" ? v : v.toNumber());
+  if (!Number.isFinite(n) || n === 0) return "0";
+  if (n >= 1e9) return `~${Math.round(n / 1e9)} milliard(s)`;
+  if (n >= 1e6) return `~${Math.round(n / 1e6)} million(s)`;
+  const p = 10 ** Math.max(0, Math.floor(Math.log10(n)) - 0);
+  const r = Math.round(n / p) * p;
+  return n < 1 ? `~${Number(n.toPrecision(1))}` : `~${r.toLocaleString("fr-FR")}`;
+}
+
+/**
+ * Rapport d'import ANONYME (à copier pour obtenir de l'aide) : structure du fichier et lignes à problème,
+ * avec seulement le type, le token, l'ordre de grandeur et la raison — aucun montant exact, aucune date,
+ * aucune adresse ni identifiant de transaction.
+ */
+export function anonymousImportReport(p: ImportPreview, headers: Cell[], meta: { format?: string; currency?: string } = {}): string {
+  const scrub = (s: string) => s.replace(/0x[0-9a-fA-F]{8,}|[a-z]{2,10}1[0-9a-z]{20,}|[13][1-9A-HJ-NP-Za-km-z]{25,}/g, "[adresse]").replace(/\d[\d\s.,\u00a0\u202f]*/g, "#");
+  const out: string[] = [];
+  out.push(`Rapport d'import Orbit (anonyme)${meta.format ? ` — format : ${meta.format}` : ""}`);
+  out.push(`Colonnes : ${headers.map((h) => String(h ?? "").trim()).filter(Boolean).join(" | ")}`);
+  out.push(`Lignes : ${p.stats.detected} · valides ${p.stats.valid} · avertissements ${p.stats.warnings} · erreurs ${p.stats.errors} · doublons ${p.stats.duplicates} · ignorées ${p.stats.skipped}`);
+  out.push(`Séparateur décimal : « ${p.decimalSeparator} »${meta.currency ? ` · devise : ${meta.currency}` : ""}`);
+  const byType = new Map<string, { n: number; v: number }>();
+  for (const r of p.rows) if (r.tx) { const k = `${r.tx.type} ${r.tx.asset.toUpperCase()}`; const e = byType.get(k) ?? { n: 0, v: 0 }; e.n++; e.v += Dec.tryFrom(r.tx.fiatValue ?? "")?.toNumber() ?? 0; byType.set(k, e); }
+  out.push("Par type et token (nombre · valeur totale, ordre de grandeur) :");
+  for (const [k, e] of [...byType].sort((a, b) => b[1].v - a[1].v).slice(0, 40)) out.push(`  ${k} : ${e.n} · ${magnitude(e.v)}`);
+  const bad = p.rows.filter((r) => r.errors.length || r.warnings.length);
+  if (bad.length) {
+    out.push(`Lignes à problème (${bad.length}${bad.length > 60 ? ", 60 premières" : ""}) :`);
+    for (const r of bad.slice(0, 60)) {
+      const what = r.tx ? `${r.tx.type} ${r.tx.asset.toUpperCase()} · ${r.tx.fiatValue ? magnitude(Dec.from(r.tx.fiatValue)) : "sans montant"}` : "non lue";
+      out.push(`  ligne ${r.line} · ${what} · ${[...r.errors, ...r.warnings].map(scrub).join(" ; ")}`);
+    }
+  }
+  return out.join("\n");
 }
 
 /** Transactions à insérer : valides, non dupliquées (sauf choix contraire). */

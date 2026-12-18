@@ -9,6 +9,7 @@ import { money, pct, tone, date, formatUnit, qty, qtyExact } from "../format";
 import { useUnitRates, cumulativeInUnit } from "../unit-series";
 import { HowLink } from "./Methode";
 import { VersedDetail } from "../versed-detail";
+import { ContributionsLink, ContributionsResult } from "../contributions";
 import { tr } from "../i18n";
 
 
@@ -66,11 +67,13 @@ export function DashKpis() {
         <div className="muted tile-head">{tr("Tu as versé ")}<HowLink to="verse" label="?" /></div>
         <div className="big-number" title={tr("Euros sortis de ta banque pour acheter des cryptos{0}", realOut.isPos() ? tr(", moins {0} récupérés", money(realOut, currency)) : "")}>{money(versed, currency)}</div>
         <VersedDetail g={g} currency={currency} />
+        <ContributionsLink />
       </section>
       <section className="panel">
         <div className="muted tile-head">{tr("Ton résultat ")}<HowLink to="resultat" label="?" />{g.resultPct && <span className={"chip kpi-chip " + tone(gain)}>{pct(g.resultPct, { sign: true })}</span>}</div>
         <div className={"big-number " + tone(gain)} title={tr("{0} aujourd'hui − {1} versés", money(g.value, currency), money(versed, currency))}>{gain.isPos() ? "+" : ""}{money(gain, currency)}</div>
         <ResultSplit gain={gain} />
+        <ContributionsResult />
       </section>
       <StakingTile />
     </div>

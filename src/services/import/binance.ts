@@ -1,7 +1,7 @@
 import { Dec } from "../../core/decimal/decimal";
 import { isFiat, type FiatCurrency, type Transaction, type TxType } from "../../domain/types";
 import type { Cell } from "./importer";
-import { parseDate } from "./importer";
+import { detectUsDates, parseDate } from "./importer";
 
 /**
  * IMPORT DU RELEVÉ BINANCE (« Historique des transactions » / Transaction History)
@@ -92,8 +92,11 @@ export function parseBinance(
   const col = (n: string) => head.indexOf(n);
   const [cT, cA, cO, cC, cV, cR] = ["utc_time", "account", "operation", "coin", "change", "remark"].map(col) as [number, number, number, number, number, number];
   const rows: BinanceRow[] = [];
+  const usDates = detectUsDates(grid.slice(1).map((r) => r[cT]));
   grid.slice(1).forEach((r, i) => {
-    let time = parseDate(r[cT] instanceof Date ? r[cT] : String(r[cT] ?? "").replace(" ", "T") + "Z");
+    const raw = r[cT];
+    // « 2022-05-14 10:00:00 » est en UTC ; autre écriture (réenregistré par Excel : « 14/05/2022 10:00:00 ») lue telle quelle
+    let time = parseDate(raw instanceof Date || typeof raw === "number" ? raw : /^\d{4}-\d\d-\d\d[ T]\d/.test(String(raw ?? "").trim()) && !/[zZ]|[+-]\d\d:?\d\d$/.test(String(raw).trim()) ? String(raw).trim().replace(" ", "T") + "Z" : String(raw ?? "").trim(), usDates);
     if (time && opts.tzOffsetHours) time = new Date(Date.parse(time) - opts.tzOffsetHours * 3600_000).toISOString();
     const change = Dec.tryFrom(String(r[cV] ?? "").replace(",", "."));
     if (!time || !change || change.isZero()) return;

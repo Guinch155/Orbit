@@ -66,3 +66,20 @@ test("Export CoinMarketCap réel : lignes entières entre guillemets, fuseau dan
   assert.equal(b!.type, "SELL");
   assert.equal(b!.feeAmount, "0.1");
 });
+
+test("valeur absurde signalée avant l'import, et rapport anonyme sans montant exact ni date (exemple inventé)", async () => {
+  const { buildPreview, findHeaderRow, parseCsv, suggestMapping, anonymousImportReport } = await import("../src/services/import/importer");
+  const CSV = `Date,Token,Type,Price (EUR),Amount,Total value (EUR)
+2024-03-01 10:00:00,ATOM,buy,7.31,12.5,91.38
+2024-03-02 10:00:00,ETH,buy,2950.12,1000,2950120.00
+2024-03-03 10:00:00,,buy,1,1,1
+`;
+  const g = parseCsv(CSV); const h = findHeaderRow(g); const { mapping } = suggestMapping(g[h]!);
+  const p = buildPreview(g, mapping, { currency: "EUR", defaultType: "BUY", defaultWalletId: null }, h);
+  const eth = p.rows.find((r) => r.tx?.asset === "eth")!;
+  assert.ok(eth.warnings.some((w) => /Montant très élevé/.test(w)), "achat à ~3 millions signalé");
+  const rep = anonymousImportReport(p, g[h]!, { currency: "EUR" });
+  assert.match(rep, /ETH · ~3 million/);
+  assert.doesNotMatch(rep, /2950|91[.,]38|12[.,]5|2024-03/, "ni montant exact ni date");
+  assert.match(rep, /Colonnes : Date \| Token/);
+});

@@ -288,7 +288,7 @@ export class PortfolioApp {
    * calcul. Les enregistrer ne doit PAS vider les caches ni tout recalculer (c'était la cause des
    * petits gels après avoir déplacé un bloc ou changé de vue, surtout sur téléphone).
    */
-  private static UI_ONLY = /^(rewards_view|rewards_token|home_order|wallet_order|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all|wallet_sort|welcome_seen|lock_wanted|update_check|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*|theme|wallpaper_custom|wallpaper_dim|wallpaper_tf)$/;
+  private static UI_ONLY = /^(rewards_view|rewards_token|home_order|wallet_order|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all|wallet_sort|welcome_seen|lock_wanted|update_check|contributions|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*|theme|wallpaper_custom|wallpaper_dim|wallpaper_tf)$/;
   /** `silent` : l'écran qui enregistre affiche déjà la nouvelle valeur, inutile de prévenir les autres. */
   async setSetting(key: string, value: string, opts: { silent?: boolean } = {}) {
     await this.repos.settings.set(key, value);
@@ -2557,6 +2557,49 @@ export class PortfolioApp {
       out.push({ id: w.id, name: w.name, active: s[`exchange_active:${w.id}`] === "1", value: Dec.sum(rows.map((r) => r.value ?? Dec.ZERO)), rows });
     }
     return out;
+  }
+
+  /**
+   * « Mes versements » : euros mis de ta poche (liquide, virements…), saisis ou importés par toi.
+   * N'AJOUTENT RIEN au portefeuille ni au calcul (« Tu as versé » vient de tes achats) : une seconde
+   * référence pour mesurer ton résultat réel, au total et à chaque fin d'année.
+   */
+  async contributions(): Promise<{ id: string; date: string; amount: Dec; note: string }[]> {
+    const s = await this.settings();
+    try {
+      const raw = JSON.parse(s.contributions || "[]") as { id: string; date: string; amount: string; note?: string }[];
+      return raw.filter((c) => /^\d{4}-\d{2}-\d{2}$/.test(c.date) && Dec.tryFrom(c.amount)).map((c) => ({ id: c.id, date: c.date, amount: Dec.from(c.amount), note: c.note ?? "" })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    } catch { return []; }
+  }
+
+  async setContributions(list: { id?: string; date: string; amount: Dec | string; note?: string }[]): Promise<void> {
+    const clean = list
+      .filter((c) => /^\d{4}-\d{2}-\d{2}$/.test(c.date) && Dec.tryFrom(String(c.amount)))
+      .map((c, i) => ({ id: c.id || `v${Date.now().toString(36)}${i}`, date: c.date, amount: Dec.from(String(c.amount)).toString(), note: (c.note ?? "").slice(0, 200) }));
+    await this.setSetting("contributions", clean.length ? JSON.stringify(clean) : "");
+  }
+
+  /** Total versé, valeur et résultat d'après tes versements ; même chose à chaque fin d'année. */
+  async contributionReport(): Promise<{ total: Dec; value: Dec; result: Dec; pct: Dec | null; years: { year: number; versed: Dec; value: Dec | null; result: Dec | null }[] } | null> {
+    const list = await this.contributions();
+    if (!list.length) return null;
+    const d = await this.dashboard();
+    const value = d.global.value;
+    const total = Dec.sum(list.map((c) => c.amount));
+    const result = value.sub(total);
+    const h = await this.history("ALL").catch(() => ({ points: [] as { timestamp: string; value: Dec }[] }));
+    const now = new Date(this.now());
+    const first = Number(list[0]!.date.slice(0, 4)), last = now.getFullYear();
+    const years: { year: number; versed: Dec; value: Dec | null; result: Dec | null }[] = [];
+    for (let y = first; y <= last; y++) {
+      const end = `${y}-12-31`;
+      const versed = Dec.sum(list.filter((c) => c.date <= end).map((c) => c.amount));
+      // valeur au 31 décembre (dernier point de l'année) ; année en cours : aujourd'hui
+      const pt = y === last ? { value } : [...h.points].reverse().find((p) => p.timestamp.slice(0, 10) <= end && p.timestamp.slice(0, 4) === String(y));
+      const v = pt ? pt.value : null;
+      years.push({ year: y, versed, value: v, result: v ? v.sub(versed) : null });
+    }
+    return { total, value, result, pct: total.isPos() ? result.div(total) : null, years };
   }
 
   /**

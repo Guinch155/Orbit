@@ -1,20 +1,10 @@
 import { Dec } from "../../core/decimal/decimal";
 import type { FiatCurrency, Transaction } from "../../domain/types";
-import type { Cell } from "./importer";
+import { fileReaders, type Cell } from "./importer";
 import { binanceAsset } from "./binance";
 
 const norm = (s: unknown) => String(s ?? "").trim().toLowerCase();
-const num = (v: Cell) => (typeof v === "number" ? v : Number(String(v ?? "").replace(/\s/g, "").replace(",", ".")));
-const dec = (v: Cell) => Dec.tryFrom(String(num(v))) ?? Dec.ZERO;
 const FIAT = /^(EUR|USD|CHF|GBP)$/;
-
-function isoUtc(v: Cell): string | null {
-  if (v instanceof Date) return v.toISOString();
-  const s = String(v ?? "").trim();
-  if (!s) return null;
-  const t = Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : s.replace(" ", "T") + "Z");
-  return Number.isFinite(t) ? new Date(t).toISOString() : null;
-}
 
 // ─────────────────────────────── SwissBorg ───────────────────────────────
 
@@ -43,6 +33,7 @@ export function parseSwissborg(grid: Cell[][], opts: { walletId: string; currenc
   const C = { t: col("time in utc"), type: col("type"), cur: col("currency"), gross: col("gross amount"), grossEur: col("gross amount (eur)"), fee: col("fee"), net: col("net amount"), note: col("note") };
   type Row = { t: string; type: string; cur: string; gross: Dec; grossEur: Dec; fee: Dec; net: Dec; note: string; line: number };
   const rows: Row[] = [];
+  const { num: dec, date: isoUtc } = fileReaders(grid.slice(hr + 1), C.t);
   for (let i = hr + 1; i < grid.length; i++) {
     const r = grid[i] ?? [];
     const t = isoUtc(r[C.t]);
@@ -112,6 +103,7 @@ export function parseLedgerLive(
   const C = { t: c("operation date"), st: c("status"), tk: c("currency ticker"), ty: c("operation type"), amt: c("operation amount"), fee: c("operation fees"), hash: c("operation hash"), acc: c("account name"), xpub: c("account xpub"), cvT: c("countervalue ticker"), cv: c("countervalue at operation date") };
   type Row = { t: string; tk: string; ty: string; amt: Dec; fee: Dec; hash: string; acc: string; xpub: string; eur: Dec | null; line: number };
   const rows: Row[] = [];
+  const { num: dec, date: isoUtc } = fileReaders(grid.slice(1), C.t);
   let skipped = 0;
   for (let i = 1; i < grid.length; i++) {
     const r = grid[i] ?? [];
@@ -125,7 +117,7 @@ export function parseLedgerLive(
     if (!amt.isPos() && ty !== "FEES") continue; // transferts de 0 : empoisonnement d'adresse
     const hh = String(r[C.hash] ?? "");
     if (opts.skipAccount(xpub, tk) || opts.knownHashes.has(hh) || opts.knownHashes.has(hh.toUpperCase()) || opts.knownHashes.has(hh.toLowerCase())) { skipped++; continue; }
-    const eur = norm(r[C.cvT]) === opts.currency.toLowerCase() ? Dec.tryFrom(String(r[C.cv] ?? "")) : null;
+    const eur = norm(r[C.cvT]) === opts.currency.toLowerCase() && String(r[C.cv] ?? "").trim() !== "" ? dec(r[C.cv]) : null;
     // micro-réceptions publicitaires (spam : 0,000001 ATOM avec un message) : valeur < 1 centime
     if (ty === "IN" && eur && eur.lt("0.01") && amt.lt("0.001")) { skipped++; continue; }
     rows.push({ t, tk, ty, amt, fee: dec(r[C.fee]), hash: String(r[C.hash] ?? ""), acc: String(r[C.acc] ?? ""), xpub, eur, line: i + 1 });
@@ -188,6 +180,7 @@ export function parseChainExport(
   const txs: Transaction[] = [];
   let skipped = 0, noWallet = 0;
   const feeDone = new Set<string>();
+  const { num: dec, date: isoUtc } = fileReaders(grid.slice(1), C.t);
   for (let i = 1; i < grid.length; i++) {
     const r = grid[i] ?? [];
     const t = isoUtc(r[C.t]);
@@ -261,12 +254,8 @@ export function parseTaxSoftwareCsv(grid: Cell[][], opts: { walletFor: (address:
   const txs: Transaction[] = [];
   let skipped = 0, noWallet = 0;
   const cell = (r: Cell[], k: string) => (C[k] === undefined ? "" : String(r[C[k]!] ?? "").trim());
-  const amount = (v: string) => Dec.tryFrom(v.replace(/[\s,](?=\d{3}\b)/g, "").replace(",", ".")) ?? Dec.ZERO;
-  const date = (v: string) => {
-    const s = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(v) ? v.replace(" ", "T") + (/[zZ]|[+-]\d{2}:?\d{2}$/.test(v) ? "" : "Z") : v;
-    const t = Date.parse(s);
-    return Number.isFinite(t) ? new Date(t).toISOString() : null;
-  };
+  // même lecture que partout : « 0,123 » (Excel en français) n'est plus pris pour 123, « 05/03/2024 » est le 5 mars
+  const { num: amount, date } = fileReaders(grid.slice(1), C.date);
   grid.slice(1).forEach((r, i) => {
     const ts = date(cell(r, "date"));
     if (!ts) return;

@@ -1,0 +1,36 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { PortfolioApp } from "../src/services/app";
+import { memoryDb } from "./sqlite-driver";
+import { createRepositories } from "../src/database/repositories";
+import { Dec, type PriceProvider } from "../src/core/index";
+
+const prov = { id: "p", async current(ids: string[]) { const m = new Map(); for (const i of ids) m.set(i, { price: Dec.from("2"), change24h: null, marketCap: null }); return m; }, async range() { return []; } } as unknown as PriceProvider;
+
+test("Mes versements : rien n'est ajouté au portefeuille ; résultat d'après les versements (exemple inventé)", async () => {
+  const app = new PortfolioApp({ repos: createRepositories(memoryDb()), fetchFn: (async () => new Response("", { status: 503 })) as never, priceProviders: () => [prov], now: () => Date.parse("2026-06-01T12:00:00Z") });
+  const w = await app.addWallet({ name: "Compte", network: "manual", address: "" });
+  await app.setExchangeActive(w.id, true);
+  await app.repos.transactions.insertMany([{ id: "b1", type: "BUY", asset: "atom", quantity: "100", fiatValue: "150", walletId: w.id, timestamp: "2025-03-01T10:00:00.000Z", currency: "EUR", status: "OK", source: "manual", externalId: "b1" }] as never);
+  (app as unknown as { changed(): void }).changed();
+  const before = await app.dashboard();
+  await app.setContributions([{ date: "2025-02-20", amount: "100", note: "liquide" }, { date: "2026-01-10", amount: "50" }, { date: "mauvaise", amount: "1" }]);
+  const after = await app.dashboard();
+  assert.equal(after.global.value.toString(), before.global.value.toString(), "valeur inchangée");
+  assert.equal(after.global.versed.toString(), before.global.versed.toString(), "« Tu as versé » inchangé");
+  const list = await app.contributions();
+  assert.equal(list.length, 2, "date invalide ignorée");
+  const r = (await app.contributionReport())!;
+  assert.equal(r.total.toString(), "150");
+  assert.equal(r.value.toString(), "200"); // 100 ATOM × 2 €
+  assert.equal(r.result.toString(), "50");
+  assert.deepEqual(r.years.map((y) => [y.year, y.versed.toString()]), [[2025, "100"], [2026, "150"]]);
+  assert.equal(r.years[1]!.result!.toString(), "50");
+});
+
+test("tableau de virements (CSV/Excel) → versements : colonnes devinées, formats français", async () => {
+  const { gridToContributions } = await import("../src/ui/contributions");
+  const grid = [["Mon suivi"], ["Date", "Banque", "Exchange", "Montant (€)"], ["12/01/2025", "Ma banque", "Kraken", "1 500,00"], ["03/02/2025", "Ma banque", "Binance", "250"], ["", "", "", ""]];
+  const r = gridToContributions(grid);
+  assert.deepEqual(r.map((x) => [x.date, x.amount, x.note]), [["2025-01-12", "1500", "Ma banque"], ["2025-02-03", "250", "Ma banque"]]);
+});

@@ -1,5 +1,13 @@
 # Changelog
 
+## V1.33.0 — Mes versements, imports de plateformes, fichiers réenregistrés par Excel (18/12/2026)
+- **Mes versements** (Tableau de bord → tuile « Tu as versé ») : note les euros que tu as mis de ta poche (liquide, virements vers un exchange…) à leur date, ou reprends-les depuis un fichier de virements. Rien n'est ajouté au portefeuille : Orbit montre seulement ton résultat réel (valeur d'aujourd'hui moins ce que tu as versé), au total et année par année.
+- **Exports reconnus tels quels** : Coinbase (ancien et nouveau format), Crypto.com App, Bitpanda, et les historiques d'ordres par paire de Bybit, OKX, KuCoin, Bitget, Gate, MEXC et l'ancien Binance (« BTCUSDT », « BTC-USDT »…). Achats, ventes, conversions, récompenses, dépôts et retraits sont lus sans avoir à régler les colonnes ; les lignes en euros sont écartées.
+- **Fichiers modifiés dans Excel** : un export réenregistré (séparateur « ; », virgule décimale, dates « 05/03/2024 ») est lu exactement comme l'original, pour tous les formats (Kraken, Binance, SwissBorg, Ledger Live, Koinly…). Avant, « 0,123 » pouvait devenir 123 et « 10/01/2025 » le 1er octobre.
+- Dates en horodatage Unix (exports d'API) et séparateur de colonnes deviné sur l'ensemble du fichier (une ligne de titre ne le trompe plus).
+- **Contrôle d'import** : un montant anormalement élevé est signalé avant l'import ; l'aperçu affiche le total des achats et des ventes du fichier ; « Copier un rapport anonyme » décrit un fichier mal lu (colonnes, types, erreurs) sans aucun montant ni adresse, pour le signaler.
+- Coinbase : une conversion (« Converted 0.1 ETH to 230.5 USDC ») devient un échange avec la quantité réellement reçue.
+
 ## V1.32.3 — Barre du haut du téléphone (18/12/2026)
 - Téléphone : la cloche des notifications ne sort plus de l'écran (en anglais, « Prices up to date » la poussait dehors). Prix à jour : la pastille verte seule ; le texte reste affiché pour un retard ou une panne.
 - Téléphone : « ■ Arrêter » la synchro est un vrai bouton, facile à toucher.

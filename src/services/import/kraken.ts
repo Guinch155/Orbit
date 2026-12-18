@@ -17,7 +17,7 @@
  */
 import { Dec } from "../../core/decimal/decimal";
 import type { FiatCurrency, Transaction } from "../../domain/types";
-import type { Cell } from "./importer";
+import { detectDecimalSeparator, detectUsDates, parseDate, parseNumber, type Cell } from "./importer";
 import { binanceAsset } from "./binance";
 
 const norm = (s: unknown) => String(s ?? "").trim().toLowerCase();
@@ -31,7 +31,7 @@ export function krakenSymbol(code: string): string {
   return OLD[c] ?? c;
 }
 
-function krakenTime(v: Cell): string | null {
+function krakenTime(v: Cell, us = false): string | null {
   if (v instanceof Date) return v.toISOString();
   if (typeof v === "number" || /^\d{9,11}(\.\d+)?$/.test(String(v ?? "").trim())) {
     const n = Number(v);
@@ -39,16 +39,16 @@ function krakenTime(v: Cell): string | null {
   }
   const s = String(v ?? "").trim();
   if (!s) return null;
+  // fichier réenregistré par Excel : « 04/03/2025 10:20:30 » (jour d'abord, ou mois d'abord si la colonne le montre)
+  if (/^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}/.test(s)) return parseDate(s, us);
   // « 2025-03-04 10:20:30 » (UTC chez Kraken) ou RFC 1123 « Tue, 04 Mar 2025 10:20:30 +0000 »
   const t = Date.parse(/^\d{4}-\d\d-\d\d[ T]\d/.test(s) && !/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s.replace(" ", "T") + "Z" : s);
   return Number.isFinite(t) ? new Date(t).toISOString() : null;
 }
 
-const num = (v: Cell): Dec => {
-  if (typeof v === "number") return Dec.tryFrom(String(v)) ?? Dec.ZERO;
-  const s = String(v ?? "").trim().replace(/\s/g, "");
-  return (s && Dec.tryFrom(s.replace(/,(?=\d{3}(\D|$))/g, "").replace(",", "."))) || Dec.ZERO;
-};
+/** montant d'une cellule ; le séparateur décimal du fichier est fixé par parseKraken (« 0,123 » ≠ 123) */
+let krakenSep: "." | "," = ".";
+const num = (v: Cell): Dec => parseNumber(v, krakenSep) ?? Dec.ZERO;
 
 /** Ligne d'en-tête d'un export Ledgers de Kraken (nouveau ou ancien format), ou null. */
 export function detectKraken(grid: Cell[][]): number | null {
@@ -80,9 +80,11 @@ export function parseKraken(grid: Cell[][], opts: { walletId: string; currency: 
   const c = (n: string) => h.indexOf(n);
   const C = { txid: c("txid"), refid: c("refid"), time: c("time"), type: c("type"), subtype: c("subtype"), asset: c("asset"), wallet: c("wallet"), amount: c("amount"), fee: c("fee"), balance: c("balance"), usd: c("amountusd") };
   const rows: Row[] = [];
+  const usDates = detectUsDates(grid.slice(hr + 1).map((r) => r[C.time]));
+  krakenSep = detectDecimalSeparator(grid.slice(hr + 1, hr + 600).flatMap((r) => [r[C.amount], r[C.fee], r[C.balance]]));
   for (let i = hr + 1; i < grid.length; i++) {
     const r = grid[i] ?? [];
-    const t = krakenTime(r[C.time]);
+    const t = krakenTime(r[C.time], usDates);
     const type = norm(r[C.type]);
     if (!t || !type) continue;
     // ancien format : lignes sans txid = ordres en attente (pas encore réglés) — ignorées

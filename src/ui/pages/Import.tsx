@@ -2,10 +2,11 @@ import { saveFile } from "../save-file";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Dec } from "../../core/decimal/decimal";
 import { TX_TYPES, type TxType } from "../../domain/types";
+import { gridToContributions } from "../contributions";
 import { useApp, useData } from "../context";
 import { Spinner } from "../components";
 import { setImportReceiver } from "../drop-bridge";
-import { TYPE_LABELS, date, qty, money } from "../format";
+import { TYPE_LABELS, date, qty, money, formatUnit } from "../format";
 import {
   FIELD_LABELS,
   IMPORT_FIELDS,
@@ -23,9 +24,13 @@ import {
 } from "../../services/import/importer";
 import { readSpreadsheet } from "../../services/import/spreadsheet";
 import { isBinanceStatement, normalizeBinanceStatement } from "../../services/import/binance";
-import { detectBinancePartialExport } from "../../services/import/importer";
+import { detectBinancePartialExport, anonymousImportReport, type ImportPreview } from "../../services/import/importer";
+
+/** Copie dans le presse-papiers (true si réussi). */
+const copyText = async (t: string) => { try { await navigator.clipboard.writeText(t); return true; } catch { return false; } };
 import { detectSwissborg, detectLedgerLive, detectChainExport, detectTaxSoftwareCsv } from "../../services/import/exchanges";
 import { detectKraken } from "../../services/import/kraken";
+import { adaptExport } from "../../services/import/adapters";
 import { tr, locale } from "../i18n";
 
 interface Loaded {
@@ -108,6 +113,8 @@ export function Import() {
   const [fileCurrency, setFileCurrency] = useState<"EUR" | "USD">("EUR");
   /** format déjà importé (réglage des colonnes repris) ou nouveau (à vérifier) */
   const [formatSeen, setFormatSeen] = useState<boolean | null>(null);
+  /** export d'une plateforme reconnu et réécrit dans le tableau standard (Coinbase, Crypto.com, Bybit…) */
+  const [adapted, setAdapted] = useState<{ platform: string; skipped: number } | null>(null);
   const [walletId, setWalletId] = useState("");
   const [includeDup, setIncludeDup] = useState(false);
   const [over, setOver] = useState(false);
@@ -144,6 +151,14 @@ export function Import() {
   function choose(l: Loaded, name: string) {
     setForceGeneric(false);
     setMappingOpen(false);
+    const raw = l.sheets[name]!;
+    // formats lus par un import dédié : laissés tels quels ; sinon, export d'une plateforme connue
+    // réécrit dans le tableau standard, que la lecture générique relit ensuite
+    const dedicated = isBinanceStatement(raw[0] ?? []) || !!normalizeBinanceStatement(raw) || detectKraken(raw) !== null
+      || detectSwissborg(raw) !== null || detectLedgerLive(raw) || detectChainExport(raw) || detectTaxSoftwareCsv(raw);
+    const a = dedicated ? null : adaptExport(raw);
+    if (a) l = { ...l, sheets: { ...l.sheets, [name]: a.grid } };
+    setAdapted(a ? { platform: a.platform, skipped: a.skipped } : null);
     const g = l.sheets[name]!;
     const h = findHeaderRow(g);
     setFile(l);
@@ -156,7 +171,7 @@ export function Import() {
       if (!saved) return setFormatSeen(false);
       try { const v = JSON.parse(saved) as { mapping: ColumnMapping; currency?: "EUR" | "USD" }; setMapping(v.mapping); if (v.currency) setFileCurrency(v.currency); setFormatSeen(true); } catch { setFormatSeen(false); }
     });
-    setFileCurrency(detectFileCurrency(g[h] ?? [], g.slice(h + 1)) === "USD" ? "USD" : "EUR");
+    setFileCurrency(a ? a.currency : detectFileCurrency(g[h] ?? [], g.slice(h + 1)) === "USD" ? "USD" : "EUR");
     setMode(detectSnapshot(g[h] ?? []) ? "snapshot" : "journal");
     setCostEdits({});
   }
@@ -531,7 +546,14 @@ export function Import() {
           ) : (<>
           <section className="panel">
             <h2 className="panel-title">{tr("Correspondance des colonnes ")}<small>{file.name}</small></h2>
-            {formatSeen !== null && (
+            {adapted && (
+              <p className="import-adapted" style={{ marginTop: -4 }}>
+                {tr("Export {0} reconnu : achats, ventes, conversions, récompenses, dépôts et retraits sont lus automatiquement.", adapted.platform)}
+                {adapted.skipped === 1 && " " + tr("1 ligne sans crypto (euros, mouvement interne) ignorée.")}
+                {adapted.skipped > 1 && " " + tr("{0} lignes sans crypto (euros, mouvements internes) ignorées.", adapted.skipped)}
+              </p>
+            )}
+            {formatSeen !== null && !adapted && (
               <p className="muted" style={{ marginTop: -4 }}>
                 {formatSeen
                   ? tr("Format déjà importé : ton réglage des colonnes est repris.")
@@ -610,11 +632,17 @@ export function Import() {
                 <span className={preview.stats.errors ? "loss" : ""}><strong>{preview.stats.errors}</strong>{tr(" erreurs")}</span>
                 {preview.stats.duplicates > 0 && <span><strong>{preview.stats.duplicates}</strong>{tr(" doublons")}</span>}
                 <span className="muted">{tr("séparateur décimal « ")}{preview.decimalSeparator} »</span>
+                <button className="btn btn-sm btn-ghost" title={tr("Structure du fichier et lignes à problème, sans montant exact, sans date ni adresse : à envoyer pour obtenir de l'aide")}
+                  onClick={async () => { const ok = await copyText(anonymousImportReport(preview, headers, { currency: fileCurrency })); toast(ok ? tr("Rapport anonyme copié : relis-le avant de l'envoyer") : tr("Copie impossible"), !ok); }}>
+                  {tr("Copier un rapport anonyme")}
+                </button>
               </div>
+              <PreviewTotals preview={preview} currency={fileCurrency} />
               {fiatOnlyFile(grid, mapping, preview.stats.valid) && (
                 <div className="gap-dup-note" role="note" style={{ marginBottom: 12 }}>
                   <div><strong>{tr("Ce fichier ressemble à des virements en euros, pas à des opérations crypto")}</strong>
                     <p className="muted" style={{ margin: "4px 0 0" }}>{tr("Des euros envoyés de ta banque vers un exchange ne s'importent pas : Orbit compte l'argent investi d'après tes achats (relevés d'exchange, CoinMarketCap…). Les importer le ferait compter deux fois. Ton tableau reste un bon contrôle : son total doit être proche de « Tu as versé » sur le tableau de bord (« Détail par source »). S'il est nettement plus grand, il manque des achats — un relevé d'exchange à importer.")}</p>
+                    <SaveAsContributions grid={grid} mapping={mapping} />
                   </div>
                 </div>
               )}
@@ -698,6 +726,45 @@ function ImportCheckPanel({ batchId, onClose }: { batchId: string; onClose: () =
 }
 
 /** Le bon fichier à télécharger, plateforme par plateforme (les menus changent parfois de nom). */
+/** Valeur totale des achats et ventes lus : une valeur absurde (« millionnaire ») saute aux yeux avant l'import. */
+function PreviewTotals({ preview, currency }: { preview: ImportPreview; currency: string }) {
+  let bought = Dec.ZERO, sold = Dec.ZERO;
+  for (const r of preview.rows) if (r.tx && !r.duplicate && r.tx.fiatValue) {
+    if (r.tx.type === "BUY") bought = bought.add(r.tx.fiatValue); else if (r.tx.type === "SELL") sold = sold.add(r.tx.fiatValue);
+  }
+  const huge = preview.rows.filter((r) => r.warnings.some((w) => w.startsWith("Montant très élevé"))).length;
+  if (bought.isZero() && sold.isZero()) return null;
+  return (
+    <p className={huge ? "gap-dup-note" : "muted"} style={{ fontSize: 13, marginTop: 0 }}>
+      {tr("Ce fichier représente {0} d'achats et {1} de ventes.", formatUnit(bought.toNumber(), currency), formatUnit(sold.toNumber(), currency))}{" "}
+      {huge ? <strong>{tr("{0} ligne(s) au montant très élevé : vérifie-les (avertissements ci-dessous) avant d'importer.", huge)}</strong> : tr("Si ça ne ressemble pas à ce que tu as réellement investi, ne l'importe pas tel quel.")}
+    </p>
+  );
+}
+
+/** Bandeau « virements en euros » : enregistrer le tableau comme « Mes versements » (sans rien ajouter au portefeuille). */
+function SaveAsContributions({ grid, mapping }: { grid: unknown[][]; mapping: ColumnMapping }) {
+  const { app, toast } = useApp();
+  const rows = gridToContributions(grid as never, mapping);
+  const [done, setDone] = useState(false);
+  if (!rows.length) return null;
+  const total = rows.reduce((a, r) => a.add(r.amount), Dec.ZERO);
+  return (
+    <div className="btn-row" style={{ marginTop: 8 }}>
+      <button className="btn btn-primary btn-sm" disabled={done} onClick={async () => {
+        const prev = await app.contributions();
+        const key = (c: { date: string; amount: Dec | string }) => `${c.date}|${Dec.from(String(c.amount)).toString()}`;
+        const known = new Set(prev.map(key));
+        const fresh = rows.filter((r) => !known.has(key(r)));
+        await app.setContributions([...prev, ...fresh]);
+        setDone(true);
+        toast(tr("{0} versement(s) enregistré(s) dans « Mes versements » (tableau de bord → Tu as versé)", fresh.length));
+      }}>{done ? tr("Enregistré ✓") : tr("Enregistrer comme mes versements ({0} · {1})", rows.length, money(total, "EUR"))}</button>
+      <span className="faint" style={{ fontSize: 12 }}>{tr("Rien n'est ajouté au portefeuille : ils servent à voir ton résultat réel.")}</span>
+    </div>
+  );
+}
+
 /** Fichier sans aucune crypto (virements banque → exchange en euros, tableau fait à la main…) ? */
 function fiatOnlyFile(grid: unknown[][], mapping: ColumnMapping, valid: number): boolean {
   if (valid > 0 || grid.length < 2) return false;
