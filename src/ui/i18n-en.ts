@@ -2374,4 +2374,7 @@ export const EN: Record<string, string> = {
   "{0} et {1}": "{0} and {1}",
   "Dernière vérification impossible ({0})": "Last check failed ({0})",
   "À jour : V{0} (vérifié {1})": "Up to date: V{0} (checked {1})",
+  "Serveur lent pour « {0} » : Orbit réessaie, rien n'est perdu": "Slow server for \"{0}\": Orbit retries, nothing is lost",
+  "Première lecture de {0} : quelques minutes, une seule fois": "First read of {0}: a few minutes, only once",
+  "Relecture complète de {0}, une seule fois : tes chiffres restent affichés": "Full re-read of {0}, only once: your figures stay on screen",
 };

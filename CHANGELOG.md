@@ -1,5 +1,9 @@
 # Changelog
 
+## V1.32.1 — Barre de synchro du téléphone compacte (18/12/2026)
+- Téléphone : l'explication d'une première lecture (ou d'une relecture) tient sur une ligne ; le détail s'affiche au toucher. La barre ne masque plus le haut de la page (la page descend de sa hauteur réelle).
+- L'explication ne parle que du wallet en cours de lecture, plus de ceux qui attendent leur tour.
+
 ## V1.32.0 — Projections enrichies, nouvelle version vue tout de suite, pages plus rapides (18/12/2026)
 - **Projection par token** : colonne « Prix de revient » — les tokens gagnés en staking entrent à 0 €, ton prix de revient baisse avec le temps (aujourd'hui, puis à chaque horizon).
 - **Durée libre** dans la projection : « Autre durée » accepte 3 ans, 18 mois, 1,5 an… (la ligne s'ajoute au tableau, la durée est retenue).

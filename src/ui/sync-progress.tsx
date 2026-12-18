@@ -24,7 +24,7 @@ export function syncFraction(p: SyncProgress, now = Date.now()): number | null {
 }
 
 /** Barre de synchro animée (se met à jour toute seule pendant la lecture d'un wallet). */
-export function SyncBar({ compact }: { compact?: boolean }) {
+export function SyncBar({ compact, short }: { compact?: boolean; short?: boolean }) {
   const progress = useProgress();
   const [, tick] = useState(0);
   useEffect(() => {
@@ -48,7 +48,7 @@ export function SyncBar({ compact }: { compact?: boolean }) {
       </div>
       <ProgressBar value={f} />
       {!compact && <span className="sync-bar-step faint" title={label}>{label}</span>}
-      {!compact && <PhaseNote wallets={ws} />}
+      {!compact && <PhaseNote wallets={ws} short={short} />}
     </div>
   );
 }
@@ -57,15 +57,31 @@ export function SyncBar({ compact }: { compact?: boolean }) {
  * Ce qui se passe, en clair : une première lecture longue ou une relecture qui repart du début
  * surprennent si rien ne l'annonce. Une seule phrase, la plus importante en cours.
  */
-export function PhaseNote({ wallets }: { wallets: SyncProgress["wallets"] }) {
-  const running = wallets.filter((w) => w.status === "running" || w.status === "pending");
+export function PhaseNote({ wallets, short }: { wallets: SyncProgress["wallets"]; short?: boolean }) {
+  const [open, setOpen] = useState(false);
+  // seulement le(s) wallet(s) en cours de lecture — pas ceux qui attendent leur tour
+  const running = wallets.filter((w) => w.status === "running");
   const retry = running.find((w) => w.retrying);
   const first = running.filter((w) => w.phase === "first");
   const full = running.filter((w) => w.phase === "full");
-  let text: string | null = null;
-  if (retry) text = tr("Le serveur qui garde l'historique ancien de « {0} » répond lentement : Orbit patiente et réessaie. C'est normal, rien n'est perdu — tu peux laisser faire.", retry.name);
-  else if (first.length) text = tr("Première lecture de {0} : Orbit récupère tout l'historique depuis la création du wallet, ce qui peut prendre plusieurs minutes (parfois plus pour un wallet très actif). C'est une seule fois : ensuite, chaque synchro ne lit que les nouveautés et dure quelques secondes.", first.map((w) => `« ${w.name} »`).join(", "));
-  else if (full.length) text = tr("Relecture complète de {0} (une seule fois) : une meilleure source d'historique a été trouvée, Orbit relit tout depuis le début. La barre repart de zéro, mais tes chiffres actuels restent affichés jusqu'à la fin et ne sont remplacés qu'une fois la lecture réussie.", full.map((w) => `« ${w.name} »`).join(", "));
+  const names = (l: typeof running) => l.map((w) => `« ${w.name} »`).join(", ");
+  let text: string | null = null, brief: string | null = null;
+  if (retry) {
+    text = tr("Le serveur qui garde l'historique ancien de « {0} » répond lentement : Orbit patiente et réessaie. C'est normal, rien n'est perdu — tu peux laisser faire.", retry.name);
+    brief = tr("Serveur lent pour « {0} » : Orbit réessaie, rien n'est perdu", retry.name);
+  } else if (first.length) {
+    text = tr("Première lecture de {0} : Orbit récupère tout l'historique depuis la création du wallet, ce qui peut prendre plusieurs minutes (parfois plus pour un wallet très actif). C'est une seule fois : ensuite, chaque synchro ne lit que les nouveautés et dure quelques secondes.", names(first));
+    brief = tr("Première lecture de {0} : quelques minutes, une seule fois", names(first));
+  } else if (full.length) {
+    text = tr("Relecture complète de {0} (une seule fois) : une meilleure source d'historique a été trouvée, Orbit relit tout depuis le début. La barre repart de zéro, mais tes chiffres actuels restent affichés jusqu'à la fin et ne sont remplacés qu'une fois la lecture réussie.", names(full));
+    brief = tr("Relecture complète de {0}, une seule fois : tes chiffres restent affichés", names(full));
+  }
   if (!text) return null;
+  // téléphone : une ligne, le détail au toucher (le paragraphe entier masquait la page)
+  if (short) return (
+    <button type="button" className="sync-bar-note-short" aria-expanded={open} onClick={() => setOpen(!open)}>
+      {open ? text : brief}<span className="sync-note-i" aria-hidden="true">{open ? " ▴" : " ⓘ"}</span>
+    </button>
+  );
   return <p className="sync-bar-note">{text}</p>;
 }

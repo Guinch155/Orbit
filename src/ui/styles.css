@@ -1373,7 +1373,11 @@ html.app-android { --sat: max(env(safe-area-inset-top, 0px), 38px); --sab: max(e
   .m-sync-step { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
   .m-sync .btn { padding: 2px 8px; font-size: 12px; flex: none; }
   /* la page descend d'autant : la barre ne cache jamais le haut du contenu */
-  .shell:has(.m-sync) .main { padding-top: 70px; }
+  .shell:has(.m-sync) .main { padding-top: var(--msync-h, 70px); }
+  /* barre du téléphone : compacte (sans les marges de la version ordinateur) */
+  .m-sync .sync-bar { margin: 0; padding: 0; gap: 3px; background: none; border: 0; box-shadow: none; }
+  .m-sync .sync-bar-row { font-size: 12px; }
+  .m-sync .sync-bar-note-short { margin-top: 0; }
 }
 
 /* soutien facultatif : un petit ♥ discret à côté de la version */
@@ -1952,3 +1956,9 @@ body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #ma
 
 /* projection : la durée choisie à la main ressort */
 .proj-custom td { background: color-mix(in srgb, var(--accent) 10%, transparent); font-weight: 600; }
+
+/* téléphone : explication de la synchro sur une ligne, le détail au toucher */
+.sync-bar-note-short { display: block; width: 100%; margin-top: 4px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; text-align: left; cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sync-bar-note-short[aria-expanded="true"] { white-space: normal; max-height: 40vh; overflow-y: auto; }
+.sync-note-i { color: var(--accent); }

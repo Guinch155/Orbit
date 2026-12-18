@@ -274,12 +274,22 @@ function useSyncing(): boolean {
  */
 function MobileSyncBar({ onStop }: { onStop: () => void }) {
   const progress = useProgress();
+  // la page descend exactement de la hauteur de la barre (elle ne cache jamais le haut du contenu)
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current; if (!el) return;
+    const set = () => document.documentElement.style.setProperty("--msync-h", `${Math.ceil(el.getBoundingClientRect().height) + 8}px`);
+    set();
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(set) : null;
+    ro?.observe(el);
+    return () => { ro?.disconnect(); document.documentElement.style.removeProperty("--msync-h"); };
+  }, [progress.running]);
   if (!progress.running) return null;
   const fin = progress.wallets.find((w) => w.id === "__final");
   return (
-    <div className="m-sync">
+    <div className="m-sync" ref={ref}>
       <div className="m-sync-row">
-        <div style={{ flex: 1, minWidth: 0 }}><SyncBar /></div>
+        <div style={{ flex: 1, minWidth: 0 }}><SyncBar short /></div>
         {fin?.status !== "running" && <button className="btn btn-sm btn-ghost" onClick={onStop} aria-label={tr("Arrêter la synchronisation")}>{tr("■ Arrêter")}</button>}
       </div>
       <SyncOriginNote origin={progress.origin} />
