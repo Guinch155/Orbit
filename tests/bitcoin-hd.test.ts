@@ -57,3 +57,10 @@ test("Adresse seule vidée vers d'autres adresses du Ledger : explication donné
   assert.equal(r.balances[0]!.liquid, "0");
   assert.match(r.partialError ?? "", /xpub/);
 });
+
+test("Adresse « Recevoir » neuve de Ledger Live (jamais utilisée) : on explique d'ajouter la xpub", async () => {
+  const n = esplora();
+  const r = await new BitcoinConnector(n.fetchFn as never, ["https://esplora.test/api"]).sync({ ...ctx(null), address: R1 });
+  assert.equal(r.balances[0]!.liquid, "0");
+  assert.match(r.partialError ?? "", /jamais reçu.*xpub/s);
+});

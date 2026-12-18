@@ -1,5 +1,8 @@
 # Changelog
 
+## V1.30.3 — Bitcoin : adresse « Recevoir » de Ledger expliquée (18/12/2026)
+- Une adresse Bitcoin neuve (celle que Ledger Live affiche pour recevoir) ne donnait que « Aucun token sur cette adresse ». Orbit explique maintenant pourquoi (une nouvelle adresse à chaque réception) et comment ajouter la clé publique du compte (xpub), qui retrouve toutes les adresses : après la synchro, sur la carte du wallet et dès qu'on tape une adresse Bitcoin dans « Ajouter un wallet ».
+
 ## V1.30.2 — Nouvelle version repérée plus vite (18/12/2026)
 - La recherche d'une nouvelle version d'Orbit se fait à chaque ouverture, au retour dans Orbit, à la fin de chaque synchro et toutes les 3 h (au plus une fois par quart d'heure) au lieu d'une fois par jour : une version sortie peu après la dernière vérification n'attend plus le lendemain.
 

@@ -2343,4 +2343,7 @@ export const EN: Record<string, string> = {
   "Temps sans toucher Orbit (ou passé en arrière-plan). Une synchro ou une sauvegarde en cours continue derrière l'écran verrouillé.": "Time without touching Orbit (or spent in the background). A sync or backup in progress keeps running behind the lock screen.",
   "Verrouiller à chaque ouverture d'Orbit": "Lock every time Orbit opens",
   "Retirer le verrouillage": "Remove lock",
+  "Aucun bitcoin sur cette adresse.": "No bitcoin on this address.",
+  "Adresse Bitcoin seule : Orbit ne lira que celle-ci.": "Single Bitcoin address: Orbit will only read this one.",
+  "Ledger Live (ou un autre wallet Bitcoin) donne une nouvelle adresse à chaque réception : tes bitcoins sont répartis sur plusieurs adresses. Ajoute plutôt la clé publique du compte (xpub) : Ledger Live → ton compte Bitcoin → ⋯ → Modifier le compte → Avancé → copie la clé « xpub ». Orbit retrouvera toutes les adresses du compte.": "Ledger Live (or another Bitcoin wallet) gives a new address for every payment: your bitcoin is spread across several addresses. Add the account's public key (xpub) instead: Ledger Live → your Bitcoin account → ⋯ → Edit account → Advanced → copy the \"xpub\" key. Orbit will find every address of the account.",
 };

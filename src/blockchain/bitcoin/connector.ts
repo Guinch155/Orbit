@@ -92,6 +92,10 @@ export class BitcoinConnector implements BlockchainConnector {
     // Adresse seule déjà utilisée mais vide : sur un Ledger (ou tout wallet HD), les bitcoins sont répartis sur
     // plusieurs adresses (une nouvelle à chaque réception + adresses de « rendu de monnaie ») — on le dit
     const empty = r.balances.every((b) => Dec.from(b.liquid).isZero());
+    if (empty && !r.transactions.length && !ctx.cursor) {
+      // jamais utilisée : souvent l'adresse de réception neuve affichée par Ledger Live
+      return { ...r, partialError: "cette adresse n'a jamais reçu de bitcoins. Si c'est l'adresse « Recevoir » de Ledger Live (ou d'un autre wallet), c'est normal : il en donne une nouvelle à chaque réception et tes bitcoins sont sur les autres. Ajoute plutôt la clé publique du compte (xpub) : Ledger Live → ton compte Bitcoin → ⋯ → Modifier le compte → Avancé → copie la clé « xpub » ; Orbit retrouvera toutes les adresses du compte." };
+    }
     if (empty && (r.transactions.length || ctx.cursor)) {
       return { ...r, partialError: "cette adresse ne contient plus rien, mais ton Ledger (ou autre wallet) répartit tes bitcoins sur plusieurs adresses. Ajoute plutôt la clé publique du compte (xpub) : Ledger Live → ton compte Bitcoin → ⋯ → Modifier le compte → Avancé → copie la clé « xpub » ; Orbit retrouvera toutes les adresses du compte (y compris Taproot bc1p…)." };
     }

@@ -172,7 +172,7 @@ export function Wallets({ diagnostic }: { diagnostic?: boolean }) {
                     <span>{statuses.data[w.id]!.ok ? tr("Dernière synchro réussie") : tr("Dernière synchro échouée")} ({relative(statuses.data[w.id]!.at)}) : {tr(statuses.data[w.id]!.message)}</span>
                   </div>
                 )}
-                {!(!w.address || w.network === "bittensor") && <WalletTokens walletId={w.id} network={w.network} bal={bal} showAll={showAll} />}
+                {!(!w.address || w.network === "bittensor") && <WalletTokens walletId={w.id} network={w.network} address={w.address} bal={bal} showAll={showAll} />}
               </>
             );
           }}
@@ -212,7 +212,7 @@ function tokenGroup(network: string, assetId: string, denoms: string[]): TokenGr
   return CHAIN_DEFS.some((d) => d.asset === assetId && d.network !== network) ? "ibc" : "native";
 }
 
-function WalletTokens({ walletId, network, bal, showAll }: { walletId: string; network: string; bal: { asset_id: string; liquid: string; staked: string; unbonding: string; pending_rewards: string; detail?: string | null }[]; showAll: boolean }) {
+function WalletTokens({ walletId, network, address, bal, showAll }: { walletId: string; network: string; address?: string | null; bal: { asset_id: string; liquid: string; staked: string; unbonding: string; pending_rewards: string; detail?: string | null }[]; showAll: boolean }) {
   const { app, currency, navigate } = useApp();
   const dash = useData(() => app.dashboard());
   const info = useData(() => app.tokenInfo());
@@ -291,6 +291,8 @@ function WalletTokens({ walletId, network, bal, showAll }: { walletId: string; n
       <td className="right">{r.value ? money(r.value, currency) : <span className="faint" title={tr("Le prix de ce token n'a pas pu être récupéré pour le moment")}>{tr("prix indisponible")}</span>}</td>
     </tr>
   );
+  // Bitcoin : une adresse seule et vide = presque toujours une adresse de réception neuve d'un wallet HD (Ledger…)
+  if (rows.length === 0 && network === "bitcoin" && address && !/^[xyzt]pub/i.test(address)) return <p className="muted btc-xpub-hint" style={{ fontSize: 13 }}><strong>{tr("Aucun bitcoin sur cette adresse.")}</strong> {tr("Ledger Live (ou un autre wallet Bitcoin) donne une nouvelle adresse à chaque réception : tes bitcoins sont répartis sur plusieurs adresses. Ajoute plutôt la clé publique du compte (xpub) : Ledger Live → ton compte Bitcoin → ⋯ → Modifier le compte → Avancé → copie la clé « xpub ». Orbit retrouvera toutes les adresses du compte.")}</p>;
   if (rows.length === 0) return <p className="muted" style={{ fontSize: 13 }}>{COSMOS_CHAINS[network] || network !== "manual" ? tr("Aucun token sur cette adresse.") : tr("Registre d'historique (relevé importé) : sert pour tes transactions et ta fiscalité. Les tokens comptés sont ceux de tes adresses publiques.")}</p>;
   return (
     <div className="table-wrap">
@@ -565,6 +567,7 @@ function AddWallet({ onClose }: { onClose: () => void }) {
             <span>{tr("Adresse publique")}</span>
             <input className="input mono" autoFocus value={address} onChange={(e) => setAddress(e.target.value)} placeholder={tr("cosmos1…, osmo1…, 0x…, bc1…, Solana…")} autoComplete="off" spellCheck={false} />
             <small>{tr("Une seule adresse suffit : Orbit trouve celles de la même clé sur les autres chaînes. Jamais de phrase secrète ni de clé privée.")}</small>
+            {/^(bc1|[13])[a-zA-HJ-NP-Z0-9]{20,}$/.test(address.trim()) && <small className="btc-xpub-hint" style={{ display: "block", marginTop: 6 }}>{tr("Adresse Bitcoin seule : Orbit ne lira que celle-ci.")} {tr("Ledger Live (ou un autre wallet Bitcoin) donne une nouvelle adresse à chaque réception : tes bitcoins sont répartis sur plusieurs adresses. Ajoute plutôt la clé publique du compte (xpub) : Ledger Live → ton compte Bitcoin → ⋯ → Modifier le compte → Avancé → copie la clé « xpub ». Orbit retrouvera toutes les adresses du compte.")}</small>}
           </label>
 
           {unknown && (
