@@ -1,22 +1,32 @@
 /** Nouvelle version d'Orbit : vérification quotidienne discrète + ligne d'état dans Réglages. */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { tr } from "./i18n";
-import { useApp, useData } from "./context";
+import { useApp, useData, useProgress } from "./context";
 import { openExternal } from "./open-external";
 import { ORBIT_VERSION } from "./backup-guard";
 import { UPDATE_EVENT, availableUpdate, checkForUpdate, storedUpdate, type UpdateInfo } from "./update-check";
 
-/** Au démarrage (après quelques secondes) puis toutes les 6 h : au plus une requête par jour. */
+/** À l'ouverture (après quelques secondes), à la fin de chaque synchro, au retour dans Orbit et
+ *  toutes les 3 h : au plus une requête par quart d'heure (MIN_GAP). */
 export function useUpdateChecker() {
   const { app, demo } = useApp();
+  const progress = useProgress();
+  const run = useRef<() => Promise<void>>(async () => {});
+  run.current = async () => { if (demo) return; const s = await app.settings().catch(() => null); if (s?.update_check !== "0") await checkForUpdate(); };
   useEffect(() => {
     if (demo) return;
-    let stop = false;
-    const run = async () => { if (stop) return; const s = await app.settings().catch(() => null); if (s?.update_check !== "0") await checkForUpdate(); };
-    const first = setTimeout(() => void run(), 8000);
-    const every = setInterval(() => void run(), 6 * 3600_000);
-    return () => { stop = true; clearTimeout(first); clearInterval(every); };
-  }, [app, demo]);
+    const first = setTimeout(() => void run.current(), 8000);
+    const every = setInterval(() => void run.current(), 3 * 3600_000);
+    const vis = () => { if (document.visibilityState === "visible") void run.current(); };
+    document.addEventListener("visibilitychange", vis);
+    return () => { clearTimeout(first); clearInterval(every); document.removeEventListener("visibilitychange", vis); };
+  }, [demo]);
+  // fin d'une synchro : on regarde aussi s'il y a du nouveau côté Orbit
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (wasRunning.current && !progress.running) void run.current();
+    wasRunning.current = progress.running;
+  }, [progress.running]);
 }
 
 /** Se met à jour quand une vérification se termine. */
@@ -60,7 +70,7 @@ export function UpdateStatus() {
       )}
       <label className="btn-row" style={{ marginTop: 6, fontSize: 12 }}>
         <input type="checkbox" checked={auto} onChange={(e) => void app.setSetting("update_check", e.target.checked ? "1" : "0")} />
-        <span className="faint">{tr("Me prévenir quand une nouvelle version sort (une vérification par jour auprès de GitHub, rien n'est envoyé)")}</span>
+        <span className="faint">{tr("Me prévenir quand une nouvelle version sort (vérifié auprès de GitHub à l'ouverture et de temps en temps, rien n'est envoyé)")}</span>
       </label>
     </div>
   );

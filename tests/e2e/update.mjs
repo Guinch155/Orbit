@@ -25,5 +25,9 @@ await page.goto(URL0 + "#/settings"); await page.waitForTimeout(1500);
 console.log("réglages :", (await page.locator(".update-status").innerText()).replace(/\n/g, " / "));
 await page.locator(".update-status").scrollIntoViewIfNeeded(); await page.screenshot({ path: "/tmp/update-settings.png" });
 await page.reload(); await page.waitForTimeout(10000);
-console.log("pas de nouvelle requête dans la journée :", calls === 1);
+console.log("pas de nouvelle requête dans le quart d'heure :", calls === 1);
+// cas d'une version sortie après la dernière vérification (2 h plus tôt : « à jour ») : revue à l'ouverture
+await page.evaluate(() => { const u = JSON.parse(localStorage.getItem("orbit_update")); u.checked = Date.now() - 2 * 3600_000; localStorage.setItem("orbit_update", JSON.stringify(u)); });
+await page.reload(); await page.waitForTimeout(10000);
+console.log("revérifié à l'ouverture :", calls === 2);
 console.log("erreurs JS", errs); await ctx.close();

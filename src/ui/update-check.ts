@@ -1,5 +1,6 @@
 /**
- * Nouvelle version d'Orbit ? Une seule requête, au plus une fois par jour (et à la demande) :
+ * Nouvelle version d'Orbit ? Une petite requête à l'ouverture, à la fin d'une synchro et toutes les 3 h
+ * (au plus une tous les quarts d'heure), et à la demande :
  * la dernière publication du dépôt GitHub d'Orbit. Rien n'est envoyé (aucune adresse, aucune
  * donnée) ; rien n'est téléchargé ni installé tout seul : Orbit le signale, tu choisis.
  */
@@ -8,7 +9,9 @@ const ORBIT_VERSION: string = (import.meta as unknown as { env?: Record<string, 
 export const RELEASES_API = "https://api.github.com/repos/Guinch155/Orbit/releases/latest";
 export const RELEASES_PAGE = "https://github.com/Guinch155/Orbit/releases/latest";
 const KEY = "orbit_update";
-const DAY = 24 * 3600_000;
+const HOUR = 3600_000;
+/** Écart minimal entre deux vérifications automatiques (ouverture, fin de synchro, toutes les 3 h). */
+export const MIN_GAP = HOUR / 4;
 export const UPDATE_EVENT = "orbit:update";
 
 export type UpdateInfo = { checked: number; latest: string | null; url: string; file: string | null; error?: string };
@@ -59,10 +62,10 @@ async function getFetch(): Promise<Fetch> {
   return (u, i) => fetch(u, i);
 }
 
-/** Interroge GitHub. `force` : même si la dernière vérification date de moins d'un jour. */
+/** Interroge GitHub. `force` : même si la dernière vérification est toute récente. */
 export async function checkForUpdate(force = false, fetchFn?: Fetch): Promise<UpdateInfo> {
   const prev = storedUpdate();
-  if (!force && prev && Date.now() - prev.checked < DAY) return prev;
+  if (!force && prev && Date.now() - prev.checked < MIN_GAP) return prev;
   try {
     const f = fetchFn ?? await getFetch();
     const r = await f(RELEASES_API, { headers: { Accept: "application/vnd.github+json" } });
@@ -78,8 +81,8 @@ export async function checkForUpdate(force = false, fetchFn?: Fetch): Promise<Up
     store(info);
     return info;
   } catch (e) {
-    // échec : on garde le dernier résultat connu, on réessaiera plus tard (dans une heure)
-    const info: UpdateInfo = { ...(prev ?? { latest: null, url: RELEASES_PAGE, file: null }), checked: Date.now() - DAY + 3600_000, error: (e as Error).message || "échec" };
+    // échec : on garde le dernier résultat connu, on réessaiera à la prochaine occasion (après un quart d'heure)
+    const info: UpdateInfo = { ...(prev ?? { latest: null, url: RELEASES_PAGE, file: null }), checked: Date.now(), error: (e as Error).message || "échec" };
     store(info);
     return info;
   }

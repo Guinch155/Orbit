@@ -2325,7 +2325,7 @@ export const EN: Record<string, string> = {
   "À jour (vérifié {0})": "Up to date (checked {0})",
   "Nouvelles versions : pas encore vérifié": "New versions: not checked yet",
   "Vérifier maintenant": "Check now",
-  "Me prévenir quand une nouvelle version sort (une vérification par jour auprès de GitHub, rien n'est envoyé)": "Let me know when a new version is out (one check a day with GitHub, nothing is sent)",
+  "Me prévenir quand une nouvelle version sort (vérifié auprès de GitHub à l'ouverture et de temps en temps, rien n'est envoyé)": "Let me know when a new version is out (checked with GitHub when Orbit opens and now and then, nothing is sent)",
   "Page de téléchargement ouverte": "Download page opened",
   "Ton téléphone n'a pas de verrouillage d'écran : ajoute un code, un schéma ou une empreinte dans les paramètres d'Android, puis réessaie.": "Your phone has no screen lock: add a PIN, pattern or fingerprint in Android settings, then try again.",
   "Déverrouiller Orbit": "Unlock Orbit",

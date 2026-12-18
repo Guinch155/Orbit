@@ -1,5 +1,8 @@
 # Changelog
 
+## V1.30.2 — Nouvelle version repérée plus vite (18/12/2026)
+- La recherche d'une nouvelle version d'Orbit se fait à chaque ouverture, au retour dans Orbit, à la fin de chaque synchro et toutes les 3 h (au plus une fois par quart d'heure) au lieu d'une fois par jour : une version sortie peu après la dernière vérification n'attend plus le lendemain.
+
 ## V1.30.1 — Verrouillage : Orbit flouté derrière (18/12/2026)
 - Android : derrière l'écran verrouillé et la fenêtre de déverrouillage du téléphone, Orbit est maintenant flouté (illisible) au lieu d'être visible.
 - Dès qu'Orbit passe en arrière-plan, il est flouté tout de suite : l'aperçu des applis récentes et le retour dans Orbit ne montrent plus les montants avant le verrouillage.
