@@ -36,9 +36,11 @@ import { matchTransfers, toInternal, matchCrossChainSwaps, toCrossSwap, coveredR
 import { readIntent, decodeEvents } from "../blockchain/cosmos/tx-parser";
 import { sameKeyChains, ethKeyChains, CHAIN_DEFS, MINTSCAN_SLUGS } from "../blockchain/cosmos/chains";
 import { convertPrefix, bech32Decode, bech32Encode } from "../blockchain/cosmos/bech32";
-import { parseBinance, normalizeBinanceStatement, type BinanceImport } from "./import/binance";
+import { parseBinance, normalizeBinanceStatement, binanceAsset, type BinanceImport } from "./import/binance";
 import { parseBinanceTransfers, partialToTx, alreadyKnown } from "./import/binance-partial";
 import { parseSwissborg, parseLedgerLive, parseChainExport, parseTaxSoftwareCsv } from "./import/exchanges";
+import { parseKraken } from "./import/kraken";
+import { checkImport } from "./import-check";
 import { parseCsv } from "./import/importer";
 import { simplifyTokenName, CHAIN_REGISTRY, registryLogo, type RegistryAsset } from "./tokens";
 import { CosmwasmVaultClient, factoryCreator } from "../blockchain/cosmos/vaults";
@@ -2635,7 +2637,14 @@ export class PortfolioApp {
 
   private async ownedAddresses(): Promise<Map<string, string>> {
     const m = new Map<string, string>();
-    for (const w of await this.repos.wallets.all()) if (w.isOwned && w.address) m.set(w.address, w.id);
+    const st = await this.settings();
+    for (const w of await this.repos.wallets.all()) {
+      if (!w.isOwned || !w.address) continue;
+      m.set(w.address, w.id);
+      // compte Bitcoin par clé (xpub…) : toutes ses adresses utilisées sont aussi « à toi » — un envoi entre
+      // deux comptes Ledger est alors reconnu comme transfert interne, pas comme une vente
+      try { for (const a of JSON.parse(st[`btc_addresses:${w.id}`] || "[]") as string[]) if (!m.has(a)) m.set(a, w.id); } catch { /* aucun */ }
+    }
     return m;
   }
 
@@ -2887,6 +2896,7 @@ export class PortfolioApp {
     }
     if (wipe && !res.historyError) await this.repos.settings.set(`resync_needed:${w.id}`, "");
     if (w.network === "injective" && res.fullHistory) await this.repos.settings.set(`inj_full:${w.id}`, "1");
+    if (res.ownedAddresses?.length) await this.repos.settings.set(`btc_addresses:${w.id}`, JSON.stringify(res.ownedAddresses));
     await this.applyTokenMeta(w.network, res.balances);
     if (res.tokens?.length) await this.applyHistoryTokens(w.network, res.tokens);
     if (res.nolusLeases) await this.saveNolusLeases(w.id, res.nolusLeases);
@@ -4220,6 +4230,53 @@ export class PortfolioApp {
     const matched = await this.rebuildReconciliation().catch(orRecord("app.ts:1969", 0));
     await this.autoClassify();
     return { inserted, rows: p.rows, fiatDeposited: p.fiatDeposited, matched, batchId };
+  }
+
+  /**
+   * Contrôle d'un import juste après coup (période couverte, trous dans l'historique, soldes comparés à
+   * ceux déclarés par la plateforme, opérations à vérifier) — voir services/import-check.ts.
+   */
+  async importCheck(batchId: string) {
+    const all = await this.allTransactions();
+    const batch = all.filter((t) => t.importBatchId === batchId);
+    const walletId = batch[0]?.walletId;
+    const s = await this.settings();
+    let declared: Record<string, string> = {};
+    try { declared = Object.fromEntries(Object.entries(JSON.parse(s[`exchange_declared:${walletId}`] || "{}") as Record<string, { q: string }>).map(([a, v]) => [a, v.q])); } catch { declared = {}; }
+    const assets = new Map((await this.repos.assets.all()).map((a) => [a.id, a.symbol]));
+    const wallet = walletId ? await this.repos.wallets.get(walletId) : null;
+    return { wallet: wallet?.name ?? "", items: checkImport(all, { batchId, now: this.now(), declared, accountOpen: s[`exchange_closed:${walletId}`] !== "1", symbol: (a) => assets.get(a) ?? a.toUpperCase() }) };
+  }
+
+  /** Compte « Kraken » (créé s'il n'existe pas, compté dans la valeur comme compte d'exchange). */
+  async krakenWallet(): Promise<string> {
+    const w = (await this.repos.wallets.all()).find((x) => !x.address && /kraken/i.test(x.name));
+    if (w) return w.id;
+    const id = (await this.addWallet({ name: "Kraken", network: "manual", address: "" })).id;
+    await this.repos.settings.set(`exchange_active:${id}`, "1");
+    return id;
+  }
+
+  /**
+   * Export « Ledgers » de Kraken (nouveau format à 16 colonnes ou ancien) : achats, ventes, échanges,
+   * dépôts, retraits, récompenses — reconnu et importé automatiquement. Les derniers soldes du fichier
+   * sont retenus comme soldes déclarés (contrôle : calculé par Orbit = affiché par Kraken ?).
+   */
+  async importKraken(fileName: string, grid: Cell[][]) {
+    const s = await this.settings();
+    const walletId = await this.krakenWallet();
+    const batchId = newId("kr");
+    const p = parseKraken(grid, { walletId, currency: s.currency as FiatCurrency, batchId });
+    if (!p) throw new Error("Ce fichier n'est pas un export « Ledgers » de Kraken.");
+    await this.repos.imports.create(batchId, fileName, p.transactions.length, { kraken: true, format: p.format });
+    for (const a of new Set(p.transactions.flatMap((t) => [t.asset, t.counterAsset]).filter(Boolean) as string[])) await this.repos.assets.ensure(a);
+    const inserted = (await this.repos.transactions.insertMany(p.transactions)) + (await this.repos.transactions.reviveUndone(p.transactions, batchId));
+    for (const [sym, q] of Object.entries(p.balances)) await this.setDeclaredBalance(walletId, binanceAsset(sym), q).catch(orRecord("app.ts:krakenSolde", undefined));
+    await this.parkExchangeTransfers();
+    this.changed();
+    const matched = await this.rebuildReconciliation().catch(orRecord("app.ts:kraken", 0));
+    await this.autoClassify();
+    return { inserted, rows: p.rows, fiatDeposited: p.fiatDeposited, matched, toReview: p.toReview, format: p.format, batchId };
   }
 
   /**

@@ -8,7 +8,7 @@ import {
   type SyncContext,
   type SyncResult,
 } from "../common/connector";
-import { deriveAddresses, isExtendedKey, kindsFor } from "./xpub";
+import { deriveAddresses, isExtendedKey, kindsFor, type AddressKind } from "./xpub";
 
 /**
  * Connecteur Bitcoin via une API Esplora publique (mempool.space ou
@@ -28,6 +28,9 @@ interface EsploraTx {
 
 const SATS = Dec.from(100_000_000);
 
+/** État d'un compte HD entre deux synchros (dans le curseur). */
+interface HdState { kind: AddressKind; last: [number, number]; tips: Record<string, string> }
+
 export class BitcoinConnector implements BlockchainConnector {
   readonly network = "bitcoin";
   constructor(
@@ -40,33 +43,42 @@ export class BitcoinConnector implements BlockchainConnector {
   }
 
   private stats(address: string, signal?: AbortSignal) {
-    return fetchJson<{ chain_stats: { funded_txo_sum: number; spent_txo_sum: number; tx_count: number } }>(this.fetchFn, this.endpoints, `/address/${address}`, { signal });
+    return fetchJson<{ chain_stats: { funded_txo_sum: number; spent_txo_sum: number; tx_count: number }; mempool_stats?: { tx_count: number } }>(this.fetchFn, this.endpoints, `/address/${address}`, { signal });
   }
 
-  /** Adresses utilisées d'un compte HD (clé étendue) : réception puis rendu de monnaie, 20 vides de suite = fin. */
-  async discover(key: string, signal?: AbortSignal, onProgress?: (m: string) => void): Promise<string[]> {
-    for (const kind of kindsFor(key)) {
+  /**
+   * Adresses utilisées d'un compte HD (clé étendue) : réception puis rendu de monnaie, 20 vides de suite = fin.
+   * `known` : résultat de la synchro précédente (type d'adresse et dernier index utilisé par branche) — on
+   * reprend juste après au lieu de tout revérifier. Vérifications 5 par 5, en parallèle.
+   */
+  async discover(key: string, signal?: AbortSignal, onProgress?: (m: string) => void, known?: HdState | null): Promise<{ used: string[]; kind: AddressKind | null; last: [number, number] }> {
+    const kinds = known?.kind ? [known.kind] : kindsFor(key);
+    for (const kind of kinds) {
       const used: string[] = [];
+      const last: [number, number] = [-1, -1];
       for (const branch of [0, 1] as const) {
+        // adresses déjà connues comme utilisées : dérivées localement, sans requête
+        const knownLast = known?.kind === kind ? known.last[branch] : -1;
+        if (knownLast >= 0) { used.push(...(await deriveAddresses(key, kind, branch, 0, knownLast + 1))); last[branch] = knownLast; }
         let empty = 0;
-        for (let i = 0; empty < 20 && i < 2000; i += 10) {
-          const batch = await deriveAddresses(key, kind, branch, i, 10);
-          for (const a of batch) {
-            const st = await this.stats(a, signal);
-            if (st.chain_stats.tx_count > 0) { used.push(a); empty = 0; } else empty++;
-            if (empty >= 20) break;
-          }
+        for (let i = knownLast + 1; empty < 20 && i < 5000; i += 5) {
+          const batch = await deriveAddresses(key, kind, branch, i, 5);
+          const stats = await Promise.all(batch.map((a) => this.stats(a, signal)));
+          stats.forEach((st, k) => {
+            if (empty >= 20) return;
+            if (st.chain_stats.tx_count > 0 || (st.mempool_stats?.tx_count ?? 0) > 0) { used.push(batch[k]!); last[branch] = i + k; empty = 0; } else empty++;
+          });
           onProgress?.(`Bitcoin : ${used.length} adresse(s) utilisée(s) trouvée(s)…`);
         }
       }
       // xpub Ledger : type d'adresse deviné — le premier qui a servi est le bon
-      if (used.length) return used;
+      if (used.length) return { used, kind, last };
     }
-    return [];
+    return { used: [], kind: null, last: [-1, -1] };
   }
 
   async getBalances(address: string): Promise<OnChainBalance[]> {
-    const list = isExtendedKey(address) ? await this.discover(address) : [address];
+    const list = isExtendedKey(address) ? (await this.discover(address)).used : [address];
     let sats = 0;
     for (const a of list) { const r = await this.stats(a); sats += r.chain_stats.funded_txo_sum - r.chain_stats.spent_txo_sum; }
     return [
@@ -86,14 +98,25 @@ export class BitcoinConnector implements BlockchainConnector {
     return r;
   }
 
-  /** Compte HD : toutes ses adresses, lues comme un seul wallet (les mouvements entre elles s'annulent). */
+  /**
+   * Compte HD : toutes ses adresses, lues comme un seul wallet (les mouvements entre elles s'annulent).
+   * Curseur « hd:{…} » : type d'adresse, dernier index utilisé par branche et dernière transaction lue par
+   * adresse — la synchro suivante ne vérifie que les nouvelles adresses et ne lit que les nouveautés.
+   */
   private async syncAccount(ctx: SyncContext): Promise<SyncResult> {
-    const list = await this.discover(ctx.address, ctx.signal, ctx.onProgress);
-    const r = await this.syncAddresses(ctx, list, null);
-    return { ...r, cursor: "hd" };
+    let state: HdState | null = null;
+    if (ctx.cursor?.startsWith("hd:")) { try { state = JSON.parse(ctx.cursor.slice(3)) as HdState; } catch { state = null; } }
+    const d = await this.discover(ctx.address, ctx.signal, ctx.onProgress, state);
+    if (!d.kind) {
+      return { transactions: [], balances: [{ denom: "sats", assetId: "btc", liquid: "0", staked: "0", unbonding: "0", pendingRewards: "0" }], cursor: ctx.cursor, unknownDenoms: [], partialError: "aucune adresse utilisée trouvée pour cette clé (formats essayés : native SegWit bc1q, Taproot bc1p, Legacy 1…, SegWit 3…). Vérifie que c'est bien la clé publique du compte (xpub / ypub / zpub) copiée depuis Ledger Live ou ton wallet." };
+    }
+    const r = await this.syncAddresses(ctx, d.used, null, state?.tips ?? {});
+    const next: HdState = { kind: d.kind, last: d.last, tips: r.tips ?? {} };
+    return { ...r, cursor: "hd:" + JSON.stringify(next), ownedAddresses: d.used };
   }
 
-  private async syncAddresses(ctx: SyncContext, addresses: string[], cursor: string | null): Promise<SyncResult> {
+  private async syncAddresses(ctx: SyncContext, addresses: string[], cursor: string | null, tips: Record<string, string> = {}): Promise<SyncResult & { tips?: Record<string, string> }> {
+    const newTips: Record<string, string> = {};
     const own = new Set(addresses);
     const seen = new Set<string>();
     const fresh: EsploraTx[] = [];
@@ -104,9 +127,10 @@ export class BitcoinConnector implements BlockchainConnector {
       const path: string = `/address/${address}/txs/chain${last ? "/" + last : ""}`;
       const txs = await fetchJson<EsploraTx[]>(this.fetchFn, this.endpoints, path, { signal: ctx.signal });
       if (page === 0 && addresses.length === 1) firstNewest = txs[0]?.txid ?? null;
+      if (page === 0) newTips[address] = txs[0]?.txid ?? tips[address] ?? "";
       let reached = false;
       for (const t of txs) {
-        if (t.txid === cursor) {
+        if (t.txid === cursor || (tips[address] && t.txid === tips[address])) {
           reached = true;
           break;
         }
@@ -167,6 +191,7 @@ export class BitcoinConnector implements BlockchainConnector {
       balances: [{ denom: "sats", assetId: "btc", liquid: Dec.from(sats).div(SATS).toString(), staked: "0", unbonding: "0", pendingRewards: "0" }],
       cursor: firstNewest ?? cursor,
       unknownDenoms: [],
+      tips: newTips,
     };
   }
 }

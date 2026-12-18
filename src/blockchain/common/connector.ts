@@ -70,6 +70,8 @@ export interface SyncContext {
 export interface SyncResult {
   /** Historique complet lu sur un indexeur (Injective : explorer officiel), pas sur des nœuds élagués */
   fullHistory?: boolean;
+  /** Adresses d'un compte par clé (xpub…) : retenues comme adresses à toi pour reconnaître les transferts internes */
+  ownedAddresses?: string[];
   transactions: Transaction[];
   balances: OnChainBalance[];
   cursor: string | null;

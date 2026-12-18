@@ -24,6 +24,7 @@ import { readSpreadsheet } from "../../services/import/spreadsheet";
 import { isBinanceStatement, normalizeBinanceStatement } from "../../services/import/binance";
 import { detectBinancePartialExport } from "../../services/import/importer";
 import { detectSwissborg, detectLedgerLive, detectChainExport, detectTaxSoftwareCsv } from "../../services/import/exchanges";
+import { detectKraken } from "../../services/import/kraken";
 import { tr, locale } from "../i18n";
 
 interface Loaded {
@@ -161,7 +162,7 @@ export function Import() {
   const [forceGeneric, setForceGeneric] = useState(false);
   const [mappingOpen, setMappingOpen] = useState(false);
   // Autres formats reconnus automatiquement (importés sans écran à remplir)
-  const known = !file || isBinance ? null : detectSwissborg(grid) !== null ? "swissborg" : detectLedgerLive(grid) ? "ledger" : detectChainExport(grid) ? "chain" : detectTaxSoftwareCsv(grid) ? "taxcsv" : null;
+  const known = !file || isBinance ? null : detectKraken(grid) !== null ? "kraken" : detectSwissborg(grid) !== null ? "swissborg" : detectLedgerLive(grid) ? "ledger" : detectChainExport(grid) ? "chain" : detectTaxSoftwareCsv(grid) ? "taxcsv" : null;
   const partial = file && !isBinance && !known && !forceGeneric ? detectBinancePartialExport(grid[0] ?? [], file.name) : null;
   // Exports de l'interface dYdX (trades, transferts, funding, vault) : inutiles, Orbit lit
   // dYdX directement par ton adresse dydx1… ; les importer compterait tout deux fois
@@ -185,16 +186,29 @@ export function Import() {
     }
   }
   const [knownDone, setKnownDone] = useState<{ title: string; lines: [string, string][] } | null>(null);
+  /** dernier import réussi : contrôle affiché juste après (période, trous, soldes, à vérifier) */
+  const [lastBatch, setLastBatch] = useState<string | null>(null);
   async function commitKnown() {
     if (!file || !known) return;
     setBusy(true);
     try {
-      if (known === "swissborg") {
+      if (known === "kraken") {
+        const r = await app.importKraken(file.name, grid);
+        setLastBatch(r.batchId);
+        setKnownDone({ title: tr("Export Kraken importé"), lines: [
+          [tr("Format"), r.format === "nouveau" ? tr("Ledgers, nouveau format (16 colonnes)") : tr("Ledgers, ancien format")],
+          [tr("Opérations ajoutées"), String(r.inserted)],
+          [tr("Argent déposé sur Kraken"), money(r.fiatDeposited, "EUR")],
+          [tr("Retraits rapprochés de tes wallets"), String(r.matched)],
+          ...(r.toReview ? [[tr("À vérifier (marge, ajustements, airdrops…)"), String(r.toReview)] as [string, string]] : []),
+        ] });
+      } else if (known === "swissborg") {
         const r = await app.importSwissborg(file.name, grid);
+        setLastBatch(r.batchId);
         setKnownDone({ title: tr("Relevé SwissBorg importé"), lines: [[tr("Opérations ajoutées"), String(r.inserted)], [tr("Euros déposés sur SwissBorg"), money(r.fiatDeposited, "EUR")], [tr("Retraits rapprochés de tes wallets"), String(r.matched)]] });
       } else if (known === "taxcsv") {
         let r;
-        try { r = await app.importTaxSoftwareCsv(file.name, grid); }
+        try { r = await app.importTaxSoftwareCsv(file.name, grid); setLastBatch(r.batchId); }
         catch (e) {
           const c = (e as Error & { candidates?: { id: string; name: string }[] }).candidates;
           if ((e as Error).message !== "WALLET_CHOICE" || !c?.length) throw e;
@@ -206,9 +220,11 @@ export function Import() {
         setKnownDone({ title: tr("Historique importé (export de logiciel fiscal)"), lines: [[tr("Transactions ajoutées"), String(r.inserted)], [tr("Déjà connues ou délégations (ignorées)"), String(r.skipped)], [tr("Transferts et échanges reliés"), String(r.matched)]] });
       } else if (known === "chain") {
         const r = await app.importChainExport(file.name, grid);
+        setLastBatch(r.batchId);
         setKnownDone({ title: tr("Historique de l'adresse importé"), lines: [[tr("Transactions ajoutées (historique ancien)"), String(r.inserted)], [tr("Déjà lues depuis la blockchain (ignorées)"), String(r.skipped)], [tr("Transferts et swaps reliés"), String(r.matched)]] });
       } else {
         const r = await app.importLedgerLive(file.name, grid);
+        setLastBatch(r.batchId);
         setKnownDone({ title: tr("Export Ledger Live importé"), lines: [[tr("Opérations ajoutées (Ethereum, Bitcoin…)"), String(r.inserted)], [tr("Déjà lues depuis la blockchain (ignorées)"), String(r.skipped)], [tr("Swaps et transferts reliés"), String(r.matched)]] });
       }
       setFile(null);
@@ -232,6 +248,7 @@ export function Import() {
     try {
       const r = await app.importBinance(file.name, grid, (m) => toast(m));
       setBinanceDone(r);
+      setLastBatch(r.batchId);
       setFile(null);
     } catch (e) {
       setErr((e as Error).message);
@@ -272,6 +289,7 @@ export function Import() {
     try {
       const r = await app.commitImport(file.name + (Object.keys(file.sheets).length > 1 ? ` — ${sheet}` : ""), grid, mapping, opts, headerRow, includeDup);
       await app.setSetting(`import_format:${formatKey(headers)}`, JSON.stringify({ mapping, currency: fileCurrency }), { silent: true }).catch(() => {});
+      setLastBatch(r.batchId);
       toast(tr("{0} transactions importées{1}", r.inserted, r.valued ? tr(", {0} valorisées au prix historique", r.valued) : ""));
       setFile(null);
     } catch (e) {
@@ -364,6 +382,7 @@ export function Import() {
         </div>
       )}
 
+      {lastBatch && !file && <ImportCheckPanel batchId={lastBatch} onClose={() => setLastBatch(null)} />}
       {knownDone && (
         <section className="panel" style={{ marginBottom: 16 }}>
           <h2 className="panel-title"><span><span className="gain"></span> {tr(knownDone.title)}</span></h2>
@@ -423,6 +442,7 @@ export function Import() {
         </section>
       ) : !file ? (
         <section className="panel">
+          <PlatformHelp />
           <label
             className={"drop" + (over ? " over" : "")}
             style={{ display: "block", cursor: "pointer" }}
@@ -635,4 +655,67 @@ function detectDydxExport(header: unknown[]): string | null {
   if (h === "time|market|side|oracle price|size|payment|rate") return "funding";
   if (h === "time|action|amount|transaction") return "vault";
   return null;
+}
+
+/**
+ * Contrôle juste après un import : ce qu'un premier utilisateur ne peut pas deviner seul (période
+ * couverte, trous dans l'historique, soldes comparés à la plateforme, opérations à vérifier).
+ */
+function ImportCheckPanel({ batchId, onClose }: { batchId: string; onClose: () => void }) {
+  const { app } = useApp();
+  const q = useData(() => app.importCheck(batchId), [batchId]);
+  if (!q.data) return <section className="panel" style={{ marginBottom: 16 }}><Spinner />{tr(" Vérification de l'import…")}</section>;
+  const warn = q.data.items.filter((i) => i.level === "warn").length;
+  return (
+    <section className="panel import-check" style={{ marginBottom: 16 }}>
+      <h2 className="panel-title">
+        <span>{warn ? tr("Vérification de l'import : {0} point(s) à regarder", warn) : tr("Vérification de l'import : tout est cohérent")}{q.data.wallet ? <small> {q.data.wallet}</small> : null}</span>
+        <button className="btn btn-sm btn-ghost" onClick={onClose}>{tr("Fermer")}</button>
+      </h2>
+      <ul className="check-list">
+        {q.data.items.map((i, k) => (
+          <li key={k} className={i.level === "ok" ? "ok" : "warn"}>
+            <span className="check-dot" aria-hidden="true">{i.level === "ok" ? "✓" : "!"}</span>
+            <div><strong>{tr(i.title)}</strong><p className="muted">{tr(i.detail)}</p></div>
+          </li>
+        ))}
+      </ul>
+      <p className="faint" style={{ fontSize: 12, margin: "8px 0 0" }}>{tr("Ce contrôle se refait à chaque import : importe un fichier plus ancien ou complémentaire, les points orange se mettent à jour.")}</p>
+    </section>
+  );
+}
+
+/** Le bon fichier à télécharger, plateforme par plateforme (les menus changent parfois de nom). */
+const PLATFORM_HELP: { name: string; steps: string[]; note?: string }[] = [
+  { name: "Binance", steps: ["Ordinateur : Portefeuille → Historique des transactions → « Générer un relevé de compte » (Account statement).", "Période : depuis l'ouverture du compte (Binance limite à un an par fichier : fais-en plusieurs, Orbit les assemble).", "Format CSV ou Excel, toutes les cryptos."], note: "Compte clôturé : le relevé PDF envoyé par Binance fonctionne aussi." },
+  { name: "Kraken", steps: ["Documents → Exporter → « Ledgers » (pas « Trades » : le Ledgers contient tout).", "Toutes les dates, tous les actifs, format CSV.", "Orbit reconnaît le nouveau format (16 colonnes) comme l'ancien, et vérifie les soldes tout seul."] },
+  { name: "Coinbase", steps: ["Profil → Relevés (Statements) → « Générer » un historique des transactions.", "Toutes les dates, tous les actifs, format CSV."] },
+  { name: "SwissBorg", steps: ["Profil → Relevé de compte (Account statement).", "Période complète depuis l'ouverture, format Excel."] },
+  { name: "Bybit / Bitget / OKX", steps: ["Actifs (Assets) → Historique / Relevés → export de l'historique des transactions ou des fonds.", "Période complète, format CSV ou Excel ; plusieurs fichiers si la plateforme limite la durée."], note: "Compte clôturé : importe les relevés PDF (Orbit lit leurs tableaux) ; vérifie bien l'aperçu." },
+  { name: "CoinMarketCap (portfolio)", steps: ["Sur ordinateur : Portfolio → ton portfolio → onglet Transactions → Export (CSV).", "Les prix en dollars et le fuseau horaire du fichier sont convertis automatiquement."] },
+  { name: "Ledger Live", steps: ["Comptes → ⋯ → « Exporter l'historique des opérations » (CSV).", "Pour Bitcoin, ajoute plutôt la clé publique du compte (xpub) dans Wallets : Orbit lit tout seul."] },
+  { name: "Autre plateforme", steps: ["Cherche « Historique », « Relevé », « Export » ou « Statement » dans le profil ou la page des actifs.", "Prends la période complète depuis l'ouverture et tous les actifs ; CSV, Excel ou PDF.", "Orbit devine les colonnes ; vérifie l'aperçu avant d'importer."] },
+];
+
+function PlatformHelp() {
+  const [open, setOpen] = useState<string | null>(null);
+  const p = PLATFORM_HELP.find((x) => x.name === open);
+  return (
+    <div className="platform-help">
+      <label className="field" style={{ maxWidth: 420 }}>
+        <span>{tr("Quelle plateforme ? Je te dis quel fichier télécharger")}</span>
+        <select className="input" value={open ?? ""} onChange={(e) => setOpen(e.target.value || null)}>
+          <option value="">{tr("— choisis ta plateforme —")}</option>
+          {PLATFORM_HELP.map((x) => <option key={x.name} value={x.name}>{tr(x.name)}</option>)}
+        </select>
+      </label>
+      {p && (
+        <div className="platform-steps">
+          <ol>{p.steps.map((s, k) => <li key={k}>{tr(s)}</li>)}</ol>
+          {p.note && <p className="muted" style={{ fontSize: 13 }}>{tr(p.note)}</p>}
+          <p className="faint" style={{ fontSize: 12 }}>{tr("Les menus des plateformes changent parfois de nom : cherche « relevé », « historique » ou « export ». Après l'import, Orbit vérifie la période, les trous et les soldes.")}</p>
+        </div>
+      )}
+    </div>
+  );
 }

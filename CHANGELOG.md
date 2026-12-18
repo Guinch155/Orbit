@@ -1,6 +1,11 @@
 # Changelog
 
-## V1.28.1 — Export CoinMarketCap réel, Bitcoin Taproot sur Ledger, NFT sur demande, icône plus grande (18/12/2026)
+## V1.29.0 — Imports guidés et vérifiés, Kraken, Bitcoin sur Ledger complet, NFT sur demande (18/12/2026)
+- **Import guidé** : « Quelle plateforme ? » indique exactement quel fichier télécharger et comment (Binance, Kraken, Coinbase, SwissBorg, Bybit / Bitget / OKX, CoinMarketCap, Ledger Live, autre) — période complète, tous les actifs, bon export.
+- **Vérification après chaque import** : période couverte (alerte si le fichier s'arrête longtemps avant aujourd'hui), trous dans l'historique (un token qui sort plus qu'il n'est entré = fichier plus ancien ou dépôt manquant), soldes comparés à ceux de la plateforme, opérations à vérifier — en vert ou en orange, avec quoi faire.
+- **Kraken** : l'export « Ledgers » est reconnu et importé automatiquement, nouveau format (16 colonnes) comme ancien (XXBT, ZEUR, DOT.S…) : achats, ventes, échanges, dépôts, retraits, récompenses Staking / Earn, passages internes Spot ↔ Staking ignorés, marge et ajustements à vérifier ; les soldes du fichier servent au contrôle automatique.
+- **Bitcoin sur Ledger, complet** : comptes par clé (xpub / ypub / zpub) en native SegWit, Taproot, SegWit compatible et Legacy ; synchros suivantes beaucoup plus rapides (seules les nouvelles adresses et transactions sont lues) ; transferts entre deux comptes Ledger reconnus comme internes ; message clair si une clé ne donne aucune adresse.
+- **Linux** : fenêtre qui se figeait parfois — rendu graphique stabilisé (contournement WebKitGTK recommandé par Tauri ; ORBIT_GPU=1 garde le rendu accéléré).
 - **Export CoinMarketCap** : le vrai fichier exporté par CoinMarketCap s'importe sans erreur — chaque ligne y est une seule cellule entre guillemets (redécoupée automatiquement), les heures sont dans le fuseau du compte (« Date (UTC+1:00) » : ramenées en UTC, sinon tout était décalé d'une heure), et « -- » signifie « pas de frais ».
 - **Bitcoin sur Ledger** : les comptes **Taproot** (adresses bc1p…) sont pris en charge avec la clé publique du compte (xpub), vérifié sur le vecteur de test officiel BIP86. Une adresse seule déjà utilisée mais vide affiche maintenant l'explication : ton Ledger répartit tes bitcoins sur plusieurs adresses — ajoute plutôt la clé xpub du compte (Ledger Live → compte → ⋯ → Modifier le compte → Avancé).
 - **Imports** : « -- », « N/A » et cases vides acceptés partout comme « pas de valeur ».
