@@ -1,9 +1,11 @@
 # Changelog
 
-## V1.28.1 — Export CoinMarketCap réel, Bitcoin Taproot sur Ledger (18/12/2026)
+## V1.28.1 — Export CoinMarketCap réel, Bitcoin Taproot sur Ledger, NFT sur demande, icône plus grande (18/12/2026)
 - **Export CoinMarketCap** : le vrai fichier exporté par CoinMarketCap s'importe sans erreur — chaque ligne y est une seule cellule entre guillemets (redécoupée automatiquement), les heures sont dans le fuseau du compte (« Date (UTC+1:00) » : ramenées en UTC, sinon tout était décalé d'une heure), et « -- » signifie « pas de frais ».
 - **Bitcoin sur Ledger** : les comptes **Taproot** (adresses bc1p…) sont pris en charge avec la clé publique du compte (xpub), vérifié sur le vecteur de test officiel BIP86. Une adresse seule déjà utilisée mais vide affiche maintenant l'explication : ton Ledger répartit tes bitcoins sur plusieurs adresses — ajoute plutôt la clé xpub du compte (Ledger Live → compte → ⋯ → Modifier le compte → Avancé).
 - **Imports** : « -- », « N/A » et cases vides acceptés partout comme « pas de valeur ».
+- **Collection (NFT) sur demande** : plus de lecture automatique à chaque ouverture de la page ni après chaque synchro (requêtes et données inutiles). La dernière lecture s'affiche ; « Actualiser » relance une lecture, « Arrêter » l'interrompt à tout moment ; au tout premier passage, un bouton « Lire mes NFT ».
+- **Icône Windows et Linux plus grande** : le dessin remplit maintenant toute l'icône, sans rien rogner (anneau et halo entiers).
 
 ## V1.28.0 — Injective complet, historique Cosmos complet dès la première synchro, accès disque restreint (18/12/2026)
 - **Injective : tout l'historique** — lu sur l'indexeur officiel d'Injective Labs, qui garde tout depuis le lancement du réseau (les nœuds publics n'en gardent que quelques semaines, et beaucoup refusent la recherche). Pris en charge : transferts, staking (délégation, redélégation, retrait), rewards, IBC, contrats CosmWasm, ordres sur Helix, et le **pont Peggy** dans les deux sens (envoi vers Ethereum avec ses frais de pont ; dépôt depuis Ethereum, reconstitué à partir des votes des validateurs puisque le crédit n'apparaît dans aucune transaction). Indexeur injoignable : lecture sur les nœuds en secours. Les wallets Injective déjà ajoutés sont relus en entier une fois.

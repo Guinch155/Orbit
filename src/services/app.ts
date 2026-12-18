@@ -1878,6 +1878,9 @@ export class PortfolioApp {
   /** Suivre la lecture en cours (la page Collection rouverte pendant une lecture). */
   nftFollow(onProgress: (c: NftCollection) => void): () => void { this.nftListeners.add(onProgress); return () => this.nftListeners.delete(onProgress); }
   get nftReading(): boolean { return !!this.nftJob; }
+  private nftAbort: AbortController | null = null;
+  /** Arrête la lecture des NFT en cours (ce qui a déjà été lu reste affiché ; la lecture suivante reprend tout). */
+  stopNfts(): void { this.nftAbort?.abort(); }
   async nftCollection(force = false, onProgress?: (c: NftCollection) => void): Promise<NftCollection> {
     // une seule lecture à la fois : revenir sur la page pendant une lecture la suit
     if (this.nftJob) { if (onProgress) { this.nftListeners.add(onProgress); void this.nftJob.finally(() => this.nftListeners.delete(onProgress)); } return this.nftJob; }
@@ -1891,6 +1894,12 @@ export class PortfolioApp {
   }
 
   private async readNfts(onProgress?: (c: NftCollection) => void): Promise<NftCollection> {
+    // lecture arrêtable (bouton « Arrêter ») : chaque requête vérifie l'arrêt et est annulée avec lui
+    const stop = (this.nftAbort = new AbortController());
+    const nftFetch: FetchFn = (url, init) => {
+      if (stop.signal.aborted) return Promise.reject(new Error("Lecture des NFT arrêtée"));
+      return this.deps.fetchFn(url, { ...(init ?? {}), signal: init?.signal ?? stop.signal });
+    };
     const wallets = (await this.repos.wallets.all()).filter((w) => w.address && w.isOwned);
     const st = await this.settings();
     // adresses à lire, par chaîne Cosmos : celles des wallets, et celles déduites de la même
@@ -2001,7 +2010,7 @@ export class PortfolioApp {
         if (census && !census.noWasm && age < 86400000) return census.contracts;
         state(label, "recherche des collections NFT…");
         try {
-          const fresh = await censusCw721(this.deps.fetchFn, eps, census?.noWasm ? null : census, undefined, {
+          const fresh = await censusCw721(nftFetch, eps, census?.noWasm ? null : census, undefined, {
             onProgress: (d, t) => state(label, t ? `recherche des collections NFT : ${d} / ${t} programmes examinés…` : "recherche des collections NFT…"),
             budgetMs: net === "cosmoshub" ? 240000 : 120000,
           });
@@ -2038,7 +2047,7 @@ export class PortfolioApp {
           const info: StargazeReadInfo = { fromHistory: 0, fromIndexer: 0, fromManual: 0, checked: 0 };
           let done = 0;
           const silent: string[] = [];
-          const got = await readStargazeNfts(this.deps.fetchFn, eps, addr, {
+          const got = await readStargazeNfts(nftFetch, eps, addr, {
             extraCollections: manual, info, chain: net, census: all,
             denom: chain.nativeDenom, symbol: def?.symbol ?? chain.nativeAsset.toUpperCase(), exponent: def?.exponent ?? 6,
             indexer: net === "stargaze" || net === "cosmoshub",
@@ -2079,7 +2088,7 @@ export class PortfolioApp {
       pending.set(chain, (pending.get(chain) ?? 0) + 1);
       tasks.push({ prio: 1e12 - (netWorth.get(chain) ?? 0), run: async () => {
         state(label, "lecture…");
-        try { const got = await readEvmNfts(this.deps.fetchFn, cfg.blockscout!, chain, addr); c.items.push(...got); c.sources.push(`${label} · ${from}`); settle(chain, true); state(label, `${got.length} NFT`); }
+        try { const got = await readEvmNfts(nftFetch, cfg.blockscout!, chain, addr); c.items.push(...got); c.sources.push(`${label} · ${from}`); settle(chain, true); state(label, `${got.length} NFT`); }
         catch (e) { settle(chain, false); c.errors.push(`${chain} (${from}) : ${(e as Error).message}`); state(label, `injoignable (${(e as Error).message})`); }
       } });
     }
@@ -3332,10 +3341,10 @@ export class PortfolioApp {
       await this.autoClassify().catch(orRecord("app.ts:1437", 0));
       await this.scheduleArchiveRereads().catch(orRecord("app.ts:archiveReread", 0));
       void this.refreshLogos(false, true).catch(orRecord("app.ts:1438", 0)); // logos des nouveaux tokens, sans attendre
-      // NFT relus avec la synchro (en arrière-plan) : la Collection est à jour sans l'ouvrir
       // prix rafraîchis avec la synchro (plus de bouton « Actualiser » : ils se mettent aussi à jour seuls)
       if (!signal?.aborted) void this.refreshPricesIfDue(true).catch(orRecord("app.ts:syncPrices", false));
-      if (!onlyIds?.length && !signal?.aborted && results.some((r) => r.ok)) void this.nftCollection(true).catch(orRecord("app.ts:syncNft", null));
+      // NFT : plus relus avec la synchro — seulement sur demande (Collection → « Actualiser »), pour ne pas
+      // interroger des réseaux inutilement
       await this.recordSnapshot().catch(orRecord("app.ts:1439", undefined));
       this.setWalletProgress("__final", { status: "done", step: "Terminé" });
     } finally {

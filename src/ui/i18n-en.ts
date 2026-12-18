@@ -2273,4 +2273,11 @@ export const EN: Record<string, string> = {
   "Le serveur qui garde l'historique ancien de « {0} » répond lentement : Orbit patiente et réessaie. C'est normal, rien n'est perdu — tu peux laisser faire.": "The server holding the older history of \"{0}\" is slow to respond: Orbit waits and retries. This is normal, nothing is lost — just let it run.",
   "Première lecture de {0} : Orbit récupère tout l'historique depuis la création du wallet, ce qui peut prendre plusieurs minutes (parfois plus pour un wallet très actif). C'est une seule fois : ensuite, chaque synchro ne lit que les nouveautés et dure quelques secondes.": "First read of {0}: Orbit fetches the whole history since the wallet was created, which can take several minutes (sometimes more for a very active wallet). This happens only once: afterwards, each sync only reads what's new and takes a few seconds.",
   "Relecture complète de {0} (une seule fois) : une meilleure source d'historique a été trouvée, Orbit relit tout depuis le début. La barre repart de zéro, mais tes chiffres actuels restent affichés jusqu'à la fin et ne sont remplacés qu'une fois la lecture réussie.": "Full re-read of {0} (only once): a better history source was found, Orbit is reading everything again from the start. The bar starts over, but your current figures stay displayed until the end and are only replaced once the read succeeds.",
+  "Tes NFT ne sont pas encore lus": "Your NFTs haven't been read yet",
+  "Orbit lit tes NFT seulement quand tu le demandes : la lecture interroge plusieurs réseaux et peut prendre une minute. Tu pourras l'arrêter à tout moment.": "Orbit only reads your NFTs when you ask: reading queries several networks and can take a minute. You can stop it at any time.",
+  "Lire mes NFT": "Read my NFTs",
+  "Lecture des NFT arrêtée": "NFT reading stopped",
+  "Arrêter": "Stop",
+  "Actualiser": "Refresh",
+  "Dernière lecture : {0}": "Last read: {0}",
 };

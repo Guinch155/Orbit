@@ -47,6 +47,8 @@ await page.evaluate(async (me) => {
 await page.waitForTimeout(1200);
 const t0 = Date.now();
 await page.goto(url + "#/nft"); await page.evaluate(() => window.__portfoliox?.flush?.()).catch(() => {}); await page.reload();
+// lecture des NFT seulement sur demande (V1.28.1) : bouton « Lire mes NFT »
+await page.getByRole("button", { name: "Lire mes NFT" }).click({ timeout: 20000 });
 const progress = new Set();
 const watch = setInterval(async () => { try { progress.add(await page.locator(".page-sub").first().textContent()); } catch { /* page en cours */ } }, 500);
 await page.locator(".nft-row").first().waitFor({ timeout: 120000 });
@@ -64,7 +66,7 @@ if (n !== 3) { console.error("ÉCHEC : 3 NFT attendus, trouvé", n); process.exi
 // relecture : recensement réutilisé, collections déjà vues en premier
 smartCalls = 0;
 const t1 = Date.now();
-await page.getByRole("button", { name: "Relire" }).click();
+await page.getByRole("button", { name: "Actualiser" }).click();
 await page.waitForTimeout(500);
 await page.waitForFunction(() => { const t = document.querySelector(".page-sub")?.textContent ?? ""; return /NFT/.test(t) && !/Lecture/.test(t); }, null, { timeout: 180000 });
 console.log("relecture :", ((Date.now() - t1) / 1000).toFixed(1), "s ;", smartCalls, "requêtes");

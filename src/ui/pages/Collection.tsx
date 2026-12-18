@@ -75,14 +75,15 @@ export function Collection() {
   const read = async (force: boolean) => {
     setBusy(true);
     try { setLive(await app.nftCollection(force, setLive)); }
-    catch (e) { toast((e as Error).message, true); }
+    catch (e) { if (!/arrêtée/.test((e as Error).message)) toast((e as Error).message, true); }
     finally { setBusy(false); }
   };
+  // plus de lecture automatique (données et requêtes inutiles à chaque ouverture) : la dernière lecture
+  // s'affiche, une nouvelle lecture se lance avec le bouton ; une lecture déjà en cours est suivie
   useEffect(() => {
     if (started.current || cached.loading) return;
     started.current = true;
-    const c0 = cached.data;
-    if (app.nftReading || !c0 || Date.now() - c0.at > 6 * 3600000) void read(false);
+    if (app.nftReading) void read(false);
   }, [cached.loading]);
   useEffect(() => { if (prefsQ.data && !prefs) setPrefs(prefsQ.data); }, [prefsQ.data]);
   const p = prefs ?? prefsQ.data;
@@ -126,7 +127,20 @@ export function Collection() {
     return { list, hiddenCount, isHidden, chains: [...new Set<string>(all.map((n) => n.chain))].sort((a, b) => chainLabel(a).localeCompare(chainLabel(b))) };
   }, [all, p, search, showHidden]);
 
-  if ((!data && !busy) || !p || !view) return <PageSkeleton />;
+  if (!p || !view || cached.loading) return <PageSkeleton />;
+  if (!data && !busy) {
+    return (
+      <div className="page">
+        <div className="page-head"><div><h1 className="page-title">{tr("Collection")}</h1></div></div>
+        <section className="panel">
+          <Empty title={tr("Tes NFT ne sont pas encore lus")}>
+            <p>{tr("Orbit lit tes NFT seulement quand tu le demandes : la lecture interroge plusieurs réseaux et peut prendre une minute. Tu pourras l'arrêter à tout moment.")}</p>
+            <button className="btn btn-primary" onClick={() => void read(true)}>{tr("Lire mes NFT")}</button>
+          </Empty>
+        </section>
+      </div>
+    );
+  }
   const { errors = [], sources = [], at = Date.now(), details = [], status = {} } = data ?? {};
   const statusLines = Object.entries(status as Record<string, string>);
   const report = () => [
@@ -150,7 +164,9 @@ export function Collection() {
           <h1 className="page-title">{tr("Collection")}</h1>
           <p className="page-sub">{busy ? <><Spinner />{tr(" Lecture")}{now ? ` · ${now[0]} ${tr(now[1]).replace(/…$/, "")}` : "…"}</> : `${all.length - view.hiddenCount} NFT`}</p>
         </div>
-        <button className="btn" onClick={() => void read(true)} disabled={busy}>{busy ? "Lecture…" : "Relire"}</button>
+        {busy
+          ? <button className="btn" onClick={() => { app.stopNfts(); toast(tr("Lecture des NFT arrêtée")); }}>{tr("Arrêter")}</button>
+          : <button className="btn" onClick={() => void read(true)} title={data?.at ? tr("Dernière lecture : {0}", new Date(data.at).toLocaleString(locale())) : undefined}>{tr("Actualiser")}</button>}
       </div>
 
       {all.length > 0 && (

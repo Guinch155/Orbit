@@ -50,12 +50,14 @@ await page.evaluate(async (me) => { const r = window.__portfoliox.repos; const n
 await page.waitForTimeout(1200);
 const t0 = Date.now();
 await page.goto(url + "#/nft"); await page.evaluate(() => window.__portfoliox?.flush?.()).catch(() => {}); await page.reload();
+// lecture des NFT seulement sur demande (V1.28.1) : bouton « Lire mes NFT »
+await page.getByRole("button", { name: "Lire mes NFT" }).click({ timeout: 20000 });
 await page.locator(".nft-row").first().waitFor({ timeout: 60000 });
 console.log("premier NFT affiché après", ((Date.now() - t0) / 1000).toFixed(1), "s");
 await page.waitForFunction(() => { const t = document.querySelector(".page-sub")?.textContent ?? ""; return /NFT/.test(t) && !/Lecture/.test(t); }, null, { timeout: 60000 });
 console.log("lecture complète après", ((Date.now() - t0) / 1000).toFixed(1), "s");
 await page.waitForTimeout(800);
-console.log("menu :", await page.locator('[data-nav="nft"]').textContent());
+console.log("menu :", await page.locator('[data-nav="nft"]').first().textContent());
 console.log("en-tête :", await page.locator(".page-sub").first().textContent());
 for (const t of await page.locator(".nft-row").allTextContents()) console.log("•", t.replace(/\s+/g, " "));
 console.log("collections :", (await page.locator(".panel-title").allTextContents()).join(" | "));

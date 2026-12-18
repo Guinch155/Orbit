@@ -52,6 +52,8 @@ await page.evaluate(async (me) => {
 await page.waitForTimeout(1200);
 const t0 = Date.now();
 await page.goto(url + "#/nft"); await page.evaluate(() => window.__portfoliox?.flush?.()).catch(() => {}); await page.reload();
+// lecture des NFT seulement sur demande (V1.28.1) : bouton « Lire mes NFT »
+await page.getByRole("button", { name: "Lire mes NFT" }).click({ timeout: 20000 });
 const progress = new Set();
 const watch = setInterval(async () => { try { progress.add(await page.locator(".page-sub").first().textContent()); } catch { /* page en cours */ } }, 500);
 await page.locator(".nft-row").first().waitFor({ timeout: 120000 });
