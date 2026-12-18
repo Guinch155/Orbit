@@ -19,3 +19,14 @@ test("barre de synchro : avance PENDANT la lecture d'un wallet, jamais 100 % ava
   // tout fini (étape finale comprise)
   assert.equal(syncFraction(p([w("a", "done"), { ...w("__final", "done") }])), 1);
 });
+
+test("Synchro : la phase est expliquée (première lecture, relecture complète, archive qui peine)", async () => {
+  const { PhaseNote } = await import("../src/ui/sync-progress");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { createElement } = await import("react");
+  const html = (ws: unknown[]) => renderToStaticMarkup(createElement(PhaseNote, { wallets: ws as never }));
+  assert.match(html([{ id: "a", name: "Mon Hub", status: "running", step: "…", phase: "first" }]), /Première lecture de « Mon Hub »[\s\S]*une seule fois/i);
+  assert.match(html([{ id: "a", name: "Mon Hub", status: "running", step: "…", phase: "full" }]), /La barre repart de zéro[\s\S]*restent affichés/);
+  assert.match(html([{ id: "a", name: "Mon Hub", status: "running", step: "…", phase: "first", retrying: true }]), /réessaie/);
+  assert.equal(html([{ id: "a", name: "Mon Hub", status: "running", step: "…", phase: "update" }]), "");
+});

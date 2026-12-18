@@ -1894,3 +1894,6 @@ html { -webkit-tap-highlight-color: transparent; }
 .sim-field { display: inline-flex; align-items: center; gap: 6px; }
 .sim-field .input { width: 110px; }
 .sim-result { margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
+
+/* explication de la phase de synchro (première lecture, relecture complète, archive qui peine) */
+.sync-bar-note { margin: 6px 0 0; font-size: 12px; line-height: 1.45; color: var(--text-2, #aab); background: color-mix(in srgb, var(--accent, #7c5cff) 10%, transparent); border-radius: 8px; padding: 6px 9px; }

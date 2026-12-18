@@ -79,6 +79,14 @@ export interface WalletProgress {
   /** début de la lecture de ce wallet (ms) et durée attendue (sa dernière synchro, sinon une estimation) */
   startedAt?: number;
   expectedMs?: number;
+  /**
+   * Phase de la lecture, expliquée à l'écran : first = première lecture du wallet (tout l'historique,
+   * une seule fois) ; full = relecture complète (une fois ; tes chiffres restent affichés jusqu'à la fin) ;
+   * update = seulement les nouveautés depuis la dernière synchro.
+   */
+  phase?: "first" | "full" | "update";
+  /** L'archive peine : nouvel essai en cours (affiché pour rassurer, rien n'est perdu) */
+  retrying?: boolean;
 }
 export interface SyncProgress {
   running: boolean;
@@ -2751,6 +2759,7 @@ export class PortfolioApp {
     const w0 = await this.repos.wallets.get(walletId);
     const injFull = w0?.network === "injective" && !!w0.syncCursor && (await this.settings())[`inj_full:${walletId}`] !== "1";
     const wipe = (archiveOnly && !logsChain) || (await this.settings())[`resync_needed:${walletId}`] === "1" || injFull;
+    this.setWalletProgress(walletId, { phase: !w0?.syncCursor ? "first" : wipe ? "full" : "update" });
     if (archiveOnly && logsChain) onProgress?.("Historique ancien : lecture du passé (environ une heure au plus, en arrière-plan)…");
     else if (archiveOnly) onProgress?.("Relecture complète depuis le serveur d'archive (peut prendre de longues minutes)…");
     else if (wipe) onProgress?.("Nouveau téléchargement complet de l'historique…");
@@ -3245,7 +3254,7 @@ export class PortfolioApp {
             w.id,
             (m) => {
               if (wc.signal.aborted) return;
-              this.setWalletProgress(w.id, { step: m });
+              this.setWalletProgress(w.id, { step: m, retrying: /nouvel essai dans/.test(m) });
               onProgress?.(`${w.name} — ${m}`);
             },
             wc.signal,

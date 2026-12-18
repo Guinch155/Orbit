@@ -48,6 +48,24 @@ export function SyncBar({ compact }: { compact?: boolean }) {
       </div>
       <ProgressBar value={f} />
       {!compact && <span className="sync-bar-step faint" title={label}>{label}</span>}
+      {!compact && <PhaseNote wallets={ws} />}
     </div>
   );
+}
+
+/**
+ * Ce qui se passe, en clair : une première lecture longue ou une relecture qui repart du début
+ * surprennent si rien ne l'annonce. Une seule phrase, la plus importante en cours.
+ */
+export function PhaseNote({ wallets }: { wallets: SyncProgress["wallets"] }) {
+  const running = wallets.filter((w) => w.status === "running" || w.status === "pending");
+  const retry = running.find((w) => w.retrying);
+  const first = running.filter((w) => w.phase === "first");
+  const full = running.filter((w) => w.phase === "full");
+  let text: string | null = null;
+  if (retry) text = tr("Le serveur qui garde l'historique ancien de « {0} » répond lentement : Orbit patiente et réessaie. C'est normal, rien n'est perdu — tu peux laisser faire.", retry.name);
+  else if (first.length) text = tr("Première lecture de {0} : Orbit récupère tout l'historique depuis la création du wallet, ce qui peut prendre plusieurs minutes (parfois plus pour un wallet très actif). C'est une seule fois : ensuite, chaque synchro ne lit que les nouveautés et dure quelques secondes.", first.map((w) => `« ${w.name} »`).join(", "));
+  else if (full.length) text = tr("Relecture complète de {0} (une seule fois) : une meilleure source d'historique a été trouvée, Orbit relit tout depuis le début. La barre repart de zéro, mais tes chiffres actuels restent affichés jusqu'à la fin et ne sont remplacés qu'une fois la lecture réussie.", full.map((w) => `« ${w.name} »`).join(", "));
+  if (!text) return null;
+  return <p className="sync-bar-note">{text}</p>;
 }
