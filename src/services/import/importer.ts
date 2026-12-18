@@ -145,6 +145,20 @@ export function parseCsv(text: string): string[][] {
   // Les lignes vides sont conservées : les numéros de ligne de l'aperçu
   // correspondent ainsi exactement à ceux du fichier ouvert dans Excel.
   while (rows.length && rows[rows.length - 1]!.every((c) => c.trim() === "")) rows.pop();
+  // Export CoinMarketCap : chaque ligne de données est UNE cellule entre guillemets qui contient toute la
+  // ligne (« "2026-01-02 10:00:00,""ETH"",""buy"",…" »). Si l'en-tête a plusieurs colonnes et qu'une ligne
+  // n'en a qu'une seule contenant le séparateur, on relit cette cellule comme une ligne à part entière.
+  const width = rows[0]?.length ?? 0;
+  if (width >= 3) {
+    for (let k = 1; k < rows.length; k++) {
+      const r = rows[k]!;
+      const filled = r.filter((c) => c.trim() !== "");
+      if (filled.length === 1 && filled[0]!.includes(delim)) {
+        const inner = parseCsv(filled[0]!)[0];
+        if (inner && inner.length >= Math.min(width, 3)) rows[k] = inner;
+      }
+    }
+  }
   return rows;
 }
 
@@ -202,6 +216,14 @@ export function detectFileCurrency(headers: Cell[], rows: Cell[][] = []): FiatCu
   const usd = cells.filter((c) => /^\s*-?\$\s*\d|\d\s*(usd|\$)\s*$/i.test(c)).length;
   const eur = cells.filter((c) => /€|\d\s*eur\s*$/i.test(c)).length;
   return usd > eur ? "USD" : "EUR";
+}
+
+/** Fuseau horaire annoncé par l'en-tête de la colonne des dates (« Date (UTC+1:00) », « Time (GMT-5) ») : décalage en minutes. */
+export function headerUtcOffset(h: Cell): number | null {
+  const m = /(?:UTC|GMT)\s*([+-])\s*(\d{1,2})(?::?(\d{2}))?/i.exec(String(h ?? ""));
+  if (!m) return null;
+  const min = Number(m[2]) * 60 + Number(m[3] ?? 0);
+  return min ? (m[1] === "-" ? -min : min) : null;
 }
 
 export function parseDate(v: Cell, us = false): string | null {
@@ -336,6 +358,7 @@ export function buildPreview(
   const sep = opts.decimalSeparator ?? detectDecimalSeparator(dataRows.flatMap((r) => numericCols.map((c) => r[c])));
   const get = (r: Cell[], f: ImportField) => (mapping[f] === undefined ? undefined : r[mapping[f]!]);
   const usDates = mapping.date !== undefined && detectUsDates(dataRows.map((r) => r[mapping.date!]));
+  const tzOffset = mapping.date !== undefined ? headerUtcOffset(grid[headerRow]?.[mapping.date]) : null;
   const seen = new Set<string>();
   const rows: PreviewRow[] = [];
 
@@ -345,14 +368,18 @@ export function buildPreview(
     const warnings: string[] = [];
     const rawDate = get(r, "date");
     const rawAsset = get(r, "asset");
-    const empty = (c: Cell) => c === undefined || c === null || String(c).trim() === "";
-    const timestamp = parseDate(rawDate, usDates);
+    // vide, ou marqueur « pas de valeur » des exports (CoinMarketCap : « -- », ailleurs « - », « N/A »)
+    const empty = (c: Cell) => c === undefined || c === null || /^(|-{1,3}|—|n\/?a|none|null)$/i.test(String(c).trim());
+    let timestamp = parseDate(rawDate, usDates);
+    // heure locale annoncée par l'en-tête (export CoinMarketCap : « Date (UTC+1:00) ») → ramenée en UTC
+    if (timestamp && tzOffset && typeof rawDate === "string" && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(rawDate.trim())) timestamp = new Date(Date.parse(timestamp) - tzOffset * 60000).toISOString();
     if (empty(rawAsset) && (empty(rawDate) || !timestamp)) {
       rows.push({ line, tx: null, errors, warnings: ["Ligne sans actif ignorée (total, sous-titre, ligne vide…)"], duplicate: false, skipped: true });
       return;
     }
     const num = (f: ImportField, label: string) => {
       const raw = get(r, f);
+      if (empty(raw)) return null;
       const v = parseNumber(raw, sep);
       if (!v && !empty(raw)) errors.push(`${label} illisible : « ${String(raw)} »`);
       return v;

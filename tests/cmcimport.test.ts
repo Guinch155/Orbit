@@ -43,3 +43,26 @@ test("Dates : JJ/MM par défaut, formats anglais lisibles", () => {
   assert.equal(parseType("Transfer Out", "BUY"), "TRANSFER_OUT");
   assert.equal(detectFileCurrency(["Date", "Coin", "Prix (€)"]), "EUR");
 });
+
+test("Export CoinMarketCap réel : lignes entières entre guillemets, fuseau dans l'en-tête, « -- » pour les frais", () => {
+  // format exact de l'export (valeurs INVENTÉES)
+  const csv = [
+    "Date (UTC+1:00),Token,Type,Price (USD),Amount,Total value (USD),Fee,Fee Currency,Notes",
+    '"2025-03-04 08:10:00,""ETH"",""buy"",""2,105.50"",""0.0500"",""105.28"",""--"","""","""""',
+    '"2025-01-01 00:30:00,""ATOM"",""sell"",""6.20"",""10"",""62.00"",""0.1"",""ATOM"",""ex. vente"""',
+  ].join("\n") + "\n";
+  const grid = parseCsv(csv);
+  assert.equal(grid[1]!.length, 9, "la ligne entre guillemets est redécoupée en colonnes");
+  const h = findHeaderRow(grid);
+  const { mapping } = suggestMapping(grid[h]!);
+  assert.equal(detectFileCurrency(grid[h]!, grid.slice(h + 1)), "USD");
+  const p = buildPreview(grid, mapping, { currency: "USD", defaultType: "BUY", defaultWalletId: null }, h);
+  assert.equal(p.stats.errors, 0, JSON.stringify(p.rows.map((r) => r.errors)));
+  const [a, b] = p.rows.map((r) => r.tx!);
+  assert.equal(a!.timestamp, "2025-03-04T07:10:00.000Z", "UTC+1 → UTC");
+  assert.equal(b!.timestamp, "2024-12-31T23:30:00.000Z", "le changement d'année suit le fuseau");
+  assert.equal(a!.priceAtTransaction, "2105.5");
+  assert.equal(a!.feeAmount ?? null, null, "« -- » = pas de frais");
+  assert.equal(b!.type, "SELL");
+  assert.equal(b!.feeAmount, "0.1");
+});

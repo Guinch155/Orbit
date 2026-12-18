@@ -9,7 +9,7 @@
 
 const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
-export type AddressKind = "p2wpkh" | "p2sh-p2wpkh" | "p2pkh";
+export type AddressKind = "p2wpkh" | "p2sh-p2wpkh" | "p2pkh" | "p2tr";
 
 export function isExtendedKey(s: string): boolean {
   return /^[xyzXYZ]pub[1-9A-HJ-NP-Za-km-z]{100,112}$/.test(s.trim());
@@ -20,8 +20,9 @@ export function kindsFor(key: string): AddressKind[] {
   const p = key.trim().slice(0, 4).toLowerCase();
   if (p === "zpub") return ["p2wpkh"];
   if (p === "ypub") return ["p2sh-p2wpkh"];
-  // Ledger Live affiche « xpub » même pour un compte native segwit (cas réel) : essayé en premier
-  return ["p2wpkh", "p2pkh", "p2sh-p2wpkh"];
+  // Ledger Live affiche « xpub » même pour un compte native segwit (cas réel) : essayé en premier ;
+  // puis Taproot (bc1p…, comptes « Taproot » de Ledger Live), puis les anciens formats
+  return ["p2wpkh", "p2tr", "p2pkh", "p2sh-p2wpkh"];
 }
 
 // ── utilitaires octets ───────────────────────────────────────────────────
@@ -127,14 +128,26 @@ const compress = (p: Pt) => concat(new Uint8Array([(p![1] & 1n) ? 3 : 2]), fromB
 // ── bech32 (segwit v0) ───────────────────────────────────────────────────
 const CH = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 function polymod(v: number[]) { const g = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3]; let c = 1; for (const x of v) { const b = c >> 25; c = ((c & 0x1ffffff) << 5) ^ x; for (let i = 0; i < 5; i++) if ((b >> i) & 1) c ^= g[i]!; } return c; }
-function segwit(prog: Uint8Array): string {
-  const data = [0]; let acc = 0, bits = 0;
+/** Adresse segwit : v0 (bech32) ou v1 Taproot (bech32m, BIP350). */
+function segwit(prog: Uint8Array, version: 0 | 1 = 0): string {
+  const data: number[] = [version]; let acc = 0, bits = 0;
   for (const x of prog) { acc = (acc << 8) | x; bits += 8; while (bits >= 5) { bits -= 5; data.push((acc >> bits) & 31); } }
   if (bits) data.push((acc << (5 - bits)) & 31);
   const hrp = "bc", hx = [...hrp].map((c) => c.charCodeAt(0) >> 5).concat([0], [...hrp].map((c) => c.charCodeAt(0) & 31));
-  const pm = polymod([...hx, ...data, 0, 0, 0, 0, 0, 0]) ^ 1;
+  const pm = polymod([...hx, ...data, 0, 0, 0, 0, 0, 0]) ^ (version === 0 ? 1 : 0x2bc830a3);
   const chk = [0, 1, 2, 3, 4, 5].map((i) => (pm >> (5 * (5 - i))) & 31);
   return hrp + "1" + [...data, ...chk].map((d) => CH[d]).join("");
+}
+
+/** Taproot (BIP86) : clé interne à y pair, ajustée par H_TapTweak(x) · G ; l'adresse porte x(Q). */
+async function taproot(pub: Uint8Array): Promise<string> {
+  let p = decompress(pub)!;
+  if (p[1] & 1n) p = [p[0], P - p[1]];
+  const tag = await sha256(new TextEncoder().encode("TapTweak"));
+  const t = toBig(await sha256(concat(tag, tag, fromBig(p[0], 32))));
+  if (t >= N) throw new Error("dérivation Taproot invalide");
+  const q = add(p, mul(t, G));
+  return segwit(fromBig(q![0], 32), 1);
 }
 
 // ── clé étendue ──────────────────────────────────────────────────────────
@@ -160,6 +173,7 @@ async function child(n: Node, i: number): Promise<Node> {
 }
 
 async function addressOf(pub: Uint8Array, kind: AddressKind): Promise<string> {
+  if (kind === "p2tr") return taproot(pub);
   const h = await hash160(pub);
   if (kind === "p2wpkh") return segwit(h);
   if (kind === "p2pkh") return b58check(concat(new Uint8Array([0x00]), h));

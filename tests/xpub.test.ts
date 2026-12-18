@@ -21,3 +21,12 @@ describe("Clé publique étendue Bitcoin (Ledger)", () => {
     await assert.rejects(parseExtendedKey(ZPUB.slice(0, -1) + "t"));
   });
 });
+
+test("Taproot (bc1p…, comptes Taproot de Ledger Live) : vecteur de test officiel BIP86", async () => {
+  // vecteur public du standard BIP86 (phrase de test « abandon … about »), aucune personne réelle
+  const x = "xpub6BgBgsespWvERF3LHQu6CnqdvfEvtMcQjYrcRzx53QJjSxarj2afYWcLteoGVky7D3UKDP9QyrLprQ3VCECoY49yfdDEHGCtMMj92pReUsQ";
+  const { deriveAddresses, kindsFor } = await import("../src/blockchain/bitcoin/xpub");
+  assert.deepEqual(await deriveAddresses(x, "p2tr", 0, 0, 2), ["bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr", "bc1p4qhjn9zdvkux4e44uhx8tc55attvtyu358kutcqkudyccelu0was9fqzwh"]);
+  assert.deepEqual(await deriveAddresses(x, "p2tr", 1, 0, 1), ["bc1p3qkhfews2uk44qtvauqyr2ttdsw7svhkl9nkm9s9c3x4ax5h60wqwruhk7"]);
+  assert.ok(kindsFor(x).includes("p2tr"), "un xpub Ledger peut être un compte Taproot : essayé aussi");
+});

@@ -76,7 +76,14 @@ export class BitcoinConnector implements BlockchainConnector {
 
   async sync(ctx: SyncContext): Promise<SyncResult> {
     if (isExtendedKey(ctx.address)) return this.syncAccount(ctx);
-    return this.syncAddresses(ctx, [ctx.address], ctx.cursor);
+    const r = await this.syncAddresses(ctx, [ctx.address], ctx.cursor);
+    // Adresse seule déjà utilisée mais vide : sur un Ledger (ou tout wallet HD), les bitcoins sont répartis sur
+    // plusieurs adresses (une nouvelle à chaque réception + adresses de « rendu de monnaie ») — on le dit
+    const empty = r.balances.every((b) => Dec.from(b.liquid).isZero());
+    if (empty && (r.transactions.length || ctx.cursor)) {
+      return { ...r, partialError: "cette adresse ne contient plus rien, mais ton Ledger (ou autre wallet) répartit tes bitcoins sur plusieurs adresses. Ajoute plutôt la clé publique du compte (xpub) : Ledger Live → ton compte Bitcoin → ⋯ → Modifier le compte → Avancé → copie la clé « xpub » ; Orbit retrouvera toutes les adresses du compte (y compris Taproot bc1p…)." };
+    }
+    return r;
   }
 
   /** Compte HD : toutes ses adresses, lues comme un seul wallet (les mouvements entre elles s'annulent). */
