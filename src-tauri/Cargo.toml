@@ -26,6 +26,10 @@ tauri-plugin-keepalive = { path = "plugins/keepalive" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
+# Android : verrouillage d'Orbit par le code, le schéma ou l'empreinte du téléphone (fenêtre du système)
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+tauri-plugin-biometric = "2"
+
 # Version Android de vérification (mode debug) : sans symboles de débogage, l'APK passe de ~360 Mo à quelques dizaines
 [profile.dev]
 debug = false

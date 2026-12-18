@@ -51,7 +51,6 @@ export function App({ toasts, closeToast }: { toasts: Toast[]; closeToast?: (id:
   const [priv, setPriv] = useState(isPrivate());
   // mode discret changé ailleurs (Réglages) : redessin immédiat, sans rechargement
   useEffect(() => { const on = () => setPriv(isPrivate()); window.addEventListener("orbit:private", on); return () => window.removeEventListener("orbit:private", on); }, []);
-  const lockCfg = useLockConfig();
   const wallets = useData(() => app.repos.wallets.all());
   const settings = useData(() => app.settings());
   // langue : « auto » (celle de l'appareil) ou choisie dans Réglages ; changée → tout se redessine
@@ -238,7 +237,6 @@ export function App({ toasts, closeToast }: { toasts: Toast[]; closeToast?: (id:
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{priv ? <><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" /><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" /><path d="m1 1 22 22" /></> : <><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></>}</svg>
             {priv ? tr("Montants masqués") : tr("Mode discret")}
           </button>
-          {lockCfg && <button className="btn btn-sm btn-ghost lock-side" onClick={lockNow} title={tr("Verrouiller Orbit (Alt+L)")}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>{tr("Verrouiller")}</button>}
           {demo && <span className="staking">{tr("Mode démo · données fictives")}</span>}
           <SidebarProgress />
           <LastSync at={lastSync} />

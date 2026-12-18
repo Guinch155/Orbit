@@ -240,7 +240,6 @@ export async function restoreFromText(text: string, fileName?: string): Promise<
   // gardée active si Orbit passe en arrière-plan (Android : notification « Orbit restaure ») ; service arrêté avant le rechargement
   const summary = await keepAwakeDuring(tr("Orbit restaure"), tr("Restauration de tes données en cours…"), () => importBackup(browserRepos()!, text, restoreSettings(fileName)));
   rememberRestore(summary, fileName);
-  (await import("./lock-core")).consumeResetAfterRestore(); // « code oublié » : la restauration retire le verrou
   location.hash = "#/dashboard";
   location.reload();
 }

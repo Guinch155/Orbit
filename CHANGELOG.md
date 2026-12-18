@@ -1,8 +1,7 @@
 # Changelog
 
-## V1.30.0 — Verrouillage par code, alerte de nouvelle version (18/12/2026)
-- **Verrouillage** (Réglages → Verrouillage) : un code à 4 chiffres, tapé sur un pavé numérique (ou au clavier), cache Orbit à l'ouverture et après un temps sans utilisation au choix (1, 5, 15, 30 min, 1 h ou jamais), ou tout de suite avec « Verrouiller » (barre latérale, menu du téléphone, Alt+L). Une synchro ou une sauvegarde en cours continue derrière l'écran verrouillé.
-- Le code reste sur l'appareil : seule une empreinte (PBKDF2, sel aléatoire) est gardée, jamais dans les sauvegardes. Après 5 erreurs, attente de 30 s, puis de plus en plus longue. Code oublié : restaurer une sauvegarde le retire. Après la restauration d'une sauvegarde venant d'un appareil protégé, Orbit propose d'en créer un.
+## V1.30.0 — Verrouillage sur Android, alerte de nouvelle version (18/12/2026)
+- **Verrouillage (application Android, Réglages → Verrouillage)** : Orbit se cache à l'ouverture et après un temps sans utilisation au choix (1, 5, 15, 30 min, 1 h ou jamais), ou tout de suite avec « Verrouiller » (menu). Il se déverrouille comme le téléphone : code, schéma ou empreinte, dans la fenêtre du système Android. Orbit ne garde aucun code ; une synchro ou une sauvegarde en cours continue derrière l'écran verrouillé. Après la restauration d'une sauvegarde venant d'un téléphone verrouillé, Orbit propose de l'activer. Pas de verrouillage sur PC (l'ordinateur a déjà le sien).
 - **Nouvelle version d'Orbit** : une vérification par jour auprès de GitHub (rien n'est envoyé). Quand une version plus récente sort, une notification dans la cloche indique le fichier à prendre pour l'appareil, avec « Télécharger » ; état et « Vérifier maintenant » dans Réglages → Tes données. Désactivable.
 
 ## V1.29.1 — Glisser un relevé, guide plus clair, mot de passe visible (18/12/2026)

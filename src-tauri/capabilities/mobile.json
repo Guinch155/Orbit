@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "mobile",
+  "description": "Téléphone uniquement : fenêtre de déverrouillage du système (code, schéma ou empreinte) pour le verrouillage d'Orbit. Aucune donnée biométrique n'est lue : Android répond seulement « déverrouillé » ou non.",
+  "platforms": ["android", "iOS"],
+  "windows": ["main"],
+  "permissions": ["biometric:default"]
+}

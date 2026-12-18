@@ -3,7 +3,7 @@
  * la dernière publication du dépôt GitHub d'Orbit. Rien n'est envoyé (aucune adresse, aucune
  * donnée) ; rien n'est téléchargé ni installé tout seul : Orbit le signale, tu choisis.
  */
-const ORBIT_VERSION: string = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_ORBIT_VERSION || "";
+const ORBIT_VERSION: string = (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_ORBIT_VERSION || "";
 
 export const RELEASES_API = "https://api.github.com/repos/Guinch155/Orbit/releases/latest";
 export const RELEASES_PAGE = "https://github.com/Guinch155/Orbit/releases/latest";
