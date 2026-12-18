@@ -1610,7 +1610,7 @@ export class PortfolioApp {
    * Données de la projection d'un token (page du token) : quantité détenue, part stakée,
    * rendement (lu sur la chaîne, sinon mesuré sur tes rewards) et réinvestissement (REStake).
    */
-  async projectionInputs(asset: string): Promise<{ quantity: Dec; staked: Dec; price: Dec | null; apr: number | null; source: "chain" | "protocol" | "measured" | null; compound: boolean }> {
+  async projectionInputs(asset: string): Promise<{ quantity: Dec; staked: Dec; price: Dec | null; apr: number | null; source: "chain" | "protocol" | "measured" | null; compound: boolean; averageCost: Dec | null }> {
     const [d, balances, inc, net] = await Promise.all([this.dashboard(), this.repos.balances.all(), this.stakingIncome(), this.networkApy().catch(() => new Map<string, NetworkApy & { network: string; compounded: boolean }>())]);
     const p = d.report.positions.find((x) => x.asset === asset);
     const quantity = p?.quantity.isPos() ? p.quantity : Dec.ZERO;
@@ -1631,10 +1631,10 @@ export class PortfolioApp {
         if (r > 0.005 && r < 0.2) mine = r; // hors de cette plage : historique incomplet, pas une mesure
       }
       const apr = lido ?? mine ?? (measured && measured.isPos() ? measured.toNumber() : null);
-      return { quantity, staked: quantity, price: d.prices.get(asset)?.price ?? null, apr, source: lido != null ? "protocol" : apr != null ? "measured" : null, compound: true };
+      return { quantity, staked: quantity, price: d.prices.get(asset)?.price ?? null, apr, source: lido != null ? "protocol" : apr != null ? "measured" : null, compound: true, averageCost: p?.averageCost ?? null };
     }
     const apr = n && n.apr > 0 ? n.apr : measured && measured.isPos() ? measured.toNumber() : null;
-    return { quantity, staked, price: d.prices.get(asset)?.price ?? null, apr, source: n && n.apr > 0 ? "chain" : apr != null ? "measured" : null, compound: !!n?.compounded || asset === "sol" /* Solana : rewards ajoutés au stake, ils produisent aussitôt */ };
+    return { quantity, staked, price: d.prices.get(asset)?.price ?? null, apr, source: n && n.apr > 0 ? "chain" : apr != null ? "measured" : null, compound: !!n?.compounded || asset === "sol" /* Solana : rewards ajoutés au stake, ils produisent aussitôt */, averageCost: p?.averageCost ?? null };
   }
 
   /**
@@ -5017,7 +5017,21 @@ export class PortfolioApp {
     return { year, vgp, line, base, after };
   }
 
+  /** Rapports fiscaux déjà calculés : revenir sur Fiscalité est instantané (vidé dès qu'une donnée change, 60 s au plus). */
+  private taxCache = new Map<string, { at: number; p: Promise<Awaited<ReturnType<PortfolioApp["taxReportImpl"]>>> }>();
   async taxReport(year: number, opts: { fetchMissing?: boolean; rewardsMode?: "zero" | "income"; extraCession?: { date: string; price: Dec; fees: Dec; portfolioValue: Dec } } = {}) {
+    if (opts.extraCession) return this.taxReportImpl(year, opts); // simulation : jamais mémorisée
+    const key = `${this.version}|${year}|${opts.rewardsMode ?? ""}|${opts.fetchMissing ? 1 : 0}`;
+    const hit = this.taxCache.get(key);
+    if (hit && this.now() - hit.at < 60_000) return hit.p;
+    for (const [k] of this.taxCache) if (!k.startsWith(`${this.version}|`)) this.taxCache.delete(k);
+    const p = this.taxReportImpl(year, opts);
+    this.taxCache.set(key, { at: this.now(), p });
+    p.catch(() => this.taxCache.delete(key));
+    return p;
+  }
+
+  private async taxReportImpl(year: number, opts: { fetchMissing?: boolean; rewardsMode?: "zero" | "income"; extraCession?: { date: string; price: Dec; fees: Dec; portfolioValue: Dec } } = {}) {
     const txs = await this.activeTransactions();
     const s = await this.settings();
     const rewardsMode = opts.rewardsMode ?? PortfolioApp.rewardsMode(s);

@@ -20,3 +20,23 @@ test("le bon fichier pour chaque appareil", () => {
   assert.equal(fileFor(names, { tauri: true, ua: "Mozilla/5.0 (X11; Linux x86_64)" }), "Orbit_9.9.9_amd64.AppImage");
   assert.equal(fileFor(names, { tauri: false, ua: "Mozilla/5.0 (Windows NT 10.0)" }), "Orbit.html");
 });
+
+test("vérification : en-tête User-Agent envoyé, et secours par la page « dernière version » si l'API refuse", async () => {
+  const store = new Map<string, string>();
+  (globalThis as { localStorage?: unknown }).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+  (globalThis as { window?: unknown }).window = { dispatchEvent: () => true };
+  const { checkForUpdate } = await import("../src/ui/update-check");
+  const seen: Record<string, string>[] = [];
+  // API refusée (403), page « latest » redirigée vers le tag
+  const f = async (url: string, init?: RequestInit) => {
+    seen.push((init?.headers ?? {}) as Record<string, string>);
+    if (url.includes("api.github.com")) return new Response("", { status: 403 });
+    const r = new Response("", { status: 200 });
+    Object.defineProperty(r, "url", { value: "https://github.com/Guinch155/Orbit/releases/tag/v9.8.7" });
+    return r;
+  };
+  const u = await checkForUpdate(true, f as never);
+  assert.equal(u.latest, "9.8.7");
+  assert.equal(u.error, undefined);
+  assert.ok(seen.every((h) => h["User-Agent"]), "User-Agent toujours donné");
+});

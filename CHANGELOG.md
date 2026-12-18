@@ -1,5 +1,12 @@
 # Changelog
 
+## V1.32.0 — Projections enrichies, nouvelle version vue tout de suite, pages plus rapides (18/12/2026)
+- **Projection par token** : colonne « Prix de revient » — les tokens gagnés en staking entrent à 0 €, ton prix de revient baisse avec le temps (aujourd'hui, puis à chaque horizon).
+- **Durée libre** dans la projection : « Autre durée » accepte 3 ans, 18 mois, 1,5 an… (la ligne s'ajoute au tableau, la durée est retenue).
+- **Nouvelle version d'Orbit** : la vérification envoie l'en-tête que GitHub exige (sans lui, l'application Android / PC pouvait être refusée en silence), passe par la page « dernière version » si l'API refuse, et se fait 3 s après l'ouverture, au retour dans Orbit, en fin de synchro et toutes les 30 min (au plus toutes les 5 min). Dans l'application, une version n'est annoncée que lorsque le fichier pour l'appareil est publié. État et dernière erreur visibles dans Réglages.
+- **Pages plus rapides** : Fiscalité ne recalcule plus tout à chaque visite ; sur téléphone, l'en-tête fixe n'est plus flouté à chaque image (même rendu).
+- Anglais : 26 textes qui restaient en français sont traduits (espaces en bord des clés du dictionnaire), avec un test qui l'empêche à l'avenir.
+
 ## V1.31.1 — Menu du téléphone plus réactif (18/12/2026)
 - Android : le menu ☰ s'ouvre dès que le doigt touche le bouton (au lieu d'attendre qu'il se lève), glisse plus vite, et les animations de la page derrière se mettent en pause pendant qu'il est ouvert.
 - L'ouverture du menu ne redessine plus toute la page en cours, seulement le menu.

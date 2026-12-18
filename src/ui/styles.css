@@ -1484,6 +1484,9 @@ tr.selected > td { background: color-mix(in srgb, var(--accent) 10%, transparent
   .table-wrap, .x-scroll, [data-scroll-x] { touch-action: pan-x pan-y pinch-zoom; }
   /* barre d'onglets du bas : plus de flou recalculé à chaque image du défilement (fond presque opaque) */
   .mtabs { backdrop-filter: none; -webkit-backdrop-filter: none; background: color-mix(in srgb, var(--bg) 97%, transparent); }
+  /* en-tête fixe et barre de synchro : même chose — le flou recalculé à chaque image coûtait à chaque
+     changement de page et à chaque défilement sur les téléphones (fond presque opaque, rendu identique) */
+  .sidebar, .m-sync { backdrop-filter: none; -webkit-backdrop-filter: none; background: color-mix(in srgb, var(--bg) 97%, transparent); }
 }
 
 /* Téléphone : la poignée garde le doigt ; il faut la tenir 0,75 s pour déplacer le bloc (glisser avant fait défiler la page).
@@ -1946,3 +1949,6 @@ body.orbit-locked > :not(.lock-screen), body.orbit-shield > :not(.lock-screen) {
 
 /* menu du téléphone ouvert : la page derrière ne s'anime plus (glissement du menu fluide) */
 body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #main *::after { animation-play-state: paused !important; }
+
+/* projection : la durée choisie à la main ressort */
+.proj-custom td { background: color-mix(in srgb, var(--accent) 10%, transparent); font-weight: 600; }

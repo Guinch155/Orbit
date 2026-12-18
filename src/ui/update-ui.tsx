@@ -6,8 +6,8 @@ import { openExternal } from "./open-external";
 import { ORBIT_VERSION } from "./backup-guard";
 import { UPDATE_EVENT, availableUpdate, checkForUpdate, storedUpdate, type UpdateInfo } from "./update-check";
 
-/** À l'ouverture (après quelques secondes), à la fin de chaque synchro, au retour dans Orbit et
- *  toutes les 3 h : au plus une requête par quart d'heure (MIN_GAP). */
+/** À l'ouverture (après 3 secondes), à la fin de chaque synchro, au retour dans Orbit et
+ *  toutes les 30 min : au plus une requête toutes les 5 minutes (MIN_GAP). */
 export function useUpdateChecker() {
   const { app, demo } = useApp();
   const progress = useProgress();
@@ -15,8 +15,8 @@ export function useUpdateChecker() {
   run.current = async () => { if (demo) return; const s = await app.settings().catch(() => null); if (s?.update_check !== "0") await checkForUpdate(); };
   useEffect(() => {
     if (demo) return;
-    const first = setTimeout(() => void run.current(), 8000);
-    const every = setInterval(() => void run.current(), 3 * 3600_000);
+    const first = setTimeout(() => void run.current(), 3000);
+    const every = setInterval(() => void run.current(), 30 * 60_000); // toutes les 30 min tant qu'Orbit est ouvert
     const vis = () => { if (document.visibilityState === "visible") void run.current(); };
     document.addEventListener("visibilitychange", vis);
     return () => { clearTimeout(first); clearInterval(every); document.removeEventListener("visibilitychange", vis); };
@@ -64,7 +64,7 @@ export function UpdateStatus() {
         </p>
       ) : (
         <p className="faint" style={{ margin: 0, fontSize: 12 }}>
-          {last && !last.error && last.latest ? tr("À jour (vérifié {0})", new Date(last.checked).toLocaleDateString()) : tr("Nouvelles versions : pas encore vérifié")}
+          {last?.error ? tr("Dernière vérification impossible ({0})", last.error) : last && last.latest ? tr("À jour : V{0} (vérifié {1})", last.latest, new Date(last.checked).toLocaleString([], { dateStyle: "short", timeStyle: "short" })) : tr("Nouvelles versions : pas encore vérifié")}
           {" · "}<button className="link-btn" disabled={busy} onClick={() => void check()}>{busy ? tr("Vérification…") : tr("Vérifier maintenant")}</button>
         </p>
       )}

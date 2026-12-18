@@ -1,6 +1,6 @@
 /**
  * Nouvelle version d'Orbit ? Une petite requête à l'ouverture, à la fin d'une synchro et toutes les 3 h
- * (au plus une tous les quarts d'heure), et à la demande :
+ * (au plus une toutes les 5 minutes), et à la demande :
  * la dernière publication du dépôt GitHub d'Orbit. Rien n'est envoyé (aucune adresse, aucune
  * donnée) ; rien n'est téléchargé ni installé tout seul : Orbit le signale, tu choisis.
  */
@@ -9,9 +9,10 @@ const ORBIT_VERSION: string = (import.meta as unknown as { env?: Record<string, 
 export const RELEASES_API = "https://api.github.com/repos/Guinch155/Orbit/releases/latest";
 export const RELEASES_PAGE = "https://github.com/Guinch155/Orbit/releases/latest";
 const KEY = "orbit_update";
-const HOUR = 3600_000;
 /** Écart minimal entre deux vérifications automatiques (ouverture, fin de synchro, toutes les 3 h). */
-export const MIN_GAP = HOUR / 4;
+export const MIN_GAP = 5 * 60_000;
+/** Après un échec (pas de réseau…) : nouvel essai possible au bout d'une minute. */
+const RETRY_GAP = 60_000;
 export const UPDATE_EVENT = "orbit:update";
 
 export type UpdateInfo = { checked: number; latest: string | null; url: string; file: string | null; error?: string };
@@ -65,23 +66,35 @@ async function getFetch(): Promise<Fetch> {
 /** Interroge GitHub. `force` : même si la dernière vérification est toute récente. */
 export async function checkForUpdate(force = false, fetchFn?: Fetch): Promise<UpdateInfo> {
   const prev = storedUpdate();
-  if (!force && prev && Date.now() - prev.checked < MIN_GAP) return prev;
+  if (!force && prev && Date.now() - prev.checked < (prev.error ? RETRY_GAP : MIN_GAP)) return prev;
+  const f = fetchFn ?? await getFetch();
   try {
-    const f = fetchFn ?? await getFetch();
-    const r = await f(RELEASES_API, { headers: { Accept: "application/vnd.github+json" } });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const j = await r.json() as { tag_name?: string; html_url?: string; assets?: { name: string }[] };
-    if (!j.tag_name || !parseVersion(j.tag_name)) throw new Error("réponse inattendue");
-    const info: UpdateInfo = {
-      checked: Date.now(),
-      latest: j.tag_name.replace(/^v/, ""),
-      url: j.html_url || RELEASES_PAGE,
-      file: fileFor((j.assets ?? []).map((a) => a.name), { tauri: TAURI, ua: navigator.userAgent }),
-    };
+    let latest: string | null = null, url = RELEASES_PAGE, file: string | null = null, known = false;
+    try {
+      // GitHub refuse toute requête sans « User-Agent » : le navigateur l'ajoute seul, pas le client
+      // réseau de l'application (Android, PC) — on le donne toujours
+      const r = await f(RELEASES_API, { headers: { Accept: "application/vnd.github+json", "User-Agent": "Orbit-update-check" } });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const j = await r.json() as { tag_name?: string; html_url?: string; assets?: { name: string }[] };
+      if (!j.tag_name || !parseVersion(j.tag_name)) throw new Error("réponse inattendue");
+      latest = j.tag_name.replace(/^v/, ""); url = j.html_url || RELEASES_PAGE;
+      file = fileFor((j.assets ?? []).map((a) => a.name), { tauri: TAURI, ua: navigator.userAgent });
+      known = true;
+    } catch (apiErr) {
+      // secours : la page « dernière version » redirige vers …/releases/tag/vX.Y.Z (sans limite de l'API)
+      const r = await f(RELEASES_PAGE, { headers: { "User-Agent": "Orbit-update-check" } }).catch(() => null);
+      const m = r?.url ? /\/releases\/tag\/v?(\d+\.\d+(?:\.\d+)?)/.exec(r.url) : null;
+      if (!m) throw apiErr;
+      latest = m[1]!; url = r!.url;
+    }
+    // application : une version n'est annoncée que si son fichier pour CET appareil est déjà publié
+    // (les builds Android, Windows… arrivent l'un après l'autre)
+    if (TAURI && known && !file && prev?.latest && latest !== prev.latest) latest = prev.latest;
+    const info: UpdateInfo = { checked: Date.now(), latest, url, file };
     store(info);
     return info;
   } catch (e) {
-    // échec : on garde le dernier résultat connu, on réessaiera à la prochaine occasion (après un quart d'heure)
+    // échec : dernier résultat connu gardé, nouvel essai à la prochaine occasion (après une minute)
     const info: UpdateInfo = { ...(prev ?? { latest: null, url: RELEASES_PAGE, file: null }), checked: Date.now(), error: (e as Error).message || "échec" };
     store(info);
     return info;

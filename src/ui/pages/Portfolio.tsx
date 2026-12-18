@@ -363,22 +363,49 @@ export function AssetPage({ id }: { id: string }) {
  * (rendement lu sur la chaîne, sinon mesuré sur tes rewards), et leur valeur à un prix
  * que tu choisis (le prix d'aujourd'hui par défaut). Une hypothèse, pas une prévision.
  */
+const staking0 = (d: { apr: number | null; staked: Dec }) => d.apr != null && d.staked.isPos();
+
+/** « 3 », « 3 ans », « 1,5 an », « 18 mois », « 6m » → années (entre 1 mois et 50 ans), sinon null. */
+export function parseDuration(v: string): number | null {
+  const m = /^\s*(\d+(?:[.,]\d+)?)\s*(ans?|années?|y|yrs?|years?|m|mois|months?)?\s*$/i.exec(v);
+  if (!m) return null;
+  const n = Number(m[1]!.replace(",", "."));
+  const years = m[2] && /^(m|mois|months?)$/i.test(m[2]) ? n / 12 : n;
+  return years >= 1 / 12 - 1e-9 && years <= 50 ? Math.round(years * 1200) / 1200 : null;
+}
+/** 1 an, 3 ans, 18 mois, 2 ans et 6 mois… */
+function durationLabel(years: number): string {
+  const months = Math.round(years * 12);
+  const y = Math.floor(months / 12), mo = months % 12;
+  const ys = y ? tr(y > 1 ? "{0} ans" : "{0} an", y) : "";
+  const ms = mo ? tr("{0} mois", mo) : "";
+  return !y ? ms : !mo ? ys : tr("{0} et {1}", ys, ms);
+}
+
 function Projection({ id, symbol }: { id: string; symbol: string }) {
   const { app, currency } = useApp();
   const x = useData(() => app.projectionInputs(id), [id]);
   const [compound, setCompound] = useState<boolean | null>(null);
   const [priceIn, setPriceIn] = useState("");
+  const [durIn, setDurIn] = useState(() => { try { return localStorage.getItem("orbit_proj_duration") ?? ""; } catch { return ""; } });
+  const setDuration = (v: string) => { setDurIn(v); try { localStorage.setItem("orbit_proj_duration", v); } catch { /* sans importance */ } };
   const d = x.data;
   if (!d || !d.quantity.isPos()) return null;
   const rate = displayRate(currency) ?? 1;
   const reinvest = compound ?? d.compound;
   const typed = Number(priceIn.replace(",", "."));
   const priceEur = priceIn.trim() && typed > 0 ? Dec.from((typed / rate).toFixed(12)) : d.price;
-  const rows = PROJECTION_YEARS.map((years) => {
+  // durée libre en plus des horizons proposés (ex. 3 ans, 18 mois) — retenue sur cet appareil
+  const custom = parseDuration(durIn);
+  const horizons = [...new Set([...PROJECTION_YEARS, ...(custom ? [custom] : [])])].sort((a, b) => a - b);
+  const rows = horizons.map((years) => {
     const q = projectTokens({ quantity: d.quantity, staked: d.staked, apr: d.apr ?? 0, compound: reinvest, years });
-    return { years, q, gain: q.sub(d.quantity), value: priceEur ? q.mul(priceEur) : null };
+    // prix de revient : les rewards entrent à 0 € — le même coût total réparti sur plus de tokens
+    const pru = d.averageCost && q.isPos() ? d.averageCost.mul(d.quantity).div(q) : null;
+    return { years, q, gain: q.sub(d.quantity), value: priceEur ? q.mul(priceEur) : null, pru };
   });
-  const staking = d.apr != null && d.staked.isPos();
+  const showPru = staking0(d) && !!d.averageCost && d.averageCost.isPos();
+  const staking = staking0(d);
   return (
     <section className="panel" style={{ marginBottom: 16 }}>
       <div className="panel-title">
@@ -386,22 +413,35 @@ function Projection({ id, symbol }: { id: string; symbol: string }) {
       </div>
       <div className="explorer-filters" style={{ marginBottom: 8 }}>
         {staking && <label className="btn-row muted" style={{ gap: 6, fontSize: 13 }} title={tr("Rewards restakés (REStake ou à la main) : ils produisent à leur tour")}><input type="checkbox" checked={reinvest} onChange={(e) => setCompound(e.target.checked)} />{tr(" Rewards réinvestis")}{d.compound ? tr(" (REStake actif)") : ""}</label>}
+        <label className="btn-row muted" style={{ gap: 6, fontSize: 13 }} title={tr("En années (3, 1,5…) ou en mois (18 mois, 6m)")}>{tr("Autre durée")}<input className="input" style={{ maxWidth: 110 }} placeholder={tr("ex. 3 ans")} value={durIn} onChange={(e) => setDuration(e.target.value)} aria-label={tr("Autre durée de projection")} aria-invalid={!!durIn.trim() && !custom} />
+        </label>
         <label className="btn-row muted" style={{ gap: 6, fontSize: 13 }}>{tr("Prix supposé")}<input className="input" style={{ maxWidth: 140 }} inputMode="decimal" placeholder={d.price ? (d.price.toNumber() * rate).toPrecision(4) : tr("prix")} value={priceIn} onChange={(e) => setPriceIn(e.target.value)} aria-label={tr("Prix supposé")} />
         </label>
       </div>
       <div className="table-wrap"><table className="stk-table">
-        <thead><tr><th>{tr("Dans")}</th><th className="right">{tr("Tokens")}</th>{staking && <th className="right">{tr("Gagnés en staking")}</th>}<th className="right">{tr("Valeur")}{priceIn.trim() ? "" : tr(" au prix d'aujourd'hui")}</th></tr></thead>
+        <thead><tr><th>{tr("Dans")}</th><th className="right">{tr("Tokens")}</th>{staking && <th className="right">{tr("Gagnés en staking")}</th>}<th className="right">{tr("Valeur")}{priceIn.trim() ? "" : tr(" au prix d'aujourd'hui")}</th>{showPru && <th className="right" title={tr("Ce que t'a coûté chaque token : les tokens gagnés en staking entrent à 0 €, ton prix de revient baisse")}>{tr("Prix de revient")}</th>}</tr></thead>
         <tbody>
+          {showPru && (
+            <tr className="faint">
+              <td>{tr("Aujourd'hui")}</td>
+              <td className="right">{qty(d.quantity)} {symbol}</td>
+              {staking && <td className="right">—</td>}
+              <td className="right">{priceEur ? money(d.quantity.mul(priceEur), currency) : "—"}</td>
+              <td className="right">{money(d.averageCost, currency, { precise: true })}</td>
+            </tr>
+          )}
           {rows.map((r) => (
-            <tr key={r.years}>
-              <td>{r.years}{tr(" an")}{r.years > 1 ? "s" : ""}</td>
+            <tr key={r.years} className={custom === r.years && !(PROJECTION_YEARS as readonly number[]).includes(r.years) ? "proj-custom" : undefined}>
+              <td>{durationLabel(r.years)}</td>
               <td className="right">{qty(r.q)} {symbol}</td>
               {staking && <td className="right staking">+{qty(r.gain)}</td>}
               <td className="right">{r.value ? money(r.value, currency) : "—"}</td>
+              {showPru && <td className="right">{r.pru ? money(r.pru, currency, { precise: true }) : "—"}{r.pru && d.averageCost ? <span className="gain" style={{ fontSize: 12 }}> {pct(r.pru.sub(d.averageCost).div(d.averageCost), { sign: true })}</span> : null}</td>}
             </tr>
           ))}
         </tbody>
       </table></div>
+      {showPru && <p className="faint" style={{ fontSize: 12, margin: "6px 0 0" }}>{tr("Prix de revient : ce que t'a coûté chaque token. Les tokens gagnés en staking entrent à 0 € : le même coût est réparti sur plus de tokens, ton prix de revient baisse (sans nouvel achat ni vente).")}</p>}
       <p className="faint" style={{ fontSize: 12, marginBottom: 0 }}>{tr("Hypothèse : rendement et part stakée constants. Le rendement d'une chaîne baisse souvent avec le temps, et l'inflation qui le paie dilue aussi les autres détenteurs.")}</p>
     </section>
   );
