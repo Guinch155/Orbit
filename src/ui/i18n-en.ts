@@ -2377,4 +2377,5 @@ export const EN: Record<string, string> = {
   "Serveur lent pour « {0} » : Orbit réessaie, rien n'est perdu": "Slow server for \"{0}\": Orbit retries, nothing is lost",
   "Première lecture de {0} : quelques minutes, une seule fois": "First read of {0}: a few minutes, only once",
   "Relecture complète de {0}, une seule fois : tes chiffres restent affichés": "Full re-read of {0}, only once: your figures stay on screen",
+  "Vide, déjà vérifié aujourd'hui : rien de nouveau": "Empty, already checked today: nothing new",
 };

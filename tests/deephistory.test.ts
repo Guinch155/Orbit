@@ -302,4 +302,35 @@ describe("Adresse sans transaction ordinaire (ex. dYdX : tout passe par le compt
     assert.ok(lows.length > 0 && lows.every((h) => h >= 1200001), `2e synchro : seulement les nouveaux blocs (${Math.min(...lows)})`);
     assert.equal(r2.cursor, "1200500");
   });
+
+  test("synchro ordinaire sur des serveurs lents : limitée dans le temps, la suite notée et lue à la synchro suivante", async () => {
+    // nouveautés réparties sur les 200 000 derniers blocs ; chaque requête est lente
+    const fresh = all.slice(0, 120).map((t, i) => ({ ...t, height: String(1000000 + i * 1600) }));
+    const fetchFn = async (url: string) => {
+      const u = new URL(url);
+      if (u.pathname.endsWith("/blocks/latest")) return new Response(JSON.stringify(LATEST));
+      await new Promise((r) => setTimeout(r, 15));
+      const q = u.searchParams.get("query") ?? "";
+      const lo = q.match(/tx\.height>=(\d+)/), hi = q.match(/tx\.height<=(\d+)/);
+      if (lo && hi && Number(hi[1]) - Number(lo[1]) > 20000) return new Response("timeout", { status: 500 }); // nœud lent : petites tranches seulement
+      if (!q.includes("transfer.recipient")) return new Response(JSON.stringify({ tx_responses: [] }));
+      const pool = fresh.filter((t) => inRange(q, Number(t.height))).sort((a, b) => Number(b.height) - Number(a.height));
+      return new Response(JSON.stringify({ tx_responses: pool.slice(0, 100) }));
+    };
+    const c = new CosmosConnector(COSMOS_CHAINS.cosmoshub!, fetchFn as never, undefined, ["https://slow.example"]);
+    c.recentBudgetMs = 200;
+    const t0 = Date.now();
+    const first = await c.fetchTxs(ADDR, 999_999);
+    const took = Date.now() - t0;
+    assert.ok(c.budgetCut, "lecture arrêtée par la limite de temps");
+    assert.ok(c.gaps.length > 0, "la partie non lue est notée");
+    assert.ok(took < 3000, `synchro bornée (${took} ms)`);
+    // synchro suivante : les tranches notées sont lues (sans limite ici) — tout finit par être lu
+    const gaps = c.gaps.slice();
+    const c2 = new CosmosConnector(COSMOS_CHAINS.cosmoshub!, fetchFn as never, undefined, ["https://slow.example"]);
+    c2.recentBudgetMs = 1e9;
+    const second = await c2.fetchTxs(ADDR, 1_200_000, undefined, undefined, gaps);
+    const seen = new Set([...first, ...second].map((t) => t.txhash));
+    assert.equal(seen.size, fresh.length, `toutes les nouveautés lues en deux synchros (${seen.size}/${fresh.length})`);
+  });
 });

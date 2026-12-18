@@ -34,6 +34,12 @@ const WINDOW_TINY = 2_000;
 const RECENT_BLOCKS = 400_000; // ≈ 4 semaines à 6 s par bloc (ajusté par chaîne : `recentBlocks`)
 /** Temps consacré à l'historique ancien par synchro : le reste est lu aux synchros suivantes. */
 const DEEP_BUDGET_MS = 180_000;
+/**
+ * Synchro ordinaire (pas la première lecture) : temps de lecture des nouveautés par wallet. Au-delà,
+ * les tranches non lues sont notées (« trous ») et lues à la synchro suivante — rien n'est perdu.
+ * Sur une chaîne à blocs rapides et nœuds lents (dYdX), une synchro sans rien de nouveau prenait 5 min.
+ */
+const RECENT_BUDGET_MS = 75_000;
 /** Tranches illisibles sautées au plus par lecture (au-delà : arrêt, reprise plus tard). */
 const MAX_GAPS = 30;
 /** Lecture par tranches interrompue : jusqu'où elle est allée (tout ce qui est au-dessus a été lu). */
@@ -390,6 +396,9 @@ export class CosmosConnector implements BlockchainConnector {
     this.gaps = [];
     this.undecodable = [];
     this.deadline = Date.now() + (ctx?.deepBudgetMs ?? DEEP_BUDGET_MS);
+    // première lecture (curseur à 0) ou lecture « patiente » : pas de limite sur les nouveautés
+    this.recentDeadline = this.patient || !sinceHeight ? Number.POSITIVE_INFINITY : Date.now() + this.recentBudgetMs;
+    this.budgetCut = false;
     // les deux recherches (envoyées, reçues) sont indépendantes : menées en parallèle
     await Promise.all(queries.map((q) => this.readQuery(q, address, sinceHeight, byHash, ctx, deepFrom)));
     // tranches sautées lors des lectures précédentes : nouvel essai sur l'archive
@@ -425,6 +434,11 @@ export class CosmosConnector implements BlockchainConnector {
   /** Tranches sautées (illisibles sur l'archive), à réessayer plus tard. */
   gaps: [number, number][] = [];
   private deadline = Number.POSITIVE_INFINITY;
+  private recentDeadline = Number.POSITIVE_INFINITY;
+  /** Temps de lecture des nouveautés par synchro ordinaire (modifiable dans les tests). */
+  recentBudgetMs = RECENT_BUDGET_MS;
+  /** Lecture des nouveautés arrêtée par la limite de temps (la suite est notée en « trou »). */
+  budgetCut = false;
 
   private addGap(lo: number, hi: number) {
     if (!this.gaps.some(([a, b]) => a <= lo && b >= hi)) this.gaps.push([lo, hi]);
@@ -605,6 +619,13 @@ export class CosmosConnector implements BlockchainConnector {
     for (let n = 0; n < 6000 && hi >= floor; n++) {
       // historique ancien : temps limité par synchro, la suite à la prochaine (rien n'est perdu)
       if (latest - hi > this.recentBlocks && Date.now() > this.deadline) return hi;
+      // synchro ordinaire trop longue : ce qui reste entre `floor` et `hi` est noté et lu la prochaine fois
+      if (!recentOnly && latest - hi <= this.recentBlocks && Date.now() > this.recentDeadline) {
+        this.addGap(floor, hi);
+        if (!this.budgetCut) ctx?.onProgress?.(`${this.chain.displayName} : serveurs lents — la suite des nouveautés sera lue à la prochaine synchro`);
+        this.budgetCut = true;
+        return null;
+      }
       const lo = Math.max(floor, hi - w + 1);
       ctx?.onProgress?.(`${this.chain.displayName} : transactions ${kind}, blocs ${lo.toLocaleString("fr-FR")} → ${hi.toLocaleString("fr-FR")}`);
       const query = `${q} AND tx.height>=${lo} AND tx.height<=${hi}`;

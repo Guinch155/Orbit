@@ -3254,11 +3254,15 @@ export class PortfolioApp {
     // Wallet INACTIF (aucun solde, rien de nouveau depuis 60 jours) : dans une synchro complète,
     // vérifié au plus une fois par jour — beaucoup de chaînes Keplr sont vides. Une synchro
     // demandée sur ce wallet précis le vérifie toujours.
+    let skipped: Wallet[] = [];
     if (!onlyIds) {
-      const [bal, txs, st] = await Promise.all([this.repos.balances.all(), this.activeTransactions(), this.settings()]);
+      const [bal, txs, st, tips] = await Promise.all([this.repos.balances.all(), this.activeTransactions(), this.settings(), this.tipWallets()]);
       const lastTx = new Map<string, string>();
       for (const t of txs) if (t.walletId && (!lastTx.has(t.walletId) || t.timestamp > lastTx.get(t.walletId)!)) lastTx.set(t.walletId, t.timestamp);
       const dormant = (w: Wallet) => {
+        // wallet de tips : souvent vide jusqu'au prochain don — toujours vérifié (sinon un tip arrivé
+        // dans la journée n'était vu que le lendemain)
+        if (tips.has(w.id)) return false;
         const hasBalance = bal.some((b) => b.wallet_id === w.id && (Dec.from(b.liquid).isPos() || Dec.from(b.staked).isPos() || Dec.from(b.unbonding).isPos()));
         const last = lastTx.get(w.id);
         const quiet = !last || this.now() - Date.parse(last) > 60 * 86400000;
@@ -3267,6 +3271,7 @@ export class PortfolioApp {
         const checkedToday = !!status?.ok && !!status.at && this.now() - Date.parse(status.at) < 86400000;
         return !hasBalance && quiet && checkedToday;
       };
+      skipped = list.filter((w) => dormant(w));
       list = list.filter((w) => !dormant(w));
     }
     // Ordre : les wallets où tu as le plus d'argent d'abord (dernier prix connu), les petits à la fin
@@ -3283,7 +3288,11 @@ export class PortfolioApp {
       list = [...list].sort((a, b) => (worth.get(b.id) ?? 0) - (worth.get(a.id) ?? 0));
     } catch { /* ordre d'origine */ }
     const results: { wallet: string; ok: boolean; message: string }[] = [];
-    this.emitProgress({ running: true, wallets: list.map((w) => ({ id: w.id, name: w.name, status: "pending", step: "En attente" })) });
+    // wallets vides déjà vérifiés aujourd'hui : affichés comme tels (ils ne semblent plus « oubliés »)
+    this.emitProgress({ running: true, wallets: [
+      ...list.map((w) => ({ id: w.id, name: w.name, status: "pending" as const, step: "En attente" })),
+      ...skipped.map((w) => ({ id: w.id, name: w.name, status: "done" as const, step: "Vide, déjà vérifié aujourd'hui : rien de nouveau" })),
+    ] });
     try {
       // Chaînes différentes = serveurs différents : 3 wallets en parallèle
       // 5 wallets à la fois : des chaînes différentes, donc des serveurs différents

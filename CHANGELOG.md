@@ -1,5 +1,10 @@
 # Changelog
 
+## V1.32.2 — Synchros plus rapides, wallets de tips toujours lus, boutons tactiles (18/12/2026)
+- **Synchro plus rapide sur les chaînes lentes** : une synchro ordinaire lit les nouveautés d'un wallet pendant 75 s au plus ; ce qui reste est noté et lu à la synchro suivante (rien n'est perdu). Sur dYdX (un bloc par seconde, nœuds publics lents), une synchro sans rien de nouveau pouvait prendre 5 minutes.
+- **Wallets de tips** : toujours vérifiés dans une synchro complète, même vides et inactifs (un don peut arriver à tout moment). Les wallets vides déjà vérifiés dans la journée apparaissent dans la progression (« déjà vérifié aujourd'hui ») au lieu de sembler oubliés.
+- **Écran tactile** : un bouton (↻, menus…) ne reste plus « allumé » après un appui (effets de survol réservés à la souris).
+
 ## V1.32.1 — Barre de synchro du téléphone compacte (18/12/2026)
 - Téléphone : l'explication d'une première lecture (ou d'une relecture) tient sur une ligne ; le détail s'affiche au toucher. La barre ne masque plus le haut de la page (la page descend de sa hauteur réelle).
 - L'explication ne parle que du wallet en cours de lecture, plus de ceux qui attendent leur tour.
