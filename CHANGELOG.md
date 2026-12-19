@@ -1,6 +1,8 @@
 # Changelog
 
-## V1.33.1 — Futures et perpétuels en euros dans le dossier fiscal (19/12/2026)
+## V1.33.1 — Sauvegarde Android en arrière-plan, futures convertis au cours du jour (19/12/2026)
+- **Sauvegarde sur Android** : elle continue quand Orbit passe en arrière-plan (elle s'arrêtait et ne reprenait qu'au retour dans Orbit). La notification Android montre l'avancement (barre de progression en %), puis une notification « Sauvegarde terminée ✓ » (nom du fichier, taille) qui reste affichée ; en cas d'échec, « Sauvegarde non terminée » et la raison. Même chose pour la restauration. Dans Orbit : la barre de progression, puis « Sauvegarde réalisée le … » dans la cloche.
+- **Futures et perpétuels** : chaque résultat est converti en euros au cours de sa monnaie (USDT, BTC…) le jour où il a été réalisé, et les deux sont visibles : page Transactions (valeur en € et « 1 USDT = 0,90 € »), dossier fiscal (fichier 09 : résultat, cours utilisé, valeur en € ; PDF : cours moyen du mois). Une perte de trading n'affiche plus « 0,00 € », et un gain ne propose plus « depuis mon compte d'exchange ? ».
 - **Dossier fiscal** : chaque résultat de futures / perpétuels a maintenant sa valeur en euros au cours du jour (fichier 09, avec le total de l'année), et le résumé, la page « Ton trading » du PDF et la page Fiscalité donnent le total en euros.
 - Les pertes de trading ne figurent plus dans le fichier 03 des cessions (elles y apparaissaient comme une « vente » à 0 €) : ce ne sont ni des ventes ni des échanges de cryptos, tout est dans le fichier 09.
 - Les petits résultats réglés en BTC (contrats inverses) s'affichent avec leurs chiffres utiles (+0,00053 BTC) au lieu de « +0,00 ».

@@ -107,6 +107,11 @@ export function Transactions({ reviewOnly }: { reviewOnly?: boolean }) {
     return { rows: rows.slice(offset, offset + pageSize), total: rows.length };
   }, [current, group, search, offset, pageSize, showUnpriced, unpriced.join(","), reviewOnly]);
   useEffect(() => setOffset(0), [current, group, search]);
+  // futures / perpétuels de la page : cours de leur monnaie (USDT…) le jour du résultat et valeur en €
+  const perpRates = useData(async () => {
+    const rows = (page.data?.rows ?? []).filter(isPerpPnl);
+    return rows.length ? app.perpRates(rows, currency) : new Map<string, { rate: Dec; eur: Dec; at: string }>();
+  }, [page.data?.rows.map((t) => t.id).join(","), currency]);
 
   const sym = (a: string) => dash.data?.symbols.get(a) ?? a.toUpperCase();
   const archivedW = useData(() => app.repos.wallets.archived());
@@ -243,10 +248,10 @@ export function Transactions({ reviewOnly }: { reviewOnly?: boolean }) {
                             </td>
                           )}
                           <td className="tx-type"><span className={"type-badge t-" + t.type.toLowerCase()}>{typeLabel(t)}</span>
-                            {t.type === "TRANSFER_OUT" && !t.counterWalletId && t.source !== "adjust" && (
+                            {t.type === "TRANSFER_OUT" && !t.counterWalletId && t.source !== "adjust" && !isPerpPnl(t) && (
                               <button className="link-btn" style={{ fontSize: 12, marginLeft: 8 }} title={tr("Cet envoi est parti vers ton propre compte sur un exchange : il reste à toi")} onClick={(e) => { e.stopPropagation(); setToCex(t); }}>{tr("vers mon compte d'exchange ?")}</button>
                             )}
-                            {t.type === "TRANSFER_IN" && !t.counterWalletId && t.source !== "adjust" && !(t.notes ?? "").includes("[reste-échange]") && (
+                            {t.type === "TRANSFER_IN" && !t.counterWalletId && t.source !== "adjust" && !isPerpPnl(t) && !(t.notes ?? "").includes("[reste-échange]") && (
                               <button className="link-btn" style={{ fontSize: 12, marginLeft: 8 }} title={tr("Cette réception vient de ton propre compte sur un exchange (retrait) : ce n'est pas un nouvel achat")} onClick={(e) => { e.stopPropagation(); setFromCex(t); }}>{tr("depuis mon compte d'exchange ?")}</button>
                             )}
                             {t.type === "INTERNAL_TRANSFER" && (t.notes ?? "").includes("[depuis mon compte d'exchange]") && (
@@ -256,7 +261,11 @@ export function Transactions({ reviewOnly }: { reviewOnly?: boolean }) {
                               <button className="link-btn" style={{ fontSize: 12, marginLeft: 8 }} onClick={async (e) => { e.stopPropagation(); if (!confirm(tr("Ce n'était pas vers ton compte d'exchange ?\n\nL'envoi redevient une sortie. L'adresse de destination est aussi oubliée : les autres envois vers elle redeviennent des sorties."))) return; await app.unmarkSentToOwnAccount(t.id, true); toast(tr("Association annulée")); }}>{tr("annuler")}</button>
                             )}{t.excluded && <span className="chip" style={{ marginLeft: 6 }} title={tr("Couverte par ton solde d'ouverture : affichée, non comptée")}>{tr("hors calcul")}</span>}</td>
                           <td className="tx-amt" style={{ fontWeight: 600 }}><span className="scroll-x">{amount(t)}</span></td>
-                          <td className="right tx-val">{t.fiatValue ? money(Dec.from(t.fiatValue), currency) : <span className="faint">—</span>}</td>
+                          <td className="right tx-val">{isPerpPnl(t) ? (() => {
+                            // gain ou perte de trading : valeur en € au cours de sa monnaie le jour du résultat, et ce cours
+                            const r = perpRates.data?.get(t.id);
+                            return r ? <>{r.eur.isNeg() ? "−" : "+"}{money(r.eur.abs(), currency)}<br /><span className="faint" style={{ fontSize: 12 }}>{tr("1 {0} = {1}", sym(t.asset), money(r.rate, currency))}</span></> : <span className="faint" title={tr("Cours de ce jour-là pas encore connu")}>—</span>;
+                          })() : t.fiatValue ? money(Dec.from(t.fiatValue), currency) : <span className="faint">—</span>}</td>
                           <td className="right muted tx-fee" style={{ fontSize: 13 }}>{fee === "—" ? <span className="tx-nofee">—</span> : <><span className="tx-fee-l">{tr("frais ")}</span>{fee}</>}</td>
                           <td className="right muted tx-when" title={new Date(t.timestamp).toLocaleString(locale())}>{ago(t.timestamp)}</td>
                         </tr>

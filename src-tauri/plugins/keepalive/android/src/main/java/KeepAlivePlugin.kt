@@ -30,6 +30,15 @@ class CopyArgs {
 }
 
 @InvokeArg
+class FinishArgs {
+  var title: String = ""
+  var text: String = ""
+  var ok: Boolean = true
+  /** une autre tâche tient encore le service : il continue, seule la notification de fin est postée */
+  var keep: Boolean = false
+}
+
+@InvokeArg
 class StartArgs {
   var title: String? = null
   var text: String? = null
@@ -48,15 +57,31 @@ class KeepAlivePlugin(private val activity: Activity) : Plugin(activity) {
   private var webView: WebView? = null
   private val main = Handler(Looper.getMainLooper())
   private var inBackground = false
+  /** une tâche (synchro, sauvegarde, restauration) tient le service : vrai dès la demande, avant même que le service ait démarré */
+  @Volatile private var holding = false
+  /**
+   * Tant qu'une tâche tourne et qu'Orbit est caché : la page est relancée toutes les 4 s. Android (et
+   * certains téléphones plus que d'autres) la remet en pause d'elle-même — écran éteint, mémoire —, et
+   * une seule relance au moment du passage en arrière-plan ne suffisait pas : la sauvegarde
+   * s'arrêtait et ne reprenait qu'au retour dans Orbit.
+   */
+  private val awake = object : Runnable {
+    override fun run() {
+      main.removeCallbacks(this)
+      if (!inBackground || !(holding || KeepAliveService.running)) return
+      keepPageAwake()
+      main.postDelayed(this, 4000)
+    }
+  }
 
   init {
     activity.application.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
       // après la mise en pause par l'appli elle-même : on relance la page si une synchro tourne
       // (léger délai : passe après la mise en pause / le masquage faits par Android et l'appli)
       override fun onActivityPaused(a: Activity) { if (a === activity) main.postDelayed({ keepPageAwake() }, 300) }
-      override fun onActivityStopped(a: Activity) { if (a === activity) { inBackground = true; main.postDelayed({ keepPageAwake() }, 300) } }
+      override fun onActivityStopped(a: Activity) { if (a === activity) { inBackground = true; main.postDelayed(awake, 300) } }
       override fun onActivityCreated(a: Activity, b: Bundle?) {}
-      override fun onActivityStarted(a: Activity) { if (a === activity) inBackground = false }
+      override fun onActivityStarted(a: Activity) { if (a === activity) { inBackground = false; main.removeCallbacks(awake) } }
       override fun onActivityResumed(a: Activity) {}
       override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}
       override fun onActivityDestroyed(a: Activity) {}
@@ -72,7 +97,7 @@ class KeepAlivePlugin(private val activity: Activity) : Plugin(activity) {
    * la relance et on la déclare visible pour qu'elle continue ; rendue à la normale à la fin.
    */
   private fun keepPageAwake() {
-    if (!KeepAliveService.running) return
+    if (!holding && !KeepAliveService.running) return
     webView?.let {
       it.onResume()
       it.resumeTimers()
@@ -106,6 +131,7 @@ class KeepAlivePlugin(private val activity: Activity) : Plugin(activity) {
       val text = args.text ?: "Synchronisation en cours…"
       // déjà lancé : seule la notification change (Android interdit de relancer un service depuis l'arrière-plan)
       val title = args.title ?: "Orbit synchronise"
+      holding = true
       if (KeepAliveService.running) KeepAliveService.update(activity, title, text, args.done, args.total)
       else {
         pagePriority(true)
@@ -115,6 +141,8 @@ class KeepAlivePlugin(private val activity: Activity) : Plugin(activity) {
           .putExtra(KeepAliveService.EXTRA_DONE, args.done)
           .putExtra(KeepAliveService.EXTRA_TOTAL, args.total))
       }
+      // tâche lancée (ou relancée) alors qu'Orbit est déjà caché : la page est gardée active tout de suite
+      if (inBackground) main.post(awake)
       invoke.resolve()
     } catch (e: Exception) {
       invoke.reject(e.message ?: "service indisponible")
@@ -175,11 +203,34 @@ class KeepAlivePlugin(private val activity: Activity) : Plugin(activity) {
     }.start()
   }
 
-  @Command
-  fun stop(invoke: Invoke) {
+  private fun stopService() {
+    holding = false
+    main.removeCallbacks(awake)
     activity.stopService(Intent(activity, KeepAliveService::class.java))
     pagePriority(false)
     releasePage()
+  }
+
+  @Command
+  fun stop(invoke: Invoke) {
+    stopService()
     invoke.resolve()
+  }
+
+  /**
+   * Fin d'une tâche (sauvegarde, restauration) : notification qui RESTE affichée (« Sauvegarde
+   * terminée ✓ — fichier, taille » ou « Sauvegarde non terminée — raison »), puis arrêt du service
+   * s'il n'est plus tenu par une autre tâche.
+   */
+  @Command
+  fun finish(invoke: Invoke) {
+    try {
+      val args = invoke.parseArgs(FinishArgs::class.java)
+      KeepAliveService.done(activity, args.title, args.text, args.ok)
+      if (!args.keep) stopService()
+      invoke.resolve()
+    } catch (e: Exception) {
+      invoke.reject(e.message ?: "notification impossible")
+    }
   }
 }

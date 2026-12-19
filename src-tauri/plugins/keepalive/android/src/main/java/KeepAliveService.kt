@@ -36,15 +36,42 @@ class KeepAliveService : Service() {
       context.getSystemService(NotificationManager::class.java).notify(ID, notification(context, title, text, done, total))
     }
 
+    private const val CHANNEL_DONE = "orbit_done"
+    private const val ID_DONE = 4712
+
+    private fun openOrbit(context: Context): PendingIntent? =
+      context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+        PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+      }
+
+    /**
+     * Notification de fin (sauvegarde, restauration) : reste dans la barre de notifications jusqu'à ce
+     * qu'on la touche (ouvre Orbit) ou qu'on la balaie. Sans son.
+     */
+    fun done(context: Context, title: String, text: String, ok: Boolean) {
+      val nm = context.getSystemService(NotificationManager::class.java)
+      if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL_DONE) == null) {
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_DONE, "Sauvegarde terminée", NotificationManager.IMPORTANCE_DEFAULT).apply { setSound(null, null) })
+      }
+      val n = NotificationCompat.Builder(context, CHANNEL_DONE)
+        .setContentTitle(title)
+        .setContentText(text)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+        .setSmallIcon(if (ok) context.applicationInfo.icon else android.R.drawable.stat_notify_error)
+        .setAutoCancel(true)
+        .setSilent(true)
+        .setContentIntent(openOrbit(context))
+        .build()
+      nm.notify(ID_DONE, n)
+    }
+
     /** total = 0 : barre animée (étape finale, durée inconnue). */
     private fun notification(context: Context, title: String, text: String, done: Int, total: Int): Notification {
       val nm = context.getSystemService(NotificationManager::class.java)
       if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Synchronisation et sauvegarde", NotificationManager.IMPORTANCE_LOW))
       }
-      val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
-        PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-      }
+      val open = openOrbit(context)
       return NotificationCompat.Builder(context, CHANNEL)
         .setContentTitle(title)
         .setContentText(text)

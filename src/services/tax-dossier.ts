@@ -42,7 +42,7 @@ interface Gathered {
   yearEnd: { token: string; where: string; qty: string; price: Dec | null; value: Dec | null }[];
   yearEndTotal: Dec;
   wallets: { name: string; kind: string; address: string; period: string }[];
-  perpMonths: { month: string; platform: string; usdc: string; eur: string }[];
+  perpMonths: { month: string; platform: string; usdc: string; eur: string; rate: string }[];
   usdc: (d: Dec) => string;
   sym: (a: string) => string;
   anon: boolean;
@@ -209,8 +209,8 @@ function taxPdf(x: Gathered): Uint8Array {
   // ── Produits dérivés ──
   if (x.perpMonths.length) {
     doc.h2("Ton trading de futures et perpétuels");
-    doc.p("Résultat de tes positions à levier (gains et pertes à la clôture, frais, financement, liquidations), tel que calculé par chaque plateforme dans la monnaie du contrat, regroupé par mois ; converti en euros au cours de chaque jour. Ce ne sont pas des ventes de cryptos (hors annexe 2086). Détail jour par jour : fichier 09.", { size: 9.5 });
-    doc.table([{ title: "Mois", width: 90 }, { title: "Plateforme", width: 90 }, { title: "Résultat", width: 110, align: "right" }, { title: "En euros", width: 90, align: "right" }], x.perpMonths.map((m) => [m.month, m.platform, m.usdc, m.eur]));
+    doc.p("Résultat de tes positions à levier (gains et pertes à la clôture, frais, financement, liquidations), tel que calculé par chaque plateforme dans la monnaie du contrat, regroupé par mois ; chaque résultat est converti en euros au cours de sa monnaie (USDT, BTC…) le jour où il a été réalisé (cours de chaque jour dans le fichier 09 ; ici, le cours moyen du mois). Ce ne sont pas des ventes de cryptos (hors annexe 2086). Détail jour par jour : fichier 09.", { size: 9.5 });
+    doc.table([{ title: "Mois", width: 84 }, { title: "Plateforme", width: 70 }, { title: "Résultat", width: 104, align: "right" }, { title: "Cours moyen", width: 80, align: "right" }, { title: "En euros", width: 84, align: "right" }], x.perpMonths.map((m) => [m.month, m.platform, m.usdc, m.rate, m.eur]));
   }
 
   // ── Méthode et lexique ──
@@ -333,13 +333,16 @@ export async function buildTaxDossier(app: PortfolioApp, year: number, opts: Dos
 
   // 09 · produits dérivés (futures, perpétuels), jour par jour, avec leur valeur en € au cours du jour
   const perps = yearTx.filter(isPerpPnl);
-  const perpEur = await app.perpValues(perps, "EUR");
+  // chaque résultat est converti au cours de SA monnaie (USDT, BTC…) le jour où il a été réalisé ; les deux montants et le cours sont donnés
+  const perpRate = await app.perpRates(perps, "EUR");
+  const perpEur = new Map(perps.map((t) => [t.id, perpRate.get(t.id)?.eur ?? null]));
   const perpTotal = Dec.sum(perps.map((t) => perpEur.get(t.id) ?? Dec.ZERO));
+  const rateTxt = (d: Dec) => (d.cmp(Dec.from(100)) >= 0 ? d.toFixed(2) : d.toFixed(6).replace(/0+$/, "").replace(/\.$/, "")).replace(".", ",");
   files.push({
     name: `09_produits-derives-${Y}.csv`,
-    data: csv([["Date (heure de Paris)", "Plateforme", "Nature", "Résultat", "Monnaie", "Valeur en € (cours du jour)", "Détail", "Wallet"],
-      ...perps.map((t) => { const v = perpEur.get(t.id); return [day(t.timestamp), perpPlatform(t), t.type === "SELL" ? "Perte" : "Gain", nq(t.type === "SELL" ? Dec.from(t.quantity).neg() : Dec.from(t.quantity)), sym(t.asset), v ? n2(v) : "sans cours", noteOf(t), wName(t.walletId)]; }),
-      ...(perps.length ? [["", "", "", "", "", "", "", ""], ["Total de l'année", "", "", "", "", n2(perpTotal), perps.some((t) => perpEur.get(t.id) == null) ? "hors jours sans cours" : "", ""]] : [])]),
+    data: csv([["Date (heure de Paris)", "Plateforme", "Nature", "Résultat", "Monnaie", "Cours de la monnaie en € (jour du résultat)", "Valeur en €", "Détail", "Wallet"],
+      ...perps.map((t) => { const r = perpRate.get(t.id); return [day(t.timestamp), perpPlatform(t), t.type === "SELL" ? "Perte" : "Gain", nq(t.type === "SELL" ? Dec.from(t.quantity).neg() : Dec.from(t.quantity)), sym(t.asset), r ? rateTxt(r.rate) : "sans cours", r ? n2(r.eur) : "", noteOf(t), wName(t.walletId)]; }),
+      ...(perps.length ? [["", "", "", "", "", "", "", "", ""], ["Total de l'année", "", "", "", "", "", n2(perpTotal), perps.some((t) => perpEur.get(t.id) == null) ? "hors jours sans cours" : "", ""]] : [])]),
   });
 
   // 10 · rewards de staking et airdrops reçus (une ligne par réception, totaux par mois et par token)
@@ -437,7 +440,7 @@ ${report.income.count ? `<p>${report.income.count} reçus en ${Y}, valeur le jou
       m.set(k, e);
       return m;
     }, new Map<string, { q: Dec; eur: Dec }>())]
-      .sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => ({ month: new Date(k.slice(0, 7) + "-15").toLocaleDateString("fr-FR", { month: "long", year: "numeric" }), platform: k.split("|")[1]!, usdc: signedQty(v.q) + " " + sym(k.split("|")[2]!), eur: (v.eur.isNeg() ? "-" : "+") + n2(v.eur.abs()) + " €" })),
+      .sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => ({ month: new Date(k.slice(0, 7) + "-15").toLocaleDateString("fr-FR", { month: "long", year: "numeric" }), platform: k.split("|")[1]!, usdc: signedQty(v.q) + " " + sym(k.split("|")[2]!), eur: (v.eur.isNeg() ? "-" : "+") + n2(v.eur.abs()) + " €", rate: v.q.isZero() ? "" : `${rateTxt(v.eur.div(v.q).abs())} €` })),
     anon,
     usdc: (d: Dec) => d.toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, " "),
     sym: (a: string) => sym(a),

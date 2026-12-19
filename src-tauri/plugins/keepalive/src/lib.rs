@@ -49,6 +49,28 @@ async fn stop<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
 }
 
 #[derive(serde::Serialize)]
+struct Finish {
+    title: String,
+    text: String,
+    ok: bool,
+    keep: bool,
+}
+
+/// Fin d'une tâche : notification « terminé » qui reste affichée, puis arrêt du service (sauf `keep`).
+#[tauri::command]
+async fn finish<R: Runtime>(app: AppHandle<R>, title: String, text: String, ok: bool, keep: bool) -> Result<(), String> {
+    let args = Finish { title, text, ok, keep };
+    #[cfg(target_os = "android")]
+    app.state::<Native<R>>()
+        .0
+        .run_mobile_plugin::<serde_json::Value>("finish", args)
+        .map_err(|e| e.to_string())?;
+    #[cfg(not(target_os = "android"))]
+    let _ = (app, args);
+    Ok(())
+}
+
+#[derive(serde::Serialize)]
 struct Copy {
     src: String,
     uri: String,
@@ -74,7 +96,7 @@ async fn copy_to_uri<R: Runtime>(app: AppHandle<R>, src: String, uri: String) ->
 
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("keepalive")
-        .invoke_handler(tauri::generate_handler![start, stop, copy_to_uri])
+        .invoke_handler(tauri::generate_handler![start, stop, finish, copy_to_uri])
         .setup(|_app, _api| {
             #[cfg(target_os = "android")]
             {

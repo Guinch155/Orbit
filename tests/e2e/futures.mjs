@@ -35,8 +35,15 @@ await page.getByRole("button", { name: "Qu'est-ce que c'est ?" }).click();
 const expl = await page.locator(".deriv-explain").textContent().catch(() => "");
 ok = ok && /levier/.test(expl);
 await page.screenshot({ path: "/tmp/futures-import.png" });
+// cours de l'USDT ces jours-là (inventés) : la page Transactions montre la valeur en € ET le cours utilisé
+await page.evaluate(async () => { const r = window.__portfoliox.repos; await r.prices.save(["2025-03-01", "2025-03-03"].map((d) => ({ asset_id: "usdt", currency: "EUR", timestamp: d + "T00:00:00.000Z", price: "0.9", source: "test" }))); });
+await page.waitForTimeout(800);
 // libellés dans les transactions
 await page.goto(url + "#/transactions"); await page.waitForTimeout(5000);
+const vals = await page.locator("td.tx-val").allTextContents();
+console.log("valeurs :", vals.join(" | "));
+const flat = vals.map((v) => v.replace(/\s+/g, " "));
+ok = ok && flat.includes("+13,01 €1 USDT = 0,90 €") && flat.includes("+36,00 €1 USDT = 0,90 €"); // (19,85 − 5,40) × 0,90 ; 40 × 0,90
 const body = await page.locator("main").textContent();
 const labels = ["Gain de trading (futures)"].filter((l) => body.includes(l));
 console.log("libellés :", labels);

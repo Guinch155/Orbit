@@ -77,6 +77,7 @@ type DirPicker = (o?: { id?: string; mode?: "readwrite"; startIn?: string }) => 
 export async function saveBackup(app: PortfolioApp, kind: "dossier" | "zip" | "html" | "json" = "dossier"): Promise<string | null> {
   const { keepAwakeDuring } = await import("./keepalive");
   return keepAwakeDuring(tr("Orbit sauvegarde"), tr("Sauvegarde de tes données en cours…"), () => saveBackupNow(app, kind));
+  // (version navigateur / PC : pas de notification de fin, le message s'affiche dans Orbit)
 }
 
 async function saveBackupNow(app: PortfolioApp, kind: "dossier" | "zip" | "html" | "json"): Promise<string | null> {

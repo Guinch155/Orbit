@@ -4379,11 +4379,20 @@ export class PortfolioApp {
    * (à 5 jours près) ; null si aucun cours connu — jamais un cours inventé.
    */
   async perpValues(perps: readonly Transaction[], currency: string): Promise<Map<string, Dec | null>> {
-    const out = new Map<string, Dec | null>();
+    const r = await this.perpRates(perps, currency);
+    return new Map(perps.map((t) => [t.id, r.get(t.id)?.eur ?? null]));
+  }
+
+  /**
+   * Cours utilisé pour chaque résultat de trading (1 USDT, 1 BTC… en €, le jour où le résultat a été
+   * réalisé) et valeur signée en € ; absent si aucun cours connu à 5 jours près.
+   */
+  async perpRates(perps: readonly Transaction[], currency: string): Promise<Map<string, { rate: Dec; eur: Dec; at: string }>> {
+    const out = new Map<string, { rate: Dec; eur: Dec; at: string }>();
     for (const t of perps) {
       const q = t.type === "SELL" ? Dec.from(t.quantity).neg() : Dec.from(t.quantity);
-      const h = await this.repos.prices.nearest(t.asset, currency, t.timestamp, 5 * 86400000).catch(orRecord("app.ts:perpValues", null));
-      out.set(t.id, h ? q.mul(Dec.from(h.price)) : null);
+      const h = await this.repos.prices.nearest(t.asset, currency, t.timestamp, 5 * 86400000).catch(orRecord("app.ts:perpRates", null));
+      if (h) out.set(t.id, { rate: Dec.from(h.price), eur: q.mul(Dec.from(h.price)), at: h.timestamp });
     }
     return out;
   }

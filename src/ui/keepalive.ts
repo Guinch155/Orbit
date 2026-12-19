@@ -15,7 +15,7 @@ const tauriInvoke: Invoke = (cmd, args) => import("@tauri-apps/api/core").then((
 /** Tâches en cours qui gardent Orbit éveillé (la plus récente donne le texte de la notification). */
 const holders = new Map<string, Held>();
 let svcInvoke: Invoke = tauriInvoke;
-const svc = (cmd: "start" | "stop", args?: Held) => svcInvoke(`plugin:keepalive|${cmd}`, args).catch(() => undefined); // sans service : tâche normale
+const svc = (cmd: "start" | "stop", args?: Held | Record<string, unknown>) => svcInvoke(`plugin:keepalive|${cmd}`, args).catch(() => undefined); // sans service : tâche normale
 
 /** Tient le service (ou met à jour sa notification) pour la tâche `id`. */
 export function hold(id: string, note: Held): void {
@@ -32,10 +32,52 @@ export function release(id: string): Promise<unknown> {
 }
 
 /** Exécute `task` en gardant Orbit actif en arrière-plan (sauvegarde, restauration…). */
-export async function keepAwakeDuring<T>(title: string, text: string, task: () => Promise<T>): Promise<T> {
+export async function keepAwakeDuring<T>(title: string, text: string, task: () => Promise<T>, end?: { ok: (r: T) => { title: string; text: string }; fail: string }): Promise<T> {
   const id = `${title}:${Math.random().toString(36).slice(2)}`;
   hold(id, { title, text, done: 0, total: 0 });
-  try { return await task(); } finally { await release(id); }
+  let r: T;
+  try { r = await task(); }
+  catch (e) {
+    if (end) await finishTask(id, { title: end.fail, text: (e as Error)?.message || String(e), ok: false }); else await release(id);
+    throw e;
+  }
+  // fin annoncée par une notification qui reste affichée (sauvegarde, restauration), sinon arrêt simple
+  if (end) await finishTask(id, { ...end.ok(r), ok: true }); else await release(id);
+  return r;
+}
+
+/**
+ * Fin de la tâche `id` : notification Android qui RESTE affichée (« Sauvegarde terminée ✓ — fichier,
+ * taille », ou l'échec et sa raison) ; le service s'arrête s'il n'est plus tenu par une autre tâche.
+ */
+export async function finishTask(id: string, end: { title: string; text: string; ok: boolean }): Promise<void> {
+  if (!holders.delete(id)) return;
+  const next = [...holders.values()].pop();
+  await svcInvoke("plugin:keepalive|finish", { ...end, keep: !!next }).catch(() => (next ? undefined : svc("stop")));
+  if (next) await svc("start", next);
+}
+
+/**
+ * Tâche longue suivie dans la notification Android (barre de progression en %, mise à jour au plus
+ * une fois par seconde) et gardée active en arrière-plan : `step` (étape sans durée connue),
+ * `progress` (avancement), puis `done` / `fail` (notification de fin) ou `cancel` (rien à annoncer).
+ */
+export function backgroundTask(title: string, now = () => Date.now()) {
+  const id = `${title}:${Math.random().toString(36).slice(2)}`;
+  let last = 0;
+  let over = false;
+  const put = (text: string, done: number, total: number) => { if (!over) hold(id, { title, text, done, total }); };
+  return {
+    step(text: string) { last = now(); put(text, 0, 0); },
+    progress(text: string, done: number, total: number) {
+      if (now() - last < 1000 && done < total) return; // une mise à jour par seconde suffit
+      last = now();
+      put(text, Math.min(100, Math.round((done / Math.max(1, total)) * 100)), 100);
+    },
+    async done(endTitle: string, text: string) { over = true; await finishTask(id, { title: endTitle, text, ok: true }); },
+    async fail(endTitle: string, text: string) { over = true; await finishTask(id, { title: endTitle, text, ok: false }); },
+    async cancel() { over = true; await release(id); },
+  };
 }
 
 /** Tests : service simulé. */

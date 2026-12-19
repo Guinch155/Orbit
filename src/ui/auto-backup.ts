@@ -214,19 +214,49 @@ export async function phoneBackup(app: PortfolioApp): Promise<string | null> {
   const { exportBackup } = await import("../database/browser-store");
   const { saveFile } = await import("./save-file");
   const { setBusy } = await import("./busy");
-  setBusy({ text: tr("Préparation des données…") });
-  const json = await exportBackup(repos, ORBIT_BUILD);
-  const pw = ls.get(K.pw);
-  const stamp = backupStamp();
-  if (pw) setBusy({ text: tr("Chiffrement de la sauvegarde…") });
-  const blob = pw ? new Blob([await encryptBackup(json, pw)], { type: "application/octet-stream" }) : new Blob([json], { type: "application/json" });
-  const name = pw ? `Orbit-sauvegarde-${stamp}.orbit` : `Orbit-donnees-${stamp}.json`;
-  setBusy(null); // le sélecteur du téléphone s'ouvre : choix de l'emplacement
-  const ok = await saveFile(blob, name, (done, total) => setBusy({ text: tr("Enregistrement de la sauvegarde…"), done, total }));
-  if (!ok) return null; // annulé
-  await app.repos.settings.set("last_backup_at", new Date().toISOString());
-  const mo = (blob.size / 1048576).toFixed(1).replace(".", ",");
-  return tr("Sauvegarde enregistrée : {0} ({1} Mo){2}", name, mo, pw ? "" : tr(" — en clair : choisis un mot de passe pour la chiffrer"));
+  // gardée active si Orbit passe en arrière-plan, avec sa progression dans la notification Android
+  // (avant : sans service, Android mettait la page en pause et la sauvegarde ne reprenait qu'au retour)
+  const { backgroundTask } = await import("./keepalive");
+  const job = backgroundTask(tr("Orbit sauvegarde"));
+  try {
+    setBusy({ text: tr("Préparation des données…") });
+    job.step(tr("Préparation des données…"));
+    const json = await exportBackup(repos, ORBIT_BUILD);
+    const pw = ls.get(K.pw);
+    const stamp = backupStamp();
+    if (pw) { setBusy({ text: tr("Chiffrement de la sauvegarde…") }); job.step(tr("Chiffrement de la sauvegarde…")); }
+    const blob = pw ? new Blob([await encryptBackup(json, pw)], { type: "application/octet-stream" }) : new Blob([json], { type: "application/json" });
+    const name = pw ? `Orbit-sauvegarde-${stamp}.orbit` : `Orbit-donnees-${stamp}.json`;
+    const mo = (blob.size / 1048576).toFixed(1).replace(".", ",");
+    setBusy(null); // le sélecteur du téléphone s'ouvre : choix de l'emplacement
+    job.step(tr("Choix de l'emplacement…"));
+    const ok = await saveFile(blob, name, (done, total) => {
+      setBusy({ text: tr("Enregistrement de la sauvegarde…"), done, total });
+      job.progress(tr("Enregistrement : {0} % ({1} Mo)", Math.round((done / Math.max(1, total)) * 100), mo), done, total);
+    });
+    if (!ok) { await job.cancel(); return null; } // annulé
+    const at = new Date().toISOString();
+    await app.repos.settings.set("last_backup_at", at);
+    rememberBackupDone({ at, name, mo });
+    await job.done(tr("Sauvegarde terminée ✓"), tr("{0} ({1} Mo) enregistrée.", name, mo));
+    return tr("Sauvegarde enregistrée : {0} ({1} Mo){2}", name, mo, pw ? "" : tr(" — en clair : choisis un mot de passe pour la chiffrer"));
+  } catch (e) {
+    await job.fail(tr("Sauvegarde non terminée"), (e as Error).message || String(e));
+    throw e;
+  } finally {
+    setBusy(null);
+  }
+}
+
+/** Dernière sauvegarde réussie sur cet appareil : montrée dans la cloche d'Orbit (« Sauvegarde réalisée »). */
+export const BACKUP_DONE_KEY = "orbit_backup_done";
+export const BACKUP_DONE_EVENT = "orbit:backup-done";
+export function rememberBackupDone(info: { at: string; name: string; mo: string }): void {
+  ls.set(BACKUP_DONE_KEY, JSON.stringify(info));
+  try { window.dispatchEvent(new Event(BACKUP_DONE_EVENT)); } catch { /* hors navigateur */ }
+}
+export function lastBackupDone(): { at: string; name: string; mo: string } | null {
+  try { return JSON.parse(ls.get(BACKUP_DONE_KEY) || "null"); } catch { return null; }
 }
 
 /**

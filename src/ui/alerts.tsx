@@ -8,6 +8,7 @@ import { useApp, useData } from "./context";
 import { tr, locale } from "./i18n";
 import { UPDATE_EVENT, availableUpdate } from "./update-check";
 import { updateText } from "./update-ui";
+import { lastBackupDone, BACKUP_DONE_EVENT } from "./auto-backup";
 import { openExternal } from "./open-external";
 
 /**
@@ -187,6 +188,14 @@ export function useAlerts() {
         pages: ["dashboard"], link: { label: "Voir", to: "wallets" } });
     }
     });
+    // sauvegarde réussie sur cet appareil (3 jours) : confirmation dans la cloche
+    {
+      const b = lastBackupDone();
+      if (b && Date.now() - Date.parse(b.at) < 3 * 86400000) {
+        const when = new Date(b.at).toLocaleString(locale(), { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+        out.push({ id: `backup-done:${b.at}`, level: "info", pages: ["dashboard"], text: tr("Sauvegarde réalisée le {0} : {1} ({2} Mo).", when, b.name, b.mo) });
+      }
+    }
     // nouvelle version d'Orbit (vérifiée une fois par jour, réglable dans Réglages)
     const up = s.update_check !== "0" ? availableUpdate() : null;
     if (up) out.push({ id: `update:${up.latest}`, level: "info", pages: ["dashboard"], text: updateText(up), action: { label: tr("Télécharger"), run: async () => { await openExternal(up.url); return tr("Page de téléchargement ouverte"); } } });
@@ -241,7 +250,12 @@ export function NotificationBell() {
   const { app, navigate } = useApp();
   const alerts = useAlerts();
   const [open, setOpen] = useState(false);
-  useEffect(() => { const on = () => alerts.reload(); window.addEventListener(UPDATE_EVENT, on); return () => window.removeEventListener(UPDATE_EVENT, on); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const on = () => alerts.reload();
+    window.addEventListener(UPDATE_EVENT, on);
+    window.addEventListener(BACKUP_DONE_EVENT, on);
+    return () => { window.removeEventListener(UPDATE_EVENT, on); window.removeEventListener(BACKUP_DONE_EVENT, on); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // clic ailleurs ou Échap : le panneau se ferme
   useEffect(() => {
     if (!open) return;

@@ -121,10 +121,10 @@ describe("Dossier aux adresses masquées", () => {
     const d = await buildTaxDossier(app, 2025);
     const z = unzip(d.zip);
     const f09 = [...z.entries()].find(([n]) => n.includes("09_produits-derives"))![1];
-    assert.match(f09, /"Gain";"100";"USDT";"90,00"/);
-    assert.match(f09, /"Perte";"-30";"USDT";"-27,00"/);
-    assert.match(f09, /"Gain";"0,00053";"BTC";"42,40"/);
-    assert.match(f09, /"Total de l'année";"";"";"";"";"105,40"/, "90 − 27 + 42,40");
+    assert.match(f09, /"Gain";"100";"USDT";"0,9";"90,00"/);
+    assert.match(f09, /"Perte";"-30";"USDT";"0,9";"-27,00"/);
+    assert.match(f09, /"Gain";"0,00053";"BTC";"80000,00";"42,40"/, "le cours utilisé et les deux montants");
+    assert.match(f09, /"Total de l'année";"";"";"";"";"";"105,40"/, "90 − 27 + 42,40");
     const f03 = [...z.entries()].find(([n]) => n.includes("03_cessions"))![1];
     assert.doesNotMatch(f03, /USDT|dérivés/, "une perte de trading n'est ni une cession ni un échange");
     const all = [...z.entries()].map(([n, c]) => `${n}\n${c}`).join("\n");
@@ -133,6 +133,7 @@ describe("Dossier aux adresses masquées", () => {
     const pdf = new TextDecoder("latin1").decode(d.pdf);
     assert.match(pdf, /Futures et perp.tuels : gain de 105,40/, "résumé du PDF");
     assert.match(pdf, /Ton trading de futures et perp.tuels/, "section du PDF");
-    assert.match(pdf, /\+90,00 €|-27,00 €|\+42,40 €/, "tableau mensuel en euros");
+    assert.match(pdf, /\+63,00 €/, "mars : (+100 − 30) USDT × 0,90 €");
+    assert.match(pdf, /0,9 €/, "cours moyen du mois");
   });
 });
