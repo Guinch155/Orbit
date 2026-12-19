@@ -2422,7 +2422,7 @@ export const EN: Record<string, string> = {
   "(sans cours : non converti)": "(no price: not converted)",
   "Une position à levier ne fait ni acheter ni vendre de cryptos : seul son résultat (positions fermées, frais, financement, liquidation), calculé par la plateforme dans la monnaie du contrat, arrive sur ton compte ou en part. Converti au cours du jour de chaque résultat. Rangé à part du prix de revient de tes cryptos ; impôts : pas dans l'annexe 2086.": "A leveraged position doesn't buy or sell any crypto: only its result (closed positions, fees, funding, liquidation), computed by the platform in the contract's currency, lands in or leaves your account. Converted at each result's daily price. Kept apart from your crypto's cost basis; taxes: not on form 2086.",
   "Trading à levier (Binance, Bybit, dYdX, Hyperliquid…) : résultat des positions fermées, frais et financement. Rangé à part de tes cryptos.": "Leveraged trading (Binance, Bybit, dYdX, Hyperliquid…): result of closed positions, fees and funding. Kept apart from your crypto.",
-  "Futures et perpétuels en {0} : {1}": "Futures and perpetuals in {0}: {1}",
+  "Futures et perpétuels en {0} : {1} (≈ {2})": "Futures and perpetuals in {0}: {1} (≈ {2})",
   "Perte de trading (futures)": "Trading loss (futures)",
   "Gain de trading (futures)": "Trading gain (futures)",
   "Export Hyperliquid : rien à importer": "Hyperliquid export: nothing to import",

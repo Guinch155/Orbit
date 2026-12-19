@@ -1,5 +1,10 @@
 # Changelog
 
+## V1.33.1 — Futures et perpétuels en euros dans le dossier fiscal (19/12/2026)
+- **Dossier fiscal** : chaque résultat de futures / perpétuels a maintenant sa valeur en euros au cours du jour (fichier 09, avec le total de l'année), et le résumé, la page « Ton trading » du PDF et la page Fiscalité donnent le total en euros.
+- Les pertes de trading ne figurent plus dans le fichier 03 des cessions (elles y apparaissaient comme une « vente » à 0 €) : ce ne sont ni des ventes ni des échanges de cryptos, tout est dans le fichier 09.
+- Les petits résultats réglés en BTC (contrats inverses) s'affichent avec leurs chiffres utiles (+0,00053 BTC) au lieu de « +0,00 ».
+
 ## V1.33.0 — Futures et perpétuels, Mes versements, imports de plateformes (19/12/2026)
 - **Futures et perpétuels** : le trading à levier est rangé à part et expliqué. Relevé Binance (comptes Futures / Options) et exports de résultats Bybit (« P&L clôturé »), Binance Futures, OKX, Bitget… : un « Gain de trading » ou une « Perte de trading » par jour (positions fermées, frais, financement, liquidation), dans la monnaie du contrat. Visible dans « Ton résultat » → « Futures et perpétuels », dans Fiscalité (hors annexe 2086) et sous un encart court après l'import (« Qu'est-ce que c'est ? »).
 - Un historique d'**ordres** de futures (sans résultat) n'est plus lu comme des achats de cryptos : Orbit explique quel fichier exporter à la place. Un export dYdX ou Hyperliquid, déjà lus directement, n'est jamais compté deux fois.

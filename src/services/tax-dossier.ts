@@ -18,6 +18,8 @@ import { PdfDoc } from "./pdf";
 
 const STABLES = new Set(["usdc", "usdt", "dai", "fdusd", "busd", "eurc", "eure", "usde", "pyusd", "tusd", "usdp", "noble-usdc"]);
 const n2 = (d: Dec | null | undefined) => (d ? d.toFixed(2).replace(".", ",") : "");
+/** quantité signée lisible : 2 décimales au-delà de 1, sinon les chiffres utiles (0,00053 BTC, pas « 0,00 ») */
+const signedQty = (d: Dec) => (d.isNeg() ? "-" : "+") + (d.abs().cmp(Dec.ONE) >= 0 ? d.abs().toFixed(2) : d.abs().toString()).replace(".", ",");
 const nq = (d: Dec | string | null | undefined) => (d === null || d === undefined || d === "" ? "" : Dec.from(d).toString().replace(".", ","));
 const day = (iso: string) => new Date(iso).toLocaleString("fr-FR", { timeZone: "Europe/Paris" });
 /** CSV au format français (séparateur « ; », virgule décimale), avec BOM pour Excel. */
@@ -40,7 +42,7 @@ interface Gathered {
   yearEnd: { token: string; where: string; qty: string; price: Dec | null; value: Dec | null }[];
   yearEndTotal: Dec;
   wallets: { name: string; kind: string; address: string; period: string }[];
-  perpMonths: { month: string; platform: string; usdc: string }[];
+  perpMonths: { month: string; platform: string; usdc: string; eur: string }[];
   usdc: (d: Dec) => string;
   sym: (a: string) => string;
   anon: boolean;
@@ -79,7 +81,7 @@ function taxPdf(x: Gathered): Uint8Array {
       : "Ventes imposables : aucune. Tu n'as rien vendu contre des euros cette année : rien à reporter sur l'annexe 2086.",
     `Échanges entre cryptos : ${x.swaps.length} (dont ${x.swaps.filter((r) => r.stable).length} vers des stablecoins). Ils ne sont PAS imposables : rien à déclarer pour eux.`,
     report.exchanges.length ? `Comptes à déclarer (formulaire 3916-bis) : ${report.exchanges.map((e) => e.name).join(", ")}. Un formulaire par compte, même sans aucune vente.` : "Comptes à déclarer (3916-bis) : aucun.",
-    report.derivatives.events ? `Futures et perpétuels : ${report.derivatives.byPlatform.map((p) => `${p.platform} ${p.net.isNeg() ? "perte" : "gain"} d'environ ${x.usdc(p.net.abs())} ${p.asset}`).join(", ")}. Régime différent des ventes de cryptos : à vérifier avec un professionnel.` : "Futures et perpétuels : aucun cette année.",
+    report.derivatives.events ? `Futures et perpétuels : ${report.derivatives.eur.isNeg() ? "perte" : "gain"} de ${eur(report.derivatives.eur.abs())} au cours de chaque jour (${report.derivatives.byPlatform.map((p) => `${p.platform} ${signedQty(p.net)} ${p.asset}`).join(", ")})${report.derivatives.unpriced ? ` — ${report.derivatives.unpriced} jour(s) sans cours, non convertis` : ""}. Ce ne sont pas des ventes de cryptos : hors annexe 2086, régime à vérifier avec un professionnel (détail jour par jour : fichier 09).` : "Futures et perpétuels : aucun cette année.",
     report.income.count
       ? report.income.mode === "income"
         ? `Rewards de staking et airdrops : ${report.income.count} reçus, ${eur(report.income.value)} à leur valeur du jour. Méthode choisie : revenus à la réception — à déclarer en case 5KU (base imposable après abattement de 34 % : ${eur(report.income.taxableBase)}).`
@@ -207,8 +209,8 @@ function taxPdf(x: Gathered): Uint8Array {
   // ── Produits dérivés ──
   if (x.perpMonths.length) {
     doc.h2("Ton trading de futures et perpétuels");
-    doc.p("Résultat de tes positions (gains et pertes, frais, financement), tel que calculé par chaque plateforme, regroupé par mois.", { size: 9.5 });
-    doc.table([{ title: "Mois", width: 90 }, { title: "Plateforme", width: 120 }, { title: "Résultat", width: 110, align: "right" }], x.perpMonths.map((m) => [m.month, m.platform, m.usdc]));
+    doc.p("Résultat de tes positions à levier (gains et pertes à la clôture, frais, financement, liquidations), tel que calculé par chaque plateforme dans la monnaie du contrat, regroupé par mois ; converti en euros au cours de chaque jour. Ce ne sont pas des ventes de cryptos (hors annexe 2086). Détail jour par jour : fichier 09.", { size: 9.5 });
+    doc.table([{ title: "Mois", width: 90 }, { title: "Plateforme", width: 90 }, { title: "Résultat", width: 110, align: "right" }, { title: "En euros", width: 90, align: "right" }], x.perpMonths.map((m) => [m.month, m.platform, m.usdc, m.eur]));
   }
 
   // ── Méthode et lexique ──
@@ -248,7 +250,8 @@ export async function buildTaxDossier(app: PortfolioApp, year: number, opts: Dos
   files.push({ name: `02_annexe-2086-${Y}.csv`, data: await app.exportForm2086Csv(year) });
 
   // 03 · toutes les cessions et tous les échanges de l'année, imposables ou non
-  const disposals = yearTx.filter((t) => t.type === "SELL" || t.type === "SWAP");
+  // les résultats de futures / perpétuels n'en sont pas (ni cession ni échange) : fichier 09
+  const disposals = yearTx.filter((t) => (t.type === "SELL" || t.type === "SWAP") && !isPerpPnl(t));
   files.push({
     name: `03_cessions-et-echanges-${Y}.csv`,
     data: csv([
@@ -328,11 +331,15 @@ export async function buildTaxDossier(app: PortfolioApp, year: number, opts: Dos
   }
   files.push({ name: `08_soldes-au-31-12-${Y}.csv`, data: csv([["Token", "Wallet", "Quantité", `Prix au 31/12/${Y} (€)`, "Valeur (€)"], ...yeRows, ["", "", "", "Total", n2(yeTotal)]]) });
 
-  // 09 · produits dérivés (contrats perpétuels), jour par jour
+  // 09 · produits dérivés (futures, perpétuels), jour par jour, avec leur valeur en € au cours du jour
   const perps = yearTx.filter(isPerpPnl);
+  const perpEur = await app.perpValues(perps, "EUR");
+  const perpTotal = Dec.sum(perps.map((t) => perpEur.get(t.id) ?? Dec.ZERO));
   files.push({
     name: `09_produits-derives-${Y}.csv`,
-    data: csv([["Date (heure de Paris)", "Plateforme", "Résultat", "Monnaie", "Détail", "Wallet"], ...perps.map((t) => [day(t.timestamp), perpPlatform(t), nq(t.type === "SELL" ? Dec.from(t.quantity).neg() : Dec.from(t.quantity)), sym(t.asset), noteOf(t), wName(t.walletId)])]),
+    data: csv([["Date (heure de Paris)", "Plateforme", "Nature", "Résultat", "Monnaie", "Valeur en € (cours du jour)", "Détail", "Wallet"],
+      ...perps.map((t) => { const v = perpEur.get(t.id); return [day(t.timestamp), perpPlatform(t), t.type === "SELL" ? "Perte" : "Gain", nq(t.type === "SELL" ? Dec.from(t.quantity).neg() : Dec.from(t.quantity)), sym(t.asset), v ? n2(v) : "sans cours", noteOf(t), wName(t.walletId)]; }),
+      ...(perps.length ? [["", "", "", "", "", "", "", ""], ["Total de l'année", "", "", "", "", n2(perpTotal), perps.some((t) => perpEur.get(t.id) == null) ? "hors jours sans cours" : "", ""]] : [])]),
   });
 
   // 10 · rewards de staking et airdrops reçus (une ligne par réception, totaux par mois et par token)
@@ -366,8 +373,8 @@ ${report.lines.length ? `<table><tr><th>Date</th><th class="r">Prix de cession</
 ${report.exchanges.length ? `<ul>${report.exchanges.map((e) => { const p = platform3916(e.name); return `<li><strong>${esc(e.name)}</strong> — ${esc(p?.entity ?? "société selon tes conditions générales")}${p?.address ? `, ${esc(p.address)}` : ""}${p?.country ? `, ${esc(p.country)}` : ""}${p?.declare === "no" ? " (société française : pas de 3916-bis)" : p?.declare === "doubt" ? " (à vérifier)" : ""}</li>`; }).join("")}</ul><p class="muted">Sociétés et adresses : ${esc(PLATFORMS_3916_CHECKED)} ; ajoute ton identifiant de compte (fichier 06).</p>` : "<p>Aucun compte de plateforme utilisé.</p>"}
 <h2>Rewards de staking et airdrops</h2>
 ${report.income.count ? `<p>${report.income.count} reçus en ${Y}, valeur le jour de la réception : <strong>${esc(n2(report.income.value))} €</strong>. ${report.income.mode === "income" ? `Méthode choisie : <strong>revenus à la réception</strong> — case 5KU de la 2042-C-PRO : <strong>${esc(n2(report.income.value))} €</strong> (base imposable après abattement de 34 % : ${esc(n2(report.income.taxableBase))} €). Cette valeur s'ajoute au prix d'acquisition.` : "Méthode choisie : <strong>prix d'acquisition 0 €</strong> — rien à déclarer à la réception ; imposés lors d'une vente en euros."}</p><table><tr><th>Mois</th><th class="r">Réceptions</th><th class="r">Valeur (€)</th></tr>${report.income.byMonth.map((m) => `<tr><td>${esc(new Date(m.key + "-15").toLocaleDateString("fr-FR", { month: "long", year: "numeric" }))}</td><td class="r">${m.count}</td><td class="r">${esc(n2(m.value))}</td></tr>`).join("")}</table><p class="muted">Détail ligne par ligne : fichier 10.</p>` : "<p>Aucun reward reçu cette année.</p>"}
-<h2>Produits dérivés (contrats perpétuels)</h2>
-<p>${report.derivatives.events ? `${report.derivatives.events} jours de résultat · net ${report.derivatives.byPlatform.map((p) => `${esc(p.platform)} ${p.net.isNeg() ? "−" : "+"}${n2(p.net.abs())} ${esc(p.asset)}`).join(" · ")}. Régime distinct des cessions d'actifs numériques : à vérifier avec un professionnel.` : "Aucun cette année."}</p>
+<h2>Produits dérivés (futures, perpétuels)</h2>
+<p>${report.derivatives.events ? `${report.derivatives.events} jours de résultat · net <strong>${report.derivatives.eur.isNeg() ? "−" : "+"}${esc(n2(report.derivatives.eur.abs()))} €</strong> au cours de chaque jour (${report.derivatives.byPlatform.map((p) => `${esc(p.platform)} ${signedQty(p.net)} ${esc(p.asset)}`).join(" · ")})${report.derivatives.unpriced ? ` ; ${report.derivatives.unpriced} jour(s) sans cours, non convertis` : ""}. Positions à levier : ni ventes ni échanges de cryptos, hors annexe 2086. Régime distinct des cessions d'actifs numériques : à vérifier avec un professionnel. Détail jour par jour : fichier 09.` : "Aucun cette année."}</p>
 <h2>Méthode</h2>
 <p class="muted">Prix total d'acquisition : somme des euros réellement versés (fichier 05). Valeur globale du portefeuille : valeur de l'ensemble des actifs numériques détenus juste avant chaque cession, au cours du jour. Données lues directement sur les blockchains (adresses publiques) et dans les relevés des plateformes, joints tels qu'importés (dossier « releves »).</p>
 <h2>Contenu du dossier</h2>
@@ -422,8 +429,15 @@ ${report.income.count ? `<p>${report.income.count} reçus en ${Y}, valeur le jou
       const own = all.filter((t) => t.walletId === w.id || t.counterWalletId === w.id).map((t) => t.timestamp).sort();
       return { name: w.name, kind: w.address ? "Adresse personnelle (auto-garde)" : /ledger/i.test(w.name) ? "Ledger (auto-garde)" : "Compte sur une plateforme", address: anon ? (w.address ? `masquée (${alias.get(w.id)})` : "") : w.address ?? "", period: own.length ? `${short(own[0]!)} -> ${short(own[own.length - 1]!)}` : "—" };
     }),
-    perpMonths: [...perps.reduce((m, t) => { const k = `${t.timestamp.slice(0, 7)}|${perpPlatform(t)}|${t.asset}`; m.set(k, (m.get(k) ?? Dec.ZERO).add(t.type === "SELL" ? Dec.from(t.quantity).neg() : Dec.from(t.quantity))); return m; }, new Map<string, Dec>())]
-      .sort().map(([k, v]) => ({ month: new Date(k.slice(0, 7) + "-15").toLocaleDateString("fr-FR", { month: "long", year: "numeric" }), platform: k.split("|")[1]!, usdc: (v.isNeg() ? "-" : "+") + v.abs().toFixed(2).replace(".", ",") + " " + sym(k.split("|")[2]!) })),
+    perpMonths: [...perps.reduce((m, t) => {
+      const k = `${t.timestamp.slice(0, 7)}|${perpPlatform(t)}|${t.asset}`;
+      const e = m.get(k) ?? { q: Dec.ZERO, eur: Dec.ZERO };
+      e.q = e.q.add(t.type === "SELL" ? Dec.from(t.quantity).neg() : Dec.from(t.quantity));
+      e.eur = e.eur.add(perpEur.get(t.id) ?? Dec.ZERO);
+      m.set(k, e);
+      return m;
+    }, new Map<string, { q: Dec; eur: Dec }>())]
+      .sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => ({ month: new Date(k.slice(0, 7) + "-15").toLocaleDateString("fr-FR", { month: "long", year: "numeric" }), platform: k.split("|")[1]!, usdc: signedQty(v.q) + " " + sym(k.split("|")[2]!), eur: (v.eur.isNeg() ? "-" : "+") + n2(v.eur.abs()) + " €" })),
     anon,
     usdc: (d: Dec) => d.toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, " "),
     sym: (a: string) => sym(a),

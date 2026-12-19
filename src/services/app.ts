@@ -4375,6 +4375,42 @@ export class PortfolioApp {
   }
 
   /**
+   * Valeur en € (monnaie de l'utilisateur) de chaque résultat de trading, au cours du jour du résultat
+   * (à 5 jours près) ; null si aucun cours connu — jamais un cours inventé.
+   */
+  async perpValues(perps: readonly Transaction[], currency: string): Promise<Map<string, Dec | null>> {
+    const out = new Map<string, Dec | null>();
+    for (const t of perps) {
+      const q = t.type === "SELL" ? Dec.from(t.quantity).neg() : Dec.from(t.quantity);
+      const h = await this.repos.prices.nearest(t.asset, currency, t.timestamp, 5 * 86400000).catch(orRecord("app.ts:perpValues", null));
+      out.set(t.id, h ? q.mul(Dec.from(h.price)) : null);
+    }
+    return out;
+  }
+
+  /** Futures et perpétuels d'une année : par plateforme et monnaie de règlement, en quantité et en €. */
+  async derivativesOfYear(d: readonly Transaction[], currency: string) {
+    const signed = (t: Transaction) => (t.type === "SELL" ? Dec.from(t.quantity).neg() : Dec.from(t.quantity));
+    const vals = await this.perpValues(d, currency);
+    const keys = [...new Set(d.map((t) => `${perpPlatform(t)}|${t.asset}`))];
+    const byPlatform = keys.map((k) => {
+      const [platform, asset] = k.split("|") as [string, string];
+      const mine = d.filter((t) => perpPlatform(t) === platform && t.asset === asset);
+      const unpriced = mine.filter((t) => vals.get(t.id) == null).length;
+      return { platform, asset: asset.toUpperCase(), net: Dec.sum(mine.map(signed)), eur: Dec.sum(mine.map((t) => vals.get(t.id) ?? Dec.ZERO)), unpriced };
+    });
+    // le total « en dollars » n'additionne que les stablecoins (jamais des BTC avec des USDT) ; le total en € additionne tout
+    const usd = d.filter((t) => USD_STABLES.has(t.asset.toUpperCase()));
+    return {
+      events: new Set(d.map((t) => t.timestamp.slice(0, 10))).size,
+      net: Dec.sum(usd.map(signed)),
+      eur: Dec.sum(byPlatform.map((p) => p.eur)),
+      unpriced: byPlatform.reduce((n, p) => n + p.unpriced, 0),
+      byPlatform,
+    };
+  }
+
+  /**
    * Export de futures / perpétuels d'un exchange (Binance, Bybit, OKX, Bitget…) : un résultat par jour et par
    * monnaie de règlement, rangé comme le trading dYdX / Hyperliquid (source « perp:<plateforme> »). Attribué au
    * compte d'exchange de la plateforme (créé s'il n'existe pas).
@@ -5206,16 +5242,8 @@ export class PortfolioApp {
       ...result,
       rewards: { count: rewards.length, value: Dec.sum(rewards.map((t) => Dec.from(t.fiatValue ?? "0"))) },
       income,
-      // Trading de contrats perpétuels (dYdX) : résultat de l'année, en USDC
-      derivatives: (() => {
-        const d = txs.filter((t) => inYear(t) && isPerpPnl(t));
-        const signed = (t: Transaction) => (t.type === "SELL" ? Dec.from(t.quantity).neg() : Dec.from(t.quantity));
-        // par plateforme et monnaie ; le total « en dollars » n'additionne que les stablecoins (jamais des BTC avec des USDT)
-        const keys = [...new Set(d.map((t) => `${perpPlatform(t)}|${t.asset}`))];
-        const byPlatform = keys.map((k) => { const [platform, asset] = k.split("|") as [string, string]; return { platform, asset: asset.toUpperCase(), net: Dec.sum(d.filter((t) => perpPlatform(t) === platform && t.asset === asset).map(signed)) }; });
-        const usd = d.filter((t) => USD_STABLES.has(t.asset.toUpperCase()));
-        return { events: new Set(d.map((t) => t.timestamp.slice(0, 10))).size, net: Dec.sum(usd.map(signed)), byPlatform };
-      })(),
+      // Futures et perpétuels : résultat de l'année par plateforme et monnaie, et sa valeur en € au cours de chaque jour
+      derivatives: await this.derivativesOfYear(txs.filter((t) => inYear(t) && isPerpPnl(t)), s.currency),
       exchanges,
       selfCustody,
       hasHistory: txs.some((t) => yearOf(t.timestamp) <= year),

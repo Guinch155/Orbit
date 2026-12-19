@@ -103,4 +103,36 @@ describe("Dossier aux adresses masquées", () => {
     const full = await buildTaxDossier(app, 2025, { anonymize: false });
     assert.ok([...unzip(full.zip).values()].join("").includes("cosmos1sk7h"), "la version complète garde les adresses");
   });
+
+  test("futures et perpétuels : fichier 09 jour par jour en €, total, résumé et PDF ; jamais dans les cessions (03)", async () => {
+    const app = new PortfolioApp({ repos: createRepositories(memoryDb()), fetchFn: async () => new Response("", { status: 503 }), priceProviders: () => [] });
+    const w = await app.addWallet({ name: "Bybit", network: "manual", address: "" });
+    // exemple INVENTÉ : +100 USDT, −30 USDT, +0,00053 BTC (contrat inverse)
+    await app.repos.transactions.insertMany([
+      { ...tx("TRANSFER_IN", "usdt", "100", { walletId: w.id, costBasisOverride: "0", timestamp: "2025-03-01T15:00:00.000Z" }), source: "perp:Bybit", externalId: "p1" },
+      { ...tx("SELL", "usdt", "30", { walletId: w.id, fiatValue: "0", timestamp: "2025-03-03T02:00:00.000Z" }), source: "perp:Bybit", externalId: "p2" },
+      { ...tx("TRANSFER_IN", "btc", "0.00053", { walletId: w.id, costBasisOverride: "0", timestamp: "2025-04-04T12:00:00.000Z" }), source: "perp:Bybit", externalId: "p3" },
+    ]);
+    await app.repos.prices.save([
+      { asset_id: "usdt", currency: "EUR", timestamp: "2025-03-01T00:00:00.000Z", price: "0.9", source: "t" },
+      { asset_id: "usdt", currency: "EUR", timestamp: "2025-03-03T00:00:00.000Z", price: "0.9", source: "t" },
+      { asset_id: "btc", currency: "EUR", timestamp: "2025-04-04T00:00:00.000Z", price: "80000", source: "t" },
+    ] as never);
+    const d = await buildTaxDossier(app, 2025);
+    const z = unzip(d.zip);
+    const f09 = [...z.entries()].find(([n]) => n.includes("09_produits-derives"))![1];
+    assert.match(f09, /"Gain";"100";"USDT";"90,00"/);
+    assert.match(f09, /"Perte";"-30";"USDT";"-27,00"/);
+    assert.match(f09, /"Gain";"0,00053";"BTC";"42,40"/);
+    assert.match(f09, /"Total de l'année";"";"";"";"";"105,40"/, "90 − 27 + 42,40");
+    const f03 = [...z.entries()].find(([n]) => n.includes("03_cessions"))![1];
+    assert.doesNotMatch(f03, /USDT|dérivés/, "une perte de trading n'est ni une cession ni un échange");
+    const all = [...z.entries()].map(([n, c]) => `${n}\n${c}`).join("\n");
+    assert.match(all, /net <strong>\+105,40 €<\/strong>/, "page HTML du dossier");
+    assert.match(all, /\+0,00053 BTC/);
+    const pdf = new TextDecoder("latin1").decode(d.pdf);
+    assert.match(pdf, /Futures et perp.tuels : gain de 105,40/, "résumé du PDF");
+    assert.match(pdf, /Ton trading de futures et perp.tuels/, "section du PDF");
+    assert.match(pdf, /\+90,00 €|-27,00 €|\+42,40 €/, "tableau mensuel en euros");
+  });
 });
