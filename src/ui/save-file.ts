@@ -8,6 +8,9 @@ import { tr } from "./i18n";/**
  */
 export const IN_APP = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
+/** Chemin du dernier fichier enregistré dans l'application (null dans un navigateur) : pour l'ouvrir ensuite. */
+export let lastSavedPath: string | null = null;
+
 export async function saveFile(blob: Blob, name: string, onProgress?: (done: number, total: number) => void): Promise<boolean> {
   if (IN_APP) {
     const { save } = await import("@tauri-apps/plugin-dialog");
@@ -20,6 +23,7 @@ export async function saveFile(blob: Blob, name: string, onProgress?: (done: num
     const { aroundSystemDialog } = await import("./keepalive");
     const path = await aroundSystemDialog(() => save({ defaultPath: name, ...(filters ? { filters } : {}) }));
     if (!path) return false;
+    lastSavedPath = String(path);
     onProgress?.(0, blob.size);
     const bytes = new Uint8Array(await blob.arrayBuffer());
     if (IS_ANDROID && /^content:/.test(String(path))) await saveViaCopy(String(path), bytes, name, onProgress);

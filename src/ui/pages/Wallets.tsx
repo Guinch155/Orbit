@@ -1,6 +1,5 @@
 import { syncSummary } from "../sync-summary";
 import { TokenPicker } from "../token-picker";
-import { saveFile } from "../save-file";
 import { RestakeChip } from "../restake";
 import { TxForm } from "../tx-ui";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
@@ -25,17 +24,8 @@ export function Wallets({ diagnostic }: { diagnostic?: boolean }) {
   });
   const wallets = useData(() => app.repos.wallets.all());
   const balances = useData(() => app.repos.balances.all());
-  const settingsData = useData(() => app.settings());
-  const showAll = settingsData.data?.wallets_show_all === "1";
   const [adding, setAdding] = useState(false);
   const settings = useData(() => app.settings());
-  /** Tes adresses publiques, une par ligne, dans l'ordre de ta liste, sans doublon. */
-  async function addressList(): Promise<string> {
-    const [ws, st] = await Promise.all([app.repos.wallets.all(), app.settings()]);
-    const order = new Map((st.wallet_order ?? "").split(",").filter(Boolean).map((id, i) => [id, i]));
-    const sorted = ws.filter((w) => w.address).sort((a, b) => (order.get(a.id) ?? 1e6) - (order.get(b.id) ?? 1e6) || a.createdAt.localeCompare(b.createdAt));
-    return [...new Set(sorted.map((w) => w.address!.trim()))].join("\n");
-  }
   const walletValues = useData(async () => {
     const d = await app.dashboard();
     const m = new Map<string, Dec>();
@@ -81,13 +71,6 @@ export function Wallets({ diagnostic }: { diagnostic?: boolean }) {
           <p className="page-sub">{tr("Lecture seule : Orbit n'utilise que des adresses publiques.")}</p>
         </div>
         <div className="btn-row">
-          <label className="btn-row muted" style={{ gap: 6 }}>
-            <input type="checkbox" checked={showAll} onChange={(e) => app.setSetting("wallets_show_all", e.target.checked ? "1" : "0")} />{tr("Afficher tous les tokens")}</label>
-          {busy
-            ? <button className="btn" onClick={() => { app.stopSync(); toast(tr("Synchronisation arrêtée")); }} title={tr("Arrêter la synchronisation en cours (rien n'est perdu)")}>{tr("■ Arrêter la synchro")}</button>
-            : <button className="btn" onClick={() => void sync()}><Icon name="sync" size={16} />{tr(" Tout synchroniser")}</button>}
-          <button className="btn" title={tr("Toutes tes adresses publiques, une par ligne")} onClick={async () => { const t = await addressList(); if (!t) return toast(tr("Aucune adresse à copier"), true); try { await navigator.clipboard.writeText(t); toast(tr("{0} adresses copiées", t.split("\n").length)); } catch { toast(tr("Copie impossible : utilise « Exporter (.txt) »"), true); } }}>{tr("Copier mes adresses")}</button>
-          <button className="btn" title={tr("Fichier texte : une adresse publique par ligne")} onClick={async () => { const t = await addressList(); if (!t) return toast(tr("Aucune adresse à exporter"), true); await saveFile(new Blob([t + "\n"], { type: "text/plain;charset=utf-8" }), tr("Orbit-adresses-{0}.txt", new Date().toISOString().slice(0, 10))); }}>{tr("Exporter (.txt)")}</button>
           <button className="btn btn-primary" onClick={() => setAdding(true)}><Icon name="plus" size={16} />{tr(" Ajouter un wallet")}</button>
         </div>
       </div>
@@ -136,7 +119,7 @@ export function Wallets({ diagnostic }: { diagnostic?: boolean }) {
             await app.deleteWallet(w.id);
             toast(tr("« {0} » supprimé définitivement", w.name));
           }}
-          detail={(w) => {
+          detail={(w, showAll) => {
             const bal = (balances.data ?? []).filter((b) => b.wallet_id === w.id);
             const net = networks.find((n) => n.id === w.network);
             return (
@@ -315,7 +298,7 @@ function WalletTokens({ walletId, network, address, bal, showAll }: { walletId: 
           {!showAll && minor.length > 0 && (
             <tr>
               <td colSpan={3} className="muted" style={{ fontSize: 13 }}>
-                + {minor.length}{tr(" token")}{minor.length > 1 ? "s" : ""}{tr(" masqué")}{minor.length > 1 ? "s" : ""}{tr(" (moins de ")}{money(dust.threshold, currency)}{tr(" ou sans prix) — coche « Afficher tous les tokens » pour les voir")}</td>
+                + {minor.length}{tr(" token")}{minor.length > 1 ? "s" : ""}{tr(" masqué")}{minor.length > 1 ? "s" : ""}{tr(" (moins de ")}{money(dust.threshold, currency)}{tr(" ou sans prix) — « Tous les tokens » dans l'en-tête de la section pour les voir")}</td>
             </tr>
           )}
           <tr>
@@ -518,7 +501,7 @@ function AddWallet({ onClose }: { onClose: () => void }) {
         if (!sel.length) throw new Error(tr("Coche au moins une chaîne."));
         for (const c of sel) await app.addWallet({ name: name.trim() ? (sel.length > 1 ? `${name.trim()} · ${c.label}` : name.trim()) : "", network: c.network, address: c.address, isOwned: owned });
       }
-      toast(tr("{0} wallet(s) ajouté(s) — lance « Tout synchroniser » pour lire leur historique", Math.max(1, n)));
+      toast(tr("{0} wallet(s) ajouté(s) — lance « Synchroniser » (barre latérale) pour lire leur historique", Math.max(1, n)));
       onClose();
     } catch (e) {
       setErr((e as Error).message);
@@ -713,9 +696,10 @@ function WalletList(props: {
   onRetire: (network: string) => Promise<void>;
   onEdit: (w: Wallet) => void;
   onDelete: (w: Wallet) => Promise<void>;
-  detail: (w: Wallet) => ReactNode;
+  /** showAll : « tous les tokens » coché pour la section du wallet */
+  detail: (w: Wallet, showAll: boolean) => ReactNode;
 }) {
-  const { app, currency } = useApp();
+  const { app, currency, toast } = useApp();
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [order, setOrder] = useState<string[] | null>(null);
   const groups = useData(() => app.walletGroups(), [props.version]);
@@ -723,6 +707,8 @@ function WalletList(props: {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [gname, setGname] = useState("");
   const sort = (st.data?.wallet_sort as "manual" | "value" | "name" | undefined) ?? "manual";
+  // « tous les tokens » : réglé section par section (ancien réglage global = valeur par défaut)
+  const showAllOf = (id: string) => (st.data?.[`wallets_show_all:${id}`] ?? st.data?.wallets_show_all) === "1";
   const rank = (ids: string[]) => new Map(ids.map((id, i) => [id, i]));
   const ids = order ?? props.order;
   const r = rank(ids);
@@ -767,7 +753,7 @@ function WalletList(props: {
       </div>
       {sections.map((sec) => (
       <div key={sec.id} className={"wl-group" + (sec.kind === "closed" ? " closed" : "")} data-reorder>
-        {sec.name && (
+        {sec.ws.length > 0 && (
           <div className="wl-group-head">
             {sec.kind === "group" && renaming === sec.id ? (
               <form className="btn-row" style={{ gap: 6 }} onSubmit={async (e) => { e.preventDefault(); await app.renameWalletGroup(sec.id, gname); setRenaming(null); reload(); }}>
@@ -775,8 +761,10 @@ function WalletList(props: {
                 <button className="btn btn-sm btn-primary" type="submit">{tr("OK")}</button>
                 <button className="btn btn-sm" type="button" onClick={() => setRenaming(null)}>{tr("Annuler")}</button>
               </form>
-            ) : <strong>{sec.name}</strong>}
-            <span className="faint">{sec.ws.length} · {money(total(sec.ws), currency)}</span>
+            ) : <strong>{sec.name || tr("Tes wallets")}</strong>}
+            <span className="wl-group-sum"><span className="wl-count">{sec.ws.length === 1 ? tr("1 wallet") : tr("{0} wallets", sec.ws.length)}</span><span className="wl-total">{money(total(sec.ws), currency)}</span></span>
+            <button className={"wl-alltok" + (showAllOf(sec.id) ? " on" : "")} aria-pressed={showAllOf(sec.id)} title={tr("Afficher aussi les petits montants et les tokens sans prix, dans cette section")}
+              onClick={async () => { await app.setSetting(`wallets_show_all:${sec.id}`, showAllOf(sec.id) ? "0" : "1"); st.reload(); }}>{tr("Tous les tokens")}</button>
             {sec.kind === "group" && renaming !== sec.id && (
               <span className="wl-group-actions">
                 <button className="btn-icon" title={tr("Monter le groupe")} onClick={async () => { await app.moveWalletGroup(sec.id, -1); reload(); }}>↑</button>
@@ -800,7 +788,8 @@ function WalletList(props: {
                   <span className="wl-name"><strong>{w.name}</strong> <RestakeChip walletId={w.id} />{closedAt(w.id) && <span className="closed-chip" title={tr("Compte clôturé : plus synchronisé, son historique reste")}>{tr("clôturé le ")}{new Date(closedAt(w.id)).toLocaleDateString(locale())}</span>}</span>
                   <span className="wl-sub">
                     {label(w.network)}{!w.isOwned ? tr(" · externe") : ""}
-                    {w.address && <span className="wl-addr mono"> · {w.address.slice(0, 8)}…{w.address.slice(-4)}</span>}
+                    {w.address && <span className="wl-addr"> · </span>}{w.address && <span className="wl-addr mono copyable" role="button" tabIndex={0} title={tr("Cliquer pour copier l'adresse")}
+                      onClick={async (e) => { e.stopPropagation(); try { await navigator.clipboard.writeText(w.address!); toast(tr("Adresse de « {0} » copiée", w.name)); } catch { toast(tr("Copie impossible"), true); } }}>{w.address.slice(0, 8)}…{w.address.slice(-4)}</span>}
                     {" · "}
                     {(() => {
                       // déroulement de la synchro sur la ligne du wallet (étape en cours, puis résultat)
@@ -825,7 +814,7 @@ function WalletList(props: {
                 <button className="btn btn-sm btn-ghost btn-danger" onClick={() => void props.onDelete(w)} title={tr("Supprimer définitivement")} aria-label={tr("Supprimer définitivement {0}", w.name)}>{tr("Supprimer")}</button>
               </div>
             )}
-            {isOpen && <div className="wl-detail">{props.detail(w)}</div>}
+            {isOpen && <div className="wl-detail">{props.detail(w, showAllOf(sec.id))}</div>}
           </div>
         );
       })}

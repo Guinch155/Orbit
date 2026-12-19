@@ -1991,3 +1991,20 @@ body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #ma
 .deriv-note { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2, rgba(127,127,127,.08)); font-size: 13.5px; line-height: 1.45; }
 .deriv-explain { margin: 8px 0 0; padding-left: 18px; color: var(--muted, inherit); font-size: 13px; }
 .deriv-explain li { margin: 3px 0; }
+
+/* en-tête de section des wallets : nombre de wallets et total bien séparés ; « Tous les tokens » par section */
+.wl-group-sum { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; }
+.wl-count { color: var(--faint); padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; }
+.wl-total { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.wl-alltok { margin-left: auto; font: inherit; font-size: 12px; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; cursor: pointer; white-space: nowrap; }
+.wl-alltok.on { color: var(--accent, #8ab4ff); border-color: currentColor; }
+.wl-group-head .wl-alltok + .wl-group-actions { margin-left: 4px; }
+
+/* adresse : un clic la copie */
+.copyable { cursor: copy; border-radius: 4px; }
+.copyable:focus-visible { outline: 2px solid var(--accent, #8ab4ff); }
+@media (hover: hover) { .copyable:hover { background: color-mix(in srgb, var(--accent, #8ab4ff) 14%, transparent); } }
+.address-text.copied { color: var(--pos, #2e9e6a); }
+.wl-group-head { flex-wrap: wrap; row-gap: 6px; }
+.wl-group-head strong { white-space: nowrap; }
+.wl-count, .wl-total { white-space: nowrap; }

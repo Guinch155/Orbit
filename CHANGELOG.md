@@ -1,5 +1,15 @@
 # Changelog
 
+## V1.34.0 — Récapitulatif fiscal en PDF, page Wallets allégée (19/12/2026)
+- **Imprimer le récapitulatif** (Fiscalité) : ce n'est plus une impression de l'écran, mais le rapport fiscal de l'année en PDF, organisé en sections — ce qu'il faut reporter sur la déclaration, ventes imposables, annexe 2086 case par case, échanges entre cryptos, rewards, euros versés, wallets et comptes (3916-bis), futures et perpétuels, soldes au 31/12, méthode de calcul et lexique. Navigateur : il s'ouvre dans un onglet, prêt à imprimer ; application : enregistré puis ouvert dans le lecteur PDF.
+- Le rapport ne coupe plus un titre de section en bas de page.
+- **Wallets** :
+  - un clic sur une adresse la copie (la courte dans la liste, la complète dans le détail d'un wallet) ;
+  - « Tous les tokens » se règle section par section, dans l'en-tête de chaque section ;
+  - l'en-tête de section montre « 3 wallets » dans une pastille bien séparée du total ;
+  - retirés de l'en-tête de page : « Tout synchroniser » (déjà dans la barre latérale), « Copier mes adresses », « Exporter (.txt) » et la case globale « Afficher tous les tokens ».
+- **Réglages** : l'option « Mode discret » est retirée (le bouton de la barre latérale reste).
+
 ## V1.33.2 — Sauvegarde Android débloquée, barre de progression chiffrée (19/12/2026)
 - **Sauvegarde sur Android** : elle restait bloquée sur « Choix de l'emplacement » et ne se faisait pas. Pendant la fenêtre de choix du système, Orbit ne se garde plus éveillé en dessous (c'est ce qui empêchait le choix de revenir à Orbit) ; il reprend dès que l'emplacement est choisi.
 - **Barre de progression** de la notification : un vrai pourcentage du début à la fin (préparation, chiffrement, puis enregistrement), au lieu d'une barre animée qui n'indiquait rien.

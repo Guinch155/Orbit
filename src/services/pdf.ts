@@ -74,7 +74,8 @@ export class PdfDoc {
 
   h1(s: string) { this.ensure(40); this.text(M, this.y + 22, s, 20, true, hex("#2b2160")); this.y += 34; }
   h2(s: string) {
-    this.ensure(46);
+    // un titre n'est jamais seul en bas de page : il garde au moins quelques lignes de son texte
+    this.ensure(110);
     this.y += 10;
     this.text(M, this.y + 14, s, 14, true, hex("#3b2f8f"));
     this.line(M, this.y + 20, W - M, this.y + 20, hex("#b9b2e6"), 1);

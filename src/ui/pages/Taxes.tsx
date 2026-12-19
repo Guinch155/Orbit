@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { saveFile } from "../save-file";
+import { IN_APP, lastSavedPath, saveFile } from "../save-file";
 import { Dec } from "../../core/decimal/decimal";
 import { useApp, useData } from "../context";
 import { PageSkeleton, Spinner } from "../components";
@@ -159,7 +159,7 @@ export function Taxes() {
           <select className="input" style={{ width: "auto" }} value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label={tr("Année fiscale")}>
             {years.map((y) => <option key={y} value={y}>{tr("Revenus ")}{y}</option>)}
           </select>
-          <button className="btn" onClick={() => window.print()}>{tr("Imprimer le récapitulatif")}</button>
+          <PrintSummary year={year} />
           <button className="btn btn-primary" onClick={() => openExternal(LINKS.espace)}>{tr("impots.gouv.fr ↗")}</button>
         </div>
       </div>
@@ -368,6 +368,44 @@ function download(name: string, content: string, type: string) {
   void saveFile(new Blob(["\ufeff" + content], { type: `${type};charset=utf-8` }), name);
 }
 
+/**
+ * « Imprimer le récapitulatif » : le RAPPORT FISCAL de l'année (PDF, adresses masquées) — déclaration,
+ * annexe 2086, comptes à déclarer, rewards, futures, soldes au 31/12, méthode — et non une copie de
+ * l'écran. Navigateur : ouvert dans un onglet (impression depuis le lecteur PDF) ; application :
+ * enregistré puis ouvert dans le lecteur PDF de l'ordinateur.
+ */
+function PrintSummary({ year }: { year: number }) {
+  const { app, toast } = useApp();
+  const [busy, setBusy] = useState(false);
+  async function run() {
+    setBusy(true);
+    try {
+      const { buildTaxDossier } = await import("../../services/tax-dossier");
+      const r = await buildTaxDossier(app, year, { anonymize: true });
+      const blob = new Blob([r.pdf], { type: "application/pdf" });
+      const name = `Orbit-recapitulatif-fiscal-${year}.pdf`;
+      if (!IN_APP) {
+        const url = URL.createObjectURL(blob);
+        const w = window.open(url, "_blank");
+        if (!w) await saveFile(blob, name); // fenêtre bloquée : téléchargé
+        setTimeout(() => URL.revokeObjectURL(url), 120_000);
+        return;
+      }
+      if (!(await saveFile(blob, name))) return;
+      try {
+        const { openPath } = await import("@tauri-apps/plugin-opener");
+        if (lastSavedPath && !/^content:/.test(lastSavedPath)) { await openPath(lastSavedPath); return; }
+      } catch { /* pas de lecteur PDF : message ci-dessous */ }
+      toast(tr("Récapitulatif {0} enregistré : ouvre-le pour l'imprimer", year));
+    } catch (e) {
+      toast(tr("Impossible de préparer le document : {0}", (e as Error).message), true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <button className="btn" disabled={busy} onClick={() => void run()} title={tr("Le rapport fiscal de l'année (PDF) : ce qu'il faut déclarer, ventes, comptes, futures, soldes au 31/12 et méthode de calcul")}>{busy ? <Spinner /> : tr("Imprimer le récapitulatif")}</button>;
+}
+
 /** Le dossier de justificatifs de l'année : tout ce qu'un contrôle peut demander, en un ZIP. */
 function DossierPanel({ year }: { year: number }) {
   const { app, toast } = useApp();
@@ -393,11 +431,11 @@ function DossierPanel({ year }: { year: number }) {
     ["Annexe 2086", tr("ligne par ligne (cases 211 à 224)")],
     [tr("Cessions et échanges"), tr("ventes en euros et swaps (y compris vers des stablecoins), marqués imposables ou non")],
     [tr("Journal des transactions"), tr("tous tes wallets, avec adresse, hash et lien explorateur")],
-    [tr("Euros versés"), tr("chaque euro sorti de ta banque, base du prix d'acquisition")],
+    [tr("Euros versés"), tr("achats payés en euros et ventes encaissées (suivi de trésorerie)")],
     [tr("Comptes 3916-bis"), tr("plateformes utilisées, première et dernière opération")],
     [tr("Wallets et adresses"), tr("auto-garde et plateformes, période d'activité")],
     [tr("Soldes au 31/12/{0}", year), tr("token par token, au prix de ce jour-là")],
-    [tr("Produits dérivés"), tr("trading de contrats perpétuels, jour par jour")],
+    [tr("Produits dérivés"), tr("futures et perpétuels, jour par jour, en euros au cours du jour")],
     [tr("Relevés d'origine"), tr("tes fichiers Binance, SwissBorg, Ledger… tels qu'importés")],
   ];
   return (

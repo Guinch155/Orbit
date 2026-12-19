@@ -12,7 +12,7 @@ import { CapitalBefore, ResetUndo } from "./Performance";
 import { useApp, useData } from "../context";
 import { Segmented, Spinner } from "../components";
 import { DustToggle } from "../dust";
-import { isPrivate, setPrivate, relative } from "../format";
+import { relative } from "../format";
 import { tr, locale, applyLang } from "../i18n";
 import { applyTheme, dimOf, imageToDataUrl, tfOf, type ThemeSettings } from "../theme";
 import { WallEditor } from "../wall-editor";
@@ -66,10 +66,6 @@ export function Settings() {
 
       <section className="panel">
         <h2 className="panel-title">{tr("Affichage")}</h2>
-        <label className="check-row" style={{ display: "flex", gap: 8, alignItems: "center", margin: "0 0 10px" }}>
-          <input type="checkbox" defaultChecked={isPrivate()} onChange={(e) => setPrivate(e.target.checked)} />
-          <span>{tr("Mode discret : montants, quantités et adresses masqués (••••), pourcentages visibles. Aussi dans la barre latérale.")}</span>
-        </label>
         <div className="field">
           <span>{tr("Afficher les montants en")}</span>
           <Segmented label={tr("Unité")} options={["€ euro", "$ dollar", "₿ bitcoin"] as const} value={unit === "USD" ? "$ dollar" : unit === "BTC" ? "₿ bitcoin" : "€ euro"} onChange={(v) => { const u = v.startsWith("$") ? "USD" : v.startsWith("₿") ? "BTC" : "EUR"; void set("display_unit", u); setCurrency(u); }} />
