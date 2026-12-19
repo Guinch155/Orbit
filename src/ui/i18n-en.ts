@@ -2439,4 +2439,9 @@ export const EN: Record<string, string> = {
   "Restauration terminée ✓": "Restore complete ✓",
   "{0} wallets et {1} transactions chargés.": "{0} wallets and {1} transactions loaded.",
   "Restauration non terminée": "Restore not completed",
+  "Ton compte {0} est-il toujours ouvert ? S'il l'est, ce qu'il contient compte dans ta valeur.": "Is your {0} account still open? If so, what it holds counts in your value.",
+  "Oui, toujours ouvert": "Yes, still open",
+  "Non, clôturé": "No, closed",
+  "Compte clôturé : son historique est gardé, il ne compte plus dans ta valeur": "Account closed: its history is kept, it no longer counts in your value",
+  "dont {0} en euros sur {1}": "including {0} in euros on {1}",
 };

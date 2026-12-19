@@ -95,3 +95,15 @@ describe("Nolus dans Orbit : liens, coûts, dette", () => {
     assert.equal(lease!.quantity.toString(), "10");
   });
 });
+
+describe("Nolus : lease fermé dans la valeur au fil du temps (case 212, courbe)", () => {
+  test("entrée à l'ouverture (apport + emprunt au cours de l'USDC du jour), sortie à la fermeture", async () => {
+    const app = new PortfolioApp({ repos: createRepositories(memoryDb()), fetchFn: (async () => new Response("", { status: 503 })) as never, priceProviders: () => [] });
+    const w = await app.addWallet({ name: "Nolus", network: "nolus", address: convertPrefix("cosmos1qypqxpq9qcrsszg2pvxq6rs0zqg3yyc5lzv7xu", "nolus")! });
+    await app.repos.prices.save([{ asset_id: "usdc", currency: "EUR", timestamp: "2027-03-01T00:00:00.000Z", price: "0.9", source: "t" }] as never);
+    await app.saveNolusLeases(w.id, [fromEtl({ ...closed, asset: "SOL", leased: { amount: "4.000000000", ticker: "SOL" }, down_payment: { amount: "100", ticker: "USDC", usd: "100" }, loan: { amount: "400", ticker: "USDC", usd: "400" } } as never)]);
+    const e = await app.closedLeaseEntries();
+    assert.deepEqual(e.map((t) => `${t.timestamp.slice(0, 10)} ${t.type} ${t.asset} ${t.quantity}`), ["2027-03-01 TRANSFER_IN nlease-sol 4.000000000", "2027-03-10 WITHDRAWAL nlease-sol 4.000000000"]);
+    assert.equal(Number(e[0]!.costBasisOverride).toFixed(2), "450.00", "(100 + 400) $ × 0,90");
+  });
+});

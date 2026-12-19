@@ -827,7 +827,7 @@ export class PortfolioApp {
   async historyBreakdown(iso: string): Promise<{ total: Dec; rows: { asset: string; symbol: string; price: Dec | null; value: Dec | null; atCost: boolean; byWallet: { wallet: string; quantity: Dec }[] }[] }> {
     const s = await this.settings();
     const txs = await this.activeTransactions();
-    const all = (await this.historyInputs(txs)).filter((t) => t.timestamp <= iso);
+    const all = [...(await this.historyInputs(txs)), ...(await this.closedLeaseEntries())].filter((t) => t.timestamp <= iso);
     const eo = this.engineOpts(s);
     const ledger = new PortfolioLedger(eo.method, eo.swapMode, eo.rewardsFirst, eo.rewardFunded);
     for (const t of sortTransactions(all)) ledger.apply(t);
@@ -837,6 +837,7 @@ export class PortfolioApp {
     const series = await this.repos.prices.series(s.currency, "1970-01-01T00:00:00.000Z");
     const byAsset = new Map<string, { t: number; p: Dec }[]>();
     for (const r of series) (byAsset.get(r.asset_id) ?? byAsset.set(r.asset_id, []).get(r.asset_id)!).push({ t: Date.parse(r.timestamp), p: Dec.from(r.price) });
+    this.aliasLeasePrices(byAsset, all.map((t) => t.asset));
     const rows = [];
     let total = Dec.ZERO;
     for (const st of ledger.assets.values()) {
@@ -852,6 +853,61 @@ export class PortfolioApp {
     }
     rows.sort((a, b) => (b.value ?? Dec.ZERO).cmp(a.value ?? Dec.ZERO));
     return { total, rows };
+  }
+
+  /** Leases Nolus de tous les wallets (ouverts et fermés), tels qu'enregistrés. */
+  private async allNolusLeases(): Promise<NolusLease[]> {
+    const s = await this.settings();
+    return Object.entries(s).filter(([k]) => k.startsWith("nolus_leases:")).flatMap(([, v]) => { try { return JSON.parse(v || "[]") as NolusLease[]; } catch { return []; } });
+  }
+
+  /**
+   * Leases Nolus FERMÉS : le token acheté était à toi pendant toute la durée du lease. Entrée datée de
+   * l'ouverture (quantité achetée, payée apport + emprunt au cours de l'USDC de ce jour-là) et sortie à
+   * la fermeture (ce qui est revenu arrive par une vraie transaction). Utilisées seulement pour la
+   * VALEUR au fil du temps : courbe, valeur globale de la case 212, soldes au 31/12 — jamais pour le
+   * résultat du Dashboard. Les leases ouverts sont déjà comptés (ajustement d'après le solde).
+   */
+  async closedLeaseEntries(): Promise<Transaction[]> {
+    const s = await this.settings();
+    const out: Transaction[] = [];
+    for (const [k, v] of Object.entries(s)) {
+      if (!k.startsWith("nolus_leases:")) continue;
+      const walletId = k.slice("nolus_leases:".length);
+      let leases: NolusLease[] = [];
+      try { leases = JSON.parse(v || "[]") as NolusLease[]; } catch { continue; }
+      for (const l of leases) {
+        if (l.status !== "closed" || !l.close?.at || !l.openedAt || l.short || !Dec.tryFrom(l.leased)?.isPos()) continue;
+        const asset = leaseAssetId(l.asset);
+        const rate = await this.repos.prices.nearest("usdc", s.currency || "EUR", l.openedAt, 5 * 86400000).catch(orRecord("app.ts:lease-fermé", null));
+        const usd = Dec.from(l.downPayment.usd).add(l.loan.usd);
+        const base = { walletId, asset, quantity: l.leased, currency: (s.currency || "EUR") as FiatCurrency, source: "lease-history", status: "OK" as const };
+        out.push({ ...base, id: `lease:${l.contract}:in`, externalId: `lease:${l.contract}:in`, timestamp: new Date(l.openedAt).toISOString(), type: "TRANSFER_IN", costBasisOverride: rate ? usd.mul(rate.price).toString() : "0", notes: `Lease Nolus ${l.ticker} : token acheté (apport + emprunt), en dépôt à ton nom` });
+        out.push({ ...base, id: `lease:${l.contract}:out`, externalId: `lease:${l.contract}:out`, timestamp: new Date(l.close.at).toISOString(), type: "WITHDRAWAL", notes: `Lease Nolus ${l.ticker} fermé : le token quitte le dépôt (ce qui revient arrive à part)` });
+      }
+    }
+    return out;
+  }
+
+  /** Cours d'une ligne de lease (« nlease-sol ») = cours de son token (SOL), pour la courbe et la fiscalité. */
+  private aliasLeasePrices(byAsset: Map<string, { t: number; p: Dec }[]>, assets: Iterable<string>): void {
+    // l'historique du token sous-jacent fait foi (la ligne du lease n'a parfois que le cours d'aujourd'hui)
+    for (const a of new Set(assets)) if (isNolusLease(a)) { const u = byAsset.get(nolusUnderlying(a)); if (u?.length) byAsset.set(a, u); }
+  }
+
+  /**
+   * Dette des leases Nolus ouverts à une date (capital emprunté, au cours de ce jour-là) : déduite de
+   * la courbe comme elle l'est de la valeur d'aujourd'hui. Intérêts courus : connus seulement pour
+   * aujourd'hui (dernier point = chiffres du Dashboard).
+   */
+  private leaseDebtAt(leases: readonly NolusLease[], iso: string, priceAt: (a: string, iso: string) => Dec | null): Dec {
+    let debt = Dec.ZERO;
+    for (const l of leases) {
+      if (!l.openedAt || l.openedAt > iso || (l.close && l.close.at <= iso)) continue;
+      const p = priceAt(l.loan.asset, iso);
+      if (p) debt = debt.add(Dec.from(l.loan.quantity).mul(p));
+    }
+    return debt;
   }
 
   async history(range: Range, opts: { fetchMissing?: boolean; onProgress?: (done: number, total: number) => void } = {}): Promise<{ points: HistoryPoint[]; twr: Dec | null }> {
@@ -889,6 +945,8 @@ export class PortfolioApp {
     const rows = await this.repos.prices.series(s.currency, new Date(Date.parse(from) - 2 * 86400000).toISOString());
     const byAsset = new Map<string, { t: number; p: Dec }[]>();
     for (const r of rows) (byAsset.get(r.asset_id) ?? byAsset.set(r.asset_id, []).get(r.asset_id)!).push({ t: Date.parse(r.timestamp), p: Dec.from(r.price) });
+    const all = [...(await this.historyInputs(txs)), ...(await this.closedLeaseEntries())];
+    this.aliasLeasePrices(byAsset, all.map((t) => t.asset));
     const priceAt = (a: string, iso: string) => nearestBefore(byAsset.get(a), Date.parse(iso));
     // Même règles que le Dashboard : ajustements on-chain (soldes réels), sans les
     // sorties de suivi ; les retraits partis vers une adresse inconnue ne comptent
@@ -898,9 +956,11 @@ export class PortfolioApp {
     // l'historique ancien n'est plus disponible. Seule la part retrouvée NULLE PART
     // (sortie de suivi) quitte la courbe — datée au moment des retraits concernés, des
     // plus récents aux plus anciens, et non aujourd'hui (pas de falaise en fin de courbe).
-    const all = await this.historyInputs(txs);
     const eo = this.engineOpts(s);
     const series = computeHistory(all, points, priceAt, eo.method, eo.swapMode, undefined, eo.rewardsFirst);
+    // leases Nolus : la dette (capital emprunté) est déduite de chaque point, comme de la valeur du jour
+    const leases = (await this.allNolusLeases()).filter((l) => l.openedAt);
+    if (leases.length) for (const p of series) p.value = p.value.sub(this.leaseDebtAt(leases, p.timestamp, priceAt));
     // « Argent versé » = euros sortis de ta banque à chaque date (achats − ventes en euros)
     const accounting = (s.currency as string) || "EUR";
     const flows = txs
@@ -2581,11 +2641,49 @@ export class PortfolioApp {
   }
 
   /** Total versé, valeur et résultat d'après tes versements ; même chose à chaque fin d'année. */
-  async contributionReport(): Promise<{ total: Dec; value: Dec; result: Dec; pct: Dec | null; years: { year: number; versed: Dec; value: Dec | null; result: Dec | null }[] } | null> {
+  /**
+   * Espèces (euros) restées sur les comptes d'exchange actifs, d'après leurs relevés : par compte, au
+   * total et à une fin d'année. Relevés qui se chevauchent : le plus long fait foi ; relevé annulé : ignoré.
+   */
+  async exchangeCash(): Promise<{ total: Dec; accounts: { name: string; amount: Dec }[]; atYearEnd: (year: number) => Dec }> {
+    const s = await this.settings();
+    const undone = new Set((await this.repos.imports.all()).filter((b) => b.undone_at).map((b) => b.id));
+    const wallets = await this.repos.wallets.all();
+    type Cash = { batch: string; currency: string; total: string; first: string; last: string; byYearEnd: Record<string, string> };
+    const per: { name: string; batches: Cash[] }[] = [];
+    for (const w of wallets) {
+      if (w.address || s[`exchange_active:${w.id}`] !== "1") continue;
+      let list: Cash[] = [];
+      try { list = JSON.parse(s[`exchange_cash:${w.id}`] || "[]") as Cash[]; } catch { /* illisible */ }
+      list = list.filter((c) => !undone.has(c.batch) && c.currency === (s.currency || "EUR").toUpperCase());
+      // relevés qui se chevauchent : le plus long d'abord, les autres seulement s'ils couvrent une autre période
+      const kept: Cash[] = [];
+      for (const c of list.sort((a, b) => (Date.parse(b.last) - Date.parse(b.first)) - (Date.parse(a.last) - Date.parse(a.first)))) {
+        if (!kept.some((k) => c.first <= k.last && c.last >= k.first)) kept.push(c);
+      }
+      if (kept.length) per.push({ name: w.name, batches: kept });
+    }
+    const at = (c: Cash, year: number) => {
+      const ys = Object.keys(c.byYearEnd).filter((y) => Number(y) <= year).sort();
+      return ys.length ? Dec.from(c.byYearEnd[ys[ys.length - 1]!]!) : Dec.ZERO;
+    };
+    // solde négatif = relevé incomplet (dépôts plus anciens absents) : jamais compté, plutôt qu'un chiffre faux
+    const accounts = per.map((p) => ({ name: p.name, amount: Dec.sum(p.batches.map((c) => Dec.from(c.total))) })).filter((a) => a.amount.isPos());
+    return {
+      total: Dec.sum(accounts.map((a) => a.amount)),
+      accounts,
+      atYearEnd: (year) => Dec.sum(per.map((p) => Dec.max(Dec.sum(p.batches.map((c) => at(c, year))), Dec.ZERO))),
+    };
+  }
+
+  async contributionReport(): Promise<{ total: Dec; value: Dec; cash: { name: string; amount: Dec }[]; result: Dec; pct: Dec | null; years: { year: number; versed: Dec; value: Dec | null; result: Dec | null }[] } | null> {
     const list = await this.contributions();
     if (!list.length) return null;
     const d = await this.dashboard();
-    const value = d.global.value;
+    // ce que sont devenus les euros versés : les cryptos (dette déduite) ET les euros pas encore investis,
+    // restés en espèces sur un compte d'exchange (sinon le résultat oublierait cet argent)
+    const cash = await this.exchangeCash();
+    const value = d.global.value.add(cash.total);
     const total = Dec.sum(list.map((c) => c.amount));
     const result = value.sub(total);
     const h = await this.history("ALL").catch(() => ({ points: [] as { timestamp: string; value: Dec }[] }));
@@ -2597,10 +2695,10 @@ export class PortfolioApp {
       const versed = Dec.sum(list.filter((c) => c.date <= end).map((c) => c.amount));
       // valeur au 31 décembre (dernier point de l'année) ; année en cours : aujourd'hui
       const pt = y === last ? { value } : [...h.points].reverse().find((p) => p.timestamp.slice(0, 10) <= end && p.timestamp.slice(0, 4) === String(y));
-      const v = pt ? pt.value : null;
+      const v = pt ? (y === last ? pt.value : pt.value.add(cash.atYearEnd(y))) : null;
       years.push({ year: y, versed, value: v, result: v ? v.sub(versed) : null });
     }
-    return { total, value, result, pct: total.isPos() ? result.div(total) : null, years };
+    return { total, value, cash: cash.accounts, result, pct: total.isPos() ? result.div(total) : null, years };
   }
 
   /**
@@ -4437,10 +4535,20 @@ export class PortfolioApp {
       await this.repos.settings.set(`exchange_active:${walletId}`, "1");
     }
     const p = parseDerivatives(grid, { walletId, currency: s.currency as FiatCurrency, batchId, fileName })!;
+    // gains : valeur au cours du jour dès l'import (sinon le moteur les compterait à 0 € en attendant,
+    // et ils apparaîtraient aussi en plus-value latente : double compte) ; sans cours connu, valorisés
+    // en arrière-plan juste après
+    for (const t of p.transactions) {
+      if (t.type !== "TRANSFER_IN") continue;
+      const h = await this.repos.prices.nearest(t.asset, s.currency, t.timestamp, 5 * 86400000).catch(orRecord("app.ts:importDerivatives", null));
+      if (h) t.fiatValue = Dec.from(t.quantity).mul(Dec.from(h.price)).toFixed(2);
+    }
     await this.repos.imports.create(batchId, fileName, p.transactions.length, { derivatives: true, platform: p.platform });
     for (const a of new Set(p.transactions.map((t) => t.asset))) await this.repos.assets.ensure(a);
     const inserted = (await this.repos.transactions.insertMany(p.transactions)) + (await this.repos.transactions.reviveUndone(p.transactions, batchId));
     this.changed();
+    const unvalued = p.transactions.filter((t) => t.type === "TRANSFER_IN" && !t.fiatValue);
+    if (unvalued.length) void this.valueInBackground(unvalued).catch(orRecord("app.ts:importDerivatives-valeur", 0));
     return { inserted, platform: p.platform, account: name, byCoin: p.byCoin, days: p.days, rows: p.rows, skipped: p.skipped, batchId };
   }
 
@@ -4572,6 +4680,15 @@ export class PortfolioApp {
       merged.set(x.label, !o ? x : x.first >= o.first && x.last <= o.last ? o : x.count > o.count ? x : o);
     }
     await this.repos.settings.set("binance_fiat", JSON.stringify([...merged.values()]));
+    // espèces du compte d'après ce relevé (rangées par import : un relevé annulé ne compte plus)
+    if (parsed.cash) {
+      const k = `exchange_cash:${walletId}`;
+      const raw = (await this.settings())[k] || "[]";
+      let list: { batch: string }[] = [];
+      try { list = (JSON.parse(raw) as { batch: string }[]).filter((x) => x.batch !== batchId); } catch { list = []; }
+      list.push({ batch: batchId, ...parsed.cash });
+      await this.repos.settings.set(k, JSON.stringify(list));
+    }
     this.changed();
     onProgress?.("Rapprochement avec tes wallets…");
     const matched = await this.rebuildReconciliation();
@@ -4900,11 +5017,15 @@ export class PortfolioApp {
         try { leases = JSON.parse(sAdj[`nolus_leases:${walletId}`] ?? "[]") as NolusLease[]; } catch { /* illisible */ }
         const mine = leases.filter((l) => l.status === "open" && leaseAssetId(l.short ? l.downPayment.asset : l.asset) === asset);
         const usd = Dec.sum(mine.map((l) => Dec.from(l.downPayment.usd).add(l.loan.usd)));
-        const eurPerUsd = prices.get("usdc") ?? prices.get("ndebt-usdc") ?? null; // 1 USDC en euros
+        // daté à l'OUVERTURE du lease (pas aujourd'hui) et payé au cours de l'USDC de ce jour-là : le
+        // token acheté fait partie du portefeuille dès ce moment (valeur globale de la case 212, courbe)
+        const opened = mine.map((l) => l.openedAt).filter((x) => x && Number.isFinite(Date.parse(x))).sort()[0];
+        const then = opened ? await this.repos.prices.nearest("usdc", sAdj.currency || "EUR", opened, 5 * 86400000).catch(orRecord("app.ts:lease-usdc", null)) : null;
+        const eurPerUsd = then ? Dec.from(then.price) : prices.get("usdc") ?? prices.get("ndebt-usdc") ?? null; // 1 USDC en euros
         const what = mine.map((l) => `${l.ticker}${l.leverage ? ` ×${Number(l.leverage).toFixed(1).replace(".0", "").replace(".", ",")}` : ""} ouvert le ${new Date(l.openedAt).toLocaleDateString("fr-FR")}`).join(", ");
         out.push(eurPerUsd && usd.isPos()
-          ? { ...base, id: `adj:${walletId}:${asset}`, type: "TRANSFER_IN", quantity: rest.toString(), costBasisOverride: usd.mul(eurPerUsd).toString(), notes: `Lease Nolus (${what || "position ouverte"}) : token acheté avec ton apport et l'emprunt, en dépôt à ton nom ; la dette est déduite de ta valeur` }
-          : { ...base, id: `adj:${walletId}:${asset}`, type: "TRANSFER_IN", quantity: rest.toString(), costBasisOverride: "0", notes: `[coût manquant] Lease Nolus (${what || "position ouverte"}) : prix d'achat inconnu pour le moment` });
+          ? { ...base, ...(opened ? { timestamp: new Date(opened).toISOString() } : {}), id: `adj:${walletId}:${asset}`, type: "TRANSFER_IN", quantity: rest.toString(), costBasisOverride: usd.mul(eurPerUsd).toString(), notes: `Lease Nolus (${what || "position ouverte"}) : token acheté avec ton apport et l'emprunt, en dépôt à ton nom ; la dette est déduite de ta valeur` }
+          : { ...base, ...(opened ? { timestamp: new Date(opened).toISOString() } : {}), id: `adj:${walletId}:${asset}`, type: "TRANSFER_IN", quantity: rest.toString(), costBasisOverride: "0", notes: `[coût manquant] Lease Nolus (${what || "position ouverte"}) : prix d'achat inconnu pour le moment` });
         continue;
       }
       if (rest.isPos() && REBASING.has(asset)) {
@@ -5134,7 +5255,8 @@ export class PortfolioApp {
     const now = new Date(this.now()).toISOString();
     const year = yearOf(now);
     const d = await this.dashboard();
-    const vgp = Dec.from(d.global.value ?? "0");
+    // même règle que la case 212 : valeur de tous les actifs détenus, dettes (leases, Aave) NON déduites
+    const vgp = Dec.from(d.global.value ?? "0").add(d.global.debt ?? Dec.ZERO);
     const base = await this.taxReport(year);
     const after = await this.taxReport(year, { extraCession: { date: now, price: amount, fees, portfolioValue: vgp } });
     const line = after.lines.find((l) => l.txId === "__simulation__") ?? null;
@@ -5184,7 +5306,13 @@ export class PortfolioApp {
       const byAsset = new Map<string, { t: number; p: Dec }[]>();
       for (const r of rows) (byAsset.get(r.asset_id) ?? byAsset.set(r.asset_id, []).get(r.asset_id)!).push({ t: Date.parse(r.timestamp), p: Dec.from(r.price) });
       const eo = this.engineOpts(s);
-      const series = computeHistory(txs, isos, (a, iso) => nearestBefore(byAsset.get(a), Date.parse(iso)), eo.method, eo.swapMode, undefined, eo.rewardsFirst);
+      // Valeur globale (art. 150 VH bis III) : TOUS les actifs numériques détenus, y compris le token d'un
+      // lease Nolus ouvert (en dépôt à ton nom), au cours du jour ; la dette n'est pas déduite (le texte
+      // ne prévoit aucune déduction). Les euros en espèces ne sont pas des actifs numériques.
+      const leaseAdj = [...(await this.dashboard()).adjustments.filter((t) => isNolusLease(t.asset)), ...(await this.closedLeaseEntries())];
+      const held = leaseAdj.length ? [...txs, ...leaseAdj] : txs;
+      this.aliasLeasePrices(byAsset, leaseAdj.map((t) => t.asset));
+      const series = computeHistory(held, isos, (a, iso) => nearestBefore(byAsset.get(a), Date.parse(iso)), eo.method, eo.swapMode, undefined, eo.rewardsFirst);
       series.forEach((p, i) => values.set(sells[i]!.id, p.complete ? p.value : null));
     }
     const cessions: TaxCessionInput[] = sells.map((t) => {
@@ -5237,7 +5365,8 @@ export class PortfolioApp {
       byToken: sumBy((r) => r.asset).sort((a, b) => b.value.cmp(a.value)),
       byMonth: sumBy((r) => r.date.slice(0, 7)).sort((a, b) => (a.key < b.key ? -1 : 1)),
       /** micro-BNC : 34 % d'abattement, base imposable = 66 % des recettes (case 5KU) */
-      taxableBase: rewardsValue.mul(Dec.ONE.sub(MICRO_BNC_ABATTEMENT)).round(2),
+      // micro-BNC (art. 102 ter) : abattement de 34 %, avec un minimum de 305 € (jamais une base négative)
+      taxableBase: Dec.max(rewardsValue.sub(Dec.max(rewardsValue.mul(MICRO_BNC_ABATTEMENT), Dec.from(305))), Dec.ZERO).round(2),
       /** estimation : base × (tranche marginale + prélèvements sociaux) */
       estimate: (tmi: number) => (rewardsMode === "income" ? rewardsValue.mul(Dec.ONE.sub(MICRO_BNC_ABATTEMENT)).mul(Dec.from(tmi).div(100).add(ratesFor(year).ps)).round(2) : Dec.ZERO),
     };
@@ -5283,7 +5412,7 @@ export class PortfolioApp {
       [inc.mode === "income" ? "Traitement choisi : revenus imposables à la réception (BNC non professionnels, 2042-C-PRO case 5KU)" : "Traitement choisi : prix d'acquisition 0 € (imposés seulement lors d'une vente en euros) — liste fournie pour information"],
       [],
       ["Date (heure de Paris)", "Type", "Token", "Quantité reçue", "Cours du jour (€)", "Valeur à la réception (€)", "Wallet", "Réseau"],
-      ...inc.rows.map((x) => [day(x.date), x.type === "AIRDROP" ? "Airdrop" : "Reward de staking", sym(x.asset), fq(x.quantity), x.price ? x.price.toFixed(6).replace(".", ",") : "", x.value ? f2(x.value) : "cours inconnu", x.wallet, x.network]),
+      ...inc.rows.map((x) => [day(x.date), x.type === "AIRDROP" ? "Airdrop" : "Récompense (staking, intérêts)", sym(x.asset), fq(x.quantity), x.price ? x.price.toFixed(6).replace(".", ",") : "", x.value ? f2(x.value) : "cours inconnu", x.wallet, x.network]),
       [],
       ["Totaux par mois", "", "", "Réceptions", "", "Valeur (€)"],
       ...inc.byMonth.map((m) => [new Date(m.key + "-15").toLocaleDateString("fr-FR", { month: "long", year: "numeric" }), "", "", String(m.count), "", f2(m.value)]),
@@ -5292,7 +5421,7 @@ export class PortfolioApp {
       ...inc.byToken.map((t) => ["", "", sym(t.key), fq(t.qty.toString()), "", f2(t.value)]),
       [],
       ["Total de l'année", "", "", String(inc.count), "", f2(inc.value)],
-      ...(inc.mode === "income" ? [["Case 5KU (recettes, avant abattement)", "", "", "", "", f2(inc.value)], ["Base imposable après abattement de 34 % (calculée par l'administration)", "", "", "", "", f2(inc.taxableBase)]] : []),
+      ...(inc.mode === "income" ? [["Case 5KU (recettes, avant abattement)", "", "", "", "", f2(inc.value)], ["Base imposable après abattement de 34 %, au moins 305 € (calculée par l'administration)", "", "", "", "", f2(inc.taxableBase)]] : []),
       ...(inc.unpriced ? [[`Attention : ${inc.unpriced} réception(s) sans cours connu, non comptée(s) dans les totaux`]] : []),
     ];
     return rows.map((r) => r.map((x) => `"${x.replace(/"/g, '""')}"`).join(";")).join("\r\n");
@@ -5329,12 +5458,13 @@ export class PortfolioApp {
       ["Case 3CN", "à cocher seulement pour le barème au lieu de la flat tax (option globale)"],
       [],
       ["Détail exact (centimes)", ...L.map((_, i) => `Cession ${i + 1}`)],
-      ["Token cédé", ...L.map((l) => `${l.quantity.toString()} ${l.asset.toUpperCase()}`)],
+      ["Token cédé", ...L.map((l) => `${l.quantity.toString().replace(".", ",")} ${l.asset.toUpperCase()}`)],
       ["212 exacte", ...L.map((l) => exact(l.l212))], ["213 exacte", ...L.map((l) => exact(l.l213))], ["214 exacte", ...L.map((l) => exact(l.l214))],
       ["223 exacte", ...L.map((l) => exact(l.l223))], ["224 exacte", ...L.map((l) => exact(l.l224))],
       ["Origine de la valeur 212", ...L.map((l) => l.portfolioValueSource)],
     ];
-    return rows.map((r) => r.map((x) => `"${x.replace(/"/g, '""')}"`).join(";")).join("\n");
+    // comme les autres fichiers du dossier : BOM (accents lisibles dans Excel) et fins de ligne Windows
+    return "\uFEFF" + rows.map((r) => r.map((x) => `"${x.replace(/"/g, '""')}"`).join(";")).join("\r\n") + "\r\n";
   }
 
 

@@ -132,3 +132,25 @@ describe("Price Engine", () => {
     assert.equal(waits[0], 30000);
   });
 });
+
+test("variation sur 24 h : calculée d'après le cours d'il y a 24 h quand le service ne la donne pas, jamais effacée ensuite", async () => {
+  const { PriceEngine } = await import("../src/prices/price-engine");
+  const { Dec: D } = await import("../src/core/decimal/decimal");
+  const rows: { asset_id: string; timestamp: string; price: string; currency: string; source: string }[] = [
+    { asset_id: "atom", timestamp: "2026-03-09T10:00:00.000Z", price: "4", currency: "EUR", source: "hist" },
+  ];
+  const store = {
+    async save(r: typeof rows) { rows.push(...r); },
+    async latest(a: string) { const l = rows.filter((x) => x.asset_id === a).sort((x, y) => (x.timestamp < y.timestamp ? -1 : 1)); return l.at(-1) ?? null; },
+    async nearest(a: string, _c: string, ts: string, w: number) { const t = Date.parse(ts); const l = rows.filter((x) => x.asset_id === a && Math.abs(Date.parse(x.timestamp) - t) <= w).sort((x, y) => Math.abs(Date.parse(x.timestamp) - t) - Math.abs(Date.parse(y.timestamp) - t)); return l[0] ?? null; },
+  };
+  let withChange = true;
+  const prov = { id: "p", async current() { return new Map([["cosmos", { price: D.from("5"), change24h: withChange ? D.from("20") : null, marketCap: null }]]); }, async range() { return []; } };
+  const now = Date.parse("2026-03-10T10:00:00.000Z");
+  const pe = new PriceEngine(store as never, [prov as never], (a: string) => (a === "atom" ? "cosmos" : null), "EUR", { now: () => now });
+  const a = await pe.current(["atom"], true);
+  assert.equal(a.get("atom")!.change24h!.toString(), "20", "celle du service");
+  withChange = false; // service de secours sans variation
+  const b = await pe.current(["atom"], true);
+  assert.equal(b.get("atom")!.change24h!.toString(), "25", "5 € contre 4 € il y a 24 h : +25 %, pas effacée");
+});

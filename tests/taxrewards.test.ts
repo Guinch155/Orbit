@@ -39,7 +39,7 @@ describe("Fiscalité : rewards de staking à 0 € ou en revenus", () => {
     assert.equal(r.lines[0]!.l220.toFixed(2), "110.00", "100 € + 6 € + 4 € de rewards");
     assert.equal(r.net.toFixed(2), "25.00", "80 − 110 × 80/160");
     assert.equal(r.income.value.toFixed(2), "10.00");
-    assert.equal(r.income.taxableBase.toFixed(2), "6.60", "10 € − 34 %");
+    assert.equal(r.income.taxableBase.toFixed(2), "0.00", "10 € − abattement minimum de 305 €"); // micro-BNC : abattement de 34 % mais au moins 305 € (art. 102 ter) → 10 € de rewards, base 0
     assert.equal(r.income.unpriced, 1, "un reward sans cours est signalé");
     assert.deepEqual(r.income.byMonth.map((m) => [m.key, m.count]), [["2027-03", 1], ["2027-04", 2]]);
   });

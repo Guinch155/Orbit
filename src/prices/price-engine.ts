@@ -250,7 +250,7 @@ export class PriceEngine {
       const last = await this.store.latest(a, this.currency);
       if (last) {
         const age = this.now() - Date.parse(last.timestamp);
-        out.set(a, { price: Dec.from(last.price), timestamp: last.timestamp, source: last.source, stale: age > ttl, change24h: this.changes.get(a) ?? null });
+        out.set(a, { price: Dec.from(last.price), timestamp: last.timestamp, source: last.source, stale: age > ttl, change24h: this.changes.get(a) ?? (await this.change24From(a, Dec.from(last.price), last.timestamp, true)) });
         // cache « assez récent » pour un affichage immédiat (jamais un vieux prix historique)
         // (plus ancien : requête quand même — ce peut être un cours historique — mais attente bornée à 5 s
         // plus bas : le prix connu est alors affiché, marqué « ancien »)
@@ -294,6 +294,26 @@ export class PriceEngine {
     return work;
   }
 
+  /** Variation en % sur 24 h d'après le cours enregistré environ 24 h avant `at` (à 12 h près) ; null sinon. */
+  private changeTried = new Map<string, number>();
+  private async change24From(asset: string, price: Dec, at: string, throttle = false): Promise<Dec | null> {
+    // affichage depuis le cache : déjà cherché il y a moins de 10 min sans résultat → pas de nouvelle
+    // lecture (affichages fréquents) ; un cours qui vient d'arriver est toujours comparé
+    const k = `${this.currency}|${asset}`;
+    if (throttle && this.now() - (this.changeTried.get(k) ?? -Infinity) < 10 * 60_000) return null;
+    if (throttle) this.changeTried.set(k, this.now());
+    try {
+      const old = await this.store.nearest(asset, this.currency, new Date(Date.parse(at) - 86400000).toISOString(), 12 * 3600_000);
+      if (!old) return null;
+      const p0 = Dec.from(old.price);
+      if (!p0.isPos() || Math.abs(Date.parse(at) - Date.parse(old.timestamp)) < 12 * 3600_000) return null; // trop récent : pas une variation sur 24 h
+      const ch = price.div(p0).sub(Dec.ONE).mul(Dec.from(100));
+      this.changes.set(asset, ch);
+      this.changeTried.delete(k);
+      return ch;
+    } catch { return null; }
+  }
+
   private async fetchCurrent(toFetch: string[], out: Map<string, QuotedPrice | null>): Promise<Map<string, QuotedPrice | null>> {
     const ts = new Date(this.now()).toISOString();
     priceStatus.lastAttempt = ts;
@@ -312,8 +332,12 @@ export class PriceEngine {
           const a = idMap.get(pid);
           if (!a) continue;
           rows.push({ asset_id: a, timestamp: ts, price: q.price.toString(), currency: this.currency, source: p.id });
-          this.changes.set(a, q.change24h);
-          out.set(a, { price: q.price, timestamp: ts, source: p.id, stale: false, change24h: q.change24h });
+          // variation sur 24 h : celle du service ; à défaut (DefiLlama, Binance n'en donnent pas), calculée
+          // d'après le cours enregistré il y a 24 h ; jamais effacée par un service qui ne la donne pas
+          // (avant : la variation s'affichait au démarrage puis disparaissait à l'actualisation suivante)
+          const ch = q.change24h ?? (await this.change24From(a, q.price, ts)) ?? this.changes.get(a) ?? null;
+          if (ch !== null) this.changes.set(a, ch);
+          out.set(a, { price: q.price, timestamp: ts, source: p.id, stale: false, change24h: ch });
         }
         await this.store.save(rows);
         remaining = remaining.filter((a) => !got.has(this.providerIds(a)!));

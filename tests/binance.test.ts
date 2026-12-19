@@ -70,9 +70,10 @@ describe("Relevé Binance", () => {
     const p = computePortfolio(txs, prices({ atom: 6, tia: 3 }));
     const atom = p.positions.find((x) => x.asset === "atom")!;
     eqDec(atom.quantity, "601.9"); // 500 − 0,5 + 2,5 + 100 − 0,1
-    // 5 000 € + 800 € de TIA convertis ; les 0,6 ATOM de frais emportent leur part de coût (5,96 €)
+    // 5 000 € + 800 € de TIA convertis. Les 0,5 ATOM prélevés sur l'ACHAT restent dans le prix de revient
+    // (PRU frais inclus : 5 000 € achètent 499,5 ATOM) ; seuls les 0,1 ATOM du swap sont des frais (0,96 €)
     eqDec(atom.costBasis.add(atom.feeCost), "5800", "rien ne se perd : coût + frais = 5 800 €");
-    eqDec(atom.feeCost, "5.9626245847", "frais payés en ATOM", 8);
+    eqDec(atom.feeCost, "0.96345515", "frais du swap payés en ATOM", 8);
     eqDec(p.positions.find((x) => x.asset === "tia")!.realizedPnl, "-201", "TIA payés 1 001 € (frais inclus), cédés 800 €");
     eqDec(p.summary.capitalIn, 6001, "aucun capital créé par le swap");
   });

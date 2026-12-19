@@ -59,7 +59,7 @@ export function ContributionsModal({ onClose }: { onClose: () => void }) {
       {r && (
         <div className="contrib-sum">
           <div><span className="muted">{tr("Mis de ta poche")}</span><strong>{money(r.total, "EUR")}</strong></div>
-          <div><span className="muted">{tr("Valeur aujourd'hui")}</span><strong>{money(r.value, "EUR")}</strong></div>
+          <div><span className="muted">{tr("Valeur aujourd'hui")}</span><strong>{money(r.value, "EUR")}</strong>{r.cash.length > 0 && <span className="faint" style={{ fontSize: 12 }}>{tr("dont {0} en euros sur {1}", money(Dec.sum(r.cash.map((c) => c.amount)), "EUR"), r.cash.map((c) => c.name).join(", "))}</span>}</div>
           <div><span className="muted">{tr("Résultat")}</span><strong className={tone(r.result)}>{r.result.isPos() ? "+" : ""}{money(r.result, "EUR")}{r.pct ? ` (${pct(r.pct, { sign: true })})` : ""}</strong></div>
         </div>
       )}

@@ -405,6 +405,14 @@ export class PortfolioLedger {
           fs.feeCost = fs.feeCost.sub(feeBasis);   // pas une charge : capitalisé
           s.pool.addCost(feeBasis);
           s.fiatIn = s.fiatIn.add(feeBasis);
+        } else if (tx.feeAsset && tx.feeAsset === tx.asset) {
+          // Frais prélevés sur le token acheté (ex. 0,1 ATOM sur 100) : les euros payés achètent les
+          // tokens reçus NETS du frais. Le coût des tokens prélevés reste dans le prix de revient
+          // (PRU frais inclus), au lieu d'être compté comme une charge à part.
+          const feeEffect: TxEffect = { txId: tx.id, costBasisDelta: Dec.ZERO, realizedPnl: Dec.ZERO, investedDelta: Dec.ZERO, valueAtReceipt: null, feeCost: Dec.ZERO };
+          this.applyFee(tx, feeEffect);
+          s.feeCost = s.feeCost.sub(feeEffect.feeCost);
+          s.pool.addCost(feeEffect.feeCost);
         } else {
           this.applyCryptoFeeOnly(tx, effect);
         }

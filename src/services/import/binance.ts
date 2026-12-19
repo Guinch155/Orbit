@@ -71,6 +71,8 @@ export interface BinanceImport {
   unknownOperations: string[];
   /** comptes Futures / Options : résultats de trading rangés à part (source « perp:Binance ») */
   derivatives: { byCoin: TradingSummary[]; days: number };
+  /** solde en espèces (monnaie de l'utilisateur) d'après le relevé : total, période couverte, solde à chaque fin d'année */
+  cash: { currency: string; total: string; first: string; last: string; byYearEnd: Record<string, string> } | null;
 }
 
 /** Repère un relevé Binance à partir de son en-tête. */
@@ -110,6 +112,7 @@ export function parseBinance(
 
   // Comptes Futures / Options : résultats de trading (P&L réalisé, financement, commissions,
   // liquidation), jamais des achats ou ventes de cryptos. Les passages Spot ↔ Futures restent internes.
+  const allRows = [...rows].sort((a, b) => (a.time < b.time ? -1 : 1));
   const derivRows = rows.filter((r) => DERIV_ACCOUNT.test(r.account) && !IGNORE.test(r.operation) && !/transfer/i.test(r.operation));
   for (const r of derivRows) rows.splice(rows.indexOf(r), 1);
   const derivatives = tradingResults(derivRows.map((r) => ({ time: r.time, coin: binanceAsset(r.coin).toUpperCase(), amount: r.change })), { walletId: opts.walletId, currency: opts.currency, batchId: opts.batchId ?? "binance", platform: "Binance" });
@@ -278,7 +281,15 @@ export function parseBinance(
   }
   fiat.byLabel = [...labels].map(([label, e]) => ({ label, total: e.total.toString(), count: e.count, first: e.first, last: e.last })).sort((a, b) => (a.first < b.first ? -1 : 1));
   out.push(...derivatives.transactions);
-  return { transactions: out, stats, fiat, unknownOperations: [...unknown], derivatives: { byCoin: derivatives.byCoin, days: derivatives.days } };
+  // Espèces : solde exact de la monnaie de l'utilisateur sur le compte (somme de tous ses mouvements),
+  // au total et à chaque fin d'année — pour « Mes versements » (euros versés pas encore investis)
+  const cur = opts.currency.toUpperCase();
+  const cashRows = allRows.filter((r) => r.coin.toUpperCase() === cur).sort((a, b) => (a.time < b.time ? -1 : 1));
+  const byYearEnd: Record<string, string> = {};
+  let run = Dec.ZERO;
+  for (const r of cashRows) { run = run.add(r.change); byYearEnd[r.time.slice(0, 4)] = run.toString(); }
+  const cash = cashRows.length ? { currency: cur, total: run.toString(), first: allRows[0]?.time ?? cashRows[0]!.time, last: allRows[allRows.length - 1]?.time ?? cashRows[cashRows.length - 1]!.time, byYearEnd } : null;
+  return { transactions: out, stats, fiat, unknownOperations: [...unknown], derivatives: { byCoin: derivatives.byCoin, days: derivatives.days }, cash };
 }
 
 /**
@@ -291,7 +302,9 @@ export function parseBinance(
  * (« UTC+2 ») s'il y figure.
  */
 const KNOWN_OPS = /^(deposit|withdraw|fiat deposit|fiat withdraw|transaction (buy|spend|fee|sold|revenue|related)|buy|sell|fee|binance convert|simple earn|staking|eth 2\.0|distribution|airdrop|small assets|inter-wallet|transfer between|isolated margin|cross margin|buy crypto|launchpool|commission|cashback|savings|asset recovery|large otc|pos savings|liquid swap|referral)/i;
-const ACCOUNTS = /^(spot|earn|funding|isolated margin|cross margin|pool|savings|card|futures|usd[sⓈ]-m futures|coin-m futures|options|margin|wallet)/i;
+// comptes du relevé : « USDT-Futures », « Coin-Futures », « USDⓈ-M Futures »… (sans eux, la colonne n'était
+// plus reconnue dès qu'un relevé contenait des futures : tout passait en « Spot », futures inconnus)
+const ACCOUNTS = /^(spot|earn|funding|isolated margin|cross margin|pool|savings|card|options|margin|wallet|[a-z0-9Ⓢⓢ $-]*futures)/i;
 const STD = ["User_ID", "UTC_Time", "Account", "Operation", "Coin", "Change", "Remark"];
 
 function toIsoLike(v: Cell): string | null {
@@ -328,7 +341,9 @@ export function normalizeBinanceStatement(grid: Cell[][]): { grid: Cell[][]; tzO
   const account = pick((v) => ACCOUNTS.test(String(v ?? "").trim()), 0.8, [op, time, change, coin]);
   // Remarque : la colonne restante la plus remplie (hors identifiant utilisateur, purement numérique)
   const rest = cols.filter((i) => ![op, time, change, coin, account].includes(i) && share(i, (v) => /^\d{5,}$/.test(String(v ?? "").trim())) < 0.9);
-  const remark = rest.sort((a, b) => share(b, (v) => String(v ?? "").trim() !== "") - share(a, (v) => String(v ?? "").trim() !== ""))[0] ?? -1;
+  // colonne nommée « Remark » / « Remarque » : prise telle quelle (jamais l'identifiant utilisateur)
+  const named = rest.find((i) => /remar|note|comment/i.test(String(head[i] ?? "")));
+  const remark = named ?? rest.filter((i) => !/user|uid|id$/i.test(String(head[i] ?? ""))).sort((a, b) => share(b, (v) => String(v ?? "").trim() !== "") - share(a, (v) => String(v ?? "").trim() !== ""))[0] ?? -1;
   // Fuseau horaire indiqué dans l'en-tête (« Heure (UTC+2) », « UTC_Time »…)
   const h = String(head[time] ?? "");
   const tz = /utc\s*([+-])\s*(\d{1,2})/i.exec(h);

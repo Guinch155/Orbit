@@ -2,7 +2,7 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { parseCsv } from "../src/services/import/importer";
 import { detectDerivatives, parseDerivatives, settlementOf, ORDERS_ONLY } from "../src/services/import/derivatives";
-import { parseBinance } from "../src/services/import/binance";
+import { parseBinance, normalizeBinanceStatement } from "../src/services/import/binance";
 import { adaptExport } from "../src/services/import/adapters";
 import { PortfolioApp } from "../src/services/app";
 import { memoryDb } from "./sqlite-driver";
@@ -117,6 +117,28 @@ describe("Futures et perpétuels importés", () => {
     assert.equal(p.transactions.filter((t) => t.source !== "perp:Binance").map((t) => `${t.type} ${t.asset}`).join(","), "SWAP usdt");
     assert.equal(p.unknownOperations.length, 0);
   });
+});
+
+test("relevé Binance complet reconnu par son contenu : comptes « USDT-Futures » lus comme tels (pas en « Spot »)", () => {
+  const csv = `"User_ID","UTC_Time","Account","Operation","Coin","Change","Remark"
+"1","2025-01-15 10:00:00","Spot","Deposit","EUR","3000",""
+"1","2025-01-20 10:00:00","Spot","Transaction Spend","EUR","-800",""
+"1","2025-01-20 10:00:00","Spot","Transaction Buy","ATOM","100",""
+"1","2025-03-05 09:00:00","Spot","Transfer Between Main and Futures","USDT","-500",""
+"1","2025-03-05 09:00:00","USDT-Futures","Transfer Between Main and Futures","USDT","500",""
+"1","2025-03-10 15:00:00","USDT-Futures","Realized Profit and Loss","USDT","120",""
+"1","2025-03-10 15:00:00","USDT-Futures","Fee","USDT","-4",""
+"1","2025-03-11 15:00:00","Coin-Futures","Realized Profit and Loss","BTC","-0.001",""
+"1","2025-03-12 15:00:00","USDⓈ-M Futures","Funding Fee","USDT","-1.5",""
+`;
+  const n = normalizeBinanceStatement(parseCsv(csv))!;
+  assert.ok(n, "relevé reconnu");
+  assert.deepEqual(n.grid.slice(1).map((r) => r[2]), ["Spot", "Spot", "Spot", "Spot", "USDT-Futures", "USDT-Futures", "USDT-Futures", "Coin-Futures", "USDⓈ-M Futures"]);
+  assert.ok(n.grid.slice(1).every((r) => r[6] === ""), "la remarque n'est pas l'identifiant utilisateur");
+  const p = parseBinance(n.grid, { walletId: "bn", currency: "EUR", batchId: "b" });
+  assert.equal(p.unknownOperations.length, 0);
+  assert.equal(p.derivatives.byCoin.find((c) => c.coin === "USDT")!.net.toString(), "114.5");
+  assert.equal(p.derivatives.byCoin.find((c) => c.coin === "BTC")!.net.toString(), "-0.001");
 });
 
 describe("Futures : les maths restent cohérentes", () => {

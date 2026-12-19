@@ -56,6 +56,9 @@ export interface Form2086Line extends TaxCessionInput {
 
 export interface TaxYearResult {
   year: number;
+  acquisitionTotal: Dec;
+  acquisitionUsed: Dec;
+  acquisitionRemaining: Dec;
   lines: Form2086Line[];
   totalCessions: Dec;
   exempt: boolean; // ≤ 305 €
@@ -98,9 +101,12 @@ export function computeFrenchTax(acquisitions: readonly TaxAcquisition[], cessio
   let used = Dec.ZERO; // ligne 221 (fractions déjà imputées)
   let complete = true;
   const lines: Form2086Line[] = [];
+  // état à la fin de l'année : prix total d'acquisition et fractions déjà imputées (reste pour la suite)
+  let ptaEnd = Dec.ZERO, usedEnd = Dec.ZERO;
   for (const e of evs) {
     if (e.kind === 0) {
       pta = pta.add(e.a!.amount);
+      if (yearOf(e.t) <= year) ptaEnd = pta;
       continue;
     }
     const c = e.c!;
@@ -117,6 +123,7 @@ export function computeFrenchTax(acquisitions: readonly TaxAcquisition[], cessio
     } else {
       complete = false;
     }
+    if (yearOf(c.date) <= year) { ptaEnd = pta; usedEnd = used; }
     if (yearOf(c.date) === year) {
       lines.push({
         ...c,
@@ -146,6 +153,10 @@ export function computeFrenchTax(acquisitions: readonly TaxAcquisition[], cessio
   const taxable = exempt || !net.isPos() ? Dec.ZERO : net;
   return {
     year,
+    /** prix total d'acquisition au 31/12 (case 220 de la prochaine cession), fractions déjà imputées, reste */
+    acquisitionTotal: ptaEnd,
+    acquisitionUsed: usedEnd,
+    acquisitionRemaining: Dec.max(ptaEnd.sub(usedEnd), Dec.ZERO),
     lines: yearLines,
     totalCessions,
     exempt,

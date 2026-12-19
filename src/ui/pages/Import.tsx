@@ -458,6 +458,7 @@ export function Import() {
             <dt>{tr("Euros retirés vers ta banque")}</dt><dd>{money(binanceDone.fiat.withdrawn, currency)}</dd>
             <dt style={{ fontWeight: 600, color: "var(--text)" }}>{tr("Capital net versé")}</dt><dd style={{ fontWeight: 700 }}>{money(binanceDone.fiat.deposited.sub(binanceDone.fiat.withdrawn), currency)}</dd>
           </dl>
+          <AccountStillOpen name="Binance" />
           {binanceDone.derivatives.days > 0 && <DerivativesNote byCoin={binanceDone.derivatives.byCoin} days={binanceDone.derivatives.days} platform="Binance" />}
           {binanceDone.unknownOperations.length > 0 && <p className="muted" style={{ fontSize: 13 }}>{tr("Opérations non reconnues, à vérifier : ")}{binanceDone.unknownOperations.join(", ")}</p>}
           {(opening.data ?? []).length > 0 && (
@@ -713,6 +714,32 @@ export function Import() {
 }
 
 /** Export CSV de l'interface dYdX, reconnu à ses en-têtes. */
+/**
+ * Après l'import d'un relevé : le compte est-il toujours ouvert ? Ouvert → ses avoirs comptent dans la
+ * valeur (« compte actif ») ; clôturé → il garde son historique, sans avoirs. Question posée tant que le
+ * compte n'est ni actif ni marqué clôturé ; une seule ligne, deux boutons.
+ */
+function AccountStillOpen({ name }: { name: string }) {
+  const { app, toast } = useApp();
+  const acc = useData(async () => {
+    const w = (await app.repos.wallets.all()).find((x) => !x.address && x.name.toLowerCase().startsWith(name.toLowerCase()));
+    if (!w) return null;
+    const s = await app.settings();
+    return { id: w.id, active: s[`exchange_active:${w.id}`] === "1", closed: !!s[`wallet_closed:${w.id}`] };
+  }, [name]);
+  const a = acc.data;
+  if (!a || a.active || a.closed) return null;
+  return (
+    <div className="notice" style={{ marginTop: 12 }}>
+      <span>{tr("Ton compte {0} est-il toujours ouvert ? S'il l'est, ce qu'il contient compte dans ta valeur.", name)}</span>
+      <span className="btn-row" style={{ gap: 8, marginTop: 8 }}>
+        <button className="btn btn-sm btn-primary" onClick={async () => { await app.setExchangeActive(a.id, true); toast(tr("Compte actif : ses avoirs comptent dans ta valeur")); acc.reload(); }}>{tr("Oui, toujours ouvert")}</button>
+        <button className="btn btn-sm" onClick={async () => { await app.setWalletClosed(a.id, new Date().toISOString().slice(0, 10)); toast(tr("Compte clôturé : son historique est gardé, il ne compte plus dans ta valeur")); acc.reload(); }}>{tr("Non, clôturé")}</button>
+      </span>
+    </div>
+  );
+}
+
 /** Historique de trading exporté de Hyperliquid (« time, coin, dir, px, sz, ntl, fee, closedPnl »). */
 function detectHyperliquidExport(header: unknown[]): boolean {
   const h = header.map((x) => String(x ?? "").replace(/^\uFEFF/, "").trim().toLowerCase());

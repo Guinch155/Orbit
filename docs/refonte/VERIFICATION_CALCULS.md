@@ -56,3 +56,12 @@ Référence : jeu déterministe `tests/fixtures/reference.ts`, calcul à la main
 - Exemple inventé (tests/derivatives.test.ts) : 1 000 USDT achetés 900 €, +100 USDT de gain futures puis −30 USDT de perte, USDT à 0,90 € → résultat 63 € (inchangé). Décomposition avant : Tokens détenus +87,55 · Trading +63,00 · Ventes et frais −87,55 ; après : 0,00 · +63,00 · 0,00. Prix de revient des USDT : 875,45 € → 963,00 €.
 - Valeur, résultat total, capital versé et fiscalité (annexe 2086, méthode du portefeuille global) : inchangés. Snapshot de référence identique (aucun dérivé dedans).
 - Futures importés (relevé Binance : comptes Futures / Options ; exports de résultats Bybit, Binance, OKX, Bitget…) : un résultat par jour et par monnaie de règlement, somme exacte du fichier ; jamais rapprochés d'un transfert ; total fiscal « en dollars » limité aux stablecoins (un contrat inverse réglé en BTC est montré à part).
+
+## V1.33.1 — Corrections après expertise indépendante (simulation inventée : tests/sim/scenario.test.ts)
+Scénario inventé 2025 : Binance (spot, Earn, futures, une vente de 0,01 BTC pour 600 €), Bybit (futures), Hyperliquid (synchro simulée), lease Nolus (4 SOL, apport 100 USDC + emprunt 400), relevé bancaire factice (5 000 € versés).
+- Case 212 (valeur globale avant la vente) : 5 155,84 € → **5 655,84 €** (le SOL du lease, en dépôt à ton nom, est un actif détenu ; la dette n'est pas déduite, art. 150 VH bis III). Plus-value : 78,98 € → **124,99 €**. Le lease est daté à son ouverture (avant : aujourd'hui), au cours de l'USDC de ce jour-là.
+- « Mes versements » : résultat +176,30 € → **+1 303,70 €** (1 127,40 € restés en euros sur Binance comptés, solde exact d'après le relevé) ; fin 2025 −171,96 € → **+627,44 €** (dette du lease déduite de la courbe, SOL au cours du jour).
+- Gain de futures importé (Bybit) : valorisé dès l'import ; décomposition du résultat 1 020,76 / 176,64 / 106,30 → **979,50 / 176,64 / 147,56** ; PRU de l'USDT 0,85 → **0,92**.
+- Frais prélevés sur le token acheté (0,1 ATOM sur 100) : inclus au prix de revient (PRU frais inclus) au lieu d'une charge — coût de l'ATOM 799,20 € → **800 €** ; total coût + frais inchangé (tests/binance.test.ts : 5 800 €).
+- Micro-BNC (rewards en mode « revenus ») : abattement de 34 % avec un minimum de 305 € — 10 € de rewards : base 6,60 € → **0 €**.
+- Résultat total, valeur et capital versé du Dashboard : inchangés (1 303,70 € dans le scénario). Snapshot de référence : identique.
