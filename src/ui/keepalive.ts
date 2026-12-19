@@ -51,7 +51,7 @@ export async function keepAwakeDuring<T>(title: string, text: string, task: () =
  * taille », ou l'échec et sa raison) ; le service s'arrête s'il n'est plus tenu par une autre tâche.
  */
 export async function finishTask(id: string, end: { title: string; text: string; ok: boolean }): Promise<void> {
-  if (!holders.delete(id)) return;
+  holders.delete(id); // même en pause (déjà retirée) : la fin est annoncée
   const next = [...holders.values()].pop();
   await svcInvoke("plugin:keepalive|finish", { ...end, keep: !!next }).catch(() => (next ? undefined : svc("stop")));
   if (next) await svc("start", next);
@@ -66,18 +66,45 @@ export function backgroundTask(title: string, now = () => Date.now()) {
   const id = `${title}:${Math.random().toString(36).slice(2)}`;
   let last = 0;
   let over = false;
-  const put = (text: string, done: number, total: number) => { if (!over) hold(id, { title, text, done, total }); };
+  let paused = false;
+  const put = (text: string, pct: number) => { if (!over) { paused = false; hold(id, { title, text, done: Math.max(0, Math.min(100, Math.round(pct))), total: 100 }); } };
   return {
-    step(text: string) { last = now(); put(text, 0, 0); },
-    progress(text: string, done: number, total: number) {
-      if (now() - last < 1000 && done < total) return; // une mise à jour par seconde suffit
+    /** étape, avec l'avancement global de la tâche en % (barre toujours chiffrée, jamais une barre animée sans fin) */
+    step(text: string, pct = 0) { last = now(); put(text, pct); },
+    /** avancement d'une partie de la tâche (done/total), placé entre `from` et `to` % de la barre */
+    progress(text: string, done: number, total: number, from = 0, to = 100) {
+      // une mise à jour par seconde suffit ; la première après une pause et la dernière passent toujours
+      if (!paused && now() - last < 1000 && done < total) return;
       last = now();
-      put(text, Math.min(100, Math.round((done / Math.max(1, total)) * 100)), 100);
+      put(text, from + ((to - from) * done) / Math.max(1, total));
     },
+    /**
+     * Pause (fenêtre du système ouverte : choix de l'emplacement) : le service est arrêté. Tenu pendant
+     * cette fenêtre, il relançait la page d'Orbit en dessous, et le choix ne revenait jamais à Orbit
+     * (notification bloquée sur « Choix de l'emplacement »). Reprise au prochain `progress` / `step`.
+     */
+    async pause() { if (over) return; paused = true; await release(id); },
     async done(endTitle: string, text: string) { over = true; await finishTask(id, { title: endTitle, text, ok: true }); },
-    async fail(endTitle: string, text: string) { over = true; await finishTask(id, { title: endTitle, text, ok: false }); },
+    async fail(endTitle: string, text: string) { over = true; if (paused) await svcInvoke("plugin:keepalive|finish", { title: endTitle, text, ok: false, keep: holders.size > 0 }).catch(() => undefined); else await finishTask(id, { title: endTitle, text, ok: false }); },
     async cancel() { over = true; await release(id); },
   };
+}
+
+/**
+ * Fenêtre du système (choix d'un emplacement, d'un fichier) : le service est mis en pause pendant
+ * qu'elle est ouverte, puis repris. Tenu, il relançait la page d'Orbit sous la fenêtre et le choix
+ * ne revenait pas (sauvegarde bloquée sur « Choix de l'emplacement »).
+ */
+export async function aroundSystemDialog<T>(f: () => Promise<T>): Promise<T> {
+  if (!holders.size) return f();
+  await svc("stop");
+  try { return await f(); }
+  finally { const last = [...holders.values()].pop(); if (last) await svc("start", last); }
+}
+
+/** Ouverture d'Orbit : une notification « Orbit sauvegarde / synchronise » restée d'une session précédente est effacée. */
+export function clearStaleService(): Promise<unknown> {
+  return holders.size ? Promise.resolve() : svc("stop");
 }
 
 /** Tests : service simulé. */

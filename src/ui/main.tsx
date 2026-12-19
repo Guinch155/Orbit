@@ -95,7 +95,7 @@ async function boot() {
   if ("__TAURI_INTERNALS__" in window && /Android/i.test(navigator.userAgent)) {
     document.documentElement.classList.add("app-android");
     // synchro qui continue quand tu passes sur une autre appli (service de premier plan)
-    if (!demo) void import("./keepalive").then((m) => m.watchSyncInBackground(app)).catch((e) => recordError("main.tsx : synchro en arrière-plan", e));
+    if (!demo) void import("./keepalive").then((m) => { void m.clearStaleService(); m.watchSyncInBackground(app); }).catch((e) => recordError("main.tsx : synchro en arrière-plan", e));
   }
   createRoot(document.getElementById("root")!).render(
     <AppProvider app={app} demo={demo}>{(toasts, closeToast) => <><App toasts={toasts} closeToast={closeToast} /><AppLock /></>}</AppProvider>,

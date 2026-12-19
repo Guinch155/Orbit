@@ -220,19 +220,19 @@ export async function phoneBackup(app: PortfolioApp): Promise<string | null> {
   const job = backgroundTask(tr("Orbit sauvegarde"));
   try {
     setBusy({ text: tr("Préparation des données…") });
-    job.step(tr("Préparation des données…"));
+    job.step(tr("Préparation des données…"), 2);
     const json = await exportBackup(repos, ORBIT_BUILD);
     const pw = ls.get(K.pw);
     const stamp = backupStamp();
-    if (pw) { setBusy({ text: tr("Chiffrement de la sauvegarde…") }); job.step(tr("Chiffrement de la sauvegarde…")); }
+    if (pw) { setBusy({ text: tr("Chiffrement de la sauvegarde…") }); job.step(tr("Chiffrement de la sauvegarde…"), 15); }
     const blob = pw ? new Blob([await encryptBackup(json, pw)], { type: "application/octet-stream" }) : new Blob([json], { type: "application/json" });
     const name = pw ? `Orbit-sauvegarde-${stamp}.orbit` : `Orbit-donnees-${stamp}.json`;
     const mo = (blob.size / 1048576).toFixed(1).replace(".", ",");
     setBusy(null); // le sélecteur du téléphone s'ouvre : choix de l'emplacement
-    job.step(tr("Choix de l'emplacement…"));
+    await job.pause(); // fenêtre du système : service en pause, repris dès le fichier choisi
     const ok = await saveFile(blob, name, (done, total) => {
       setBusy({ text: tr("Enregistrement de la sauvegarde…"), done, total });
-      job.progress(tr("Enregistrement : {0} % ({1} Mo)", Math.round((done / Math.max(1, total)) * 100), mo), done, total);
+      job.progress(tr("Enregistrement : {0} % ({1} Mo)", Math.round((done / Math.max(1, total)) * 100), mo), done, total, 20, 100);
     });
     if (!ok) { await job.cancel(); return null; } // annulé
     const at = new Date().toISOString();

@@ -17,7 +17,8 @@ export async function saveFile(blob: Blob, name: string, onProgress?: (done: num
     // Google Drive et la liste des emplacements.
     const MIME: Record<string, string> = { orbit: "application/octet-stream", json: "application/json", csv: "text/csv", pdf: "application/pdf", zip: "application/zip", html: "text/html", htm: "text/html", txt: "text/plain" };
     const filters = ext ? [{ name: ext.toUpperCase(), extensions: [IS_ANDROID ? MIME[ext.toLowerCase()] ?? "application/octet-stream" : ext] }] : IS_ANDROID ? [{ name: "Fichier", extensions: ["application/octet-stream"] }] : undefined;
-    const path = await save({ defaultPath: name, ...(filters ? { filters } : {}) });
+    const { aroundSystemDialog } = await import("./keepalive");
+    const path = await aroundSystemDialog(() => save({ defaultPath: name, ...(filters ? { filters } : {}) }));
     if (!path) return false;
     onProgress?.(0, blob.size);
     const bytes = new Uint8Array(await blob.arrayBuffer());

@@ -1,5 +1,10 @@
 # Changelog
 
+## V1.33.2 — Sauvegarde Android débloquée, barre de progression chiffrée (19/12/2026)
+- **Sauvegarde sur Android** : elle restait bloquée sur « Choix de l'emplacement » et ne se faisait pas. Pendant la fenêtre de choix du système, Orbit ne se garde plus éveillé en dessous (c'est ce qui empêchait le choix de revenir à Orbit) ; il reprend dès que l'emplacement est choisi.
+- **Barre de progression** de la notification : un vrai pourcentage du début à la fin (préparation, chiffrement, puis enregistrement), au lieu d'une barre animée qui n'indiquait rien.
+- Une notification « Orbit sauvegarde » restée affichée d'une session précédente est effacée à l'ouverture d'Orbit.
+
 ## V1.33.1 — Sauvegarde Android en arrière-plan, fiscalité vérifiée par un expert, futures au cours du jour (19/12/2026)
 - **Vérification complète** sur une simulation inventée (Binance spot et futures, Bybit, Hyperliquid, lease Nolus, relevé bancaire) refaite à la main par un expert indépendant ; ses corrections :
   - **Annexe 2086** : la valeur du portefeuille (case 212) compte le token d'un lease Nolus (il est à toi, en dépôt) pendant toute la durée du lease, qu'il soit encore ouvert ou fermé depuis, sans en déduire la dette — la plus-value n'est plus sous-estimée. Même chose pour la courbe et les soldes au 31/12 (fichier 08 et PDF : lease compris, dette et valeur nette données à part).
