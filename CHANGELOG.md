@@ -4,6 +4,7 @@
 - **Sauvegarde sur Android** : elle restait bloquée sur « Choix de l'emplacement » et ne se faisait pas. Pendant la fenêtre de choix du système, Orbit ne se garde plus éveillé en dessous (c'est ce qui empêchait le choix de revenir à Orbit) ; il reprend dès que l'emplacement est choisi.
 - **Barre de progression** de la notification : un vrai pourcentage du début à la fin (préparation, chiffrement, puis enregistrement), au lieu d'une barre animée qui n'indiquait rien.
 - Une notification « Orbit sauvegarde » restée affichée d'une session précédente est effacée à l'ouverture d'Orbit.
+- **Gagnés ce mois-ci** : la liste des rewards défile dès que le doigt bouge (avant, en haut de page, la page partait d'abord pour une synchro par glissement, et la liste ne suivait qu'après).
 
 ## V1.33.1 — Sauvegarde Android en arrière-plan, fiscalité vérifiée par un expert, futures au cours du jour (19/12/2026)
 - **Vérification complète** sur une simulation inventée (Binance spot et futures, Bybit, Hyperliquid, lease Nolus, relevé bancaire) refaite à la main par un expert indépendant ; ses corrections :

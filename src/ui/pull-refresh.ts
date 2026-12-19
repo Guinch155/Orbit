@@ -76,6 +76,11 @@ export function usePullToRefresh(onRefresh: () => void, busy: boolean) {
       if (scrollTop() > 2 || performance.now() - lastScroll < 250) return; // Android : parfois 0,4 px sous le haut
       if (document.querySelector(".backdrop, .drawer.on, .home-widget.dragging, .wall-editing")) return;
       if (e.target instanceof Element && e.target.closest(NOT_HERE)) return;
+      // doigt posé dans une liste qui défile seule (« Gagnés ce mois-ci »…) et pas tout en haut : c'est
+      // elle qui défile, jamais un tirage de la page (avant, la page partait d'abord, la liste ensuite)
+      for (let n = e.target instanceof Element ? e.target : null; n && n !== document.body; n = n.parentElement) {
+        if (n.scrollHeight > n.clientHeight + 1 && n.scrollTop > 0 && /(auto|scroll)/.test(getComputedStyle(n).overflowY)) return;
+      }
       const t = e.touches[0]!;
       g = { y0: t.clientY, x0: t.clientX, mode: "pending", d: 0, ready: false };
     };

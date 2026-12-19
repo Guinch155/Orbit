@@ -1242,7 +1242,9 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
 
 /* Dashboard · Rewards ce mois-ci : une ligne par token, toutes identiques ; défile dans la case si besoin */
 .stk-tile { display: flex; flex-direction: column; min-height: 0; }
-.stk-list { flex: 1 1 auto; min-height: 0; max-height: 132px; overflow-y: auto; scrollbar-width: thin; margin-top: 8px; padding-right: 4px; cursor: default; }
+.stk-list { flex: 1 1 auto; min-height: 0; max-height: 132px; overflow-y: auto; scrollbar-width: thin; margin-top: 8px; padding-right: 4px; cursor: default;
+  /* défilement immédiat au doigt : la liste défile seule (jamais la page en premier), sur sa propre couche */
+  overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; will-change: scroll-position; contain: content; }
 .stk-row { display: flex; justify-content: space-between; gap: 10px; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,.04); }
 .stk-row:last-child { border-bottom: 0; }
 .stk-sub { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 8px 0 2px; }
