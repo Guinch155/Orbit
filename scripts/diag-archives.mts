@@ -1,6 +1,7 @@
 // Recherche d'archives : pour chaque chaîne, tous les serveurs REST publics du chain-registry
 // (+ quelques candidats connus), testés : en service ? plus ancien bloc disponible (date) ?
 // recherche de transactions possible tout en bas ? Usage : tsx scripts/diag-archives.mts chaine1,chaine2
+import { ARCHIVE_REST } from "../src/blockchain/cosmos/chains.ts";
 const chains = (process.argv[2] ?? "").split(",").filter(Boolean);
 const T = (ms: number) => AbortSignal.timeout(ms);
 const getJson = async (u: string, ms = 12000) => { const r = await fetch(u, { signal: T(ms) }); const t = await r.text(); let j: unknown = null; try { j = JSON.parse(t); } catch { /* */ } return { ok: r.ok, status: r.status, j: j as any, t }; };
@@ -8,7 +9,7 @@ for (const chain of chains) {
   console.log(`\n######## ${chain}`);
   let reg: any = null;
   try { reg = (await getJson(`https://raw.githubusercontent.com/cosmos/chain-registry/master/${chain}/chain.json`)).j; } catch { /* */ }
-  const rest: string[] = [...new Set<string>([...(reg?.apis?.rest ?? []).map((x: any) => String(x.address).replace(/\/$/, "")), `https://rest.cosmos.directory/${chain}`])];
+  const rest: string[] = [...new Set<string>([...(reg?.apis?.rest ?? []).map((x: any) => String(x.address).replace(/\/$/, "")), `https://rest.cosmos.directory/${chain}`, ...(ARCHIVE_REST[chain === "cosmoshub" ? "cosmoshub" : chain] ?? [])])];
   console.log(`genèse/lancement (registry) : ${reg?.genesis?.genesis_url ?? "-"} ; ${rest.length} serveurs`);
   const rows: string[] = [];
   await Promise.all(rest.map(async (base) => {
