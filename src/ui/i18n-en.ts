@@ -60,7 +60,6 @@ export const EN: Record<string, string> = {
   ". Ce n'est pas un revenu imposable : aucun token n'est versé.": ". It's not taxable income: no token is paid out.",
   ". Est-ce bien le total des virements de ta banque vers tes plateformes ? Si c'est moins, un relevé manque (étape 2).": ". Is that the total of your bank transfers to your platforms? If it's less, a statement is missing (step 2).",
   ". Le prix total d'acquisition, ce sont tes euros versés, diminués de la part déjà « consommée » par tes cessions précédentes.": ". The total acquisition price is the euros you put in, minus the share already “used up” by your previous disposals.",
-  ". Le serveur d'archive répond lentement ; chaque synchro reprend là où la précédente s'est arrêtée.": ". The archive server is responding slowly; each sync picks up where the previous one stopped.",
   ". Les lignes « estimées » (sans date réelle) indiquent leur période : « du … → auj. ».": ". “Estimated” lines (without a real date) show their period: “from … → today”.",
   ". Les tokens sans prix (souvent du spam reçu sans le demander) sont masqués aussi.": ". Tokens without a price (often unsolicited spam) are hidden too.",
   ". Pour une activité de trading habituelle ou des montants importants, consulte un professionnel.": ". For regular trading activity or large amounts, consult a professional.",
@@ -2456,4 +2455,5 @@ export const EN: Record<string, string> = {
   "Cliquer pour copier l'adresse": "Click to copy the address",
   "Adresse de « {0} » copiée": "“{0}” address copied",
   "{0} wallet(s) ajouté(s) — lance « Synchroniser » (barre latérale) pour lire leur historique": "{0} wallet(s) added — run “Sync” (sidebar) to read their history",
+  ". Le serveur d'archive est lent ou momentanément hors service ; chaque synchro reprend là où la précédente s'est arrêtée.": ". The archive server is slow or temporarily down; each sync resumes where the previous one stopped.",
 };

@@ -536,9 +536,12 @@ export class CosmosConnector implements BlockchainConnector {
       try {
         // un serveur précédent qui a refusé ou échoué d'emblée (rien lu) ne compte pas : le suivant devient
         // le principal et lit tout l'historique (avant : il ne lisait que les blocs récents)
-        let stop = await this.readWindows(q, kind, floor, byHash, ctx, i, hi, k > useless);
-        // première lecture : l'archive a calé dans l'ancien historique → on insiste (4 essais, pauses de 15 s à 1 min)
-        for (let n = 1; stop !== null && this.patient && n <= 4 && !ctx?.signal?.aborted; n++) {
+        const recentOnly = k > useless;
+        let stop = await this.readWindows(q, kind, floor, byHash, ctx, i, hi, recentOnly);
+        // première lecture : l'archive a calé dans l'ancien historique → on insiste (4 essais, pauses de 15 s à 1 min).
+        // Jamais sur un serveur de secours (qui ne lit que les blocs récents) : relancé sur l'ancien historique,
+        // il répondait « rien » faute d'avoir ces blocs, et l'historique passait pour complet (archives en panne).
+        for (let n = 1; stop !== null && this.patient && !recentOnly && n <= 4 && !ctx?.signal?.aborted; n++) {
           ctx?.onProgress?.(`${this.chain.displayName} : le serveur d'archive peine vers le bloc ${stop.toLocaleString("fr-FR")}, nouvel essai dans ${Math.round(this.patienceMs * n / 1000)} s (${n}/4)…`);
           await sleep(this.patienceMs * n);
           try { stop = await this.readWindows(q, kind, floor, byHash, ctx, i, stop, false); } catch (e2) { if (ctx?.signal?.aborted) throw e2; if (!(e2 instanceof WindowError)) break; stop = e2.reached; }

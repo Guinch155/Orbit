@@ -1,5 +1,10 @@
 # Changelog
 
+## V1.34.2 — Historique ancien jamais cru complet quand l'archive est en panne (20/12/2026)
+- Cosmos (première lecture d'une adresse) : quand les serveurs d'archive ne répondaient pas, Orbit insistait ensuite sur un serveur ordinaire, qui ne garde que les derniers mois ; sa réponse « rien » faisait croire l'historique complet, sans reprise prévue. Désormais, l'historique ancien reste noté « à lire » et chaque synchro le reprend dès que l'archive répond.
+- Les adresses lues pour la première fois depuis fin novembre 2026 (panne de l'archive du Cosmos Hub) sont relues une fois en entier à la prochaine synchro.
+- Message plus juste sur la fiche du wallet : « serveur d'archive lent ou momentanément hors service ».
+
 ## V1.34.1 — Défilement et menu plus fluides sur téléphone (20/12/2026)
 - Défilement : sur téléphone, chaque nom, sous-titre et montant long des listes devenait une petite zone défilante à part, que la carte graphique devait gérer séparément (jusqu'à plus de 100 sur la page Transactions). Ils redeviennent du texte simple : 8 à 9 éléments à composer par page au lieu de 30 à 110, d'où un défilement sans saccade.
 - Menu ☰ : ses animations (lueur de la page ouverte, cœur) ne tournent plus quand il est fermé, et l'arrêt des animations de la page attend la fin du glissement au lieu de retarder sa première image.

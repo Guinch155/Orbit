@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { CosmosConnector } from "../src/blockchain/cosmos/connector";
 import { COSMOS_CHAINS } from "../src/blockchain/cosmos/chains";
 import { PortfolioApp } from "../src/services/app";
+import { bech32Encode } from "../src/blockchain/cosmos/bech32";
 import { memoryDb } from "./sqlite-driver";
 import { createRepositories } from "../src/database/repositories";
 import "./helpers";
@@ -81,5 +82,22 @@ describe("Première lecture d'un wallet : l'archive coûte que coûte", () => {
     const now = await read(true);
     assert.equal(now.n, 1500, `en insistant : tout l'historique dès la première synchro (${now.n})`);
     assert.equal(now.stop, null);
+  });
+});
+
+describe("Panne des archives (fin novembre 2026) : adresses lues pour la première fois pendant la panne", () => {
+  test("relues une fois en entier ; pas celles dont l'ancien historique est déjà noté « à lire », ni les autres réseaux", async () => {
+    const app = new PortfolioApp({ repos: createRepositories(memoryDb()), fetchFn: (async () => new Response("", { status: 503 })) as never, priceProviders: () => [] });
+    const a = await app.addWallet({ name: "Nouveau Hub", network: "cosmoshub", address: ADDR });
+    const b = await app.addWallet({ name: "Hub déjà en reprise", network: "cosmoshub", address: bech32Encode("cosmos", new Uint8Array(20).fill(7)) });
+    const c = await app.addWallet({ name: "Jamais synchronisé", network: "cosmoshub", address: bech32Encode("cosmos", new Uint8Array(20).fill(9)) });
+    for (const w of [a, b]) await app.repos.wallets.markSynced(w.id, "34400000");
+    await app.repos.settings.set(`deep_from:${b.id}`, "33000000|2026-09-01");
+    assert.equal(await app.archiveOutageRecheckOnce(), 1);
+    const s = await app.settings();
+    assert.equal(s[`resync_needed:${a.id}`], "1");
+    assert.notEqual(s[`resync_needed:${b.id}`], "1");
+    assert.notEqual(s[`resync_needed:${c.id}`], "1");
+    assert.equal(await app.archiveOutageRecheckOnce(), 0, "une seule fois");
   });
 });

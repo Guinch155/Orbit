@@ -5810,6 +5810,25 @@ export class PortfolioApp {
   }
 
   /**
+   * Une fois : adresses Cosmos lues pour la première fois depuis la panne des archives (fin novembre 2026).
+   * Archives hors d'usage, la première lecture insistait sur un serveur ordinaire, qui répondait « rien » sur
+   * l'ancien historique : il passait pour complet, sans reprise prévue. Ces adresses sont relues en entier à la
+   * prochaine synchro (historique ancien noté « à lire » tant que l'archive ne répond pas).
+   */
+  async archiveOutageRecheckOnce(): Promise<number> {
+    const s = await this.settings();
+    if (s.archive_outage_v1 === "1") return 0;
+    let n = 0;
+    for (const w of await this.repos.wallets.all()) {
+      if (!w.address || !w.syncCursor || !COSMOS_CHAINS[w.network] || !ARCHIVE_REST[w.network]?.length) continue;
+      if (w.createdAt < "2026-11-20" || s[`deep_from:${w.id}`]) continue;
+      await this.repos.settings.set(`resync_needed:${w.id}`, "1"); n++;
+    }
+    await this.repos.settings.set("archive_outage_v1", "1");
+    return n;
+  }
+
+  /**
    * Une fois : les exports Ledger Live déjà importés sont relus depuis leur fichier
    * d'origine conservé — les comptes suivis sur la blockchain (Cosmos…) étaient ignorés
    * avant, alors que leur historique ancien n'est plus disponible sur les serveurs.

@@ -146,7 +146,7 @@ export function Wallets({ diagnostic }: { diagnostic?: boolean }) {
                   if (!deep[0]) return null;
                   return (
                     <div className="notice info" style={{ margin: "0 0 12px", fontSize: 13 }}>
-                      <span>{tr("Historique ancien en cours de récupération")}{deep[1] ? tr(" : remonte pour l'instant au {0}", new Date(deep[1]).toLocaleDateString(locale())) : ""}{tr(". Le serveur d'archive répond lentement ; chaque synchro reprend là où la précédente s'est arrêtée.")}</span>
+                      <span>{tr("Historique ancien en cours de récupération")}{deep[1] ? tr(" : remonte pour l'instant au {0}", new Date(deep[1]).toLocaleDateString(locale())) : ""}{tr(". Le serveur d'archive est lent ou momentanément hors service ; chaque synchro reprend là où la précédente s'est arrêtée.")}</span>
                     </div>
                   );
                 })()}

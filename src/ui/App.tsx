@@ -139,6 +139,7 @@ export function App({ toasts, closeToast }: { toasts: Toast[]; closeToast?: (id:
         () => app.applyManualSyncDefault(),
         () => app.refreshNodeRankingsOnce(),
         () => app.deepHistoryOnce(),
+        () => app.archiveOutageRecheckOnce(),
         () => app.reimportLedgerOnce(),
         () => app.mergeLedgerDuplicates(),
         () => app.recordSnapshot(),

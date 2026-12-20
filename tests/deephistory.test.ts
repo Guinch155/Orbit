@@ -192,6 +192,30 @@ describe("Archive qui cesse de répondre dans l'historique ancien (cas réel, no
   });
 });
 
+describe("Deux archives hors d'usage (l'une en panne 502, l'autre qui refuse la recherche 403), puis des serveurs élagués", () => {
+  test("première lecture : l'historique ancien reste « à lire » — jamais cru complet d'après un serveur élagué", async () => {
+    const spread = all.map((t, i) => ({ ...t, height: String(1000 + i * 470) }));
+    const fetchFn = async (url: string) => {
+      const u = new URL(url);
+      if (u.origin === "https://down.example") return new Response("bad gateway", { status: 502 });
+      if (u.pathname.endsWith("/blocks/latest")) return new Response(JSON.stringify(LATEST));
+      if (u.origin === "https://nosearch.example") return new Response("forbidden", { status: 403 });
+      const q = u.searchParams.get("query") ?? "";
+      if (!q.includes("transfer.recipient")) return new Response(JSON.stringify({ tx_responses: [] }));
+      // serveurs ordinaires : rien avant le bloc 1 000 000 (réponse vide, pas d'erreur)
+      const pool = spread.filter((t) => inRange(q, Number(t.height)) && Number(t.height) >= 1000000).sort((a, b) => Number(b.height) - Number(a.height));
+      return new Response(JSON.stringify({ tx_responses: pool.slice(0, 100) }));
+    };
+    const c = new CosmosConnector(COSMOS_CHAINS.cosmoshub!, fetchFn as never, undefined, ["https://down.example", "https://nosearch.example", "https://pruned1.example", "https://pruned2.example"]);
+    c.patienceMs = 1;
+    c.patient = true; // première lecture : on insiste sur l'archive
+    const txs = await c.fetchTxs(ADDR, 0);
+    const recent = spread.filter((t) => Number(t.height) >= 1000000).length;
+    assert.equal(txs.length, recent, `les transactions récentes sont toutes là (${txs.length}/${recent})`);
+    assert.ok(c.deepStop && c.deepStop < 1000000, `l'historique ancien reste à lire (arrêt ${c.deepStop})`);
+  });
+});
+
 describe("Archive qui bute toujours sur la même tranche de blocs", () => {
   test("la tranche est sautée et retenue ; tout le reste de l'historique est lu", async () => {
     const spread = all.map((t, i) => ({ ...t, height: String(1000 + i * 470) }));
