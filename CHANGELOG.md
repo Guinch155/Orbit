@@ -1,5 +1,10 @@
 # Changelog
 
+## V1.34.1 — Défilement et menu plus fluides sur téléphone (20/12/2026)
+- Défilement : sur téléphone, chaque nom, sous-titre et montant long des listes devenait une petite zone défilante à part, que la carte graphique devait gérer séparément (jusqu'à plus de 100 sur la page Transactions). Ils redeviennent du texte simple : 8 à 9 éléments à composer par page au lieu de 30 à 110, d'où un défilement sans saccade.
+- Menu ☰ : ses animations (lueur de la page ouverte, cœur) ne tournent plus quand il est fermé, et l'arrêt des animations de la page attend la fin du glissement au lieu de retarder sa première image.
+- Aucun changement d'affichage ni de calcul.
+
 ## V1.34.0 — Récapitulatif fiscal en PDF, page Wallets allégée (19/12/2026)
 - **Imprimer le récapitulatif** (Fiscalité) : ce n'est plus une impression de l'écran, mais le rapport fiscal de l'année en PDF, organisé en sections — ce qu'il faut reporter sur la déclaration, ventes imposables, annexe 2086 case par case, échanges entre cryptos, rewards, euros versés, wallets et comptes (3916-bis), futures et perpétuels, soldes au 31/12, méthode de calcul et lexique. Navigateur : il s'ouvre dans un onglet, prêt à imprimer ; application : enregistré puis ouvert dans le lecteur PDF.
 - Le rapport ne coupe plus un titre de section en bas de page.

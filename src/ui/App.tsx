@@ -365,8 +365,10 @@ function DrawerHost(props: Omit<Parameters<typeof MobileDrawer>[0], "open" | "on
   const close = () => { if (Date.now() - openedAt.current > 450) setOpen(false); }; // appui sur le voile
   useEffect(() => {
     window.dispatchEvent(new CustomEvent(DRAWER_STATE, { detail: open }));
-    // menu ouvert : les animations de la page derrière s'arrêtent (le téléphone n'a plus qu'à faire glisser le menu)
-    document.body.classList.toggle("drawer-open", open);
+    // menu ouvert : les animations de la page derrière s'arrêtent — APRÈS le glissement : changer la
+    // classe du corps recalcule toute la page, ce qui retardait la première image du menu
+    const t = setTimeout(() => document.body.classList.toggle("drawer-open", open), 280);
+    return () => clearTimeout(t);
   }, [open]);
   return <MobileDrawer {...props} open={open} onClose={() => setOpen(false)} onVeil={close} />;
 }

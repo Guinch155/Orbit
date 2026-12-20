@@ -1349,7 +1349,9 @@ html.app-android { --sat: max(env(safe-area-inset-top, 0px), 38px); --sab: max(e
   .main .portfolio-table.selecting tbody > tr { padding-right: 40px; }
   .kv dd { white-space: normal; overflow-wrap: anywhere; }
   /* textes longs : ils passent à la ligne au lieu du mini-défilement horizontal */
-  .scroll-x, .asset-name, .asset-sub, .asset-sub.clip, .row .grow, .timeline-day, .kv dd, .address-text, td .scroll-x { overflow-x: visible; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
+  .scroll-x, .asset-name, .asset-sub, .asset-sub.clip, .row .grow, .timeline-day, .kv dd, .address-text, td .scroll-x { overflow: visible; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
+  /* « overflow: visible » des deux côtés : avec « overflow-y: hidden » restant, chaque texte devenait une
+     petite zone défilante — un calque de plus par ligne pour la carte graphique (défilement saccadé) */
 }
 @media (max-width: 760px) { .vsbase-stats { grid-template-columns: 1fr 1fr !important; gap: 10px 14px !important; } .vsbase-stats .v { font-size: 17px; } }
 @media (max-width: 760px) { .guide-footer { left: 12px; right: 12px; bottom: calc(10px + var(--sab, 0px)); flex-wrap: wrap; } }
@@ -2008,3 +2010,7 @@ body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #ma
 .wl-group-head { flex-wrap: wrap; row-gap: 6px; }
 .wl-group-head strong { white-space: nowrap; }
 .wl-count, .wl-total { white-space: nowrap; }
+
+/* menu du téléphone fermé : ses animations sans fin (lueur de l'onglet ouvert, cœur) s'arrêtent —
+   sinon le téléphone recompose tout l'écran à chaque image, même quand rien ne bouge */
+.drawer:not(.on) .nav-item[aria-current="page"]::before, .drawer:not(.on) .tip-link { animation: none; will-change: auto; }
