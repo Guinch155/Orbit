@@ -171,7 +171,8 @@ export function Settings() {
                 if (!confirm(tr("Remettre Orbit à zéro ?\n\nToutes les données d'Orbit sur cet appareil seront effacées : wallets, transactions, imports, réglages, notes.\n\nConseil : fais d'abord une sauvegarde (bouton « Sauvegarder »). Une sauvegarde garde aussi l'historique ancien, que les serveurs publics n'ont peut-être plus."))) return;
                 if (!confirm(tr("Dernière confirmation : tout effacer maintenant ?"))) return;
                 const { resetBrowserData } = await import("../../database/browser-store");
-                await resetBrowserData();
+                try { await resetBrowserData(browserRepos()!); }
+                catch { toast(tr("La remise à zéro a échoué. Vérifie le stockage de cet appareil."), true); return; }
                 location.hash = "#/guide";
                 location.reload();
               }}>{tr("Remettre Orbit à zéro")}</button>

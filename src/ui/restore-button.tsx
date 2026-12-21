@@ -112,8 +112,7 @@ export function RestoreButton({ label = "Restaurer", className = "btn", confirmF
     try { saved = localStorage.getItem("orbit_ab_pw"); } catch { saved = null; }
     try {
       const r = await decryptBackupWith(enc.text, pw, saved);
-      // ce mot de passe devient celui des sauvegardes de cet appareil (modifiable ensuite dans Réglages)
-      try { localStorage.setItem("orbit_ab_pw", r.password); } catch { /* sans importance */ }
+      // Déchiffrer un fichier ne change jamais le mot de passe des prochaines sauvegardes.
       setBusy(tr("Restauration en cours…"));
       await restoreFromText(r.json, enc.name);
     } catch (err) {

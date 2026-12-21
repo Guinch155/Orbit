@@ -1,5 +1,6 @@
 /** Traductions anglaises (US) : texte français exact (clé) → anglais. Clé absente : le français s'affiche. */
 export const EN: Record<string, string> = {
+  "La remise à zéro a échoué. Vérifie le stockage de cet appareil.": "Reset failed. Check this device’s storage.",
   "Calcul fiscal incomplet": "Incomplete tax calculation",
   "Corriger l’année {0}": "Review {0}",
   "Renseigne la valeur du portefeuille à la date de la vente en {0}. Les calculs suivants et les exports fiscaux restent en attente.": "Enter the portfolio value at the time of the sale in {0}. Later calculations and tax exports are on hold.",

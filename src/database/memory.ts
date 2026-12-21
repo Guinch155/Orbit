@@ -37,7 +37,7 @@ export function createMemoryRepositories(seed: { assets?: Asset[]; settings?: Pa
   let settingsCopy: Readonly<Record<string, string>> | null = null;
   const denoms = new Map<string, { assetId: string; exponent: number }>();
   const snapshots: PortfolioSnapshotRow[] = [];
-  const settings: Record<string, string> = {
+  const defaults: Record<string, string> = {
     currency: "EUR",
     theme: "dark",
     price_provider: "coingecko",
@@ -45,6 +45,7 @@ export function createMemoryRepositories(seed: { assets?: Asset[]; settings?: Pa
     cost_basis_method: "AVERAGE_COST",
     ...(seed.settings as Record<string, string>),
   };
+  const settings = { ...defaults };
   const batches: { id: string; file_name: string; imported_at: string; row_count: number; undone_at?: string | null }[] = [];
   let balances: BalanceRow[] = [];
   const live = () => txs.filter((t) => !t.deleted);
@@ -88,7 +89,9 @@ export function createMemoryRepositories(seed: { assets?: Asset[]; settings?: Pa
         (priceIdx.get(k) ?? priceIdx.set(k, new Map()).get(k)!).set(`${r.timestamp}|${r.source}`, r);
       }
       snapshots.splice(0, snapshots.length, ...(st.snapshots as PortfolioSnapshotRow[]));
-      Object.assign(settings, st.settings); settingsCopy = null;
+      const restored = { ...defaults, ...st.settings };
+      for (const key of Object.keys(settings)) delete settings[key];
+      Object.assign(settings, restored); settingsCopy = null;
       batches.splice(0, batches.length, ...(st.batches as typeof batches));
       balances = st.balances as BalanceRow[];
     },

@@ -33,39 +33,69 @@ const REPO_PARTS: Record<string, Part[]> = {
   snapshots: ["snapshots"], settings: ["settings"], imports: ["batches"], balances: ["balances"],
 };
 
-async function readState(): Promise<{ state: MemoryState; v2: boolean } | null> {
-  try {
-    const db = await idb();
-    return await new Promise((res, rej) => {
-      const t = db.transaction("kv");
-      const st = t.objectStore("kv");
-      const mark = st.get(V2_MARK);
-      const parts = PARTS.map((p) => st.get(partKey(p)));
-      const old = st.get(KEY);
-      t.oncomplete = () => {
-        if (mark.result) {
-          const o: Record<string, unknown> = { version: 1 };
-          PARTS.forEach((p, i) => { o[p] = parts[i]!.result ?? (p === "settings" ? {} : []); });
-          res({ state: o as unknown as MemoryState, v2: true });
-        } else res(old.result ? { state: old.result as MemoryState, v2: false } : null);
-      };
-      t.onerror = () => rej(t.error);
-    });
-  } catch {
-    const s = localStorage.getItem(DB + ":" + KEY);
-    return s ? { state: JSON.parse(s) as MemoryState, v2: false } : null;
+const fallbackKey = DB + ":" + KEY;
+type Saved = { state: MemoryState; v2: boolean; revision: number };
+let revision = 1;
+let promoteFallback = false;
+
+async function readIndexed(): Promise<Saved | null> {
+  const db = await idb();
+  return await new Promise((res, rej) => {
+    const t = db.transaction("kv");
+    const st = t.objectStore("kv");
+    const mark = st.get(V2_MARK);
+    const parts = PARTS.map((p) => st.get(partKey(p)));
+    const old = st.get(KEY);
+    t.oncomplete = () => {
+      if (mark.result) {
+        const o: Record<string, unknown> = { version: 1 };
+        PARTS.forEach((p, i) => { o[p] = parts[i]!.result ?? (p === "settings" ? {} : []); });
+        res({ state: o as unknown as MemoryState, v2: true, revision: Number(mark.result) });
+      } else res(old.result ? { state: old.result as MemoryState, v2: false, revision: 0 } : null);
+    };
+    t.onerror = t.onabort = () => rej(t.error);
+  });
+}
+
+// Une écriture de secours doit rester prioritaire tant que le stockage principal
+// n'a pas repris la totalité de ses tables. Les copies historiques sans révision
+// restent lisibles si la base principale est absente.
+async function readState(): Promise<Saved | null> {
+  let raw: string | null = null;
+  try { raw = localStorage.getItem(fallbackKey); } catch { /* IndexedDB seul */ }
+  let primary: Saved | null;
+  try { primary = await readIndexed(); }
+  catch (error) {
+    if (!raw) throw error; // ne jamais traiter une panne de lecture comme un portefeuille vide
+    primary = null;
   }
+  const fallback = raw ? JSON.parse(raw) as MemoryState & { fallbackRevision?: number } : null;
+  const rev = fallback?.fallbackRevision ?? 0;
+  revision = Math.max(revision, primary?.revision ?? 0, rev);
+  promoteFallback = !!fallback && (!primary || rev > primary.revision);
+  return fallback && promoteFallback ? { state: fallback, v2: false, revision: rev } : primary;
 }
 /** Enregistre les parties données (toutes par défaut) en une seule transaction (tout ou rien). */
 async function writeParts(s: MemoryState, parts: readonly Part[] = PARTS): Promise<void> {
+  if (promoteFallback) parts = PARTS;
+  const next = revision = Math.max(Date.now(), revision + 1);
   const put = async (clone: boolean) => {
     const db = await idb();
     await new Promise<void>((res, rej) => {
       const t = db.transaction("kv", "readwrite");
       const st = t.objectStore("kv");
-      for (const p of parts) { const v = (s as unknown as Record<string, unknown>)[p]; st.put(clone ? JSON.parse(JSON.stringify(v)) : v, partKey(p)); }
-      st.put(1, V2_MARK);
-      if (parts.length === PARTS.length) st.delete(KEY); // l'ancien bloc unique n'est plus la référence
+      try {
+        for (const p of parts) {
+          const value = s[p];
+          st.put(clone ? JSON.parse(JSON.stringify(value)) : value, partKey(p));
+        }
+        st.put(next, V2_MARK);
+        if (parts.length === PARTS.length) st.delete(KEY);
+      } catch (error) {
+        t.abort();
+        rej(error);
+        return;
+      }
       t.oncomplete = () => res();
       t.onerror = () => rej(t.error);
       t.onabort = () => rej(t.error);
@@ -76,7 +106,11 @@ async function writeParts(s: MemoryState, parts: readonly Part[] = PARTS): Promi
     try { await put(false); }
     catch (e) { if ((e as Error)?.name === "DataCloneError") await put(true); else throw e; }
   } catch (e) {
-    try { localStorage.setItem(DB + ":" + KEY, JSON.stringify(s)); }
+    try {
+      localStorage.setItem(fallbackKey, JSON.stringify({ ...s, fallbackRevision: next }));
+      promoteFallback = true;
+      return;
+    }
     catch {
       // ni IndexedDB ni le repli n'ont pu écrire : presque toujours un disque plein
       const why = String((e as Error)?.name ?? "") + " " + String((e as Error)?.message ?? e);
@@ -85,8 +119,13 @@ async function writeParts(s: MemoryState, parts: readonly Part[] = PARTS): Promi
         : `Enregistrement des données impossible : ${why.trim()}`);
     }
   }
+  promoteFallback = false;
+  try { localStorage.removeItem(fallbackKey); } catch { /* la révision départage les copies */ }
 }
-const writeState = (s: MemoryState) => writeParts(s);
+
+// Une opération de remplacement attend les écritures antérieures et ne doit
+// jamais être suivie d'un ancien flush lors de pagehide.
+const exclusive = new WeakMap<PersistableRepos, (fn: () => Promise<void>, reset?: boolean) => Promise<void>>();
 
 /**
  * Lectures pures : tout le reste est considéré comme une écriture et déclenche
@@ -106,7 +145,9 @@ export async function openBrowserRepositories(seed: Asset[]): Promise<{ repos: P
   // les enregistrements s'enchaînent dans l'ordre : un ancien état, plus long à écrire,
   // ne peut pas recouvrir un plus récent ; flush() attend aussi celui déjà en cours
   let writing: Promise<void> = Promise.resolve();
+  let replacing = false;
   const flush = async () => {
+    if (replacing) return;
     if (dirty) {
       dirty = false;
       const parts = PARTS.filter((p) => dirtyParts.has(p));
@@ -171,6 +212,22 @@ export async function openBrowserRepositories(seed: Asset[]): Promise<{ repos: P
       };
     }
   }
+  exclusive.set(repos, async (fn, reset = false) => {
+    if (replacing) throw new Error("Une restauration est déjà en cours.");
+    replacing = true;
+    if (timer) clearTimeout(timer);
+    try {
+      await writing.catch(() => undefined);
+      await fn();
+      dirty = false;
+      dirtyParts.clear();
+      replacing = reset; // après remise à zéro, attendre le rechargement sans écrire
+    } catch (error) {
+      replacing = false;
+      if (dirty) timer = setTimeout(later, 150);
+      throw error;
+    }
+  });
   window.addEventListener("pagehide", () => void flush());
   document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && void flush());
   return { repos, flush };
@@ -246,8 +303,21 @@ export async function importBackup(repos: PersistableRepos, text: string, extraS
   // une sauvegarde EST une sauvegarde : sa date compte comme « dernière sauvegarde »
   const savedAt = (s as { savedAt?: string }).savedAt;
   if (savedAt && !(s.settings.last_backup_at && s.settings.last_backup_at >= savedAt)) s.settings.last_backup_at = savedAt;
-  repos.load(s);
-  await writeState(repos.dump());
+  const restore = async () => {
+    for (const part of PARTS) {
+      if (part !== "settings" && (!Array.isArray(s[part]) || s[part].some(v => !v || typeof v !== "object"))) {
+        throw new Error("Sauvegarde incomplète ou illisible.");
+      }
+    }
+    const staged = createMemoryRepositories();
+    staged.load(s);
+    const state = staged.dump();
+    await writeParts(state);
+    repos.load(state);
+  };
+  const run = exclusive.get(repos);
+  if (run) await run(restore);
+  else await restore();
   return {
     savedAt: (s as { savedAt?: string }).savedAt,
     orbitVersion: (s as { orbitVersion?: string }).orbitVersion,
@@ -262,17 +332,25 @@ export async function importBackup(repos: PersistableRepos, text: string, extraS
  * ce navigateur. Le rechargement suivant ne recharge pas non plus les données
  * embarquées d'un fichier « Orbit avec mes données ».
  */
-export async function resetBrowserData(): Promise<void> {
-  try {
+export async function resetBrowserData(repos?: PersistableRepos): Promise<void> {
+  const reset = async () => {
     const db = await idb();
     await new Promise<void>((res, rej) => {
       const t = db.transaction("kv", "readwrite");
-      const st = t.objectStore("kv");
-      st.delete(KEY); st.delete(V2_MARK); for (const p of PARTS) st.delete(partKey(p));
+      t.objectStore("kv").clear();
       t.oncomplete = () => res();
-      t.onerror = () => rej(t.error);
+      t.onerror = t.onabort = () => rej(t.error);
     });
-  } catch { /* repli localStorage ci-dessous */ }
-  try { localStorage.removeItem(DB + ":" + KEY); } catch { /* indisponible */ }
-  try { sessionStorage.setItem("orbit-skip-embedded", "1"); } catch { /* indisponible */ }
+    for (const key of Object.keys(localStorage)) {
+      if (key === fallbackKey || key.startsWith("orbit_ab_") ||
+          ["orbit-theme", "orbit_backup_done", "orbit_update", "orbit_lang", "orbit_private"].includes(key)) {
+        localStorage.removeItem(key);
+      }
+    }
+    promoteFallback = false;
+    sessionStorage.setItem("orbit-skip-embedded", "1");
+  };
+  const run = repos && exclusive.get(repos);
+  if (run) await run(reset, true);
+  else await reset();
 }
