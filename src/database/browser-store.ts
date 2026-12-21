@@ -69,7 +69,9 @@ async function readState(): Promise<Saved | null> {
     if (!raw) throw error; // ne jamais traiter une panne de lecture comme un portefeuille vide
     primary = null;
   }
-  const fallback = raw ? JSON.parse(raw) as MemoryState & { fallbackRevision?: number } : null;
+  let fallback: (MemoryState & { fallbackRevision?: number }) | null = null;
+  try { if (raw) fallback = JSON.parse(raw); }
+  catch (error) { if (!primary) throw error; }
   const rev = fallback?.fallbackRevision ?? 0;
   revision = Math.max(revision, primary?.revision ?? 0, rev);
   promoteFallback = !!fallback && (!primary || rev > primary.revision);
@@ -299,6 +301,10 @@ export async function importBackup(repos: PersistableRepos, text: string, extraS
   const s = parseBackupJson(json) as MemoryState & { format?: string };
   // anciennes sauvegardes (format « portfoliox ») acceptées
   if ((s.format !== "orbit-backup" && s.format !== "portfoliox-backup") || s.version !== 1) throw new Error("Ce fichier n'est pas une sauvegarde Orbit.");
+  if (!s.settings || typeof s.settings !== "object" || Array.isArray(s.settings)
+      || Object.values(s.settings).some(v => typeof v !== "string")) {
+    throw new Error("Réglages de sauvegarde illisibles.");
+  }
   // réglages imposés par la restauration (guide terminé, date de restauration…) : écrits
   // AVEC les données, avant le rechargement de la page
   s.settings = { ...(s.settings ?? {}), ...extraSettings };
@@ -311,11 +317,22 @@ export async function importBackup(repos: PersistableRepos, text: string, extraS
         throw new Error("Sauvegarde incomplète ou illisible.");
       }
     }
+    const keys = (rows: unknown[], ...fields: string[]) => rows.every(row =>
+      fields.every(field => typeof (row as Record<string, unknown>)[field] === "string" && (row as Record<string, unknown>)[field] !== ""));
+    if (!keys(s.wallets, "id", "network") || !keys(s.txs, "id", "type", "timestamp", "asset", "quantity") ||
+        !keys(s.assets, "id") || !keys(s.prices, "asset_id", "currency", "timestamp", "price") ||
+        !keys(s.batches, "id") || !keys(s.snapshots, "timestamp") || !keys(s.balances, "wallet_id", "asset_id") ||
+        !s.denoms.every(d => Array.isArray(d) && typeof d[0] === "string" && d[1] && typeof d[1] === "object")) {
+      throw new Error("Enregistrement incomplet dans la sauvegarde.");
+    }
     const staged = createMemoryRepositories();
     staged.load(s);
     const state = staged.dump();
     await writeParts(state);
-    repos.load(state);
+    const expected = revision;
+    const verified = await readState();
+    if (!verified || verified.revision !== expected) throw new Error("Impossible de confirmer la restauration.");
+    repos.load(verified.state);
   };
   const run = exclusive.get(repos);
   if (run) await run(restore);
