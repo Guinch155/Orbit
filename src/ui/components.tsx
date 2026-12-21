@@ -273,6 +273,7 @@ export interface Series {
   color: string;
   values: (number | null)[];
   dashed?: boolean;
+  step?: boolean;
   area?: boolean;
 }
 
@@ -308,11 +309,12 @@ export function LineChart({ labels, series, height = 240, format, loading, onSel
   const n = labels.length;
   const x = (i: number) => (n <= 1 ? W / 2 : pad.l + (i / (n - 1)) * (W - pad.l - pad.r));
   const y = (v: number) => pad.t + (1 - (v - min) / (max - min)) * (H - pad.t - pad.b);
-  const path = (vals: (number | null)[]) => {
+  const path = (vals: (number | null)[], step = false) => {
     let d = "", pen = false;
     vals.forEach((v, i) => {
       if (v === null) return void (pen = false);
-      d += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+      if (step && pen) d += `H${x(i).toFixed(1)}V${y(v).toFixed(1)}`;
+      else d += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
       pen = true;
     });
     return d;
@@ -383,11 +385,12 @@ export function LineChart({ labels, series, height = 240, format, loading, onSel
           <line key={v} x1={0} x2={W} y1={y(v)} y2={y(v)} stroke="var(--line)" strokeDasharray={v === 0 ? undefined : "2 6"} vectorEffect="non-scaling-stroke" />
         ))}
         {series.map((s) => {
-          const d = path(s.values);
+          const d = path(s.values, s.step);
           const first = s.values.findIndex((v) => v !== null);
           const last = s.values.length - 1 - [...s.values].reverse().findIndex((v) => v !== null);
           return (
             <g key={s.name}>
+              {first >= 0 && first === last && <circle cx={x(first)} cy={y(s.values[first]!)} r={4} fill={s.color} />}
               {s.area && first >= 0 && <path d={`${d}L${x(last)},${H - pad.b}L${x(first)},${H - pad.b}Z`} fill={`url(#g-${s.name.replace(/\W/g, "")})`} />}
               <path d={d} fill="none" stroke={s.color} strokeWidth={s.dashed ? 1.4 : 2} strokeDasharray={s.dashed ? "5 5" : undefined} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
             </g>

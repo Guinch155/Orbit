@@ -54,3 +54,12 @@ test("Tableau de bord : une série de versements remplace la référence, reste 
   assert.equal(await app.dashboardContributions(), null);
   assert.equal((await app.transactions()).length, 0);
 });
+
+test("Versement au début du jour à Paris · la dernière marche est bien celle du jour", async () => {
+  const app = new PortfolioApp({ repos: createRepositories(memoryDb()), fetchFn: async () => new Response("", { status: 503 }), priceProviders: () => [], now: () => Date.parse("2026-03-04T23:15:00Z") });
+  await app.setContributions([{ date: "2026-03-05", amount: "12" }]);
+  const h = await app.dashboardHistory();
+  assert.equal(h.points.length, 1);
+  assert.equal(h.points[0]?.netInvested.toString(), "12");
+  assert.equal(h.points[0]?.value?.toString(), "0");
+});

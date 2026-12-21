@@ -2653,18 +2653,20 @@ export class PortfolioApp {
   async dashboardHistory() {
     const [h, basis] = await Promise.all([this.history("ALL"), this.dashboardContributions()]);
     if (!basis) return { points: h.points, manual: false };
-    const byDay = new Map(h.points.map(p => [p.timestamp.slice(0, 10), p]));
-    const dates = new Set([...byDay.keys(), ...basis.rows.map(c => c.date)]);
+    const calendar = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" });
+    const byDay = new Map(h.points.map(p => [calendar.format(new Date(p.timestamp)), p]));
     const today = new Date(this.now()).toISOString();
-    dates.add(today.slice(0, 10));
+    const dayNow = calendar.format(new Date(today));
+    const dates = new Set([...byDay.keys(), ...basis.rows.map(c => c.date), dayNow]);
+    const currentValue = (await this.dashboard()).global.value.add(basis.cash);
     let index = 0, total = Dec.ZERO;
     const points = [...dates].sort().map(day => {
       while (index < basis.rows.length && basis.rows[index]!.date <= day) total = total.add(basis.rows[index++]!.amount);
       const point = byDay.get(day);
-      const current = day === today.slice(0, 10);
+      const current = day === dayNow;
       return {
         timestamp: point?.timestamp ?? (current ? today : day + "T12:00:00.000Z"),
-        value: current ? (point?.value ?? Dec.ZERO).add(basis.cash) : point?.value ?? null,
+        value: current ? currentValue : point?.value ?? null,
         netInvested: total,
       };
     });

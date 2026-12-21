@@ -122,7 +122,7 @@ export function DashEvolution() {
         series={[
           // chaque point converti au cours de sa propre date (€ → $ / ₿)
           { name: tr("Valeur"), color: "var(--accent)", area: true, values: pts.map((p, i) => p.value === null ? null : p.value.toNumber() * rateAt(i)) },
-          { name: investedLabel, color: "var(--faint)", dashed: true, values: cumulativeInUnit(pts.map((p) => p.netInvested.toNumber()), rateAt) },
+          { name: investedLabel, step: hist.data?.manual, color: "var(--faint)", dashed: true, values: cumulativeInUnit(pts.map((p) => p.netInvested.toNumber()), rateAt) },
         ]}
       />
       <div className="legend" style={{ marginTop: 8 }}>

@@ -1,5 +1,8 @@
 /** Traductions anglaises (US) : texte français exact (clé) → anglais. Clé absente : le français s'affiche. */
 export const EN: Record<string, string> = {
+  "Vérifie que la source choisie couvre toute la période. Une liste partielle de versements peut surestimer le résultat.": "Check that the chosen source covers the full period. A partial list of contributions can overstate the result.",
+  "Le détail par token explique le résultat calculé à partir des achats nets.": "The token breakdown explains the result based on net purchases.",
+  " La base choisie dans Mes versements détermine le montant déduit. Avec tes versements, la valeur inclut aussi les espèces connues sur tes comptes actifs.": " The basis you select in My contributions determines the amount deducted. Using your contributions also includes known cash on active accounts in the value.",
   "Vérifier automatiquement les versions sur GitHub. Le serveur voit ton adresse IP.": "Automatically check GitHub for updates. The server sees your IP address.",
   "Autoriser sur cet appareil les registres et logos de tokens hébergés sur GitHub. Certains logos ou réseaux peuvent manquer sans cet accès.": "Allow GitHub-hosted registries and token icons on this device. Some icons or networks may be missing without access.",
   "Impossible de mémoriser ce réglage sur cet appareil.": "This device could not save the setting.",

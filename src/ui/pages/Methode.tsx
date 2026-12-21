@@ -16,7 +16,7 @@ const SECTIONS: { id: string; title: string; body: ReactNode }[] = [
         <p>{tr("Retrouve cette liste dans Transactions → Mes versements. Un versement ne crée aucun achat. Utilise la liste complète de tes versements ou les achats nets, sans les additionner.")}</p>
         <p>{tr("Achats nets calculés par Orbit")} · {tr("La somme des ")}<strong>{tr("euros sortis de ta banque")}</strong>{tr(" pour acheter des cryptos, frais compris : achats sur Binance, SwissBorg, par carte (MoonPay…). Les euros récupérés par une vente sont déduits.")}</p>
         <p className="ex">{tr("Exemple : 1 000 € versés sur Binance, dont 10 € de frais → 1 000 € versés.")}</p>
-        <p className="lim">{tr("Ce chiffre vient uniquement de tes relevés de plateformes : un relevé manquant = un montant trop bas. Compare-le au total de tes virements bancaires.")}</p>
+        <p className="lim">{tr("Vérifie que la source choisie couvre toute la période. Une liste partielle de versements peut surestimer le résultat.")}</p>
       </>
     ),
   },
@@ -36,8 +36,8 @@ const SECTIONS: { id: string; title: string; body: ReactNode }[] = [
     title: tr("Ton résultat et d'où il vient"),
     body: (
       <>
-        <p><strong>{tr("Résultat = valeur de tes adresses − ce que tu as versé.")}</strong>{tr(" Il ne dépend d'aucun réglage ni rapprochement : c'est ton vrai gain ou ta vraie perte.")}</p>
-        <p>{tr("Il se décompose en trois lignes qui s'additionnent exactement :")}</p>
+        <p><strong>{tr("Résultat = valeur de tes adresses − ce que tu as versé.")}</strong>{tr(" La base choisie dans Mes versements détermine le montant déduit. Avec tes versements, la valeur inclut aussi les espèces connues sur tes comptes actifs.")}</p>
+        <p>{tr("Le détail par token explique le résultat calculé à partir des achats nets.")}</p>
         <ul>
           <li><strong>{tr("Tokens détenus")}</strong>{tr(" : pour chaque token détenu, valeur − prix de revient.")}</li>
           <li><strong>{tr("Trading de contrats perpétuels")}</strong>{tr(" : USDC gagnés ou perdus (dYdX, Hyperliquid) × cours de l'USDC ce jour-là.")}</li>
