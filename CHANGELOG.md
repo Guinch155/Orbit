@@ -1,12 +1,25 @@
 # Changelog
 
-## V1.35.0 — Versements, Solana et fiabilité (version de travail)
+## V1.35.0 — Versements, suivi Solana et sauvegardes (21/12/2026)
 
-- Retrouver, modifier ou supprimer un versement depuis Transactions ou le tableau de bord. Le montant versé et la courbe utilisent la même source, sélectionnable dans Mes versements.
-- Essayer un deuxième serveur Solana pour lire les comptes de staking, les tokens et les échanges. Signaler les réponses incomplètes et réessayer les opérations manquantes.
-- Distinguer les achats proches dans les imports, rapprocher les mouvements Cosmos individuellement et aligner la période du rendement du staking.
-- Signaler les calculs fiscaux incomplets et bloquer les exports concernés. Contrôler la relecture des sauvegardes.
-- Laisser le choix des accès automatiques à GitHub. Réserver les diagnostics de portefeuilles au poste local. Préserver les branches de travail dans le nettoyage proposé.
+### Nouveautés
+
+- **Mes versements** est accessible dans **Transactions** et sous **Tu as versé**. Tu peux modifier la date, le montant ou la note d'un versement. Orbit demande une confirmation avant de le supprimer.
+- **Tableau de bord**. Dès la première saisie, le montant versé, le résultat et la ligne pointillée utilisent tes versements. La courbe monte par paliers à chaque date. Si tu n'as saisi qu'une partie de tes virements, choisis **Achats nets calculés par Orbit** pour éviter de surestimer ton résultat.
+- Les deux méthodes restent séparées. Ajouter un versement ne crée aucun achat et ne change ni tes quantités de tokens ni ta fiscalité.
+
+### Corrections
+
+- **Solana et Phantom**. Orbit interroge un second serveur si le premier ne fournit pas les comptes de staking, les tokens ou les échanges. Une ancienne transaction illisible ne bloque plus les suivantes. Si la lecture reste incomplète, Orbit le signale et garde les soldes déjà connus.
+- **Imports et Cosmos**. Deux achats distincts le même jour sont mieux différenciés. Lorsqu'une transaction Cosmos comprend plusieurs mouvements, Orbit rapproche chacun d'eux avec les données importées.
+- **Rendement du staking**. Un dépôt effectué après la dernière récompense ne réduit plus artificiellement le rendement de la période passée.
+- **Fiscalité**. Si la valeur du portefeuille manque pour une cession, Orbit signale l'année à compléter et bloque les résultats et exports qui en dépendent.
+- **Sauvegardes**. Orbit vérifie la restauration et reprend la copie la plus récente après une panne d'écriture. Une modification de versement est enregistrée avant sa confirmation à l'écran.
+
+### Confidentialité et limites
+
+- Dans les réglages, tu peux choisir séparément la recherche automatique de mises à jour et l'accès aux logos et registres hébergés sur GitHub. Les diagnostics réels restent sur ton appareil.
+- Le suivi Solana a été testé avec des réponses simulées. Si un achat par carte n'apparaît sur la blockchain que comme une réception, importe le relevé ou saisis l'achat pour renseigner le prix payé.
 
 ## V1.34.2 — Historique ancien jamais cru complet quand l'archive est en panne (20/12/2026)
 - Cosmos (première lecture d'une adresse) : quand les serveurs d'archive ne répondaient pas, Orbit insistait ensuite sur un serveur ordinaire, qui ne garde que les derniers mois ; sa réponse « rien » faisait croire l'historique complet, sans reprise prévue. Désormais, l'historique ancien reste noté « à lire » et chaque synchro le reprend dès que l'archive répond.

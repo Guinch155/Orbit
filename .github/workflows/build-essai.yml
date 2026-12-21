@@ -1,22 +1,52 @@
-name: Orbit Essai Windows
+name: Orbit Essai
 on:
   push:
-    branches:
-      - codex/orbit-fiabilite
+    branches: [codex/orbit-fiabilite]
   workflow_dispatch:
-
 permissions:
   contents: read
 
-concurrency:
-  group: orbit-essai-windows-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
-  essai:
+  tests:
     if: github.ref == 'refs/heads/codex/orbit-fiabilite'
-    runs-on: windows-latest
-    timeout-minutes: 50
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Types et tests hors ligne
+        run: |
+          npm ci --no-fund --no-audit
+          npm run typecheck
+          npx --no-install tsc --noEmit -p tsconfig.json
+          printf '%s\n' 'globalThis.fetch = async () => { throw new Error("offline"); };' > ci-offline.mjs
+          node --import ./ci-offline.mjs --import tsx --test --test-concurrency=10 --test-reporter=dot tests/*.test.ts
+
+  construire:
+    needs: tests
+    name: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Android
+            runner: ubuntu-latest
+            targets: aarch64-linux-android,x86_64-linux-android
+          - platform: Windows
+            runner: windows-latest
+            targets: x86_64-pc-windows-msvc
+          - platform: Linux
+            runner: ubuntu-22.04
+            targets: x86_64-unknown-linux-gnu
+          - platform: macOS
+            runner: macos-15-intel
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 55
     defaults:
       run:
         shell: bash
@@ -27,48 +57,66 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - uses: dtolnay/rust-toolchain@stable
-
-      - name: Installer les dépendances verrouillées
-        run: npm ci --no-fund --no-audit
-
-      - name: Vérifier les types et exécuter les tests hors ligne
+      - name: Note de version et identité distincte
         run: |
-          set -euo pipefail
-          npm run typecheck
-          npx --no-install tsc --noEmit -p tsconfig.json
-          printf '%s\n' 'globalThis.fetch = async () => { throw new Error("offline"); };' > ci-offline.mjs
-          node --import ./ci-offline.mjs --import tsx --test --test-concurrency=10 --test-reporter=dot tests/*.test.ts
+          node scripts/prepare-essai.mjs "${{ matrix.platform }}"
+          cp LICENSE.md livraison/
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.targets }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: essai-${{ matrix.platform }}
+      - run: npm ci --no-fund --no-audit
 
-      - name: Compiler la démo autonome avec des données fictives
+      - uses: actions/setup-java@v4
+        if: matrix.platform == 'Android'
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+        if: matrix.platform == 'Android'
+        with:
+          packages: platform-tools
+      - name: APK de test ARM64 et x86_64
+        if: matrix.platform == 'Android'
+        run: bash scripts/android-essai.sh
+
+      - name: Installateurs Windows et démo HTML
+        if: matrix.platform == 'Windows'
         run: |
           DEMO=1 npm run build:single
-          mkdir -p livraison
           cp dist-single/Orbit-demo.html livraison/Orbit-Essai-Demo.html
-          cp LICENSE.md livraison/
-
-      - name: Construire les installateurs avec une identité Windows distincte
-        run: |
-          set -euo pipefail
-          node --input-type=module <<'JS'
-          import fs from "node:fs";
-          const file = "src-tauri/tauri.conf.json";
-          const c = JSON.parse(fs.readFileSync(file, "utf8"));
-          c.identifier = "app.portfoliox.desktop.essai";
-          c.productName = "Orbit Essai";
-          c.app.windows[0].title = "Orbit Essai";
-          fs.writeFileSync(file, JSON.stringify(c, null, 2));
-          JS
           npm run app:build
           cp src-tauri/target/release/bundle/nsis/*.exe livraison/
           cp src-tauri/target/release/bundle/msi/*.msi livraison/
-          cd livraison
-          sha256sum *.exe *.msi *.html > SHA256.txt
 
-      - name: Fournir les fichiers de test pendant trois jours
-        uses: actions/upload-artifact@v4
+      - name: AppImage et paquet Debian
+        if: matrix.platform == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev patchelf file
+          npm run app:build -- --bundles appimage,deb
+          cp src-tauri/target/release/bundle/appimage/*.AppImage src-tauri/target/release/bundle/deb/*.deb livraison/
+
+      - name: Image universelle Mac Intel et Apple Silicon
+        if: matrix.platform == 'macOS'
+        run: |
+          npm run app:build -- --target universal-apple-darwin --bundles app,dmg --config '{"bundle":{"macOS":{"signingIdentity":"-","minimumSystemVersion":"11.0"}}}'
+          cp src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg livraison/
+
+      - name: Empreintes des fichiers
+        run: |
+          cd livraison
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            shasum -a 256 ./* > SHA256.txt
+          else
+            sha256sum ./* > SHA256.txt
+          fi
+      - uses: actions/upload-artifact@v4
         with:
-          name: Orbit-Essai-Windows-${{ github.run_number }}
+          name: Orbit-Essai-${{ matrix.platform }}-${{ github.run_number }}
           path: livraison/
           if-no-files-found: error
           retention-days: 3

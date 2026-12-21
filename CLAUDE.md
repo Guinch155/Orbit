@@ -6,6 +6,10 @@ Codex intervient sur la branche séparée `codex/orbit-fiabilite` depuis la V1.3
 
 Suivi de portefeuille crypto personnel (Tauri 2 + React 19 + TypeScript strict). Lecture seule par adresses publiques : aucune clé privée, aucune seed. Interface et documents en français. Anglais (US) en option : `tr("texte français", …)` (src/ui/i18n.ts) et dictionnaire `src/ui/i18n-en.ts` (clé = texte français ; absente → français) ; réglage `lang` = auto | fr | en ; messages composés par les services traduits par morceaux (`FRAGMENTS`). Tout nouveau texte affiché passe par `tr` ; tests e2e en `locale: "fr-FR"`, `tests/e2e/lang.mjs` pour la langue.
 
+## Livraisons
+
+Traiter Android en priorité, puis Windows, Linux et enfin macOS. Chaque build est accompagné d'une note en français qui explique les nouveautés, les problèmes corrigés et les limites encore connues. Maintenir une seule source dans CHANGELOG.md pour la version de package.json. Les essais de la branche Codex restent des artefacts temporaires, sans remplacer la version officielle.
+
 ## Commandes
 - Tests : `tsx --test tests/*.test.ts` (réseau simulé ; > 5 min en un bloc : lancer en deux moitiés).
 - Typecheck : `tsc --noEmit -p tsconfig.json` et `tsc --noEmit -p tsconfig.core.json`.
