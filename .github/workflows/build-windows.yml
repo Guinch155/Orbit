@@ -1,10 +1,11 @@
 # Fabrique automatiquement l'installeur Windows d'Orbit sur les serveurs de GitHub
-# (gratuit, rien à installer sur ton PC). Déclenchement : à chaque envoi de fichiers,
+# (gratuit, rien à installer sur ton PC). Déclenchement : à chaque envoi sur main,
 # ou à la main (onglet « Actions » → « Installeur Windows » → « Run workflow »).
 name: Installeur Windows
 
 on:
   push:
+    branches: [main]
   workflow_dispatch:
 
 jobs:
@@ -54,6 +55,7 @@ jobs:
           cat livraison/SHA256.txt
 
       - name: Figer les versions des dépendances dans le dépôt (une fois)
+        if: github.ref == 'refs/heads/main'
         shell: bash
         run: |
           git config user.name "Orbit (build)"
@@ -67,6 +69,7 @@ jobs:
       # Publication dans une « Release » GitHub (onglet Releases, sans limite de stockage) :
       # les fichiers restent téléchargeables même quand le quota des artefacts est plein
       - name: Publier dans les Releases
+        if: github.ref == 'refs/heads/main'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

@@ -45,8 +45,10 @@ async function boot() {
       log: (m) => console.info("[orbit]", m),
     });
     (window as unknown as { __portfoliox?: unknown }).__portfoliox = { repos, app, flush };
-    // journal de l'appareil (logcat Android) : ce qui est affiché au démarrage, pour la vérification automatique
-    setTimeout(() => console.info("[orbit] écran :", document.body.innerText.replace(/\s+/g, " ").slice(0, 3000)), 10000);
+    // Le test de démarrage vérifie la présence de l’interface, sans journaliser son contenu.
+    setTimeout(() => {
+      if (document.querySelector("#root")?.textContent?.trim()) console.info("[orbit] écran Orbit prêt");
+    }, 10000);
   } else if (wantDemo || import.meta.env.VITE_DEMO === "1") {
     app = await createDemoApp();
     demo = true;

@@ -16,7 +16,7 @@ Suivi de portefeuille crypto personnel (Tauri 2 + React 19 + TypeScript strict).
 - Exception voulue : adresses PUBLIQUES du wallet de tips (`src/ui/tip.tsx`, wallet dédié, sans lien avec ses wallets) et son Telegram @Guinch_Roze (support).
 - Tests sur ses vraies données (fichiers de /mnt/user-data, montants réels) : uniquement dans `tests/local/` (ignoré par git), lancés à la main : `tsx --test tests/local/*.test.ts`, `node tests/local/e2e/<nom>.mjs`.
 - Avant chaque push : `python3 /tmp/claude-0/fullscan.py` si disponible (adresses, fragments, hash, heures réelles), sinon vérifier à la main.
-- Diagnostics sur GitHub : l'adresse est passée encodée, le journal masque adresses et hash, et chaque exécution de diagnostic est SUPPRIMÉE dès la lecture (workflow « Nettoyage de l'historique »).
+- Diagnostics réels uniquement en local, hors Git. Les tests GitHub ne prennent aucune donnée utilisateur. Ne jamais utiliser cleanup.yml pour effacer une seule exécution. Conserver les branches de travail.
 - Dépôt passé en public pour un build : modifications → builds → journaux supprimés → l'utilisateur remet en privé.
 
 ## Architecture

@@ -12,3 +12,12 @@ tests/local/
 # clés de signature : jamais dans le dépôt
 *.keystore
 *.jks
+
+# Fichiers locaux privés
+.env
+.env.*
+!.env.example
+*.orbit
+Orbit-donnees-*.json
+Orbit-sauvegarde-*.json
+private/

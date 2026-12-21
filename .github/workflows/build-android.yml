@@ -130,6 +130,7 @@ jobs:
       # Publication dans une « Release » GitHub (onglet Releases, sans limite de stockage) :
       # les fichiers restent téléchargeables même quand le quota des artefacts est plein
       - name: Publier dans les Releases
+        if: github.ref == 'refs/heads/main'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
