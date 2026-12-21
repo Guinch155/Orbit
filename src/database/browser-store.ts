@@ -208,6 +208,8 @@ export async function openBrowserRepositories(seed: Asset[]): Promise<{ repos: P
       (repo as Record<string, unknown>)[name] = async (...args: unknown[]) => {
         const r = await (fn as (...a: unknown[]) => unknown).apply(repo, args);
         schedule(repoName);
+        // Le tableau de bord ne doit confirmer un versement qu’après son écriture durable.
+        if (repoName === "settings" && (args[0] === "contributions" || args[0] === "contribution_mode")) await flush();
         return r;
       };
     }
