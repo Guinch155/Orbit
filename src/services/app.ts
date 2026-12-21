@@ -32,7 +32,7 @@ import { readNetworkApy, type NetworkApy } from "../blockchain/cosmos/staking-ap
 import { computeFrenchTax, requireCompleteTax, ratesFor, type TaxCessionInput } from "../core/tax/france";
 import { BinanceKlinesProvider } from "../prices/binance-klines";
 import { DefiLlamaProvider } from "../prices/defillama";
-import { matchTransfers, toInternal, matchCrossChainSwaps, toCrossSwap, coveredReceptions, relinkParked, estimateSwapFromIntent, refineEstimatedSwaps, matchPurchaseDeliveries, matchValueSwaps, matchOrphanDeposits } from "./reconcile";
+import { unmatchedCosmosEvents, matchTransfers, toInternal, matchCrossChainSwaps, toCrossSwap, coveredReceptions, relinkParked, estimateSwapFromIntent, refineEstimatedSwaps, matchPurchaseDeliveries, matchValueSwaps, matchOrphanDeposits } from "./reconcile";
 import { readIntent, decodeEvents } from "../blockchain/cosmos/tx-parser";
 import { sameKeyChains, ethKeyChains, CHAIN_DEFS, MINTSCAN_SLUGS } from "../blockchain/cosmos/chains";
 import { convertPrefix, bech32Decode, bech32Encode } from "../blockchain/cosmos/bech32";
@@ -3040,9 +3040,15 @@ export class PortfolioApp {
     // inclus : les réimporter les compterait deux fois.
     // seulement si un solde d'ouverture est réellement actif (pas un import annulé)
     const cutoff = s.history_start && (await this.openingBalances()).length ? s.history_start : "";
-    // Pas de doublon avec un import (ex. export Ledger Live) : même hash sur le même wallet → la version importée reste
-    const importedHashes = new Set((await this.allTransactions()).filter((t) => t.walletId === w.id && t.txHash && t.source.startsWith("import:")).map((t) => t.txHash!.toLowerCase()));
-    const all = importedHashes.size ? res.transactions.filter((t) => !t.txHash || !importedHashes.has(t.txHash.toLowerCase())) : res.transactions;
+    const imported = (await this.allTransactions()).filter(t => t.walletId === w.id && t.txHash && t.source.startsWith("import:"));
+    let all = res.transactions;
+    if (imported.length && chain) all = unmatchedCosmosEvents(all, imported);
+    else if (imported.length) {
+      // Les signatures Solana sont sensibles à la casse.
+      const hashKey = (h: string) => w.network === "solana" ? h : h.toLowerCase();
+      const known = new Set(imported.map(t => hashKey(t.txHash!)));
+      all = all.filter(t => !t.txHash || !known.has(hashKey(t.txHash)));
+    }
     // Antérieures au solde d'ouverture : enregistrées et visibles (pour retracer
     // l'historique), mais hors calcul — elles y sont déjà comptées.
     const cutoffLabel = cutoff ? new Date(cutoff).toLocaleDateString("fr-FR") : "";

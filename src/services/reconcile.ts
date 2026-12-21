@@ -345,3 +345,27 @@ export function matchOrphanDeposits(txs: readonly Transaction[], windowHours = 7
   }
   return res;
 }
+
+/** Dans Cosmos, une transaction signée peut produire plusieurs mouvements.
+ * Consommer chaque correspondance une seule fois, uniquement dans le wallet concerné. */
+export function unmatchedCosmosEvents(fresh: Transaction[], imported: Transaction[]): Transaction[] {
+  const groups = new Map<string, Transaction[]>();
+  for (const t of imported) {
+    if (!t.txHash) continue;
+    const key = t.txHash.toLowerCase();
+    const events = groups.get(key) ?? [];
+    events.push(t);
+    groups.set(key, events);
+  }
+  return fresh.filter(t => {
+    const group = t.txHash && groups.get(t.txHash.toLowerCase());
+    if (!group || !group.length) return true;
+    const idx = group.findIndex(i =>
+      i.walletId === t.walletId && i.asset === t.asset && i.type === t.type &&
+      Dec.from(i.quantity).eq(t.quantity) && (i.counterAsset ?? null) === (t.counterAsset ?? null) &&
+      Dec.from(i.counterQuantity ?? "0").eq(t.counterQuantity ?? "0"));
+    if (idx === -1) return true;
+    group.splice(idx, 1);
+    return false;
+  });
+}
