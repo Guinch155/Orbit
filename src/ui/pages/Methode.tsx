@@ -13,7 +13,8 @@ const SECTIONS: { id: string; title: string; body: ReactNode }[] = [
     title: tr("Tu as versé"),
     body: (
       <>
-        <p>{tr("La somme des ")}<strong>{tr("euros sortis de ta banque")}</strong>{tr(" pour acheter des cryptos, frais compris : achats sur Binance, SwissBorg, par carte (MoonPay…). Les euros récupérés par une vente sont déduits.")}</p>
+        <p>{tr("Retrouve cette liste dans Transactions → Mes versements. Un versement ne crée aucun achat. Utilise la liste complète de tes versements ou les achats nets, sans les additionner.")}</p>
+        <p>{tr("Achats nets calculés par Orbit")} · {tr("La somme des ")}<strong>{tr("euros sortis de ta banque")}</strong>{tr(" pour acheter des cryptos, frais compris : achats sur Binance, SwissBorg, par carte (MoonPay…). Les euros récupérés par une vente sont déduits.")}</p>
         <p className="ex">{tr("Exemple : 1 000 € versés sur Binance, dont 10 € de frais → 1 000 € versés.")}</p>
         <p className="lim">{tr("Ce chiffre vient uniquement de tes relevés de plateformes : un relevé manquant = un montant trop bas. Compare-le au total de tes virements bancaires.")}</p>
       </>

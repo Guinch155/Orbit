@@ -28,6 +28,7 @@ export function DashEmpty() {
         <div className="btn-row" style={{ justifyContent: "center" }}>
           <button className="btn btn-primary" onClick={() => navigate("wallets")}>{tr("Ajouter un wallet")}</button>
           <button className="btn" onClick={() => navigate("import")}>{tr("Importer un fichier")}</button>
+          <ContributionsLink />
         </div>
         <p className="muted" style={{ fontSize: 13, marginTop: 16, maxWidth: 560, marginInline: "auto" }}>
           <strong>{tr("Tu as déjà utilisé Orbit ailleurs ?")}</strong>{tr(" Glisse ta sauvegarde dans cette fenêtre (ou Réglages → Restaurer) : tu gardes cette version d'Orbit, la plus récente, avec toutes tes données. Elle conserve tout l'historique déjà récupéré, alors que les serveurs publics des blockchains en effacent une partie avec le temps : repartir de zéro peut faire perdre des rewards anciens et changer tes chiffres.")}</p>
@@ -42,6 +43,7 @@ export function DashKpis() {
   const exA = useData(() => app.exchangeAccounts(), [], { heavy: true });
   const exch = (exA.data ?? []).filter((a) => a.active && a.value.isPos()).length;
   const dash = useData(() => app.dashboard());
+  const manual = useData(() => app.dashboardContributions()).data;
   if (!dash.data) return <div className="skeleton" style={{ height: 130 }} />;
   const { report, prices } = dash.data;
   const s = report.summary;
@@ -53,27 +55,31 @@ export function DashKpis() {
   }
   const g = dash.data.global;
   const realOut = g.fiatOut; // euros réellement récupérés (ventes en €)
-  const versed = g.versed;
-  const gain = g.result; // valeur de tes adresses − versé
+  const versed = manual?.total ?? g.versed;
+  const value = manual ? g.value.add(manual.cash) : g.value;
+  const gain = manual ? value.sub(versed) : g.result;
+  const ratio = manual ? (versed.isPos() ? gain.div(versed) : null) : g.resultPct;
   return (
     <div className="dash-kpis">
       <section className="panel hero" aria-label={tr("Valeur du portefeuille")}>
         <div className="muted tile-head" title={exch > 0 ? tr("Adresses et comptes d'exchange") : undefined}>{tr("Valeur aujourd'hui")}</div>
-        <div className="hero-value">{money(g.value, currency)}</div>
+        <div className="hero-value">{money(value, currency)}</div>
+        {manual?.cash.isPos() && <div className="tile-help faint">{tr("Dont {0} disponibles sur les plateformes", money(manual.cash, currency))}</div>}
         {g.debt.isPos() && <div className="muted" style={{ fontSize: 12 }} title={g.debts.map((d) => `${qtyExact(d.quantity)} ${d.underlying}`).join(" · ")}>{tr("emprunts Aave déduits : −{0}", money(g.debt, currency))}</div>}
         {!change24.isZero() && <div className={tone(change24)} style={{ fontSize: 13 }}>{change24.isPos() ? "+" : ""}{money(change24, currency)}{tr(" sur 24 h")}</div>}
       </section>
       <section className="panel">
         <div className="muted tile-head">{tr("Tu as versé ")}<HowLink to="verse" label="?" /></div>
-        <div className="big-number" title={tr("Euros sortis de ta banque pour acheter des cryptos{0}", realOut.isPos() ? tr(", moins {0} récupérés", money(realOut, currency)) : "")}>{money(versed, currency)}</div>
-        <VersedDetail g={g} currency={currency} />
+        <div className="big-number" title={manual ? tr("Mes versements") : tr("Euros sortis de ta banque pour acheter des cryptos{0}", realOut.isPos() ? tr(", moins {0} récupérés", money(realOut, currency)) : "")}>{money(versed, currency)}</div>
+        {manual ? <div className="tile-help faint">{tr("Base de calcul · Mes versements")}</div> : <VersedDetail g={g} currency={currency} />}
         <ContributionsLink />
       </section>
       <section className="panel">
-        <div className="muted tile-head">{tr("Ton résultat ")}<HowLink to="resultat" label="?" />{g.resultPct && <span className={"chip kpi-chip " + tone(gain)}>{pct(g.resultPct, { sign: true })}</span>}</div>
-        <div className={"big-number " + tone(gain)} title={tr("{0} aujourd'hui − {1} versés", money(g.value, currency), money(versed, currency))}>{gain.isPos() ? "+" : ""}{money(gain, currency)}</div>
-        <ResultSplit gain={gain} />
-        <ContributionsResult />
+        <div className="muted tile-head">{tr("Ton résultat ")}<HowLink to="resultat" label="?" />{ratio && <span className={"chip kpi-chip " + tone(gain)}>{pct(ratio, { sign: true })}</span>}</div>
+        <div className={"big-number " + tone(gain)} title={tr("{0} aujourd'hui − {1} versés", money(value, currency), money(versed, currency))}>{gain.isPos() ? "+" : ""}{money(gain, currency)}</div>
+        {manual && <div className="tile-help faint">{tr("Avec les achats nets · {0}", money(g.result, currency, { sign: true }))}</div>}
+        <ResultSplit gain={g.result} />
+        {!manual && <ContributionsResult />}
       </section>
       <StakingTile />
     </div>
@@ -84,7 +90,7 @@ export function DashKpis() {
 export function DashEvolution() {
   const { app, currency } = useApp();
   // tout l'historique, depuis la première transaction ; une période se choisit en glissant sur la courbe
-  const hist = useData(() => app.history("ALL"), ["ALL"], { heavy: true });
+  const hist = useData(() => app.dashboardHistory(), ["ALL"], { heavy: true });
   useEffect(() => {
     let alive = true;
     // affichage immédiat avec les prix déjà connus ; les prix manquants arrivent en arrière-plan
@@ -99,6 +105,7 @@ export function DashEvolution() {
   const pts = allPts.slice(period.a, period.b + 1);
   const rateAt = useUnitRates(pts.map((p) => p.timestamp), currency);
   const labels = pts.map((p) => date(p.timestamp));
+  const investedLabel = hist.data?.manual ? tr("Mes versements cumulés") : tr("Argent versé");
   return (
     <section className="panel dash-chart" aria-label={tr("Évolution")}>
       <div className="panel-title">
@@ -114,13 +121,13 @@ export function DashEvolution() {
         times={pts.map((p) => Date.parse(p.timestamp))}
         series={[
           // chaque point converti au cours de sa propre date (€ → $ / ₿)
-          { name: tr("Valeur"), color: "var(--accent)", area: true, values: pts.map((p, i) => p.value.toNumber() * rateAt(i)) },
-          { name: tr("Argent versé"), color: "var(--faint)", dashed: true, values: cumulativeInUnit(pts.map((p) => p.netInvested.toNumber()), rateAt) },
+          { name: tr("Valeur"), color: "var(--accent)", area: true, values: pts.map((p, i) => p.value === null ? null : p.value.toNumber() * rateAt(i)) },
+          { name: investedLabel, color: "var(--faint)", dashed: true, values: cumulativeInUnit(pts.map((p) => p.netInvested.toNumber()), rateAt) },
         ]}
       />
       <div className="legend" style={{ marginTop: 8 }}>
         <span><span className="swatch-line" style={{ background: "var(--accent)" }} />{tr("Valeur")}</span>
-        <span><span className="swatch-line" style={{ background: "var(--faint)" }} />{tr("Argent versé")}</span>
+        <span><span className="swatch-line" style={{ background: "var(--faint)" }} />{investedLabel}</span>
         <HowLink to="courbe" />
       </div>
     </section>

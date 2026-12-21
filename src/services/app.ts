@@ -289,7 +289,7 @@ export class PortfolioApp {
    * calcul. Les enregistrer ne doit PAS vider les caches ni tout recalculer (c'était la cause des
    * petits gels après avoir déplacé un bloc ou changé de vue, surtout sur téléphone).
    */
-  private static UI_ONLY = /^(rewards_view|rewards_token|home_order|wallet_order|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all|wallet_sort|welcome_seen|lock_wanted|update_check|contributions|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*|theme|wallpaper_custom|wallpaper_dim|wallpaper_tf)$/;
+  private static UI_ONLY = /^(rewards_view|rewards_token|home_order|wallet_order|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all|wallet_sort|welcome_seen|lock_wanted|update_check|contribution_mode|contributions|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*|theme|wallpaper_custom|wallpaper_dim|wallpaper_tf)$/;
   /** `silent` : l'écran qui enregistre affiche déjà la nouvelle valeur, inutile de prévenir les autres. */
   async setSetting(key: string, value: string, opts: { silent?: boolean } = {}) {
     await this.repos.settings.set(key, value);
@@ -2640,7 +2640,37 @@ export class PortfolioApp {
     await this.setSetting("contributions", clean.length ? JSON.stringify(clean) : "");
   }
 
-  /** Total versé, valeur et résultat d'après tes versements ; même chose à chaque fin d'année. */
+  /** Référence d'affichage uniquement. Ne jamais comptabiliser un virement et les achats qu'il finance. */
+  async dashboardContributions() {
+    const rows = await this.contributions();
+    if (!rows.length || (await this.settings()).contribution_mode === "auto") return null;
+    const total = Dec.sum(rows.map(c => c.amount));
+    const cash = (await this.exchangeCash()).total;
+    return { rows, total, cash };
+  }
+
+  /** La référence manuelle n'affecte ni le registre des transactions, ni la fiscalité, ni le TWR. */
+  async dashboardHistory() {
+    const [h, basis] = await Promise.all([this.history("ALL"), this.dashboardContributions()]);
+    if (!basis) return { points: h.points, manual: false };
+    const byDay = new Map(h.points.map(p => [p.timestamp.slice(0, 10), p]));
+    const dates = new Set([...byDay.keys(), ...basis.rows.map(c => c.date)]);
+    const today = new Date(this.now()).toISOString();
+    dates.add(today.slice(0, 10));
+    let index = 0, total = Dec.ZERO;
+    const points = [...dates].sort().map(day => {
+      while (index < basis.rows.length && basis.rows[index]!.date <= day) total = total.add(basis.rows[index++]!.amount);
+      const point = byDay.get(day);
+      const current = day === today.slice(0, 10);
+      return {
+        timestamp: point?.timestamp ?? (current ? today : day + "T12:00:00.000Z"),
+        value: current ? (point?.value ?? Dec.ZERO).add(basis.cash) : point?.value ?? null,
+        netInvested: total,
+      };
+    });
+    return { points, manual: true };
+  }
+
   /**
    * Espèces (euros) restées sur les comptes d'exchange actifs, d'après leurs relevés : par compte, au
    * total et à une fin d'année. Relevés qui se chevauchent : le plus long fait foi ; relevé annulé : ignoré.

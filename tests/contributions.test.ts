@@ -34,3 +34,23 @@ test("tableau de virements (CSV/Excel) → versements : colonnes devinées, form
   const r = gridToContributions(grid);
   assert.deepEqual(r.map((x) => [x.date, x.amount, x.note]), [["2025-01-12", "1500", "Ma banque"], ["2025-02-03", "250", "Ma banque"]]);
 });
+
+test("Tableau de bord : une série de versements remplace la référence, reste modifiable et ne crée aucun achat", async () => {
+  const app = new PortfolioApp({ repos: createRepositories(memoryDb()), fetchFn: async () => new Response("", { status: 503 }), priceProviders: () => [] });
+  const a = { id: "demo-a", date: "2025-03-05", amount: "20" };
+  const b = { id: "demo-b", date: "2025-03-06", amount: "10" };
+  await app.setContributions([a, b, { ...b, id: "demo-c" }]);
+  assert.equal((await app.dashboardContributions())?.total.toString(), "40");
+  const history = await app.dashboardHistory();
+  assert.equal(history.points[0]?.netInvested.toString(), "20");
+  assert.equal(history.points.at(-1)?.netInvested.toString(), "40");
+  await app.setContributions([{ ...a, amount: "25" }, b]);
+  assert.equal((await app.dashboardHistory()).points.at(-1)?.netInvested.toString(), "35");
+  await app.setSetting("contribution_mode", "auto");
+  assert.equal((await app.dashboardHistory()).manual, false);
+  assert.equal((await app.contributions()).length, 2);
+  await app.setSetting("contribution_mode", "manual");
+  await app.setContributions([]);
+  assert.equal(await app.dashboardContributions(), null);
+  assert.equal((await app.transactions()).length, 0);
+});

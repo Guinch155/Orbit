@@ -1,5 +1,17 @@
 /** Traductions anglaises (US) : texte français exact (clé) → anglais. Clé absente : le français s'affiche. */
 export const EN: Record<string, string> = {
+  "Dont {0} disponibles sur les plateformes": "Includes {0} available on exchanges",
+  "Base de calcul · Mes versements": "Based on my contributions",
+  "Avec les achats nets · {0}": "Using net purchases · {0}",
+  "Mes versements cumulés": "Cumulative contributions",
+  "Indique une date passée ou du jour et un montant positif.": "Enter today’s date or an earlier date and a positive amount.",
+  "Supprimer ce versement ? Les achats et les soldes resteront inchangés.": "Delete this contribution? Purchases and balances will stay the same.",
+  "Versement supprimé": "Contribution deleted",
+  "Versement enregistré": "Contribution saved",
+  "Retrouve cette liste dans Transactions → Mes versements. Un versement ne crée aucun achat. Utilise la liste complète de tes versements ou les achats nets, sans les additionner.": "Find this list under Transactions → My contributions. Adding a contribution does not create a purchase. Choose your full list of contributions or net purchases to avoid counting the same money twice.",
+  "Base du tableau de bord et de la courbe": "Dashboard and chart basis",
+  "Mes versements dès la première saisie": "My contributions once entered",
+  "Achats nets calculés par Orbit": "Net purchases calculated by Orbit",
   "La remise à zéro a échoué. Vérifie le stockage de cet appareil.": "Reset failed. Check this device’s storage.",
   "Calcul fiscal incomplet": "Incomplete tax calculation",
   "Corriger l’année {0}": "Review {0}",

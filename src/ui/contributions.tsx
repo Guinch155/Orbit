@@ -2,7 +2,7 @@
  * « Mes versements » : les euros mis de ta poche (liquide, virements…), à la date où tu les as mis.
  * Ils n'ajoutent RIEN au portefeuille : seulement une référence pour voir ton résultat réel au fil des années.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Dec } from "../core/decimal/decimal";
 import { useApp, useData } from "./context";
 import { Modal } from "./components";
@@ -39,23 +39,46 @@ export function ContributionsModal({ onClose }: { onClose: () => void }) {
   const { app, toast, navigate } = useApp();
   const list = useData(() => app.contributions());
   const rep = useData(() => app.contributionReport(), [list.data]);
-  const [d, setD] = useState(() => new Date().toISOString().slice(0, 10));
+  const settings = useData(() => app.settings());
+  const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Paris" });
+  const [d, setD] = useState(today);
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
-  const save = async (next: { id?: string; date: string; amount: Dec | string; note?: string }[]) => {
-    await app.setContributions(next);
-    list.reload();
-  };
-  const add = async () => {
+  const [editing, setEditing] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  const reset = () => { setD(today()); setAmount(""); setNote(""); setEditing(null); };
+  const save = async (remove = false, id = editing) => {
+    if (busy || !list.data) return;
     const n = Dec.tryFrom(amount.replace(/\s/g, "").replace(",", "."));
-    if (!n || !n.isPos() || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return toast(tr("Indique une date et un montant en euros"), true);
-    await save([...(list.data ?? []), { date: d, amount: n, note }]);
-    setAmount(""); setNote("");
+    if (!remove && (!n?.isPos() || !d || d > today())) return toast(tr("Indique une date passée ou du jour et un montant positif."), true);
+    if (remove && !confirm(tr("Supprimer ce versement ? Les achats et les soldes resteront inchangés."))) return;
+    setBusy(true);
+    try {
+      const current = await app.contributions();
+      if (id && !current.some(c => c.id === id)) { list.reload(); reset(); return; }
+      const updated = { date: d, amount: n!, note };
+      await app.setContributions(remove ? current.filter(c => c.id !== id)
+        : id ? current.map(c => c.id === id ? { ...updated, id } : c)
+        : [...current, updated]);
+      if (!remove || editing === id) reset();
+      list.reload();
+      toast(remove ? tr("Versement supprimé") : tr("Versement enregistré"));
+    } catch (e) { toast((e as Error).message, true); }
+    finally { setBusy(false); }
   };
   const r = rep.data;
   return (
     <Modal title={tr("Mes versements")} onClose={onClose}>
-      <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>{tr("Les euros que tu as mis de ta poche (liquide, virements…), à la date où tu les as mis. Ils n'ajoutent rien à ton portefeuille : ils servent seulement à voir ton résultat réel, au total et année par année.")}</p>
+      <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>{tr("Retrouve cette liste dans Transactions → Mes versements. Un versement ne crée aucun achat. Utilise la liste complète de tes versements ou les achats nets, sans les additionner.")}</p>
+      <label className="field" style={{ marginBottom: 14 }}>
+        <span>{tr("Base du tableau de bord et de la courbe")}</span>
+        <select className="input" disabled={!settings.data} value={settings.data?.contribution_mode ?? "manual"}
+          onChange={e => void app.setSetting("contribution_mode", e.target.value)}>
+          <option value="manual">{tr("Mes versements dès la première saisie")}</option>
+          <option value="auto">{tr("Achats nets calculés par Orbit")}</option>
+        </select>
+      </label>
       {r && (
         <div className="contrib-sum">
           <div><span className="muted">{tr("Mis de ta poche")}</span><strong>{money(r.total, "EUR")}</strong></div>
@@ -79,10 +102,11 @@ export function ContributionsModal({ onClose }: { onClose: () => void }) {
         </div>
       )}
       <div className="btn-row" style={{ flexWrap: "wrap", gap: 8 }}>
-        <input className="input" type="date" value={d} onChange={(e) => setD(e.target.value)} aria-label={tr("Date du versement")} style={{ maxWidth: 160 }} />
-        <input className="input" inputMode="decimal" placeholder={tr("Montant en €")} value={amount} onChange={(e) => setAmount(e.target.value)} aria-label={tr("Montant en euros")} style={{ maxWidth: 130 }} />
+        <input className="input" type="date" max={today()} value={d} onChange={(e) => setD(e.target.value)} aria-label={tr("Date du versement")} style={{ maxWidth: 160 }} />
+        <input ref={field} className="input" inputMode="decimal" placeholder={tr("Montant en €")} value={amount} onChange={(e) => setAmount(e.target.value)} aria-label={tr("Montant en euros")} style={{ maxWidth: 130 }} />
         <input className="input" placeholder={tr("Note (facultatif)")} value={note} onChange={(e) => setNote(e.target.value)} aria-label={tr("Note")} style={{ maxWidth: 200 }} />
-        <button className="btn btn-primary" onClick={() => void add()}>{tr("Ajouter")}</button>
+        <button className="btn btn-primary" disabled={busy || !list.data} onClick={() => void save()}>{editing ? tr("Enregistrer") : tr("Ajouter")}</button>
+        {editing && <button className="btn" onClick={reset}>{tr("Annuler")}</button>}
       </div>
       <p className="faint" style={{ fontSize: 12 }}>{tr("Tu as un tableau (Excel, CSV) de tes virements ?")} <button className="link-btn" onClick={() => { onClose(); navigate("import"); }}>{tr("Importe-le")}</button> {tr("puis choisis « Enregistrer comme mes versements ».")}</p>
       {(list.data ?? []).length > 0 && (
@@ -94,7 +118,13 @@ export function ContributionsModal({ onClose }: { onClose: () => void }) {
                 <td>{date(c.date + "T12:00:00.000Z")}</td>
                 <td className="right">{money(c.amount, "EUR")}</td>
                 <td className="muted">{c.note}</td>
-                <td className="right"><button className="btn-icon" aria-label={tr("Supprimer ce versement")} onClick={() => void save((list.data ?? []).filter((x) => x.id !== c.id))}>✕</button></td>
+                <td className="right"><div className="btn-row" style={{ flexWrap: "wrap" }}>
+                  <button className="btn btn-sm" disabled={busy} onClick={() => {
+                    setEditing(c.id); setD(c.date); setAmount(c.amount.toString().replace(".", ",")); setNote(c.note);
+                    field.current?.focus(); field.current?.select();
+                  }}>{tr("Modifier")}</button>
+                  <button className="btn btn-sm btn-danger" disabled={busy} onClick={() => void save(true, c.id)}>{tr("Supprimer")}</button>
+                </div></td>
               </tr>
             ))}</tbody>
           </table>

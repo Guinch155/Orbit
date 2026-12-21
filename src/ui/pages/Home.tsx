@@ -80,7 +80,7 @@ export function Home({ focus }: { focus?: string } = {}) {
     <div className="page dash-page">
       {/* pas de titre : l'état des prix est en haut, près de la synchro (PriceDot) */}
       <h1 className="sr-only">{tr("Ton portefeuille")}</h1>
-      {dash.data && dash.data.report.positions.length === 0 ? <DashEmpty /> : (
+      {dash.data && dash.data.report.positions.length === 0 && !st.data.contributions ? <DashEmpty /> : (
         <div className={"home-widgets" + (TOUCH ? " touch" : "")} data-reorder>
           {order.map((id) => {
             const w = WIDGETS[id]!;

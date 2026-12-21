@@ -1,3 +1,4 @@
+import { ContributionsModal } from "../contributions";
 import { destinationOf, isPerpPnl, sourceOf } from "../../services/app";
 import { useEffect, useState, type ReactNode } from "react";
 import { Dec } from "../../core/decimal/decimal";
@@ -65,6 +66,7 @@ export function Transactions({ reviewOnly }: { reviewOnly?: boolean }) {
   const [offset, setOffset] = useState(0);
   const [pageSize, setPageSize] = useState(50);
   const [editing, setEditing] = useState<Transaction | "new" | null>(null);
+  const [showContributions, setShowContributions] = useState(false);
   const [adding, setAdding] = useState(false);
   const [wEdit, setWEdit] = useState<string | null>(null);
   // « à vérifier » : sélection pour agir en lot
@@ -157,11 +159,13 @@ export function Transactions({ reviewOnly }: { reviewOnly?: boolean }) {
           </p>
         </div>
         <div className="btn-row">
+          {!reviewOnly && <button className="btn" onClick={() => setShowContributions(true)}>{tr("Mes versements")}</button>}
           <button className="btn" onClick={() => navigate("import")} title={tr("Relevé d'exchange (Binance, SwissBorg…), export d'adresse, achats par carte : Excel ou CSV")}><Icon name="import" size={16} />{tr(" Importer un relevé")}</button>
           <button className="btn btn-primary" onClick={() => setAdding(true)}><Icon name="plus" size={16} />{tr(" Ajouter une transaction")}</button>
         </div>
       </div>
 
+      {showContributions && <ContributionsModal onClose={() => setShowContributions(false)} />}
       {tabs.length === 0 ? (
         <section className="panel"><Empty title={tr("Aucune transaction")}>{tr("Synchronise un wallet ou importe un relevé.")}</Empty></section>
       ) : (
