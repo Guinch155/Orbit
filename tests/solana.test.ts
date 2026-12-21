@@ -67,3 +67,46 @@ test("historique : réception, échange, stake (frais seuls), spam ignoré, envo
   assert.equal(rw[0]!.timestamp, new Date(1736100000 * 1000).toISOString());
   assert.equal(r.cursor, "s5|E9");
 });
+
+const syncDemo = (read: typeof fetchFn) => new SolanaConnector(read as never, ["rpc-a", "rpc-b"])
+  .sync({ walletId: "w", address: ME, cursor: null, ownedAddresses: new Map(), currency: "EUR" } as never);
+
+test("Solana · le second nœud retrouve le stake, les tokens, les rewards et les échanges", async () => {
+  let stakeCalls = 0;
+  const r = await syncDemo(async (url, init) => {
+    const method = init?.body && JSON.parse(String(init.body)).method;
+    if (method === "getProgramAccounts") stakeCalls++;
+    if (url === "rpc-a" && method === "getTransaction") return Response.json({ result: null });
+    if (url === "rpc-a" && ["getProgramAccounts", "getTokenAccountsByOwner", "getInflationReward"].includes(method)) return new Response("", { status: 429 });
+    return fetchFn(url, init);
+  });
+  assert.equal(stakeCalls, 4);
+  assert.equal(r.historyError, undefined);
+  assert.equal(r.balances.find(b => b.assetId === "sol")?.staked, "0.5");
+  assert.ok(r.balances.some(b => b.assetId === "usdc"));
+  assert.ok(r.transactions.some(t => t.type === "SWAP"));
+  assert.equal(r.cursor, "s5|E9");
+});
+
+test("Solana · une ancienne signature manquante ne cache pas les échanges suivants", async () => {
+  const r = await syncDemo(async (url, init) => {
+    const b = init?.body && JSON.parse(String(init.body));
+    if (b?.method === "getTransaction" && b.params[0] === "s1") return Response.json({ result: null });
+    return fetchFn(url, init);
+  });
+  assert.ok(r.historyError);
+  assert.ok(r.transactions.some(t => t.type === "SWAP" && t.txHash === "s2"));
+  assert.equal(r.cursor, "|E9");
+});
+
+test("Solana · réponse de staking illisible, solde signalé et aucun faux envoi", async () => {
+  const r = await syncDemo(async (url, init) => {
+    const b = init?.body && JSON.parse(String(init.body));
+    if (b?.method === "getProgramAccounts") return Response.json({ result: [{ account: {} }] });
+    return fetchFn(url, init);
+  });
+  assert.ok(r.balancesIncomplete);
+  assert.match(r.historyError!, /staking/);
+  assert.ok(!r.transactions.some(t => t.txHash === "s3"));
+  assert.equal(r.cursor, "s2");
+});

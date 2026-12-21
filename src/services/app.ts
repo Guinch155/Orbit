@@ -3061,7 +3061,9 @@ export class PortfolioApp {
     // attendu (quelques secondes au plus) : le statut est à jour dès la fin de la synchro
     if (chain && endpoints?.length) await this.readRestake(w.id, w.address, [...new Set([...chain.restEndpoints, ...endpoints])]).catch(orRecord("app.ts:readRestake", undefined));
     // déstakings en cours (quantité + date de retour), rangés à part pour le suivi du staking
-    await this.repos.settings.set(`unbonding:${w.id}`, JSON.stringify(res.balances.filter((b) => b.assetId && b.unbondingEntries?.length).flatMap((b) => b.unbondingEntries!.map((e) => ({ asset: b.assetId, ...e })))));
+    const keepBalances = res.balancesIncomplete && (await this.repos.balances.all()).some(b => b.wallet_id === w.id);
+    if (keepBalances) res.historyError = [res.historyError, "Soldes précédents conservés."].filter(Boolean).join(" ");
+    if (!keepBalances) await this.repos.settings.set(`unbonding:${w.id}`, JSON.stringify(res.balances.filter((b) => b.assetId && b.unbondingEntries?.length).flatMap((b) => b.unbondingEntries!.map((e) => ({ asset: b.assetId, ...e })))));
 
     // Les prix historiques sont récupérés ENSUITE, en arrière-plan : la limite de
     // requêtes de CoinGecko ne ralentit plus la synchronisation.
@@ -3120,7 +3122,7 @@ export class PortfolioApp {
     await this.applyTokenMeta(w.network, res.balances);
     if (res.tokens?.length) await this.applyHistoryTokens(w.network, res.tokens);
     if (res.nolusLeases) await this.saveNolusLeases(w.id, res.nolusLeases);
-    await this.repos.balances.replaceForWallet(w.id, aggregateBalances(res.balances));
+    if (!keepBalances) await this.repos.balances.replaceForWallet(w.id, aggregateBalances(res.balances));
     await this.logPending().catch(orRecord("app.ts:pending_log", undefined));
     await this.repos.wallets.markSynced(w.id, res.cursor);
     this.changed();

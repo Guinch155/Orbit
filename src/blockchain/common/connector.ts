@@ -79,6 +79,8 @@ export interface SyncResult {
   unknownDenoms: string[];
   /** Historique indisponible (les soldes, eux, ont été lus) */
   historyError?: string;
+  /** Ne pas remplacer un solde déjà connu par une lecture partielle. */
+  balancesIncomplete?: boolean;
   /** Source annexe indisponible (ex. comptes de trading dYdX) : l'historique de la chaîne, lui, est
    *  complet — la progression est enregistrée, seule cette partie manque (signalée). */
   partialError?: string;
