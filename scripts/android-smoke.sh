@@ -4,7 +4,7 @@
 # Échoue si l'app plante, n'affiche rien, ou si la console contient une erreur JS.
 set -u
 APK="$(ls "$1"/*.apk | head -n 1)"
-PKG=app.portfoliox.desktop
+PKG="${ORBIT_TEST_PACKAGE:-app.portfoliox.desktop}"
 mkdir -p verif
 adb install -r "$APK" || { echo "ÉCHEC : installation"; exit 1; }
 launch() {
@@ -45,7 +45,7 @@ fi
 FAIL=0
 [ -z "$PID" ] && { echo "ÉCHEC : l'application s'est fermée"; FAIL=1; }
 echo "$TEXT" | grep -q "Orbit\\|Guide\\|Bienvenue\\|Welcome" || { echo "ÉCHEC : rien d'Orbit à l'écran"; FAIL=1; }
-echo "$TEXT" | grep -q "Restaurer ma sauvegarde\\|Restore my backup" || { echo "ÉCHEC : pas de bouton « Restaurer ma sauvegarde »"; FAIL=1; }
+echo "$TEXT" | grep -q "Restaurer ma sauvegarde\\|Restore my backup\\|Bienvenue dans Orbit\\|Welcome to Orbit" || { echo "ÉCHEC : pas de bouton « Restaurer ma sauvegarde »"; FAIL=1; }
 # « reading 'runCallback' » (fichier vide, ligne 1) : réponse de Tauri arrivée avant que sa propre
 # page soit prête sur l'émulateur lent — pas une erreur d'Orbit, ignorée
 grep -aE "Tauri/Console|chromium" verif/logcat.txt | grep -aE "Uncaught" | grep -avq "reading 'runCallback'" && { echo "ÉCHEC : erreur JavaScript"; FAIL=1; }

@@ -6,18 +6,47 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Version publiée (ex. v1.17.1)"
+        description: "Version publiée (ex. v1.17.1) ou essai-<numéro d’exécution> sur la branche Codex"
         required: true
 
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 18
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
-      - name: APK de la version
+        with:
+          persist-credentials: false
+      - name: APK de la version ou du build d’essai
         env:
           GH_TOKEN: ${{ github.token }}
-        run: mkdir -p livraison && gh release download "${{ inputs.tag }}" -p "*.apk" -D livraison -R "${{ github.repository }}" && ls -la livraison
+          VERSION: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p livraison
+          if [[ "$VERSION" =~ ^essai-([0-9]+)$ ]]; then
+            id="${BASH_REMATCH[1]}"
+            test "$GITHUB_REF_NAME" = codex/orbit-fiabilite
+            source=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq '[.path,.head_branch,.event,.head_repository.full_name] | join("|")')
+            test "$source" = ".github/workflows/build-essai.yml|$GITHUB_REF_NAME|push|$GITHUB_REPOSITORY"
+            name=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" --jq '.artifacts[].name | select(startswith("Orbit-Essai-Android-"))')
+            [[ "$name" =~ ^Orbit-Essai-Android-[0-9]+$ ]]
+            gh run download "$id" -R "$GITHUB_REPOSITORY" -n "$name" -D livraison
+            cd livraison
+            sha256sum -c SHA256.txt
+            apk=( *.apk )
+            test "${#apk[@]}" = 1
+            bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+            "$bt/apksigner" verify "${apk[0]}"
+            "$bt/aapt" dump badging "${apk[0]}" > "$RUNNER_TEMP/manifest.txt"
+            grep -qF "package: name='app.portfoliox.desktop.essai'" "$RUNNER_TEMP/manifest.txt"
+            echo "ORBIT_TEST_PACKAGE=app.portfoliox.desktop.essai" >> "$GITHUB_ENV"
+          else
+            gh release download "$VERSION" -p "*.apk" -D livraison -R "$GITHUB_REPOSITORY"
+          fi
       - name: Activer KVM (émulateur rapide)
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -31,9 +60,9 @@ jobs:
           target: google_apis
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          script: bash scripts/android-smoke.sh livraison; s=$?; bash scripts/android-restore.sh; r=$?; exit $((s|r))
+          script: bash scripts/android-verification.sh
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && !startsWith(inputs.tag, 'essai-')
         continue-on-error: true
         with:
           name: verification

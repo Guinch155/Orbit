@@ -5,11 +5,11 @@
 # sauvegarde », on choisit le fichier dans le sélecteur d'Android, puis on attend le bandeau
 # « Sauvegarde restaurée ». Captures d'écran de chaque étape dans verif/.
 set -u
-PKG=app.portfoliox.desktop
+PKG="${ORBIT_TEST_PACKAGE:-app.portfoliox.desktop}"
 NAME=Orbit-test-restauration.json
 mkdir -p verif
 NOW="$(date -u +%Y-%m-%dT%H:%M:%S.000Z)"
-printf '{"format":"orbit-backup","version":1,"savedAt":"%s","txs":[],"wallets":[{"id":"wtest","name":"Wallet restauré","network":"cosmoshub","address":null,"isOwned":true,"createdAt":"%s","lastSync":null,"syncCursor":null}],"assets":[],"denoms":[],"prices":[],"snapshots":[],"settings":{"currency":"EUR"},"batches":[],"balances":[]}' "$NOW" "$NOW" > "/tmp/$NAME"
+printf '{"format":"orbit-backup","version":1,"savedAt":"%s","txs":[],"wallets":[{"id":"wtest","name":"Wallet restauré","network":"cosmoshub","address":null,"isOwned":true,"createdAt":"%s","lastSync":null,"syncCursor":null}],"assets":[],"denoms":[],"prices":[],"snapshots":[],"settings":{"currency":"EUR","welcome_seen":"1"},"batches":[],"balances":[]}' "$NOW" "$NOW" > "/tmp/$NAME"
 adb push "/tmp/$NAME" "/sdcard/Download/$NAME" >/dev/null
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Download/$NAME" >/dev/null 2>&1
 dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml verif/ui-restore.xml >/dev/null 2>&1; }
@@ -67,14 +67,16 @@ if ! tap_text "$NAME"; then
   tap_text "$NAME" || { shot 2-introuvable; echo "ÉCHEC : fichier introuvable dans le sélecteur"; exit 1; }
 fi
 # 3. restauration puis redémarrage d'Orbit : le bandeau doit apparaître
+# La console ne contient plus le texte de la page. Contrôler le bandeau à l'écran.
 for i in $(seq 1 12); do
-  sleep 5
-  adb logcat -d | grep -a "\[orbit\] écran" | tail -n 1 | grep -q "Sauvegarde restaurée\|Backup restored" && break
+  sleep 4
+  dump || continue
+  if grep -qE 'Sauvegarde restaurée|Backup restored' verif/ui-restore.xml && adb shell pidof "$PKG" >/dev/null; then
+    shot 3-apres
+    echo "RESTAURATION OK"
+    exit 0
+  fi
 done
 shot 3-apres
-adb logcat -d > verif/logcat-restauration.txt
-LAST="$(grep -a "\[orbit\] écran" verif/logcat-restauration.txt | tail -n 1)"
-echo "----- écran après restauration -----"; echo "$LAST" | cut -c1-600
-grep -aiE "Uncaught|restauration impossible|Impossible de lire|Can.t read" verif/logcat-restauration.txt | tail -n 10
-echo "$LAST" | grep -q "Sauvegarde restaurée\|Backup restored" || { echo "ÉCHEC : la restauration n'a pas abouti"; exit 1; }
-echo "RESTAURATION OK"
+echo "ÉCHEC : confirmation de restauration absente"
+exit 1
