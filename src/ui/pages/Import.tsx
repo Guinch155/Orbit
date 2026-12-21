@@ -106,7 +106,7 @@ export function Import() {
     await saveFile(new Blob([bytes], { type: f.mime }), f.name);
   }
   const [undoing, setUndoing] = useState<string | null>(null);
-  const existing = useData(async () => new Set((await app.transactions()).map((t) => `${t.timestamp.slice(0, 10)}|${t.asset}|${Dec.from(t.quantity).toFixed(8)}|${t.type}`)));
+  const existing = useData(() => app.importFingerprints());
   const [file, setFile] = useState<Loaded | null>(null);
   const [sheet, setSheet] = useState("");
   const [headerRow, setHeaderRow] = useState(0);

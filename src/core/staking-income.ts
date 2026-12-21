@@ -52,7 +52,7 @@ const now = new Date(input.now);
     r.qtyAll = r.qtyAll.add(q);
     r.valueAll = r.valueAll.add(v ?? Dec.ZERO);
     r.count++;
-    if (Date.parse(t.timestamp) >= yearAgo) {
+    if (Date.parse(t.timestamp) >= yearAgo && Date.parse(t.timestamp) <= input.now) {
       // Rendement : seulement les rewards reçus par un wallet où ce token est réellement staké
       // (pas un reward Binance comparé à des stETH sur un Ledger, par exemple)
       if (t.walletId && stakedIn.get(t.asset)?.has(t.walletId)) {
@@ -76,8 +76,7 @@ const now = new Date(input.now);
   }
   const perAsset = [...per].map(([asset, r]) => {
     const b = base.get(asset) ?? Dec.ZERO;
-    // Rendement mesuré UNIQUEMENT sur la période couverte par l'historique (du premier
-    // reward visible des 12 derniers mois à aujourd'hui), puis ramené à l'année :
+    // La période rémunérée se termine au dernier versement observé.
     // un historique qui ne remonte qu'à 5 mois ne doit pas diviser le rendement par 2,4.
     // n rewards régulièrement espacés couvrent (dernier − premier) × n ÷ (n − 1) :
     // le premier reward paie déjà la période qui le précède
@@ -90,7 +89,8 @@ const now = new Date(input.now);
     // retraits (des ATOM ajoutés en cours d'année n'ont pas rapporté toute l'année : les
     // compter dès le début ferait paraître le rendement bien plus bas qu'il n'est).
     // Sans aucune délégation dans l'historique : ancienne estimation (aujourd'hui − moitié des rewards).
-    const avg = timeWeightedStake(input.transactions, asset, r.aprWallets, aprBase, input.now - spanDays * 86400000, input.now)
+    const end = r.last12 ?? input.now;
+    const avg = timeWeightedStake(input.transactions, asset, r.aprWallets, aprBase, end - spanDays * 86400000, end, input.now)
       ?? Dec.max(aprBase.sub(r.aprQty.div(2)), Dec.ZERO);
     const measurable = r.n12 >= 3 && r.first12 !== null && r.last12 !== null && r.last12 - r.first12 >= 25 * 86400000 && !!wallets;
     const apr = measurable && avg.isPos() && r.aprQty.isPos() ? r.aprQty.div(avg).mul(365).div(Math.round(spanDays)) : null;
@@ -139,19 +139,21 @@ const now = new Date(input.now);
  * retrait (undelegate) il y en avait plus. null s'il n'y a aucune délégation ni aucun
  * retrait dans la période (rien pour reconstituer : l'appelant garde son estimation).
  */
-export function timeWeightedStake(transactions: readonly Transaction[], asset: string, wallets: ReadonlySet<string>, stakedNow: Dec, from: number, to: number): Dec | null {
+export function timeWeightedStake(transactions: readonly Transaction[], asset: string, wallets: ReadonlySet<string>, stakedNow: Dec, from: number, to: number, asOf = to): Dec | null {
   const moves = transactions
     .filter((t) => t.asset === asset && t.walletId && wallets.has(t.walletId) && (t.type === "DELEGATE" || t.type === "UNDELEGATE"))
     .map((t) => ({ ms: Date.parse(t.timestamp), q: Dec.from(t.quantity).abs(), up: t.type === "DELEGATE" }))
-    .filter((m) => m.ms > from && m.ms <= to && m.q.isPos())
+    .filter((m) => m.ms > from && m.ms <= asOf && m.q.isPos())
     .sort((a, b) => b.ms - a.ms);
   if (!moves.length || to <= from) return null;
   let level = stakedNow, t = to, area = Dec.ZERO;
   for (const m of moves) {
-    area = area.add(level.mul((t - m.ms) / 86400000));
+    // Un mouvement postérieur modifie le solde de départ, mais ne couvre aucun jour rémunéré.
+    const boundary = Math.min(m.ms, to);
+    area = area.add(level.mul((t - boundary) / 86400000));
     level = m.up ? level.sub(m.q) : level.add(m.q);
     if (level.isNeg()) level = Dec.ZERO; // historique incomplet : jamais une quantité négative
-    t = m.ms;
+    t = boundary;
   }
   area = area.add(level.mul((t - from) / 86400000));
   const avg = area.div((to - from) / 86400000);

@@ -111,3 +111,17 @@ describe("Import plus intelligent", () => {
     assert.equal(detectBinancePartialExport(["Date", "Type", "Asset", "Quantity"], "kraken.csv"), null);
   });
 });
+
+test("import générique : distinguer heures, comptes, montants, frais et identifiants", () => {
+  const head = ["Date", "Token", "Quantité", "Montant", "ID", "Frais"];
+  const row = ["2026-03-01T08:00:00Z", "ATOM", "10", "40", "demo-A", "1"];
+  const grid = [head, row, row, ...["2026-03-01T16:00:00Z", "ATOM", "10.000000001", "41", "demo-B", "2"]
+    .flatMap((v, i) => i === 1 ? [] : [row.map((x, j) => i === j ? v : x)])];
+  const map = { date: 0, asset: 1, quantity: 2, total: 3, txHash: 4, fee: 5 };
+  const opts = { currency: "USD", defaultType: "BUY", defaultWalletId: "w1", decimalSeparator: "." } as const;
+  const rows = transactionsToImport(buildPreview(grid, map, opts, 0));
+  assert.equal(rows.length, 6);
+  const known = new Set(rows.map(t => fingerprint({ ...t, currency: "EUR", fiatValue: "35" })));
+  assert.equal(buildPreview(grid, map, opts, 0, known).stats.valid, 0);
+  assert.equal(buildPreview(grid, map, { ...opts, defaultWalletId: "w2" }, 0, known).stats.valid, 6);
+});

@@ -27,3 +27,12 @@ test("rendement : sans délégation connue, ancienne estimation conservée", () 
   const apr = x.perAsset[0]!.apr!.toNumber();
   assert.ok(Math.abs(apr - 0.15) < 0.02, `rendement ${(apr * 100).toFixed(2)} %`);
 });
+
+test("APR : dépôt ou retrait après le dernier versement, sans dilution rétroactive", () => {
+  for (const [type, balance] of [["DELEGATE", "1500"], ["UNDELEGATE", "500"]] as const) {
+    const transactions = [90, 60, 30].map((days, i) => tx("STAKING_REWARD", now - days * day, "10", i));
+    transactions.push(tx(type, now - 15 * day, "500", 4));
+    const { perAsset } = aggregateStakingIncome({ transactions, balances: [{ wallet_id: "w", asset_id: "atom", liquid: "0", staked: balance, unbonding: "0", pending_rewards: "0" }], now, rebasing: new Set() });
+    assert.ok(Math.abs(perAsset[0]!.apr!.toNumber() - 0.03 * 365 / 90) < 1e-8);
+  }
+});

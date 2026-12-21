@@ -404,8 +404,18 @@ export interface ImportPreview {
   decimalSeparator: DecimalSep;
 }
 
-export const fingerprint = (t: Pick<Transaction, "timestamp" | "asset" | "quantity" | "type">) =>
-  `${t.timestamp.slice(0, 10)}|${t.asset}|${Dec.from(t.quantity).toFixed(8)}|${t.type}`;
+// Conserver la clé de la ligne d'origine même si son prix est ensuite converti ou complété.
+// Le préfixe de ligne permet de forcer volontairement l'import de deux lignes identiques.
+export function fingerprint(t: Transaction): string {
+  const saved = t.source?.startsWith("import:") && /^line:\d+:v2:(.+)$/.exec(t.externalId ?? "");
+  if (saved) return saved[1]!;
+  const decimal = (n?: string | null) => n ? Dec.from(n).toString() : null;
+  return JSON.stringify([
+    t.timestamp, t.walletId, t.type, t.asset, decimal(t.quantity), t.currency,
+    decimal(t.fiatValue), t.feeAsset, decimal(t.feeAmount), t.counterAsset,
+    decimal(t.counterQuantity), t.txHash?.trim() || null,
+  ]);
+}
 
 export function buildPreview(
   grid: Cell[][],
@@ -511,7 +521,7 @@ export function buildPreview(
       feeAsset: fee ? (feeAssetRaw ? (feeAssetRaw.length === 3 && feeAssetRaw === feeAssetRaw.toUpperCase() ? feeAssetRaw : feeAssetRaw.toLowerCase()) : opts.currency) : null,
       feeAmount: fee?.toString() ?? null,
       feeKind: fee ? "TRADING" : null,
-      txHash: (get(r, "txHash") as string) || null,
+      txHash: String(get(r, "txHash") ?? "").trim() || null,
       source: `import:${batchId}`,
       externalId: `line:${line}`,
       status: "OK",
@@ -521,6 +531,7 @@ export function buildPreview(
       importBatchId: batchId,
     };
     const fp = fingerprint(t);
+    t.externalId = `line:${line}:v2:${fp}`;
     const duplicate = existing.has(fp) || seen.has(fp);
     if (duplicate) warnings.push(existing.has(fp) ? "Doublon probable d'une transaction déjà présente" : "Doublon dans le fichier");
     seen.add(fp);

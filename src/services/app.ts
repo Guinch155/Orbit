@@ -3576,9 +3576,14 @@ export class PortfolioApp {
 
   // ─────────────────────────── Import ─────────────────────────────────
 
+  async importFingerprints() {
+    await this.settled();
+    return new Set((await this.allTransactions()).map(fingerprint));
+  }
+
   async commitImport(fileName: string, grid: Cell[][], mapping: ColumnMapping, opts: ImportOptions, headerRow: number, includeDuplicates = false) {
     const batchId = newId("imp");
-    const existing = new Set((await this.allTransactions()).map(fingerprint));
+    const existing = await this.importFingerprints();
     const preview = buildPreview(grid, mapping, opts, headerRow, existing, batchId);
     const txs = transactionsToImport(preview, includeDuplicates);
     await this.convertImportCurrency(txs, opts.currency);
