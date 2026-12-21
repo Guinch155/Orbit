@@ -1,3 +1,4 @@
+import { withResourcePolicy } from "./github-access";
 import { recordError } from "../services/errors";
 import { startMobileTables } from "./mobile-tables";
 import { startPrivateAddresses } from "./private-addr";
@@ -40,7 +41,7 @@ async function boot() {
     noteBuild(null);
     app = new PortfolioApp({
       repos,
-      fetchFn: (url, init) => http.fetch(url, init),
+      fetchFn: withResourcePolicy((url, init) => http.fetch(url, init)),
       coingeckoApiKey: import.meta.env.VITE_COINGECKO_API_KEY || undefined,
       log: (m) => console.info("[orbit]", m),
     });
@@ -90,7 +91,7 @@ async function boot() {
         recordError("main.tsx : données embarquées illisibles", e);
       }
     }
-    app = new PortfolioApp({ repos, fetchFn: (url, init) => fetch(url, init), coingeckoApiKey: import.meta.env.VITE_COINGECKO_API_KEY || undefined });
+    app = new PortfolioApp({ repos, fetchFn: withResourcePolicy((url, init) => fetch(url, init)), coingeckoApiKey: import.meta.env.VITE_COINGECKO_API_KEY || undefined });
     (window as unknown as { __portfoliox?: unknown }).__portfoliox = { repos, app, flush };
   }
   // application Android : marges pour la barre d'état et la barre de gestes (affichage bord à bord)

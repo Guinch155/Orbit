@@ -1,0 +1,80 @@
+# Automatique uniquement pour les diagnostics terminés. Pas de checkout.
+# Pour les builds, la suppression des journaux est facultative.
+name: Entretien ciblé des diagnostics
+on:
+  workflow_run:
+    workflows:
+      - Diagnostic historique
+      - Essai Android (APK publié)
+      - Application Android
+      - Installeur Windows
+      - Version Linux
+      - Version Mac
+      - Mise à jour des dépendances
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      appliquer:
+        description: "Effacer les anciennes exécutions Diagnostic historique terminées (sinon inventaire)"
+        type: boolean
+        default: false
+permissions:
+  actions: write
+jobs:
+  filtrer:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch) ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.status == 'completed' &&
+      (github.event.workflow_run.path == '.github/workflows/diag-history.yml' ||
+      vars.ORBIT_CLEAR_BUILD_LOGS == 'true'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      APPLY: ${{ inputs.appliquer }}
+      BUILD_LOGS: ${{ vars.ORBIT_CLEAR_BUILD_LOGS }}
+    steps:
+      - name: Vérifier chaque cible avant suppression
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="repos/$GITHUB_REPOSITORY/actions"
+          diag=".github/workflows/diag-history.yml"
+          check_run() {
+            local id="$1" path="$2" mode="$3" current
+            [[ "$id" =~ ^[1-9][0-9]*$ && "$id" != "$GITHUB_RUN_ID" ]] || return 1
+            current=$(gh api "$base/runs/$id" --jq '[.path,.status] | join("|")')
+            [[ "$current" == "$path|completed" ]] || { echo "Cible modifiée, arrêt."; return 1; }
+            case "$path" in
+              .github/workflows/diag-history.yml)
+                if [[ "$mode" == delete ]]; then
+                  gh api --silent --method DELETE "$base/runs/$id"
+                  echo "Diagnostic supprimé."
+                else
+                  echo "Diagnostic terminé éligible."
+                fi ;;
+              .github/workflows/android-check.yml|.github/workflows/build-android.yml|.github/workflows/build-windows.yml|.github/workflows/build-linux.yml|.github/workflows/build-macos.yml|.github/workflows/update-deps.yml)
+                [[ "$BUILD_LOGS" == true && "$mode" == logs ]] || return 1
+                gh api --silent --method DELETE "$base/runs/$id/logs"
+                echo "Journaux effacés, exécution et fichiers conservés." ;;
+              *) echo "Workflow hors périmètre."; return 1 ;;
+            esac
+          }
+          case "$GITHUB_EVENT_NAME" in
+            workflow_run)
+              id=$(jq -er '.workflow_run | select(.status=="completed") | .id' "$GITHUB_EVENT_PATH")
+              path=$(jq -er '.workflow_run.path' "$GITHUB_EVENT_PATH")
+              if [[ "$path" == "$diag" ]]; then
+                check_run "$id" "$diag" delete
+              elif [[ "$BUILD_LOGS" == true ]]; then
+                check_run "$id" "$path" logs
+              fi ;;
+            workflow_dispatch)
+              mode=preview
+              if [[ "$APPLY" == true ]]; then mode=delete; fi
+              # Lister toutes les pages avant de supprimer pour éviter les décalages de pagination.
+              ids=$(gh api --paginate "$base/workflows/diag-history.yml/runs?per_page=100" --jq '.workflow_runs[] | select(.status=="completed" and .path==".github/workflows/diag-history.yml") | .id')
+              if [[ -z "$ids" ]]; then echo "Aucun diagnostic terminé."; exit 0; fi
+              while IFS= read -r id; do check_run "$id" "$diag" "$mode"; done <<< "$ids" ;;
+            *) exit 1 ;;
+          esac

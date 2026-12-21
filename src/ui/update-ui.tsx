@@ -1,3 +1,4 @@
+import { githubResourcesEnabled, RESOURCE_KEY } from "./github-access";
 /** Nouvelle version d'Orbit : vérification quotidienne discrète + ligne d'état dans Réglages. */
 import { useEffect, useRef, useState } from "react";
 import { tr } from "./i18n";
@@ -44,6 +45,7 @@ export function UpdateStatus() {
   const s = useData(() => app.settings());
   useUpdateInfo(); // redessine après une vérification
   const [busy, setBusy] = useState(false);
+  const [resources, setResources] = useState(githubResourcesEnabled);
   const auto = s.data?.update_check === "1";
   const next = availableUpdate();
   const last = storedUpdate();
@@ -70,7 +72,16 @@ export function UpdateStatus() {
       )}
       <label className="btn-row" style={{ marginTop: 6, fontSize: 12 }}>
         <input type="checkbox" checked={auto} onChange={(e) => void app.setSetting("update_check", e.target.checked ? "1" : "0")} />
-        <span className="faint">{tr("Me prévenir quand une nouvelle version sort (vérifié auprès de GitHub à l'ouverture et de temps en temps, rien n'est envoyé)")}</span>
+        <span className="faint">{tr("Vérifier automatiquement les versions sur GitHub. Le serveur voit ton adresse IP.")}</span>
+      </label>
+      <label className="btn-row" style={{ marginTop: 6, alignItems: "flex-start" }}>
+        <input type="checkbox" checked={resources} onChange={e => {
+          try {
+            localStorage.setItem(RESOURCE_KEY, e.target.checked ? "1" : "0");
+            setResources(e.target.checked);
+          } catch { toast(tr("Impossible de mémoriser ce réglage sur cet appareil."), true); }
+        }} />
+        <span className="faint">{tr("Autoriser sur cet appareil les registres et logos de tokens hébergés sur GitHub. Certains logos ou réseaux peuvent manquer sans cet accès.")}</span>
       </label>
     </div>
   );

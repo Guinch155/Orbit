@@ -1,3 +1,4 @@
+import { allowResource } from "./github-access";
 import { baseHistoryState } from "./swipe-drawer";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -98,7 +99,7 @@ export function AssetBadge({ id, symbol, size = 30 }: { id: string; symbol: stri
   const [, rerender] = useState(0);
   const logo = TOKEN_INFO[id]?.logo;
   const under = TOKEN_INFO[id]?.under;
-  if (logo && !BROKEN.has(logo)) {
+  if (logo && allowResource(logo) && !BROKEN.has(logo)) {
     const img = (
       <img
         src={logo}
@@ -113,7 +114,7 @@ export function AssetBadge({ id, symbol, size = 30 }: { id: string; symbol: stri
       />
     );
     // produit Hydro : logo Hydro + petit médaillon du token sous-jacent (ATOM, USDC…)
-    if (!under || BROKEN.has(under)) return img;
+    if (!under || !allowResource(under) || BROKEN.has(under)) return img;
     const m = Math.round(size * 0.46);
     return (
       <span style={{ position: "relative", width: size, height: size, flex: "none", display: "inline-block" }}>

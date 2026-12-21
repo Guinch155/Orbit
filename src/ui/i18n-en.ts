@@ -1,5 +1,8 @@
 /** Traductions anglaises (US) : texte français exact (clé) → anglais. Clé absente : le français s'affiche. */
 export const EN: Record<string, string> = {
+  "Vérifier automatiquement les versions sur GitHub. Le serveur voit ton adresse IP.": "Automatically check GitHub for updates. The server sees your IP address.",
+  "Autoriser sur cet appareil les registres et logos de tokens hébergés sur GitHub. Certains logos ou réseaux peuvent manquer sans cet accès.": "Allow GitHub-hosted registries and token icons on this device. Some icons or networks may be missing without access.",
+  "Impossible de mémoriser ce réglage sur cet appareil.": "This device could not save the setting.",
   "Dont {0} disponibles sur les plateformes": "Includes {0} available on exchanges",
   "Base de calcul · Mes versements": "Based on my contributions",
   "Avec les achats nets · {0}": "Using net purchases · {0}",
@@ -2335,7 +2338,6 @@ export const EN: Record<string, string> = {
   "À jour (vérifié {0})": "Up to date (checked {0})",
   "Nouvelles versions : pas encore vérifié": "New versions: not checked yet",
   "Vérifier maintenant": "Check now",
-  "Me prévenir quand une nouvelle version sort (vérifié auprès de GitHub à l'ouverture et de temps en temps, rien n'est envoyé)": "Let me know when a new version is out (checked with GitHub when Orbit opens and now and then, nothing is sent)",
   "Page de téléchargement ouverte": "Download page opened",
   "Ton téléphone n'a pas de verrouillage d'écran : ajoute un code, un schéma ou une empreinte dans les paramètres d'Android, puis réessaie.": "Your phone has no screen lock: add a PIN, pattern or fingerprint in Android settings, then try again.",
   "Déverrouiller Orbit": "Unlock Orbit",
