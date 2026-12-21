@@ -7,8 +7,16 @@ Le propriétaire décide de ce qui est publié. Claude coordonne : répartit les
 - `main` : référence stable. Seul Claude y intègre (après relecture et tests). Numéros de version (`package.json`, CHANGELOG) attribués sur `main` uniquement.
 - `codex/<sujet>` : travail de Codex. Partir du dernier `main`, et réintégrer `main` (merge) avant de demander une relecture.
 - `claude/<sujet>` : travail de Claude quand il touche aux mêmes zones qu'un sujet de Codex en cours.
-- Builds d'essai de Codex : préversions marquées (`v<version>-codex.<n>`), jamais à la place de la version stable.
+- Builds : uniquement par Claude, depuis `main`, au « go » du propriétaire.
 - Aucune branche n'est supprimée par un workflow (cleanup.yml ne touche plus aux branches).
+
+## Simplicité pour le propriétaire (règle n° 1)
+
+- Le propriétaire ne tape **aucune commande, aucun code, aucun jeton**. Il dit « go » ou « attends », c'est tout.
+- **Codex ne lance pas de build et ne publie rien.** Il termine son sujet sur sa branche (tests passés), passe la ligne en « À relire », et s'arrête là.
+- **Claude relit, intègre dans `main` et lance les builds** (Android, Windows, Linux, macOS) au « go » du propriétaire — c'est Claude qui a l'accès GitHub nécessaire.
+- Si un assistant est bloqué (accès, autorisation), il l'écrit dans le journal ci-dessous au lieu de demander au propriétaire de faire une manipulation.
+- Réponses au propriétaire : courtes, en français, sans jargon : ce qui change pour lui, ce qui reste à faire.
 
 ## Règles
 
@@ -30,4 +38,4 @@ Le propriétaire décide de ce qui est publié. Claude coordonne : répartit les
 
 ## Journal (le plus récent en haut, une ligne par passage)
 
-- 21/12/2026 · Claude : prend le rôle de leader à la demande du propriétaire ; cleanup.yml ne supprime plus les branches ; relecture de `codex/orbit-fiabilite` commencée (confidentialité 0, typecheck propre).
+- 21/12/2026 · Claude : prend le rôle de leader à la demande du propriétaire ; cleanup.yml ne supprime plus les branches ; Codex ne lance plus de builds (Claude s'en charge, rien à faire pour le propriétaire) ; relecture de `codex/orbit-fiabilite` commencée (confidentialité 0, typecheck propre).
