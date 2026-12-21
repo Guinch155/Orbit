@@ -50,6 +50,7 @@ describe("Relevé Binance", () => {
       "SWAP tia 200 → 100 atom",
       "SWAP doge 3 → 0.001 bnb",
       "SWAP shib 1000 → 0.001 bnb",
+      "TRANSFER_IN usdc 500", // emprunt sur marge : entre sur le compte (dette déduite de la valeur)
       "TRANSFER_OUT atom 600",
       "TRANSFER_IN atom 1",
       "BUY atom 50 (250 €)",

@@ -784,6 +784,22 @@ export class PortfolioApp {
       if (prev) { prev.quantity = prev.quantity.add(q); prev.value = p ? prev.quantity.mul(p) : null; }
       else debts.push({ asset: b.asset_id, underlying, quantity: q, value: p ? q.mul(p) : null });
     }
+    // + emprunts encore dus sur un compte d'exchange actif (relevé le plus récent non annulé)
+    {
+      const st = await this.settings();
+      const undone = new Set((await this.repos.imports.all()).filter((b) => b.undone_at).map((b) => b.id));
+      for (const [k, raw] of Object.entries(st)) {
+        if (!k.startsWith("exchange_debt:") || st[`exchange_active:${k.slice(14)}`] !== "1") continue;
+        let list: { batch: string; last: string; loans: Record<string, string> }[] = [];
+        try { list = (JSON.parse(raw || "[]") as typeof list).filter((x) => !undone.has(x.batch)); } catch { continue; }
+        const latest = list.sort((a, b) => (a.last < b.last ? 1 : -1))[0];
+        for (const [asset, qty] of Object.entries(latest?.loans ?? {})) {
+          const q = Dec.from(qty); if (!q.isPos()) continue;
+          const p = priceMap.get(asset);
+          debts.push({ asset: `loan:${asset}`, underlying: asset, quantity: q, value: p ? q.mul(p) : null });
+        }
+      }
+    }
     const debt = Dec.sum(debts.map((x) => x.value ?? Dec.ZERO));
     const netValue = rep.summary.currentValue.sub(debt);
     // Résultat certain : ce que valent tes adresses (dettes déduites) − ce que tu as versé. Stable : il
@@ -4747,6 +4763,15 @@ export class PortfolioApp {
       let list: { batch: string }[] = [];
       try { list = (JSON.parse(raw) as { batch: string }[]).filter((x) => x.batch !== batchId); } catch { list = []; }
       list.push({ batch: batchId, ...parsed.cash });
+      await this.repos.settings.set(k, JSON.stringify(list));
+    }
+    // emprunts encore dus à la fin du relevé (le plus récent fait foi) : dette déduite de la valeur
+    {
+      const k = `exchange_debt:${walletId}`;
+      let list: { batch: string; last: string; loans: Record<string, string> }[] = [];
+      try { list = (JSON.parse((await this.settings())[k] || "[]") as typeof list).filter((x) => x.batch !== batchId); } catch { list = []; }
+      const last = parsed.transactions.reduce((m, t) => (t.timestamp > m ? t.timestamp : m), "");
+      list.push({ batch: batchId, last, loans: parsed.loans });
       await this.repos.settings.set(k, JSON.stringify(list));
     }
     this.changed();

@@ -23,8 +23,12 @@ import { tradingResults, type TradingSummary } from "./derivatives";
 
 const STAKING = /interest|staking reward|reward|savings|earn.*(interest|reward)|eth 2\.0 staking reward|beth|commission rebate|cashback|launchpool|mining|dividend|apr/i;
 const AIRDROP = /airdrop|distribution|giveaway|referral/i;
-const IGNORE = /loan|repay|borrow|transfer between|inter-wallet|transfer_(in|out)|main and funding|subscription|redemption|purchase|to pool|from pool|isolated margin.*transfer|cross margin.*transfer|collateral/i;
-const FEE = /fee|margin interest|interest.*(margin|loan)/i;
+const IGNORE = /transfer between|inter-wallet|transfer_(in|out)|main and funding|subscription|redemption|purchase|to pool|from pool|isolated margin.*transfer|cross margin.*transfer|collateral/i;
+const FEE = /fee|margin interest|interest.*(margin|loan)|(loans?|margin|borrow).*interest/i;
+/** Prêts (Crypto Loans, marge) : l'emprunt entre réellement sur le compte, le remboursement en sort.
+ *  Ignorés avant : un emprunt dépensé laissait une sortie sans entrée (conservation fausse). */
+const LOAN_IN = /borrow|margin loan|loans? (disburse|receive)/i;
+const LOAN_OUT = /repay/i;
 
 /** Achat par carte : le débit en euros et le crédit en crypto peuvent avoir quelques secondes d'écart. */
 /** Comptes de produits dérivés du relevé (« USDT-Futures », « USDⓈ-M Futures », « Coin-M Futures », « Options »…) */
@@ -71,6 +75,8 @@ export interface BinanceImport {
   unknownOperations: string[];
   /** comptes Futures / Options : résultats de trading rangés à part (source « perp:Binance ») */
   derivatives: { byCoin: TradingSummary[]; days: number };
+  /** emprunts encore dus à la fin du relevé (token → quantité) : dette déduite de la valeur */
+  loans: Record<string, string>;
   /** solde en espèces (monnaie de l'utilisateur) d'après le relevé : total, période couverte, solde à chaque fin d'année */
   cash: { currency: string; total: string; first: string; last: string; byYearEnd: Record<string, string> } | null;
 }
@@ -176,8 +182,10 @@ export function parseBinance(
     };
   };
 
+  const loans = new Map<string, Dec>();
   for (const [time, g] of [...groups].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const ops = [...new Set(g.map((r) => r.operation))].join(", ");
+    const attached = new Set<string>();
     // Lignes de frais et lignes « métier », séparées
     const feeRows = g.filter((r) => FEE.test(r.operation) && r.change.isNeg() && !STAKING.test(r.operation));
     const main = g.filter((r) => !feeRows.includes(r) && !IGNORE.test(r.operation));
@@ -192,8 +200,10 @@ export function parseBinance(
     const feeExtra = (): Partial<Transaction> => {
       const [fc, fv] = [...fees][0] ?? [];
       if (!fc || !fv) return {};
+      attached.add(fc);
       return { feeAsset: isFiat(fc) ? fc : binanceAsset(fc), feeAmount: fv.toString(), feeKind: "TRADING" };
     };
+    grp: {
 
     // ── Opérations à un seul token ──────────────────────────────────────
     if (outs.length + ins.length === 1) {
@@ -206,10 +216,16 @@ export function parseBinance(
           labels.set(op, { total: e.total.add(v), count: e.count + 1, first: e.first < time ? e.first : time, last: e.last > time ? e.last : time });
         }
         else if (/withdraw/i.test(op) && v.isNeg()) fiat.withdrawn = fiat.withdrawn.add(v.abs());
-        continue; // le cash n'est pas suivi comme un actif
+        break grp; // le cash n'est pas suivi comme un actif
       }
       const asset = binanceAsset(coin);
-      if (v.isPos() && STAKING.test(op)) {
+      if (v.isPos() && LOAN_IN.test(op)) {
+        loans.set(coin, (loans.get(coin) ?? Dec.ZERO).add(v));
+        out.push(base("TRANSFER_IN", asset, v, time, op, { investedOverride: "0", notes: `[emprunt Binance] Emprunté sur Binance (${op}) : à rembourser, la dette restante est déduite de ta valeur` }));
+      } else if (v.isNeg() && LOAN_OUT.test(op)) {
+        loans.set(coin, (loans.get(coin) ?? Dec.ZERO).add(v));
+        out.push(base("TRANSFER_OUT", asset, v, time, op, { notes: `[remboursement Binance] Remboursement d'un emprunt Binance (${op})` }));
+      } else if (v.isPos() && STAKING.test(op)) {
         out.push(base("STAKING_REWARD", asset, v, time, op));
         stats.rewards++;
       } else if (v.isPos() && AIRDROP.test(op)) {
@@ -228,7 +244,7 @@ export function parseBinance(
         out.push(base(v.isPos() ? "TRANSFER_IN" : "TRANSFER_OUT", asset, v, time, op, { status: "NEEDS_REVIEW", reviewReason: `Opération Binance non reconnue : « ${op} »` }));
         stats.review++;
       }
-      continue;
+      break grp;
     }
 
     // ── Échanges ────────────────────────────────────────────────────────
@@ -253,7 +269,7 @@ export function parseBinance(
         out.push(base("SWAP", binanceAsset(oc), ov, time, ops, { counterAsset: binanceAsset(ic), counterQuantity: iv.toString(), ...feeExtra() }));
         stats.swaps++;
       }
-      continue;
+      break grp;
     }
 
     // ── Conversions multiples (petits soldes → BNB…) ou cas complexes ───
@@ -270,13 +286,20 @@ export function parseBinance(
         stats.swaps++;
         stats.review++;
       }
-      continue;
+      break grp;
     }
     for (const [c, v] of legs) {
       if (isFiat(c)) continue;
       unknown.add(ops);
       out.push(base(v.isPos() ? "TRANSFER_IN" : "TRANSFER_OUT", binanceAsset(c), v, time, ops, { status: "NEEDS_REVIEW", reviewReason: `Groupe d'opérations Binance complexe (${ops}) : à classer manuellement.` }));
       stats.review++;
+    }
+    }
+    // Frais non rattachés à une opération (ligne de frais seule à son heure, 2e token de frais, frais
+    // d'un reward…) : comptés à part, jamais perdus. Les frais en euros ne touchent aucun token suivi.
+    for (const [fc, fv] of fees) {
+      if (attached.has(fc) || isFiat(fc) || !fv.isPos()) continue;
+      out.push(base("FEE", binanceAsset(fc), fv, time, ops, { feeKind: "TRADING", notes: `Binance · frais (${ops})` }));
     }
   }
   fiat.byLabel = [...labels].map(([label, e]) => ({ label, total: e.total.toString(), count: e.count, first: e.first, last: e.last })).sort((a, b) => (a.first < b.first ? -1 : 1));
@@ -289,7 +312,9 @@ export function parseBinance(
   let run = Dec.ZERO;
   for (const r of cashRows) { run = run.add(r.change); byYearEnd[r.time.slice(0, 4)] = run.toString(); }
   const cash = cashRows.length ? { currency: cur, total: run.toString(), first: allRows[0]?.time ?? cashRows[0]!.time, last: allRows[allRows.length - 1]?.time ?? cashRows[cashRows.length - 1]!.time, byYearEnd } : null;
-  return { transactions: out, stats, fiat, unknownOperations: [...unknown], derivatives: { byCoin: derivatives.byCoin, days: derivatives.days }, cash };
+  const owed: Record<string, string> = {};
+  for (const [c, q] of loans) if (q.isPos()) owed[binanceAsset(c)] = q.toString();
+  return { transactions: out, stats, fiat, unknownOperations: [...unknown], derivatives: { byCoin: derivatives.byCoin, days: derivatives.days }, cash, loans: owed };
 }
 
 /**

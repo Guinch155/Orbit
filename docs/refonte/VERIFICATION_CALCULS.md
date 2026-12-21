@@ -69,3 +69,9 @@ Scénario inventé 2025 : Binance (spot, Earn, futures, une vente de 0,01 BTC po
 ### Référence du cumul de staking
 
 Le champ de test staking.total passait à null car la capture lisait une ancienne propriété. Il vaut désormais 47,00 sur le jeu synthétique en lisant allTime. Aucun changement de la formule du cumul.
+
+## Imports parfaits, étape 1 — conservation des relevés Binance (22/12/2026, Claude)
+Invariant testé (`tests/import-invariants.test.ts`, relevé inventé couvrant spot, convert, carte, Simple Earn, staking, launchpool, airdrop, parrainage, cashback, petits soldes, prêt crypto, frais isolés, futures) : pour chaque token, quantité retenue = somme des lignes du relevé.
+- Avant → après : frais de retrait sur une ligne à part : perdus → comptés (FEE). Frais dans un 2e token ou frais d'un reward : perdus → comptés.
+- Prêts (« Borrow », « Margin Loan », « Repay ») : ignorés → emprunt = entrée hors « versé », remboursement = sortie, intérêts = frais ; dette restante en fin de relevé déduite de la valeur (`exchange_debt:<compte>`, relevé le plus récent).
+- Exemple inventé : emprunt 300 USDT, intérêts 1,2, remboursement 300 → USDT : 102,95 → 101,75 (= somme du relevé).
