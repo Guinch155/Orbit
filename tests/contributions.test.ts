@@ -63,3 +63,16 @@ test("Versement au début du jour à Paris · la dernière marche est bien celle
   assert.equal(h.points[0]?.netInvested.toString(), "12");
   assert.equal(h.points[0]?.value?.toString(), "0");
 });
+
+test("Courbe des versements : un jour sans valeur (seulement un versement) ne coupe pas la courbe", async () => {
+  const app = new PortfolioApp({ repos: createRepositories(memoryDb()), fetchFn: async () => new Response("", { status: 503 }), priceProviders: () => [], now: () => Date.parse("2026-03-10T12:00:00Z") });
+  (app as unknown as { history: () => Promise<unknown> }).history = async () => ({ points: [
+    { timestamp: "2026-03-01T12:00:00.000Z", value: Dec.from("100"), netInvested: Dec.ZERO },
+    { timestamp: "2026-03-05T12:00:00.000Z", value: Dec.from("140"), netInvested: Dec.ZERO },
+  ] });
+  await app.setContributions([{ date: "2026-03-03", amount: "50" }]);
+  const h = await app.dashboardHistory();
+  const mid = h.points.find((p) => p.timestamp.startsWith("2026-03-03"))!;
+  assert.equal(mid.value?.toString(), "120", "valeur du segment tracé entre les deux points connus");
+  assert.equal(mid.netInvested.toString(), "50");
+});

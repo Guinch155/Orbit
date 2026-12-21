@@ -2645,8 +2645,8 @@ export class PortfolioApp {
     const rows = await this.contributions();
     if (!rows.length || (await this.settings()).contribution_mode === "auto") return null;
     const total = Dec.sum(rows.map(c => c.amount));
-    const cash = (await this.exchangeCash()).total;
-    return { rows, total, cash };
+    const ex = await this.exchangeCash();
+    return { rows, total, cash: ex.total, cashAtYearEnd: ex.atYearEnd };
   }
 
   /** La référence manuelle n'affecte ni le registre des transactions, ni la fiscalité, ni le TWR. */
@@ -2666,10 +2666,25 @@ export class PortfolioApp {
       const current = day === dayNow;
       return {
         timestamp: point?.timestamp ?? (current ? today : day + "T12:00:00.000Z"),
-        value: current ? currentValue : point?.value ?? null,
+        // espèces des comptes d'exchange : comptées à chaque date (solde de fin d'année d'après les
+        // relevés), pas seulement aujourd'hui — sinon la courbe fait un saut au dernier point
+        value: current ? currentValue : point?.value != null ? point.value.add(basis.cashAtYearEnd(Number(day.slice(0, 4)))) : null,
         netInvested: total,
       };
     });
+    // Jour ajouté seulement pour la marche d'un versement : aucune valeur ce jour-là. Plutôt qu'une
+    // coupure de la courbe, il prend la valeur du segment déjà tracé entre les deux points connus qui
+    // l'entourent (interpolation à la date) ; avant le premier point connu, la lacune reste visible.
+    const known = points.map((p, i) => (p.value != null ? i : -1)).filter((i) => i >= 0);
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i]!;
+      if (p.value != null || byDay.has(calendar.format(new Date(p.timestamp)))) continue;
+      const prev = [...known].reverse().find((k) => k < i), next = known.find((k) => k > i);
+      if (prev === undefined || next === undefined) continue;
+      const a = points[prev]!, b = points[next]!;
+      const t = (Date.parse(p.timestamp) - Date.parse(a.timestamp)) / (Date.parse(b.timestamp) - Date.parse(a.timestamp));
+      p.value = a.value!.add(b.value!.sub(a.value!).mul(Math.min(1, Math.max(0, t)).toFixed(6)));
+    }
     return { points, manual: true };
   }
 

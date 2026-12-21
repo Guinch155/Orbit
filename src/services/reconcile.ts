@@ -357,15 +357,45 @@ export function unmatchedCosmosEvents(fresh: Transaction[], imported: Transactio
     events.push(t);
     groups.set(key, events);
   }
-  return fresh.filter(t => {
-    const group = t.txHash && groups.get(t.txHash.toLowerCase());
-    if (!group || !group.length) return true;
-    const idx = group.findIndex(i =>
-      i.walletId === t.walletId && i.asset === t.asset && i.type === t.type &&
-      Dec.from(i.quantity).eq(t.quantity) && (i.counterAsset ?? null) === (t.counterAsset ?? null) &&
-      Dec.from(i.counterQuantity ?? "0").eq(t.counterQuantity ?? "0"));
-    if (idx === -1) return true;
-    group.splice(idx, 1);
-    return false;
-  });
+  // Sens d'une ligne : une sortie importée (Ledger « OUT ») couvre une sortie synchronisée, etc.
+  const OUT = new Set(["TRANSFER_OUT", "WITHDRAWAL"]), IN = new Set(["TRANSFER_IN", "DEPOSIT", "STAKING_REWARD", "AIRDROP"]);
+  const family = (t: Transaction) => (OUT.has(t.type) ? "out" : IN.has(t.type) ? "in" : t.type);
+  const exact = (i: Transaction, t: Transaction) =>
+    i.walletId === t.walletId && i.asset === t.asset && i.type === t.type &&
+    Dec.from(i.quantity).eq(t.quantity) && (i.counterAsset ?? null) === (t.counterAsset ?? null) &&
+    Dec.from(i.counterQuantity ?? "0").eq(t.counterQuantity ?? "0");
+  // Même opération décrite autrement : Ledger Live compte les frais dans le montant d'un envoi
+  // (10,005 contre 10 + 0,005 de frais), ou arrondit au millième près.
+  const close = (i: Transaction, t: Transaction) => {
+    if (i.walletId !== t.walletId || i.asset !== t.asset || family(i) !== family(t)) return false;
+    if ((i.counterAsset ?? null) !== (t.counterAsset ?? null)) return false;
+    const q = Dec.from(t.quantity).abs(), iq = Dec.from(i.quantity).abs();
+    const withFee = t.feeAsset === t.asset && t.feeAmount ? q.add(Dec.from(t.feeAmount)) : q;
+    const near = (a: Dec, b: Dec) => a.sub(b).abs().lte(Dec.max(a, b).mul("0.001"));
+    return near(iq, q) || near(iq, withFee);
+  };
+  const dropped = new Set<string>();
+  const byHash = new Map<string, Transaction[]>();
+  for (const t of fresh) if (t.txHash && groups.has(t.txHash.toLowerCase())) (byHash.get(t.txHash.toLowerCase()) ?? byHash.set(t.txHash.toLowerCase(), []).get(t.txHash.toLowerCase())!).push(t);
+  for (const [key, events] of byHash) {
+    const group = [...groups.get(key)!];
+    const take = (match: (i: Transaction, t: Transaction) => boolean, t: Transaction) => {
+      const idx = group.findIndex((i) => match(i, t));
+      if (idx === -1) return false;
+      group.splice(idx, 1); dropped.add(t.id); return true;
+    };
+    for (const t of events) take(exact, t);
+    for (const t of events) if (!dropped.has(t.id)) take(close, t);
+    const importedFee = groups.get(key)!.some((i) => i.type === "FEE" || !!i.feeAmount);
+    const matched = events.some((t) => dropped.has(t.id));
+    for (const t of events) {
+      if (dropped.has(t.id)) continue;
+      // frais déjà portés par une ligne importée : la ligne « FEE » synchronisée ferait double compte
+      if (t.type === "FEE" && importedFee) dropped.add(t.id);
+      // aucune ligne du hash ne se reconnaît : l'import décrit l'opération à sa façon et fait foi
+      // pour tout le hash (règle d'avant), plutôt que de compter l'opération deux fois
+      else if (!matched) dropped.add(t.id);
+    }
+  }
+  return fresh.filter((t) => !dropped.has(t.id));
 }

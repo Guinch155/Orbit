@@ -70,18 +70,18 @@ export function UpdateStatus() {
           {" · "}<button className="link-btn" disabled={busy} onClick={() => void check()}>{busy ? tr("Vérification…") : tr("Vérifier maintenant")}</button>
         </p>
       )}
-      <label className="btn-row" style={{ marginTop: 6, fontSize: 12 }}>
+      <label className="btn-row" style={{ marginTop: 6, fontSize: 12, flexWrap: "nowrap", alignItems: "flex-start" }}>
         <input type="checkbox" checked={auto} onChange={(e) => void app.setSetting("update_check", e.target.checked ? "1" : "0")} />
         <span className="faint">{tr("Vérifier automatiquement les versions sur GitHub. Le serveur voit ton adresse IP.")}</span>
       </label>
-      <label className="btn-row" style={{ marginTop: 6, alignItems: "flex-start" }}>
+      <label className="btn-row" style={{ marginTop: 6, fontSize: 12, flexWrap: "nowrap", alignItems: "flex-start" }}>
         <input type="checkbox" checked={resources} onChange={e => {
           try {
             localStorage.setItem(RESOURCE_KEY, e.target.checked ? "1" : "0");
             setResources(e.target.checked);
           } catch { toast(tr("Impossible de mémoriser ce réglage sur cet appareil."), true); }
         }} />
-        <span className="faint">{tr("Autoriser sur cet appareil les registres et logos de tokens hébergés sur GitHub. Certains logos ou réseaux peuvent manquer sans cet accès.")}</span>
+        <span className="faint">{tr("Charger les logos et la liste des tokens depuis GitHub (décoché : certains logos ou réseaux peuvent manquer).")}</span>
       </label>
     </div>
   );
