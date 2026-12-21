@@ -6,9 +6,17 @@ Codex intervient sur la branche séparée `codex/orbit-fiabilite` depuis la V1.3
 
 Suivi de portefeuille crypto personnel (Tauri 2 + React 19 + TypeScript strict). Lecture seule par adresses publiques : aucune clé privée, aucune seed. Interface et documents en français. Anglais (US) en option : `tr("texte français", …)` (src/ui/i18n.ts) et dictionnaire `src/ui/i18n-en.ts` (clé = texte français ; absente → français) ; réglage `lang` = auto | fr | en ; messages composés par les services traduits par morceaux (`FRAGMENTS`). Tout nouveau texte affiché passe par `tr` ; tests e2e en `locale: "fr-FR"`, `tests/e2e/lang.mjs` pour la langue.
 
+## Les trois priorités d’Orbit
+
+1. **Calculs fiables** — relier chaque résultat à ses opérations, expliquer les écarts et signaler les données manquantes.
+2. **Interface fluide et optimisée** — contrôler le défilement, la navigation et la saisie pendant la synchronisation, en particulier sur Android.
+3. **Suivi de tous les types de transactions multi-hop** — retrouver le chemin complet entre départ et arrivée, même si plusieurs échanges, portefeuilles, plateformes ou réseaux interviennent. Vérifier les frais et le coût transmis sans double compte. Signaler une étape manquante ou ambiguë.
+
+Ces principes guident chaque modification. Les sujets déjà traités dans la version de référence restent acquis sauf régression démontrée.
+
 ## Livraisons
 
-Traiter Android en priorité, puis Windows, Linux et enfin macOS. Chaque build est accompagné d'une note en français qui explique les nouveautés, les problèmes corrigés et les limites encore connues. Maintenir une seule source dans CHANGELOG.md pour la version de package.json. Les essais de la branche Codex restent des artefacts temporaires, sans remplacer la version officielle.
+Traiter Android en priorité, puis Windows, Linux et enfin macOS. Chaque build est accompagné d'une note en français qui explique les nouveautés, les problèmes corrigés et les limites encore connues. Maintenir une seule source dans CHANGELOG.md pour la version de package.json. Les livraisons de la branche Codex vont dans Releases en préversion identifiée par un tag distinct, sans remplacer la version stable de main. Après contrôle du build et accord pour publier, poser le tag léger `v<version>-codex.<numéro du build>` sur le commit compilé. Sur la branche Codex, lancer `release-notes.yml` avec `version=essai-<identifiant de l’exécution Orbit Essai>`. Conserver les liens Android, Windows, Linux et macOS dans cet ordre. Les fichiers d’Actions sont temporaires. Prévenir le propriétaire dès que la préversion ou la version est publiée et vérifiée, avec le lien Releases, les téléchargements et le résumé des changements.
 
 ## Commandes
 - Tests : `tsx --test tests/*.test.ts` (réseau simulé ; > 5 min en un bloc : lancer en deux moitiés).

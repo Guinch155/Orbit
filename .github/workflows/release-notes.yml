@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version (ex. 1.32.2)"
+        description: "Version sur main ou essai-<identifiant de build> sur la branche Codex"
         required: true
 permissions:
   contents: write
@@ -23,3 +23,22 @@ jobs:
           test -s notes.md || { echo "Version $V absente du CHANGELOG"; exit 1; }
           printf '\n---\n**Installer** : Windows → `Orbit_%s_x64-setup.exe` · Android → `Orbit_…_android.apk` · Linux → `.AppImage` ou `.deb` · Mac → `Orbit_…_universal.dmg`. Mise à jour : installe par-dessus, tes données restent. Guide : [GUIDE-INSTALLATION.md](https://github.com/Guinch155/Orbit/blob/main/GUIDE-INSTALLATION.md)\n' "$V" >> notes.md
           gh release edit "v$V" --notes-file notes.md
+
+  essai:
+    name: Publier la préversion Codex
+    if: github.ref == 'refs/heads/codex/orbit-fiabilite' && startsWith(inputs.version, 'essai-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Vérifier les quatre builds et publier la préversion
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: bash scripts/publier-essai.sh "$VERSION"
