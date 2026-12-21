@@ -38,9 +38,15 @@ Les relectures et les questions passent par la **demande d'intégration (pull re
 | V1.35.0 : versements, Solana/Phantom, sauvegardes, imports | Codex + Claude | `codex/orbit-fiabilite` + `claude/audit-v1.35` | Points 1, 2, 5 corrigés par Claude ; 3 (export de travail) et 4 (saisie 212 > 0) à faire par Codex | Intégration dans `main` après les points 3 et 4 |
 | Imports parfaits (formats) | Codex | `codex/imports` | À démarrer | Voir le chantier ci-dessous |
 | Imports parfaits (moteur, maths, invariants) | Claude | `claude/imports` | À démarrer | Voir le chantier ci-dessous |
-| Solana : swaps multi-hop, achats par carte, DeFi (Kamino…) | Codex | `codex/orbit-fiabilite` | En cours | Tests simulés + compte de démonstration |
+| Solana : swaps multi-hop, achats par carte, DeFi (Kamino…) | Codex | `codex/orbit-fiabilite` | En pause (après les imports) | Tests simulés + compte de démonstration |
 | Archives Cosmos (panne Citizen Web3), fluidité Android | Claude | `main` | Livré V1.34.1–1.34.2 | Retour sur téléphone ; retour de l'archive |
 | Relecture et intégration de la branche Codex | Claude | — | En cours | — |
+
+## Priorités du propriétaire (21/12/2026)
+
+1. **Chantier « Imports parfaits »** : priorité absolue, pour Claude comme pour Codex (après les points 3 et 4 de la PR n° 1).
+2. **Ensuite seulement : exports et fiscalité française automatisés** (dossier fiscal, 2086, 3916-bis, revenus, préremplissage), à cadrer par Claude quand le chantier 1 est terminé et vérifié.
+3. Solana (multi-hop, carte, DeFi) passe après les imports.
 
 ## Chantier « Imports parfaits » (demandé par le propriétaire le 21/12/2026)
 
