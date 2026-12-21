@@ -44,7 +44,7 @@ jobs:
             git cat-file -e "$s^{commit}" || { echo "commit absent : $s"; exit 1; }
             git tag -f "$t" "$s" && git push -f origin "refs/tags/$t"
           done
-      # Les branches de travail sont conservées, y compris pendant une purge.
+      # Les branches ne sont JAMAIS supprimées : codex/* et claude/* sont des branches de travail (voir docs/EQUIPE.md).
       - name: Doublons des releases supprimés (un seul APK par version, le plus récent)
         if: ${{ inputs.tags != 'PURGE' }}
         env:
