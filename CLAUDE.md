@@ -1,5 +1,9 @@
 # Orbit — notes pour reprendre le projet
 
+## Travail partagé avec Codex
+
+Codex intervient sur la branche séparée `codex/orbit-fiabilite` depuis la V1.34.2 de Claude (`272c966`). Avant de reprendre, lire [le relais technique](docs/REPRISE-CODEX.md) et vérifier la branche active. Préserver les travaux des deux côtés. Aucun effacement de branche ni publication de version sans validation du propriétaire.
+
 Suivi de portefeuille crypto personnel (Tauri 2 + React 19 + TypeScript strict). Lecture seule par adresses publiques : aucune clé privée, aucune seed. Interface et documents en français. Anglais (US) en option : `tr("texte français", …)` (src/ui/i18n.ts) et dictionnaire `src/ui/i18n-en.ts` (clé = texte français ; absente → français) ; réglage `lang` = auto | fr | en ; messages composés par les services traduits par morceaux (`FRAGMENTS`). Tout nouveau texte affiché passe par `tr` ; tests e2e en `locale: "fr-FR"`, `tests/e2e/lang.mjs` pour la langue.
 
 ## Commandes

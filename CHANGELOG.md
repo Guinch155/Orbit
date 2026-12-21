@@ -1,5 +1,13 @@
 # Changelog
 
+## V1.35.0 — Versements, Solana et fiabilité (version de travail)
+
+- Retrouver, modifier ou supprimer un versement depuis Transactions ou le tableau de bord. Le montant versé et la courbe utilisent la même source, sélectionnable dans Mes versements.
+- Essayer un deuxième serveur Solana pour lire les comptes de staking, les tokens et les échanges. Signaler les réponses incomplètes et réessayer les opérations manquantes.
+- Distinguer les achats proches dans les imports, rapprocher les mouvements Cosmos individuellement et aligner la période du rendement du staking.
+- Signaler les calculs fiscaux incomplets et bloquer les exports concernés. Contrôler la relecture des sauvegardes.
+- Laisser le choix des accès automatiques à GitHub. Réserver les diagnostics de portefeuilles au poste local. Préserver les branches de travail dans le nettoyage proposé.
+
 ## V1.34.2 — Historique ancien jamais cru complet quand l'archive est en panne (20/12/2026)
 - Cosmos (première lecture d'une adresse) : quand les serveurs d'archive ne répondaient pas, Orbit insistait ensuite sur un serveur ordinaire, qui ne garde que les derniers mois ; sa réponse « rien » faisait croire l'historique complet, sans reprise prévue. Désormais, l'historique ancien reste noté « à lire » et chaque synchro le reprend dès que l'archive répond.
 - Les adresses lues pour la première fois depuis fin novembre 2026 (panne de l'archive du Cosmos Hub) sont relues une fois en entier à la prochaine synchro.
