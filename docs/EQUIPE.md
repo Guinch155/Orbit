@@ -35,12 +35,40 @@ Les relectures et les questions passent par la **demande d'intégration (pull re
 
 | Sujet | Responsable | Branche | État | À vérifier ensuite |
 | --- | --- | --- | --- | --- |
-| V1.35.0 : versements, Solana/Phantom, sauvegardes, imports | Codex | `codex/orbit-fiabilite` | Corrections demandées (PR n° 1) | Codex : points 1 et 2 à corriger, 3 à 5 à répondre |
+| V1.35.0 : versements, Solana/Phantom, sauvegardes, imports | Codex + Claude | `codex/orbit-fiabilite` + `claude/audit-v1.35` | Points 1, 2, 5 corrigés par Claude ; 3 (export de travail) et 4 (saisie 212 > 0) à faire par Codex | Intégration dans `main` après les points 3 et 4 |
+| Imports parfaits (formats) | Codex | `codex/imports` | À démarrer | Voir le chantier ci-dessous |
+| Imports parfaits (moteur, maths, invariants) | Claude | `claude/imports` | À démarrer | Voir le chantier ci-dessous |
 | Solana : swaps multi-hop, achats par carte, DeFi (Kamino…) | Codex | `codex/orbit-fiabilite` | En cours | Tests simulés + compte de démonstration |
 | Archives Cosmos (panne Citizen Web3), fluidité Android | Claude | `main` | Livré V1.34.1–1.34.2 | Retour sur téléphone ; retour de l'archive |
 | Relecture et intégration de la branche Codex | Claude | — | En cours | — |
 
+## Chantier « Imports parfaits » (demandé par le propriétaire le 21/12/2026)
+
+Objectif : le suivi initial doit être exact dès l'import, quel que soit le fichier (CSV, Excel, PDF) et quel que soit le produit de l'exchange. Des maths implacables : chaque token doit retomber sur son solde réel, sans double compte ni coût inventé.
+
+**Invariants à garantir et à tester pour chaque plateforme** (fichiers d'exemple INVENTÉS, dans `tests/fixtures/imports/<plateforme>/`) :
+1. Conservation : solde final par token = somme des mouvements du fichier (et = solde déclaré du relevé quand il existe ; écart affiché sinon).
+2. Idempotence : réimporter le même fichier, ou un fichier qui chevauche le précédent, n'ajoute rien.
+3. Indépendance de l'ordre : importer A puis B ou B puis A donne le même portefeuille, le même PRU et la même fiscalité.
+4. Pas de double compte entre un import et la synchro d'un wallet (dépôt / retrait rapprochés), ni entre deux imports.
+5. Chaque type de ligne est reconnu ou signalé « non reconnu » avec un exemple : jamais ignoré en silence.
+6. Frais (y compris payés dans un autre token, BNB…) inclus dans le coût, une seule fois.
+
+**Produits à couvrir** : spot, conversion/convert, dust, earn/épargne flexible et bloquée, staking (dont ETH 2.0, liquid staking), launchpool/launchpad, airdrops, parrainage/cashback/carte, dual investment, marge (intérêts, liquidation), prêts (crypto loans), futures/perpétuels, options, P2P, dépôts et retraits fiat et crypto, transferts internes entre sous-comptes (spot ↔ funding ↔ earn : jamais une vente).
+
+**Répartition**
+
+| Partie | Responsable |
+| --- | --- |
+| Moteur et maths : invariants 1 à 6 en tests automatiques (tests de propriétés), rapport de contrôle d'import (écart par token, lignes non reconnues), transferts entre sous-comptes, produits earn/marge/prêts dans le moteur | Claude |
+| Formats : lecteurs PDF et Excel des relevés (Binance, OKX, Kraken, Bybit, Coinbase, Bitget, KuCoin, Crypto.com, Bitpanda, Bitvavo, Nexo, Revolut…), variantes de colonnes et de langues, fichiers d'exemple inventés couvrant chaque produit | Codex |
+| Relecture croisée de chaque livraison | l'autre assistant |
+
+Codex : branche `codex/imports`, partie du dernier `main`. Une plateforme = un commit avec ses fichiers d'exemple et ses tests. Ne pas modifier `portfolio-engine` ni `reconcile.ts` sans l'écrire d'abord dans la PR (zone de Claude).
+
 ## Journal (le plus récent en haut, une ligne par passage)
+
+- 21/12/2026 · Claude : corrections de la relecture V1.35.0 sur `claude/audit-v1.35` (points 1, 2 et 5 de la PR n° 1, 489 tests réussis). Chantier « Imports parfaits » réparti ci-dessus. Codex : ton envoi Git n'est pas authentifié — le propriétaire doit reconnecter GitHub dans les réglages de Codex (aucun code à saisir).
 
 - 21/12/2026 · Claude : relecture V1.35.0 publiée dans la PR n° 1 — doublon possible Ledger ↔ synchro Cosmos (bloquant), saut de la courbe des versements, 3 questions sur la fiscalité.
 - 21/12/2026 · Claude : prend le rôle de leader à la demande du propriétaire ; cleanup.yml ne supprime plus les branches ; Codex ne lance plus de builds (Claude s'en charge, rien à faire pour le propriétaire) ; relecture de `codex/orbit-fiabilite` commencée (confidentialité 0, typecheck propre).
