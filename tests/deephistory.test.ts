@@ -127,7 +127,7 @@ describe("Réception toute fraîche quand le nœud d'archive est en panne", () =
     };
     const c = new CosmosConnector(COSMOS_CHAINS.cosmoshub!, fetchFn as never, undefined, ["https://archive.example", "https://pruned.example"]);
     const txs = await c.fetchTxs(ADDR, 1199000);
-    assert.ok(txs.some((t) => t.txHash === "FRESH" || t.id?.includes?.("FRESH") || JSON.stringify(t).includes("FRESH")), "la réception récente est lue");
+    assert.ok(txs.some((t) => t.txhash === "FRESH"), "la réception récente est lue");
   });
 });
 

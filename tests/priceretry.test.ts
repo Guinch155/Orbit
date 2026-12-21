@@ -44,5 +44,5 @@ test("prix historiques : la valorisation demandée par le rapprochement ne le re
   await app.valueInBackground([t], { rebuild: false });
   while (app.valuation) await new Promise((r) => setTimeout(r, 10));
   assert.equal(rebuilds, 0, "pas de nouveau rapprochement");
-  assert.ok((await app.allTransactions()).find((x) => x.id === "s1")!.fiatValue, "le prix est bien enregistré");
+  assert.ok((await app.repos.transactions.all()).find((x) => x.id === "s1")!.fiatValue, "le prix est bien enregistré");
 });

@@ -534,7 +534,7 @@ export class SettingsRepository {
 
 export class ImportBatchRepository {
   constructor(private db: SqlDriver) {}
-  async create(id: string, fileName: string, rowCount: number, mapping: unknown): Promise<void> {
+  async create(id: string, fileName: string, rowCount: number, mapping: unknown = {}): Promise<void> {
     await this.db.execute("INSERT INTO import_batches (id, file_name, imported_at, row_count, mapping) VALUES (?,?,?,?,?)", [
       id,
       fileName,

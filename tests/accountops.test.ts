@@ -96,9 +96,9 @@ describe("Opérations sur un compte, wallet TAO, doublons avec un import", () =>
     ]);
     await app.repos.balances.replaceForWallet(hub.id, [{ wallet_id: hub.id, asset_id: "atom", liquid: "141.718091", staked: "0", unbonding: "0", pending_rewards: "0" } as never]);
     await app.repos.wallets.markSynced(hub.id, "34032472");
-    const first = (await app.allTransactions()).find((t) => t.externalId === "r1")!;
+    const first = (await app.repos.transactions.all()).find((t) => t.externalId === "r1")!;
     await app.markReceivedFromOwnAccount(first.id, okx.id, true);
-    const all = await app.allTransactions();
+    const all = await app.repos.transactions.all();
     const moved = all.filter((t) => t.externalId === "r1" || t.externalId === "r2");
     assert.deepEqual(moved.map((t) => t.type), ["INTERNAL_TRANSFER", "INTERNAL_TRANSFER"], "les deux retraits (le 2e par l'adresse mémorisée)");
     assert.ok(moved.every((t) => t.walletId === okx.id && t.counterWalletId === hub.id));
@@ -108,7 +108,7 @@ describe("Opérations sur un compte, wallet TAO, doublons avec un import", () =>
     assert.equal(atom.quantity.toFixed(6), "141.718091");
     assert.equal(atom.costBasis.toFixed(2), "800.00", "prix de revient = achat sur OKX, pas un nouvel achat");
     await app.unmarkReceivedFromOwnAccount(first.id, true);
-    assert.equal((await app.allTransactions()).filter((t) => (t.externalId === "r1" || t.externalId === "r2") && t.type === "TRANSFER_IN").length, 2, "annulation : redeviennent des réceptions");
+    assert.equal((await app.repos.transactions.all()).filter((t) => (t.externalId === "r1" || t.externalId === "r2") && t.type === "TRANSFER_IN").length, 2, "annulation : redeviennent des réceptions");
   });
   test("wallet archivé à l'historique incomplet : aligné sur son dernier solde lu, plus de quantité négative", async () => {
     const app = mk();

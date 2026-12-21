@@ -217,7 +217,7 @@ function splitId(id: string): { prefix: string; rest: string } {
   const i = id.lastIndexOf(":");
   return i < 0 ? { prefix: id, rest: "" } : { prefix: id.slice(0, i), rest: id.slice(i + 1) };
 }
-function dismissedEnough(id: string, s: Record<string, string>): boolean {
+function dismissedEnough(id: string, s: Record<string, string | undefined>): boolean {
   if (s[`alert_dismissed:${id}`] === "1") return true;
   const { prefix, rest } = splitId(id);
   const seen = s[`alert_dismissed_items:${prefix}`];
@@ -227,7 +227,7 @@ function dismissedEnough(id: string, s: Record<string, string>): boolean {
   return rest.split(",").every((x) => known.has(x));
 }
 /** Ferme une notification : retient son contenu (nombre ou éléments). */
-export function dismissKeys(id: string, s: Record<string, string>): [string, string][] {
+export function dismissKeys(id: string, s: Record<string, string | undefined>): [string, string][] {
   const { prefix, rest } = splitId(id);
   const out: [string, string][] = [[`alert_dismissed:${id}`, "1"]];
   if (rest && /^\d+$/.test(rest)) out.push([`alert_dismissed_items:${prefix}`, String(Math.max(Number(rest), Number(s[`alert_dismissed_items:${prefix}`] || "0")))]);
@@ -275,7 +275,7 @@ export function NotificationBell() {
   const [, bump] = useState(0);
   useEffect(() => onToastLog(() => bump((n) => n + 1)), []);
   const past = toastLog();
-  const dismiss = async (a: Alert, st: Record<string, string>) => {
+  const dismiss = async (a: Alert, st: Record<string, string | undefined>) => {
     await a.onDismiss?.();
     for (const [k, v] of dismissKeys(a.id, st)) await app.setSetting(k, v);
   };

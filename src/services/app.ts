@@ -221,7 +221,7 @@ export class PortfolioApp {
   onProgress(fn: (p: SyncProgress) => void) {
     this.progressListeners.add(fn);
     fn(this.progress);
-    return () => this.progressListeners.delete(fn);
+    return () => { this.progressListeners.delete(fn); };
   }
   private emitProgress(patch: Partial<SyncProgress>) {
     const wasRunning = this.progress.running;

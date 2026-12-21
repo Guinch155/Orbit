@@ -69,7 +69,7 @@ const TAXCSV = `Date,Sent Amount,Sent Currency,Received Amount,Received Currency
 
 const CASES: { name: string; text: string; read: (text: string) => Record<string, unknown>[] }[] = [
   { name: "Kraken", text: sample("./kraken.test.ts", "NEW"), read: (t) => parseKraken(parseCsv(t), { walletId: "kr", currency: "EUR", batchId: "b" })!.transactions as never },
-  { name: "Binance", text: sample("./binance.test.ts", "CSV"), read: (t) => (parseBinance(parseCsv(t), { walletId: "bn", currency: "EUR", batchId: "b" }) as { transactions: never[] }).transactions },
+  { name: "Binance", text: sample("./binance.test.ts", "CSV"), read: (t) => parseBinance(parseCsv(t), { walletId: "bn", currency: "EUR", batchId: "b" })!.transactions.map(t => ({ ...t })) },
   { name: "SwissBorg", text: SWISSBORG, read: (t) => parseSwissborg(parseCsv(t), { walletId: "sb", currency: "EUR", batchId: "b" })!.transactions as never },
   { name: "Ledger Live", text: LEDGER_LIVE, read: (t) => parseLedgerLive(parseCsv(t), { walletFor: () => "ll", skipAccount: () => false, currency: "EUR", batchId: "b", knownHashes: new Set() }).transactions as never },
   { name: "Historique d'adresse", text: CHAIN, read: (t) => parseChainExport(parseCsv(t), { walletFor: () => "w", currency: "EUR", batchId: "b", knownHashes: new Set() }).transactions as never },

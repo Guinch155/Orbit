@@ -65,3 +65,7 @@ Scénario inventé 2025 : Binance (spot, Earn, futures, une vente de 0,01 BTC po
 - Frais prélevés sur le token acheté (0,1 ATOM sur 100) : inclus au prix de revient (PRU frais inclus) au lieu d'une charge — coût de l'ATOM 799,20 € → **800 €** ; total coût + frais inchangé (tests/binance.test.ts : 5 800 €).
 - Micro-BNC (rewards en mode « revenus ») : abattement de 34 % avec un minimum de 305 € — 10 € de rewards : base 6,60 € → **0 €**.
 - Résultat total, valeur et capital versé du Dashboard : inchangés (1 303,70 € dans le scénario). Snapshot de référence : identique.
+
+### Référence du cumul de staking
+
+Le champ de test staking.total passait à null car la capture lisait une ancienne propriété. Il vaut désormais 47,00 sur le jeu synthétique en lisant allTime. Aucun changement de la formule du cumul.

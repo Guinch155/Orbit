@@ -6,7 +6,7 @@ import { createRepositories } from "../src/database/repositories";
 import { tx } from "./helpers";
 import { Dec, type PriceProvider } from "../src/core/index";
 
-const prov: PriceProvider = { id: "p", async current(ids) { const m = new Map(); for (const i of ids) m.set(i, { price: Dec.from(i === "cosmos" ? "1.32" : "7.3"), change24h: null, marketCap: null }); return m; }, async range() { return []; } } as unknown as PriceProvider;
+const prov: PriceProvider = { id: "p", async current(ids: string[]) { const m = new Map(); for (const i of ids) m.set(i, { price: Dec.from(i === "cosmos" ? "1.32" : "7.3"), change24h: null, marketCap: null }); return m; }, async range() { return []; } } as unknown as PriceProvider;
 
 describe("Rewards estimés étalés dans le temps (prix de revient)", () => {
   test("échange ATOM → INJ payé avec des rewards anciens non datés : avec la règle, l'INJ coûte presque rien", async () => {

@@ -80,9 +80,9 @@ export function Money({ v, currency, sign, colored, compact }: { v: Dec | null |
 export function Stat({ k, v, s, cls, hint }: { k: ReactNode; v: ReactNode; s?: ReactNode; cls?: string; hint?: string }) {
   return (
     <div className="stat">
-      <span className="k">{tr(k)}{hint && <span className="hint" title={hint} aria-label={hint} tabIndex={0}> ⓘ</span>}</span>
+      <span className="k">{typeof k === "string" ? tr(k) : k}{hint && <span className="hint" title={hint} aria-label={hint} tabIndex={0}> ⓘ</span>}</span>
       <span className={"v " + (cls ?? "")}>{v}</span>
-      {s !== undefined && <span className="s">{tr(s)}</span>}
+      {s !== undefined && <span className="s">{typeof s === "string" ? tr(s) : s}</span>}
     </div>
   );
 }

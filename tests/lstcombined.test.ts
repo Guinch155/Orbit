@@ -12,7 +12,7 @@ const now = Date.parse("2026-12-20T12:00:00Z");
 async function setup() {
   const app = new PortfolioApp({ repos: createRepositories(memoryDb()), fetchFn: (async () => new Response("{}", { status: 404 })) as never, priceProviders: () => [], now: () => now });
   await app.repos.assets.ensure(H, "hATOM");
-  await app.addTransaction({ walletId: null, timestamp: "2026-11-01T10:00:00.000Z", type: "BUY", asset: "atom", quantity: "10", price: "5", fiatValue: "50", currency: "EUR" });
+  await app.addTransaction({ walletId: null, timestamp: "2026-11-01T10:00:00.000Z", type: "BUY", asset: "atom", quantity: "10", priceAtTransaction: "5", fiatValue: "50", currency: "EUR" });
   await app.addTransaction({ walletId: null, timestamp: "2026-11-10T10:00:00.000Z", type: "STAKING_REWARD", asset: "atom", quantity: "2", currency: "EUR" });
   await app.addTransaction({ walletId: null, timestamp: "2026-12-01T10:00:00.000Z", type: "SWAP", asset: "atom", quantity: "4", counterAsset: H, counterQuantity: "4", currency: "EUR" });
   await app.setSetting(`vault_meta:${H}`, JSON.stringify({ label: null, contract: "c", depositAsset: "atom", underlyingPerShare: "1.05", method: "state (taux de change)", at: new Date(now).toISOString(), kind: "lst" }));

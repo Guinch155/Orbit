@@ -71,7 +71,7 @@ describe("Rewards de hATOM (dans le taux de change)", () => {
     const app = new PortfolioApp({ repos: createRepositories(memoryDb()), fetchFn: (async () => new Response("{}", { status: 404 })) as never, priceProviders: () => [], now: () => now });
     const H = "tf:hatom:960spc";
     await app.repos.assets.ensure(H, "hATOM");
-    await app.addTransaction({ walletId: null, timestamp: "2026-11-20T10:00:00.000Z", type: "BUY", asset: "atom", quantity: "10", price: "4", currency: "EUR" });
+    await app.addTransaction({ walletId: null, timestamp: "2026-11-20T10:00:00.000Z", type: "BUY", asset: "atom", quantity: "10", priceAtTransaction: "4", currency: "EUR" });
     // 4 ATOM → 4 hATOM au taux 1,000 le 01/12 (avant : rien), relevé 1,001 le 10/12, aujourd'hui 1,002
     await app.addTransaction({ walletId: null, timestamp: "2026-12-01T10:00:00.000Z", type: "SWAP", asset: "atom", quantity: "4", counterAsset: H, counterQuantity: "4", currency: "EUR" });
     await app.setSetting(`vault_meta:${H}`, JSON.stringify({ label: null, contract: "c", depositAsset: "atom", underlyingPerShare: "1.002", method: "state (taux de change)", at: new Date(now).toISOString(), kind: "lst" }));
@@ -93,7 +93,7 @@ describe("hATOM n'est pas un vault", () => {
     const app = new PortfolioApp({ repos: createRepositories(memoryDb()), fetchFn: (async () => new Response("{}", { status: 404 })) as never, priceProviders: () => [], now: () => now });
     const H = "tf:hatom:960spc";
     await app.repos.assets.ensure(H, "hATOM");
-    await app.addTransaction({ walletId: null, timestamp: "2026-11-20T10:00:00.000Z", type: "BUY", asset: "atom", quantity: "10", price: "4", currency: "EUR" });
+    await app.addTransaction({ walletId: null, timestamp: "2026-11-20T10:00:00.000Z", type: "BUY", asset: "atom", quantity: "10", priceAtTransaction: "4", currency: "EUR" });
     await app.addTransaction({ walletId: null, timestamp: "2026-12-01T10:00:00.000Z", type: "SWAP", asset: "atom", quantity: "4", counterAsset: H, counterQuantity: "4", currency: "EUR" });
     await app.setSetting(`vault_meta:${H}`, JSON.stringify({ label: null, contract: "cosmos1abc", depositAsset: "atom", underlyingPerShare: "1.002", method: "state (taux de change)", at: new Date(now).toISOString(), kind: "lst" }));
     await app.setSetting(`lst_rates:${H}`, JSON.stringify([["2026-12-01T10:00:00.000Z", "1.000"], ["2026-12-20T10:00:00.000Z", "1.002"]]));

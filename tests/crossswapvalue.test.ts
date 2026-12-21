@@ -10,7 +10,7 @@ import { tx } from "./helpers";
 const prov: PriceProvider = {
   id: "p",
   maxHistoryDays: Number.POSITIVE_INFINITY,
-  async current(ids) { const m = new Map(); for (const i of ids) m.set(i, { price: Dec.from(i === "osmosis" ? "0.037" : "1.32"), change24h: null, marketCap: null }); return m; },
+  async current(ids: string[]) { const m = new Map(); for (const i of ids) m.set(i, { price: Dec.from(i === "osmosis" ? "0.037" : "1.32"), change24h: null, marketCap: null }); return m; },
   async range(id: string, _cur: string, from: number, to: number) {
     const p = id === "osmosis" ? "0.10" : "3.90";
     const out = [];

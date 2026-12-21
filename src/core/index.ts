@@ -9,3 +9,4 @@ export * from "./portfolio-engine/ledger";
 export * from "./portfolio-engine/valuation";
 export * from "./performance-engine/performance";
 export * from "../domain/types";
+export type { PriceProvider } from "../prices/price-engine";

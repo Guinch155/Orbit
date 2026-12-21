@@ -99,6 +99,7 @@ export interface Transaction {
 }
 
 export interface Wallet {
+  archived?: boolean;
   id: string;
   name: string;
   network: string; // "cosmoshub" | "osmosis" | "ethereum" | "bitcoin" | "manual"

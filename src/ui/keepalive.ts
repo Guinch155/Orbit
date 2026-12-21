@@ -110,7 +110,7 @@ export function clearStaleService(): Promise<unknown> {
 /** Tests : service simulé. */
 export function setKeepAliveInvoke(f: Invoke): void { svcInvoke = f; holders.clear(); }
 
-export function watchSyncInBackground(app: Pick<PortfolioApp, "onProgress">, invoke?: Invoke, now = () => Date.now(), delay = (f: () => void, ms: number) => setTimeout(f, ms)): void {
+export function watchSyncInBackground(app: Pick<PortfolioApp, "onProgress">, invoke?: Invoke, now = () => Date.now(), delay: (f: () => void, ms: number) => void = (f, ms) => setTimeout(f, ms)): void {
   if (invoke) setKeepAliveInvoke(invoke);
   let on = false;
   let sent = "";

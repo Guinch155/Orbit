@@ -198,7 +198,7 @@ test("simulation complète : Orbit calcule, exporte ; tout est écrit pour l'exp
   (app as unknown as { changed(): void }).changed();
 
   // valorisation des opérations (cours du jour), comme le fait Orbit en arrière-plan
-  await app.valueInBackground((await app.allTransactions()).filter((t) => !t.fiatValue));
+  await app.valueInBackground((await app.repos.transactions.all()).filter((t) => !t.fiatValue));
   (app as unknown as { changed(): void }).changed();
 
   const d = await app.dashboard();

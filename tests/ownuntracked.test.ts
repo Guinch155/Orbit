@@ -7,7 +7,7 @@ import { PortfolioApp } from "../src/services/app";
 test("Envoi vers « un wallet à moi, non suivi » : ni vente ni gain, sorti du suivi à son prix d'achat", async () => {
   const app = new PortfolioApp({ repos: createRepositories(memoryDb()), fetchFn: (async () => new Response("{}", { status: 404 })) as never, priceProviders: () => [], now: () => Date.parse("2026-12-08T12:00:00Z") });
   const a = await app.addWallet({ name: "Compte", network: "manual", address: "" });
-  await app.addTransaction({ walletId: a.id, timestamp: "2026-11-01T10:00:00.000Z", type: "BUY", asset: "usdc", quantity: "200", price: "0.9", currency: "EUR" });
+  await app.addTransaction({ walletId: a.id, timestamp: "2026-11-01T10:00:00.000Z", type: "BUY", asset: "usdc", quantity: "200", priceAtTransaction: "0.9", currency: "EUR" });
   const mine = await app.untrackedOwnWallet();
   assert.equal(await app.untrackedOwnWallet(), mine, "un seul wallet « non suivis »");
   await app.addTransaction({ walletId: a.id, timestamp: "2026-12-01T10:00:00.000Z", type: "INTERNAL_TRANSFER", asset: "usdc", quantity: "104", counterWalletId: mine, currency: "EUR" });

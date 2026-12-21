@@ -36,6 +36,10 @@ describe("Dossier de justificatifs fiscaux", () => {
       { ...tx("SWAP", "atom", "50", { walletId: w.id, counterAsset: "usdc", counterQuantity: "300", fiatValue: "280", timestamp: "2025-03-01T10:00:00.000Z" }), source: "import:binance", importBatchId: "b1", externalId: "2" },
       { ...tx("SELL", "atom", "10", { walletId: w.id, fiatValue: "60", timestamp: "2025-06-01T10:00:00.000Z" }), source: "import:binance", importBatchId: "b1", externalId: "3" },
     ]);
+    await assert.rejects(buildTaxDossier(app, 2025), /Calcul incomplet/);
+    await assert.rejects(app.exportForm2086Csv(2025), /Calcul incomplet/);
+    const sale = (await app.transactions()).find(t => t.type === "SELL")!;
+    await app.setTaxPortfolioValue(sale.id, "600");
     const d = await buildTaxDossier(app, 2025);
     const z = unzip(d.zip);
     const ces = z.get("donnees-detaillees/03_cessions-et-echanges-2025.csv")!;

@@ -95,7 +95,7 @@ describe("Import d'un tableur personnel", () => {
   });
 });
 
-import { detectBinancePartialExport, suggestMapping } from "../src/services/import/importer";
+import { detectBinancePartialExport } from "../src/services/import/importer";
 describe("Import plus intelligent", () => {
   test("« ID de transaction » n'est plus pris pour le type (le mot « action » n'y est pas)", () => {
     const { mapping } = suggestMapping(["Heure", "Jeton", "Réseau", "Montant", "Adresse", "ID de transaction", "Statut"]);

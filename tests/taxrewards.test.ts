@@ -19,7 +19,7 @@ async function setup() {
     { ...tx("STAKING_REWARD", "atom", "0.1", { walletId: w.id, timestamp: "2027-04-15T10:00:00.000Z" }), source: "manual", externalId: "r3" },
     { ...tx("SELL", "atom", "5", { walletId: w.id, timestamp: "2027-06-01T10:00:00.000Z", fiatValue: "80" }), source: "manual", externalId: "s" },
   ]);
-  await app.setTaxPortfolioValue((await app.allTransactions()).find((t) => t.type === "SELL")!.id, "160");
+  await app.setTaxPortfolioValue((await app.repos.transactions.all()).find((t) => t.type === "SELL")!.id, "160");
   return app;
 }
 

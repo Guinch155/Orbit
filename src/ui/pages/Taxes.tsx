@@ -388,7 +388,7 @@ function PrintSummary({ year }: { year: number }) {
     try {
       const { buildTaxDossier } = await import("../../services/tax-dossier");
       const r = await buildTaxDossier(app, year, { anonymize: true });
-      const blob = new Blob([r.pdf], { type: "application/pdf" });
+      const blob = new Blob([r.pdf.slice()], { type: "application/pdf" });
       const name = `Orbit-recapitulatif-fiscal-${year}.pdf`;
       if (!IN_APP) {
         const url = URL.createObjectURL(blob);
@@ -423,7 +423,7 @@ function DossierPanel({ year }: { year: number }) {
     try {
       const { buildTaxDossier } = await import("../../services/tax-dossier");
       const r = await buildTaxDossier(app, year, { anonymize: masked });
-      const saved = await saveFile(kind === "pdf" ? new Blob([r.pdf], { type: "application/pdf" }) : new Blob([r.zip], { type: "application/zip" }), kind === "pdf" ? `Orbit-rapport-fiscal-${year}${masked ? "-adresses-masquees" : ""}.pdf` : r.name);
+      const saved = await saveFile(kind === "pdf" ? new Blob([r.pdf.slice()], { type: "application/pdf" }) : new Blob([r.zip.slice()], { type: "application/zip" }), kind === "pdf" ? `Orbit-rapport-fiscal-${year}${masked ? "-adresses-masquees" : ""}.pdf` : r.name);
       if (!saved) return;
       toast(kind === "pdf" ? tr("Rapport {0} téléchargé", year) : tr("Dossier {0} téléchargé ({1} fichiers)", year, r.files.length));
     } catch (e) {

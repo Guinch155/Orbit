@@ -25,7 +25,7 @@ export const ADDR = {
 
 const provider: PriceProvider = {
   id: "mock",
-  async current(ids) {
+  async current(ids: string[]) {
     const m = new Map();
     for (const id of ids) if (CURRENT_EUR[id]) m.set(id, { price: Dec.from(CURRENT_EUR[id]!), change24h: null, marketCap: null });
     return m;
