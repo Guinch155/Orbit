@@ -86,3 +86,18 @@ describe("Rapport fiscal dans l'app", () => {
     assert.equal(r.exchanges.length, 1, "le compte Binance reste à déclarer (3916-bis)");
   });
 });
+
+test("une valorisation manquante bloque les années dépendantes uniquement", () => {
+  const acq = [{ date: "2025-01-05T10:00:00Z", amount: Dec.from(1000) }];
+  const sales = [c("2025-06-01T10:00:00Z", 500, null), c("2026-06-01T10:00:00Z", 500, 2000)];
+  assert.equal(computeFrenchTax(acq, sales, 2024).complete, true);
+  const report = computeFrenchTax(acq, sales, 2026);
+  assert.equal(report.firstMissingYear, 2025);
+  assert.equal(report.complete, false);
+  assert.equal(report.lines[0]!.l224, null);
+  assert.equal(report.lines[0]!.l212!.toNumber(), 2000);
+  sales[0] = c("2025-06-01T10:00:00Z", 500, 2000);
+  const corrected = computeFrenchTax(acq, sales, 2026);
+  assert.ok(corrected.complete);
+  eqDec(corrected.net, "312.5");
+});

@@ -1,5 +1,9 @@
 /** Traductions anglaises (US) : texte français exact (clé) → anglais. Clé absente : le français s'affiche. */
 export const EN: Record<string, string> = {
+  "Calcul fiscal incomplet": "Incomplete tax calculation",
+  "Corriger l’année {0}": "Review {0}",
+  "Renseigne la valeur du portefeuille à la date de la vente en {0}. Les calculs suivants et les exports fiscaux restent en attente.": "Enter the portfolio value at the time of the sale in {0}. Later calculations and tax exports are on hold.",
+  "Calcul incomplet. Renseigne les valeurs du portefeuille manquantes avant de continuer.": "Incomplete calculation. Enter the missing portfolio values before continuing.",
   "%APPDATA%\\app.portfoliox.desktop": "%APPDATA%\\app.portfoliox.desktop",
   "(Binance…) relié à l'arrivée sur ton adresse.": "(Binance…) linked to its arrival on your address.",
   "(Cosmos Hub, Osmosis…), génère un": "(Cosmos Hub, Osmosis…), generate a",

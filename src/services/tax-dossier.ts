@@ -7,7 +7,7 @@ import { isNolusLease, nolusUnderlying, type NolusLease } from "../blockchain/co
 import { explorerTxUrl } from "./explorers";
 import { makeZip, type ZipEntry } from "./zip";
 import { yearBounds, yearEnd } from "../core/dates";
-import { ratesFor } from "../core/tax/france";
+import { ratesFor, requireCompleteTax } from "../core/tax/france";
 import { platform3916, PLATFORMS_3916_CHECKED } from "../core/tax/platforms";
 import { PdfDoc } from "./pdf";
 
@@ -245,6 +245,7 @@ export async function buildTaxDossier(app: PortfolioApp, year: number, opts: Dos
   const { start, end } = yearBounds(year);
   const inYear = (t: { timestamp: string }) => t.timestamp >= start && t.timestamp < end;
   const [report, all, wallets, d, settings] = await Promise.all([app.taxReport(year), app.activeTransactions(), app.repos.wallets.all(), app.dashboard(), app.settings()]);
+  requireCompleteTax(report);
   const W = new Map(wallets.map((w) => [w.id, w]));
   const sym = (a: string | null | undefined) => (a ? d.symbols.get(a) ?? a.toUpperCase() : "");
   const wName = (id: string | null | undefined) => (id ? W.get(id)?.name ?? "" : "");

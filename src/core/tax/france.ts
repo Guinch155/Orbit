@@ -65,6 +65,7 @@ export interface TaxYearResult {
   gains: Dec;
   losses: Dec;
   net: Dec; // PV − MV de l'année
+  firstMissingYear: number | null;
   complete: boolean; // toutes les valeurs de portefeuille connues
   rates: { ir: Dec; ps: Dec; total: Dec };
   /** Impôt estimé au PFU (0 si exonéré ou moins-value) */
@@ -99,11 +100,12 @@ export function computeFrenchTax(acquisitions: readonly TaxAcquisition[], cessio
 
   let pta = Dec.ZERO; // ligne 220 (cumul des acquisitions)
   let used = Dec.ZERO; // ligne 221 (fractions déjà imputées)
-  let complete = true;
+  let firstMissingYear: number | null = null;
   const lines: Form2086Line[] = [];
   // état à la fin de l'année : prix total d'acquisition et fractions déjà imputées (reste pour la suite)
   let ptaEnd = Dec.ZERO, usedEnd = Dec.ZERO;
   for (const e of evs) {
+    if (yearOf(e.t) > year) continue;
     if (e.kind === 0) {
       pta = pta.add(e.a!.amount);
       if (yearOf(e.t) <= year) ptaEnd = pta;
@@ -114,14 +116,14 @@ export function computeFrenchTax(acquisitions: readonly TaxAcquisition[], cessio
     const usedBefore = used; // ligne 221 : fractions imputées lors des cessions précédentes
     const l223 = Dec.max(pta.sub(usedBefore), Dec.ZERO);
     // La valeur du portefeuille ne peut pas être inférieure au prix de cession
-    const vgp = c.portfolioValue ? Dec.max(c.portfolioValue, c.price) : null;
+    const vgp = c.portfolioValue?.isPos() ? Dec.max(c.portfolioValue, c.price) : null;
     let pv: Dec | null = null;
-    if (vgp && vgp.isPos()) {
+    // Une fraction manquante rend toutes les fractions suivantes indéterminées.
+    if (!vgp) firstMissingYear ??= yearOf(c.date);
+    if (vgp && firstMissingYear === null) {
       const fraction = l223.mul(c.price).div(vgp);
       pv = l215.sub(fraction);
       used = used.add(fraction);
-    } else {
-      complete = false;
     }
     if (yearOf(c.date) <= year) { ptaEnd = pta; usedEnd = used; }
     if (yearOf(c.date) === year) {
@@ -163,9 +165,15 @@ export function computeFrenchTax(acquisitions: readonly TaxAcquisition[], cessio
     gains,
     losses,
     net,
-    complete: complete && yearLines.every((l) => l.l224 !== null),
+    firstMissingYear,
+    complete: firstMissingYear === null,
     rates,
     pfu: taxable.mul(rates.total).round(2),
     bareme: (tmi: number) => taxable.mul(Dec.from(tmi).div(100).add(rates.ps)).round(2),
   };
+}
+
+
+export function requireCompleteTax(report: Pick<TaxYearResult, "complete">): void {
+  if (!report.complete) throw new Error("Calcul incomplet. Renseigne les valeurs du portefeuille manquantes avant de continuer.");
 }

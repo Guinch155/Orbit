@@ -29,7 +29,7 @@ import { earnedByMonth, stakingTokensByMonth, appendPendingLog, type PendingLog,
 import { datedHistoryInputs } from "../core/history-inputs";
 import { computeCostOrigins } from "../core/cost-origins";
 import { readNetworkApy, type NetworkApy } from "../blockchain/cosmos/staking-apy";
-import { computeFrenchTax, ratesFor, type TaxCessionInput } from "../core/tax/france";
+import { computeFrenchTax, requireCompleteTax, ratesFor, type TaxCessionInput } from "../core/tax/france";
 import { BinanceKlinesProvider } from "../prices/binance-klines";
 import { DefiLlamaProvider } from "../prices/defillama";
 import { matchTransfers, toInternal, matchCrossChainSwaps, toCrossSwap, coveredReceptions, relinkParked, estimateSwapFromIntent, refineEstimatedSwaps, matchPurchaseDeliveries, matchValueSwaps, matchOrphanDeposits } from "./reconcile";
@@ -5264,6 +5264,7 @@ export class PortfolioApp {
     const vgp = Dec.from(d.global.value ?? "0").add(d.global.debt ?? Dec.ZERO);
     const base = await this.taxReport(year);
     const after = await this.taxReport(year, { extraCession: { date: now, price: amount, fees, portfolioValue: vgp } });
+    requireCompleteTax(after);
     const line = after.lines.find((l) => l.txId === "__simulation__") ?? null;
     return { year, vgp, line, base, after };
   }
@@ -5439,6 +5440,7 @@ export class PortfolioApp {
    */
   async exportForm2086Csv(year: number): Promise<string> {
     const r = await this.taxReport(year);
+    requireCompleteTax(r);
     const whole = (d: Dec | null) => (d ? String(Math.round(d.toNumber())) : "à compléter");
     const exact = (d: Dec | null) => (d ? d.toFixed(2).replace(".", ",") : "");
     const L = r.lines;
