@@ -25,7 +25,7 @@ adb logcat -d > verif/logcat.txt
 PID="$(adb shell pidof "$PKG" | tr -d '\r')"
 echo "processus : ${PID:-aucun}"
 TEXT="$(grep -o 'text="[^"]*"\|content-desc="[^"]*"' verif/ui.xml 2>/dev/null | sed 's/^[a-z-]*="//;s/"$//' | grep -v '^$' | head -n 60)"
-# la WebView n'expose pas toujours son texte à l'accessibilité : l'app l'écrit aussi dans le journal
+# Un indicateur sans données personnelles complète la lecture de la WebView.
 TEXT="$TEXT
 $(grep -a "\[orbit\] écran" verif/logcat.txt | tail -n 1)"
 echo "----- texte affiché -----"; echo "$TEXT"
@@ -45,7 +45,8 @@ fi
 FAIL=0
 [ -z "$PID" ] && { echo "ÉCHEC : l'application s'est fermée"; FAIL=1; }
 echo "$TEXT" | grep -q "Orbit\\|Guide\\|Bienvenue\\|Welcome" || { echo "ÉCHEC : rien d'Orbit à l'écran"; FAIL=1; }
-echo "$TEXT" | grep -q "Restaurer ma sauvegarde\\|Restore my backup\\|Bienvenue dans Orbit\\|Welcome to Orbit" || { echo "ÉCHEC : pas de bouton « Restaurer ma sauvegarde »"; FAIL=1; }
+# La fenêtre d'accueil peut recouvrir le guide. android-restore.sh doit ensuite
+# la fermer, retrouver le bouton, charger un fichier et vérifier le bandeau.
 # « reading 'runCallback' » (fichier vide, ligne 1) : réponse de Tauri arrivée avant que sa propre
 # page soit prête sur l'émulateur lent — pas une erreur d'Orbit, ignorée
 grep -aE "Tauri/Console|chromium" verif/logcat.txt | grep -aE "Uncaught" | grep -avq "reading 'runCallback'" && { echo "ÉCHEC : erreur JavaScript"; FAIL=1; }

@@ -12,7 +12,10 @@ NOW="$(date -u +%Y-%m-%dT%H:%M:%S.000Z)"
 printf '{"format":"orbit-backup","version":1,"savedAt":"%s","txs":[],"wallets":[{"id":"wtest","name":"Wallet restauré","network":"cosmoshub","address":null,"isOwned":true,"createdAt":"%s","lastSync":null,"syncCursor":null}],"assets":[],"denoms":[],"prices":[],"snapshots":[],"settings":{"currency":"EUR","welcome_seen":"1"},"batches":[],"balances":[]}' "$NOW" "$NOW" > "/tmp/$NAME"
 adb push "/tmp/$NAME" "/sdcard/Download/$NAME" >/dev/null
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Download/$NAME" >/dev/null 2>&1
-dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml verif/ui-restore.xml >/dev/null 2>&1; }
+dump() {
+  local xml="/sdcard/ui-$RANDOM.xml"
+  adb shell uiautomator dump "$xml" >/dev/null 2>&1 && adb pull "$xml" verif/ui-restore.xml >/dev/null 2>&1
+}
 # centre du nœud dont le texte (ou la description) contient $1 ; vide si absent
 find_node() {
   python3 - "$1" <<'PY'
@@ -33,7 +36,7 @@ for n in root.iter("node"):
         print((x1 + x2) // 2, (y1 + y2) // 2); break
 PY
 }
-tap_text() { dump; local xy; xy="$(find_node "$1")"; [ -n "$xy" ] && { adb shell input tap $xy; echo "appui sur « $1 » ($xy)"; return 0; }; return 1; }
+tap_text() { dump || return 1; local xy; xy="$(find_node "$1")"; [ -n "$xy" ] && { adb shell input tap $xy; echo "appui sur « $1 » ($xy)"; return 0; }; return 1; }
 shot() { adb exec-out screencap -p > "verif/restauration-$1.png"; }
 # fenêtre système de l'émulateur lent (« System UI isn't responding ») : elle couvre l'écran
 dismiss() { for _ in 1 2 3; do tap_text "Wait" || tap_text "Attendre" || return 0; sleep 2; done; }
@@ -56,8 +59,10 @@ shot 0-guide
 # 1. bouton de la page (petit écran : on fait défiler la page jusqu'à lui)
 OK=""
 # fenêtre de bienvenue (consignes, à chaque ouverture tant qu'elle n'est pas cochée) : fermée comme le ferait l'utilisateur
-sleep 2; tap_text "C'est parti" || tap_text "Let's go" || true; sleep 1
-for _ in 1 2 3 4 5 6; do { tap_text "Restaurer ma sauvegarde" || tap_text "Restore my backup"; } && { OK=1; break; }; adb shell input swipe 160 420 160 180 400; sleep 2.5; done  # la page doit avoir fini de défiler
+sleep 2
+tap_text "C'est parti" || tap_text "Let's go" || tap_text "Let’s go" || true
+sleep 1
+for _ in 1 2 3 4 5 6; do { tap_text "Restaurer ma sauvegarde" || tap_text "Restore my backup"; } && { OK=1; break; }; adb shell input swipe 160 600 160 265 400; sleep 2.5; done  # la page doit avoir fini de défiler
 [ -z "$OK" ] && { describe "bouton introuvable"; echo "ÉCHEC : bouton « Restaurer ma sauvegarde » introuvable"; exit 1; }
 sleep 5; dismiss; describe sélecteur; shot 1-selecteur
 # 2. le fichier dans le sélecteur d'Android (récents, sinon Téléchargements)
@@ -70,6 +75,12 @@ fi
 # La console ne contient plus le texte de la page. Contrôler le bandeau à l'écran.
 for i in $(seq 1 12); do
   sleep 4
+  if [[ "$i" == 1 ]]; then
+    # Le service de progression peut demander les notifications sur Android 13+.
+    if dump && grep -q 'permissioncontroller' verif/ui-restore.xml; then
+      adb shell input keyevent KEYCODE_BACK
+    fi
+  fi
   dump || continue
   if grep -qE 'Sauvegarde restaurée|Backup restored' verif/ui-restore.xml && adb shell pidof "$PKG" >/dev/null; then
     shot 3-apres
