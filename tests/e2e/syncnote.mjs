@@ -5,7 +5,7 @@ const browser = await chromium.launch();
 const ctx = await browser.newContext({ ...devices["Pixel 7"], locale: "fr-FR" });
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
 const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
-await page.goto("file:///home/claude/portfoliox/dist-single/Orbit.html#/settings"); await page.waitForTimeout(3000); await page.evaluate(async () => { const a = window.__portfoliox.app; for (const [k, v] of [["onboarding_active", ""], ["onboarding_done", "1"], ["welcome_seen", "1"]]) await a.setSetting(k, v); }); await page.reload(); await page.waitForTimeout(3000);
+await page.goto(new URL("../../", import.meta.url).href + "dist-single/Orbit.html#/settings"); await page.waitForTimeout(3000); await page.evaluate(async () => { const a = window.__portfoliox.app; for (const [k, v] of [["onboarding_active", ""], ["onboarding_done", "1"], ["welcome_seen", "1"]]) await a.setSetting(k, v); }); await page.reload(); await page.waitForTimeout(3000);
 const fail = (m) => { console.log("ÉCHEC :", m); process.exitCode = 1; };
 await page.evaluate(() => {
   const app = window.__portfoliox.app;

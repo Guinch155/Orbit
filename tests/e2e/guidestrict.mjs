@@ -5,7 +5,7 @@ rmSync("/tmp/pxgs", { recursive: true, force: true }); // toujours un Orbit vide
 const ctx = await chromium.launchPersistentContext("/tmp/pxgs", { locale: "fr-FR",  viewport: { width: 1280, height: 860 }, deviceScaleFactor: 2 });
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
 const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message)); page.on("dialog", (d) => d.accept());
-const url = "file:///home/claude/portfoliox/dist-single/Orbit.html";
+const url = new URL("../../", import.meta.url).href + "dist-single/Orbit.html";
 await page.goto(url); await page.waitForTimeout(3000);
 // fenêtre de bienvenue (premier lancement) : lue, fermée
 if (await page.locator(".modal").count()) { console.log("bienvenue :", (await page.locator(".modal h2").textContent())); await page.locator(".modal .btn-primary").click(); await page.waitForTimeout(400); }

@@ -6,7 +6,7 @@ const ctx = await chromium.launchPersistentContext("/tmp/pxtx", { locale: "fr-FR
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
 const page = await ctx.newPage();
 const errs = []; page.on("pageerror", (e) => errs.push(e.message));
-await page.goto("file:///home/claude/portfoliox/dist-single/Orbit-app-sim.html#/transactions");
+await page.goto(new URL("../../", import.meta.url).href + "dist-single/Orbit-app-sim.html#/transactions");
 await page.waitForSelector(".explorer-table tbody tr", { timeout: 90000 });
 await page.waitForTimeout(1500);
 const out = process.env.OUT ?? "/tmp";

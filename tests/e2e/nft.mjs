@@ -33,7 +33,7 @@ await ctx.route(/^https:\/\//, async (route) => {
   return route.fulfill({ status: 503, body: "" });
 });
 const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
-const url = "file:///home/claude/portfoliox/dist-single/Orbit.html";
+const url = new URL("../../", import.meta.url).href + "dist-single/Orbit.html";
 await page.goto(url); await page.waitForTimeout(1500);
 await page.evaluate(async () => { const a = window.__portfoliox.app; await a.setSetting("onboarding_done", "1"); await a.setSetting("onboarding_active", ""); });
 ME = await page.evaluate(async () => {

@@ -80,6 +80,7 @@
     "2023-09-01 AIRDROP tokenx 50"
   ],
   "tax2023": {
+    "complete": true,
     "lines": [
       {
         "C": "1000.00",

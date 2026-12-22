@@ -1,7 +1,7 @@
 // Export Coinbase (opérations INVENTÉES) déposé sur la page Import : reconnu, lu sans erreur, importé.
 import { chromium } from "playwright";
 import { rmSync, writeFileSync } from "node:fs";
-const url = "file:///home/claude/portfoliox/dist-single/Orbit.html";
+const url = new URL("../../", import.meta.url).href + "dist-single/Orbit.html";
 const dir = "/tmp/pxplat"; rmSync(dir, { recursive: true, force: true });
 const ctx = await chromium.launchPersistentContext(dir, { locale: "fr-FR", viewport: { width: 1280, height: 900 } });
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
@@ -25,7 +25,7 @@ console.log("message :", msg);
 const btn = page.getByRole("button", { name: /^Importer \d+/ }).first();
 const label = await btn.textContent().catch(() => null);
 console.log("bouton :", label);
-let ok = !!msg && /Coinbase/.test(msg) && /1 ligne sans crypto/.test(msg) && /Importer 3/.test(label ?? "");
+let ok = !!msg && /Coinbase/.test(msg) && /1 ligne ignorée/.test(msg) && /Importer 3/.test(label ?? "");
 await btn.click(); await page.waitForTimeout(2000);
 const txs = await page.evaluate(async () => (await window.__portfoliox.app.transactions()).map((t) => `${t.type} ${t.asset} ${t.quantity}${t.counterAsset ? " → " + t.counterQuantity + " " + t.counterAsset : ""}`));
 console.log("importé :", txs.join(" | "));

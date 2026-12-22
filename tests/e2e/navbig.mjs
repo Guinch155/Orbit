@@ -1,7 +1,7 @@
 // Navigation avec un gros historique INVENTÉ (3 000 transactions, 30 tokens), téléphone ralenti ÷4.
 import { chromium, devices } from "playwright";
 import { rmSync } from "node:fs";
-const url = process.argv[2] ?? "file:///home/claude/portfoliox/dist-single/Orbit.html";
+const url = process.argv[2] ?? new URL("../../", import.meta.url).href + "dist-single/Orbit.html";
 const dir = "/tmp/pxnav" + (process.argv[3] ?? ""); rmSync(dir, { recursive: true, force: true });
 const ctx = await chromium.launchPersistentContext(dir, { ...devices["Pixel 7"], locale: "fr-FR" });
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));

@@ -3,7 +3,7 @@
 // Fiscalité : « Imprimer le récapitulatif » ouvre le rapport PDF (pas l'écran).
 import { chromium } from "playwright";
 import { rmSync } from "node:fs";
-const base = "file:///home/claude/portfoliox/dist-single/Orbit.html?demo";
+const base = new URL("../../", import.meta.url).href + "dist-single/Orbit.html?demo";
 const dir = "/tmp/pxwux"; rmSync(dir, { recursive: true, force: true });
 const ctx = await chromium.launchPersistentContext(dir, { locale: "fr-FR", viewport: { width: 1300, height: 900 }, permissions: ["clipboard-read", "clipboard-write"] });
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));

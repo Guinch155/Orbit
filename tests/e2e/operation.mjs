@@ -5,7 +5,7 @@ rmSync("/tmp/pxop", { recursive: true, force: true }); // toujours le même poin
 const ctx = await chromium.launchPersistentContext("/tmp/pxop", { locale: "fr-FR",  viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 });
 await ctx.route(/^https:\/\//, async (route) => { const u = new URL(route.request().url()); if (u.pathname.endsWith("/search")) return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ coins: [{ id: "bittensor", name: "Bittensor", symbol: "TAO", market_cap_rank: 30, thumb: null, large: null }] }) }); if (u.pathname.includes("/simple/price")) return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ "theta-token": { eur: 1 }, bittensor: { eur: 300 }, cosmos: { eur: 5 } }) }); return route.fulfill({ status: 503, body: "" }); });
 const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message)); page.on("dialog", (d) => d.accept());
-const url = "file:///home/claude/portfoliox/dist-single/Orbit.html";
+const url = new URL("../../", import.meta.url).href + "dist-single/Orbit.html";
 await page.goto(url + "#/wallets"); await page.waitForTimeout(1500);
 await page.evaluate(async () => { const r = window.__portfoliox.repos; const now = new Date().toISOString(); await r.settings.set("onboarding_done", "1"); await r.settings.set("auto_sync_minutes", "0"); await r.settings.set("last_backup_at", now);
   await r.wallets.insert({ id: "hub", name: "Keplr", network: "cosmoshub", address: "cosmos1sk7h3cvpp0kdj63kczf0xmaf7k6ul8vut6dcxn", isOwned: true, createdAt: now, lastSync: now, syncCursor: "1" });

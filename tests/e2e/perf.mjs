@@ -1,6 +1,6 @@
 // Performance : l'essentiel lisible (mode démo), PC et téléphone, thème sombre et clair.
 import { chromium } from "playwright";
-const url = "file:///home/claude/portfoliox/dist-single/Orbit.html?demo#/performance";
+const url = new URL("../../", import.meta.url).href + "dist-single/Orbit.html?demo#/performance";
 const errs = [];
 for (const [w, h, name] of [[1280, 900, "pc"], [390, 844, "tel"]]) {
   const b = await chromium.launch();

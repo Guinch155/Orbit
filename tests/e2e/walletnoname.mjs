@@ -7,7 +7,7 @@ const P = "/tmp/pxnoname"; rmSync(P, { recursive: true, force: true }); cpSync("
 const ctx = await chromium.launchPersistentContext(P, { viewport: { width: 1400, height: 900 }, locale: "fr-FR" });
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
 const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
-await page.goto("file:///home/claude/portfoliox/dist-single/Orbit-app-sim.html#/asset/atom"); await page.waitForTimeout(8000);
+await page.goto(new URL("../../", import.meta.url).href + "dist-single/Orbit-app-sim.html#/asset/atom"); await page.waitForTimeout(8000);
 const names = () => page.locator("section.panel", { hasText: "Où sont tes" }).evaluate((s) => [...s.querySelectorAll(".row .grow > div:first-child")].map((d) => d.textContent.trim()));
 const before = await names();
 // on efface le nom du premier wallet on-chain (comme l'utilisateur peut le faire)

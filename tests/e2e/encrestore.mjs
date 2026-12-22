@@ -1,7 +1,7 @@
 // Restaurer une sauvegarde chiffrée (.orbit) : mot de passe demandé, faux refusé, bon accepté.
 import { chromium } from "playwright";
 import { rmSync } from "node:fs";
-const URL0 = "file:///home/claude/portfoliox/dist-single/Orbit-app-sim.html";
+const URL0 = new URL("../../", import.meta.url).href + "dist-single/Orbit-app-sim.html";
 const dir = "/tmp/pxenc"; rmSync(dir, { recursive: true, force: true });
 const ctx = await chromium.launchPersistentContext(dir, { locale: "fr-FR",  viewport: { width: 1400, height: 900 } });
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));

@@ -1,3 +1,4 @@
+import { yearOf } from "../core/dates";
 import { useState } from "react";
 import type { Transaction, TxType } from "../domain/types";
 import { Dec } from "../core/decimal/decimal";
@@ -37,7 +38,7 @@ export function ReviewWizard({ year }: { year: number }) {
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [busy, setBusy] = useState(false);
-  const list = (txs.data ?? []).filter((t) => t.status === "NEEDS_REVIEW" && Number(t.timestamp.slice(0, 4)) <= year).sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+  const list = (txs.data ?? []).filter((t) => t.status === "NEEDS_REVIEW" && yearOf(t.timestamp) <= year).sort((a, b) => a.timestamp.localeCompare(b.timestamp));
   const todo = list.filter((t) => !skipped.has(t.id));
   const t = todo[0];
   if (!list.length) return null;

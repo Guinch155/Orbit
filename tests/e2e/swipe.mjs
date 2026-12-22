@@ -12,7 +12,7 @@ const ctx = await chromium.launchPersistentContext(PROFILE, { locale: "fr-FR", v
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
 const page = await ctx.newPage();
 const errs = []; page.on("pageerror", (e) => errs.push(e.message));
-await page.goto("file:///home/claude/portfoliox/dist-single/Orbit-app-sim.html#/dashboard");
+await page.goto(new URL("../../", import.meta.url).href + "dist-single/Orbit-app-sim.html#/dashboard");
 await page.waitForSelector(".home-widget", { timeout: 90000 });
 await page.waitForTimeout(1500);
 const cdp = await ctx.newCDPSession(page);

@@ -1,7 +1,7 @@
 // Nouvelle version : la réponse de GitHub est simulée (version 9.9.9 inventée) → cloche + Réglages.
 import { chromium } from "playwright";
 import { rmSync } from "node:fs";
-const URL0 = "file:///home/claude/portfoliox/dist-single/Orbit.html";
+const URL0 = new URL("../../", import.meta.url).href + "dist-single/Orbit.html";
 const dir = "/tmp/pxupd"; rmSync(dir, { recursive: true, force: true });
 const ctx = await chromium.launchPersistentContext(dir, { locale: "fr-FR", viewport: { width: 1300, height: 850 } });
 let calls = 0;

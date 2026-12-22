@@ -41,7 +41,7 @@ await ctx.route(/^https:\/\//, async (route) => {
   return route.fulfill({ status: 404, body: "" });
 });
 const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
-const url = "file:///home/claude/portfoliox/dist-single/Orbit.html";
+const url = new URL("../../", import.meta.url).href + "dist-single/Orbit.html";
 await page.goto(url); await page.waitForTimeout(1500);
 await page.evaluate(async (me) => {
   const a = window.__portfoliox.app; const r = window.__portfoliox.repos; const now = new Date().toISOString();

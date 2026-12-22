@@ -5,7 +5,7 @@ rmSync("/tmp/pxgt", { recursive: true, force: true }); // toujours un Orbit vide
 const ctx = await chromium.launchPersistentContext("/tmp/pxgt", { locale: "fr-FR",  viewport: { width: 1280, height: 860 } });
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
 const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message)); page.on("dialog", (d) => d.accept());
-const url = "file:///home/claude/portfoliox/dist-single/Orbit.html";
+const url = new URL("../../", import.meta.url).href + "dist-single/Orbit.html";
 await page.goto(url); await page.waitForTimeout(3000);
 if (await page.locator(".modal").count()) await page.locator(".modal .btn-primary").click(), await page.waitForTimeout(400); // bienvenue
 const nextBox = async () => { const b = await page.locator(".guide-next").boundingBox(); return b ? `${Math.round(b.x)},${Math.round(b.y)}` : "absent"; };

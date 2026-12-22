@@ -6,7 +6,7 @@ for (const [w, h] of [[1600, 930], [1920, 1080], [1280, 800], [1366, 768]]) {
   const b = await chromium.launch(); const page = await b.newPage({ locale: "fr-FR", viewport: { width: w, height: h } });
   page.on("pageerror", (e) => errs.push(e.message));
   await page.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
-  await page.goto("file:///home/claude/portfoliox/dist-single/Orbit.html?demo#/liens"); await page.waitForTimeout(1500);
+  await page.goto(new URL("../../", import.meta.url).href + "dist-single/Orbit.html?demo#/liens"); await page.waitForTimeout(1500);
   await page.mouse.move(2, h - 2);
   for (let t = 0; t < 8; t++) {
     const r = await page.evaluate(() => {

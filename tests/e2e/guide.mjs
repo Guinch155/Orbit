@@ -5,7 +5,7 @@ rmSync("/tmp/pxg1", { recursive: true, force: true });
 const ctx = await chromium.launchPersistentContext("/tmp/pxg1", { locale: "fr-FR",  viewport: { width: 1280, height: 900 }, acceptDownloads: true });
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
 const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message)); page.on("dialog", (d) => d.accept());
-const url = "file:///home/claude/portfoliox/dist-single/Orbit.html";
+const url = new URL("../../", import.meta.url).href + "dist-single/Orbit.html";
 const fail = (m) => { console.error("ÉCHEC :", m); process.exitCode = 1; };
 await page.goto(url); await page.waitForTimeout(3000);
 const where = () => page.url().split("#")[1];

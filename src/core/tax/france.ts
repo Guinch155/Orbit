@@ -91,7 +91,7 @@ export function ratesFor(year: number) {
   return { ir, ps, total: ir.add(ps) };
 }
 
-export function computeFrenchTax(acquisitions: readonly TaxAcquisition[], cessions: readonly TaxCessionInput[], year: number): TaxYearResult {
+export function computeFrenchTax(acquisitions: readonly TaxAcquisition[], cessions: readonly TaxCessionInput[], year: number, invalidFrom?: string): TaxYearResult {
   // L'historique complet compte : le prix total d'acquisition se construit depuis le début
   type Ev = { t: string; kind: 0 | 1; a?: TaxAcquisition; c?: TaxCessionInput };
   const evs: Ev[] = [
@@ -107,6 +107,7 @@ export function computeFrenchTax(acquisitions: readonly TaxAcquisition[], cessio
   let ptaEnd = Dec.ZERO, usedEnd = Dec.ZERO;
   for (const e of evs) {
     if (yearOf(e.t) > year) continue;
+    if (invalidFrom && e.t >= invalidFrom) firstMissingYear ??= yearOf(invalidFrom);
     if (e.kind === 0) {
       pta = pta.add(e.a!.amount);
       if (yearOf(e.t) <= year) ptaEnd = pta;
@@ -117,7 +118,7 @@ export function computeFrenchTax(acquisitions: readonly TaxAcquisition[], cessio
     const usedBefore = used; // ligne 221 : fractions imputées lors des cessions précédentes
     const l223 = Dec.max(pta.sub(usedBefore), Dec.ZERO);
     // La valeur du portefeuille ne peut pas être inférieure au prix de cession
-    const vgp = c.portfolioValue?.isPos() ? Dec.max(c.portfolioValue, c.price) : null;
+    const vgp = c.portfolioValue?.isPos() ? (c.portfolioValue.gte(c.price) ? c.portfolioValue : null) : null;
     let pv: Dec | null = null;
     // Une fraction manquante rend toutes les fractions suivantes indéterminées.
     if (!vgp) firstMissingYear ??= yearOf(c.date);
@@ -146,8 +147,9 @@ export function computeFrenchTax(acquisitions: readonly TaxAcquisition[], cessio
       });
     }
   }
+  if (invalidFrom && yearOf(invalidFrom) <= year) firstMissingYear ??= yearOf(invalidFrom);
   const yearLines = lines;
-  const totalCessions = Dec.sum(yearLines.map((l) => l.l213));
+  const totalCessions = Dec.sum(yearLines.map((l) => l.l218));
   const exempt = totalCessions.lte(EXEMPTION_THRESHOLD);
   const gains = Dec.sum(yearLines.map((l) => (l.l224 && l.l224.isPos() ? l.l224 : Dec.ZERO)));
   const losses = Dec.sum(yearLines.map((l) => (l.l224 && l.l224.isNeg() ? l.l224.neg() : Dec.ZERO)));
@@ -176,7 +178,7 @@ export function computeFrenchTax(acquisitions: readonly TaxAcquisition[], cessio
 
 
 export function requireCompleteTax(report: Pick<TaxYearResult, "complete">): void {
-  if (!report.complete) throw new Error("Calcul incomplet. Renseigne les valeurs du portefeuille manquantes avant de continuer.");
+  if (!report.complete) throw new Error("Calcul incomplet. Corrige les opérations et les valeurs manquantes avant de continuer.");
 }
 
 /** Saisie de la case 212 : montant strictement positif, français ou point décimal. */

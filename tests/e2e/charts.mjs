@@ -4,7 +4,7 @@ import { chromium } from "playwright";
 const b = await chromium.launch(); const page = await b.newPage({ locale: "fr-FR", viewport: { width: 1280, height: 900 } });
 const errs = []; page.on("pageerror", (e) => errs.push(e.message));
 await page.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
-const base = "file:///home/claude/portfoliox/dist-single/Orbit.html?demo";
+const base = new URL("../../", import.meta.url).href + "dist-single/Orbit.html?demo";
 await page.goto(base + "#/performance"); await page.waitForTimeout(3000);
 const bars = page.locator(".mbars").first();
 await bars.scrollIntoViewIfNeeded();

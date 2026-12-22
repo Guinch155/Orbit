@@ -6,7 +6,7 @@ for (const [loc, w] of [["en-US", 360], ["fr-FR", 360], ["en-US", 412]]) {
   const ctx = await browser.newContext({ ...devices["Pixel 7"], viewport: { width: w, height: 800 }, locale: loc });
   await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
   const page = await ctx.newPage();
-  await page.goto("file:///home/claude/portfoliox/dist-single/Orbit.html#/settings"); await page.waitForTimeout(2500);
+  await page.goto(new URL("../../", import.meta.url).href + "dist-single/Orbit.html#/settings"); await page.waitForTimeout(2500);
   await page.evaluate(async () => { const a = window.__portfoliox.app; for (const [k, v] of [["onboarding_active", ""], ["onboarding_done", "1"], ["welcome_seen", "1"]]) await a.setSetting(k, v); });
   await page.reload(); await page.waitForTimeout(2500);
   await page.evaluate(() => window.__portfoliox.app.emitProgress({ running: true, wallets: [{ id: "a", name: "Wallet A", status: "running", step: "…", phase: "first" }, { id: "b", name: "B", status: "pending", step: "" }] }));

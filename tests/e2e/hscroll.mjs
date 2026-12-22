@@ -1,7 +1,7 @@
 // Téléphone : aucune page ne doit défiler à l'horizontale (ni la page, ni un bloc intérieur).
 import { chromium } from "playwright";
 import { rmSync } from "node:fs";
-const URL0 = "file:///home/claude/portfoliox/dist-single/Orbit-app-sim.html";
+const URL0 = new URL("../../", import.meta.url).href + "dist-single/Orbit-app-sim.html";
 const dir = "/tmp/pxhs"; rmSync(dir, { recursive: true, force: true });
 const W = Number(process.env.W ?? 390);
 const ctx = await chromium.launchPersistentContext(dir, { locale: "fr-FR",  viewport: { width: W, height: 844 }, isMobile: true, hasTouch: true });

@@ -1,6 +1,6 @@
 // Téléphone simulé sans réseau (requêtes sans réponse) : le tableau de bord doit s'afficher (NET=hang|slow|503, RATE, N).
 import { chromium } from "playwright";
-const URL0 = "file:///home/claude/portfoliox/dist-single/Orbit-app-sim.html";
+const URL0 = new URL("../../", import.meta.url).href + "dist-single/Orbit-app-sim.html";
 const ctx = await chromium.launchPersistentContext("/tmp/pxvs2", { locale: "fr-FR",  viewport: { width: 390, height: 844 }, isMobile: true });
 const mode = process.env.NET ?? "hang";
 await ctx.route(/^https:\/\//, (r) => { if (mode === "hang") return; if (mode === "slow") return setTimeout(() => r.fulfill({ status: 503, body: "" }).catch(()=>{}), 15000); r.fulfill({ status: 503, body: "" }); });

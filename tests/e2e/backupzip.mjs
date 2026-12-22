@@ -4,7 +4,7 @@ import { chromium } from "playwright";
 import { rmSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 const OUT = "/tmp/claude-0/bz"; rmSync(OUT, { recursive: true, force: true }); mkdirSync(OUT, { recursive: true });
-const url = "file:///home/claude/portfoliox/dist-single/Orbit.html";
+const url = new URL("../../", import.meta.url).href + "dist-single/Orbit.html";
 const errs = [];
 async function fresh(dir) {
   rmSync(dir, { recursive: true, force: true });

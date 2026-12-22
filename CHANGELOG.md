@@ -6,6 +6,7 @@
 
 - **Nouveaux relevés reconnus** : journaux de compte Bybit, OKX, KuCoin et Bitget, Nexo, Revolut (français et anglais) et PDF Bitpanda.
 - **Trade Republic (CSV)** : achats et ventes de cryptos en euros, frais séparés. Actions, fonds et mouvements bancaires sont ignorés et comptés ; les autres lignes crypto (staking, transferts) sont à vérifier.
+- **Gate.io et MEXC** : échanges spot, dépôts et retraits, plus les intérêts de staking de Gate.io. L'export d'ordres et Earn de MEXC sont signalés ou à compléter à la main.
 - **Fuseau horaire des relevés** : lu aussi au-dessus du tableau, dans une feuille voisine ou dans le nom du fichier, heure d'été comprise (« Europe/Paris »). Deux fuseaux contradictoires sont refusés avec une explication.
 - **Doublons entre fichiers** : une même opération présente dans deux exports du même compte n'est comptée qu'une fois.
 - **Lignes non reconnues** : elles sont comptées et affichées avant l'import.
@@ -15,6 +16,12 @@
 
 ### Corrections
 
+- **Fiscalité, seuil de 305 €** : il est comparé au prix net de frais, comme la ligne 51 du formulaire 2086. Sous le seuil, Orbit demande seulement les lignes 213 à 218 et 51, sans report.
+- **Fiscalité, ventes rapprochées** : la valeur du portefeuille est calculée juste avant chaque vente, même à la même seconde.
+- **Fiscalité, montants** : une vente sans prix bloque l'export au lieu de compter 0 €. Les frais payés en crypto sont déduits, les dollars convertis en euros, et chaque point douteux est listé avec un lien pour le corriger.
+- **Fiscalité, staking** : l'estimation tient compte de l'abattement minimum de 305 €, et le texte rappelle que l'administration classe le staking en BNC. Ton choix n'est pas modifié.
+- **Fenêtre d'une transaction sur téléphone** : les champs de droite ne dépassent plus de l'écran et l'heure est visible.
+- **Fiscalité, dates** : mois et années à l'heure de Paris dans tous les fichiers. La case 3CN n'est proposée qu'à partir des revenus 2023.
 - **Mes versements** : un versement saisi s'ajoute maintenant à « Tu as versé ». Avant, il remplaçait tout le montant calculé. La fenêtre, le tableau de bord et la courbe affichent le même total. Si ta liste contient tous tes virements, choisis « Liste complète » : elle remplace alors tes achats, pour ne pas compter deux fois le même argent.
 - **Notifications** : un appui mène à l'endroit précis du problème (le wallet ouvert à l'écran, la fiche du token, l'écart expliqué, la fenêtre d'ajout déjà remplie), et non plus à une page générale.
 - **Relevé Binance en PDF** : le fuseau horaire annoncé en haut du document est maintenant lu. Avant, toutes les heures pouvaient être décalées (2 h en été), ce qui gênait le rapprochement avec tes wallets.
@@ -22,8 +29,10 @@
 - **SwissBorg** : des achats écrits avant la vente correspondante ne disparaissent plus et les rendements sont reconnus.
 - **Kraken** : les montants en dollars ne sont plus lus comme des euros.
 - **Logos, noms de tokens et serveurs de secours** : la V1.35 ne les chargeait plus par défaut. Ils le sont de nouveau pour tout le monde, et l'option disparaît des Réglages.
+- **Exécutions identiques** : un ordre exécuté en plusieurs parts égales à la même seconde n'était compté qu'une fois dans les historiques d'échanges par paire. Chaque part compte maintenant, sans doublon si tu réimportes.
 - **Import annulé puis refait** : les valeurs du nouveau passage sont prises en compte.
 - **Solana, lecture complète** : le serveur public limite maintenant à une lecture par seconde environ. Orbit allait trop vite et abandonnait, donc la plupart des transactions manquaient. Il respecte ce rythme et va jusqu'au bout. La première lecture est plus longue : compte 1 à 2 minutes pour 100 transactions, davantage avec un long historique de staking.
+- **Solana, récompenses de staking** : plusieurs périodes sont lues à la fois sur plusieurs serveurs, au lieu d'une seule sur un seul. Le serveur le plus rapide ne sert que si ses réponses sont identiques à celles d'un serveur officiel.
 - **Solana** : les tokens reçus sur un compte déjà ouvert (retrait d'un exchange, ordre exécuté plus tard) n'apparaissaient pas. Un ancien staking terminé passait pour un envoi puis une réception. Le petit supplément en SOL d'un échange compte maintenant comme des frais. Tes adresses Solana sont relues en entier une fois, à la prochaine synchro.
 - **Première synchro d'une adresse Cosmos** : l'archive publique dispose de 30 minutes pour l'ancien historique, au lieu de 3. La lecture est enregistrée par étapes : si Orbit se ferme, il reprend à la dernière étape.
 - **Archive en panne** : à la synchro suivante, un serveur ordinaire pouvait faire croire l'ancien historique complet. Il reste maintenant « à lire » jusqu'au retour de l'archive.

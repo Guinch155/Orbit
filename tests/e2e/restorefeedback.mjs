@@ -2,7 +2,7 @@
 // terminer le guide (dernière étape) mène au Dashboard.
 import { chromium } from "playwright";
 import { rmSync, existsSync } from "node:fs";
-const url = "file:///home/claude/portfoliox/dist-single/Orbit.html";
+const url = new URL("../../", import.meta.url).href + "dist-single/Orbit.html";
 const backup = "/tmp/claude-0/e2e/Orbit-SAUVEGARDE-" + new Date().toISOString().slice(0, 10) + ".html";
 if (!existsSync(backup)) { console.error("lancer d'abord backupguard.mjs"); process.exit(1); }
 const fail = (m) => { console.error("ÉCHEC :", m); process.exitCode = 1; };

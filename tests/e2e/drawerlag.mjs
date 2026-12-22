@@ -1,6 +1,6 @@
 // Téléphone ralenti (processeur ÷6) : délai entre l'appui sur ☰ et l'ouverture du menu (données de démo).
 import { chromium, devices } from "playwright";
-const url = process.argv[2] ?? "file:///home/claude/portfoliox/dist-single/Orbit.html";
+const url = process.argv[2] ?? new URL("../../", import.meta.url).href + "dist-single/Orbit.html";
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ ...devices["Pixel 7"], locale: "fr-FR" });
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));

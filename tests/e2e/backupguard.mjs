@@ -1,7 +1,7 @@
 // Sauvegarde : nom explicite, bandeau à l'ouverture directe, glisser-déposer pour restaurer.
 import { chromium } from "playwright";
 import { readFileSync, writeFileSync, rmSync } from "node:fs";
-const url = "file:///home/claude/portfoliox/dist-single/Orbit.html";
+const url = new URL("../../", import.meta.url).href + "dist-single/Orbit.html";
 const dir = "/tmp/claude-0/e2e";
 const fail = (m) => { console.error("ÉCHEC :", m); process.exitCode = 1; };
 const offline = async (ctx) => ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));

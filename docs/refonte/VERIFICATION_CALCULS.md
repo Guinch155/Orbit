@@ -95,3 +95,20 @@ Invariant testé (`tests/import-invariants.test.ts`, relevé inventé couvrant s
 - Coinbase : frais comptés deux fois (51,49 € payés → 52,98 € avant, 51,49 € après) ; mise en staking = mouvement interne. SwissBorg : achat écrit avant la vente conservé. Kraken : montants en dollars convertis au cours du jour.
 - Import annulé puis refait : valeurs du nouveau passage (avant : anciennes valeurs ressuscitées).
 - Solana (inventé) : staking de 5 SOL puis retrait de 5,004 SOL, compte fermé → avant : envoi 5 et réception 5,004 à coût manquant ; après : aucun mouvement, 0,004 SOL de rewards. Réception de 100 USDC sur un compte de tokens déjà ouvert → avant : absente ; après : visible.
+
+### Lot fiscal 1 — 22/12/2026 (Codex, données fictives)
+
+| Point | Avant → après |
+| --- | --- |
+| A1/A2/A14 | 310 € brut, 10 € frais : seuil 310 € → 300 € (ligne 51 = somme des 218), exonéré ; 2086 limitée aux 213–218 et 51, pas de 3AN/3BN/3CN ; 3CN seulement depuis les revenus 2023. |
+| A3/A20 | Achat 100 USD + frais 10 USD, taux EUR 0,8 : 110 → 88 € ; frais de cession crypto documentés 20 € : 214 = 0 → 20 € ; résultat dérivé 100 USDT à 0,8 € : 100 → 80 € même si affichage USD. Cours EUR du jour absent : à compléter, jamais parité supposée. |
+| A4/A5 | Vente sans prix (0 €) → rapport incomplet ; valeur 212 saisie 200 € pour vente 400 € : 400 € inventés → à vérifier. Les fractions après une donnée bloquante sont indéterminées. |
+| Cours (relecture de Claude) | Cours du jour de Paris, sinon dernier connu à 3 jours au plus avant, signalé ; jamais un jour postérieur (avant : jusqu'à 2 jours après, sans le dire). Dollar : cours de l'USDC, comme à l'import. |
+| A9 | 100 € de recettes micro-BNC : estimation positive → 0 € (base nulle, abattement minimum 305 €). Reward sans cours : signalé à côté du total. Réglage staking inchangé. |
+| A11/A12 | Deux ventes rapprochées : VGP 2 000 / 2 000 → 2 000 / 1 600 € ; 30 juin 22 h 30 UTC → juillet à Paris. |
+| A18 | Texte CSV commençant par une formule neutralisé ; montant strictement numérique signé conservé. |
+| Jeu de référence 2023 | Frais de 0,01 BNB à l'achat sans cours EUR : PV 81,58 € inchangée, frais non comptés signalés (relecture de Claude : l'oubli ne peut qu'augmenter la plus-value, il ne bloque pas). |
+
+Sources : formulaire 2086 (notice ligne 51), CGI 150 VH bis, CGI 102 ter, FAQ DGFiP décembre 2026 p. 5–6. Tests normatifs : `tests/fiscal-lot1.test.ts`.
+
+Limite de ce lot : une devise étrangère autre que le dollar, sans cours connu, reste à corriger dans le formulaire. Seuls les achats et ventes « à vérifier » bloquent, et seulement s'il y a une vente à calculer. Les calculs du lot 2 demeurent hors périmètre.

@@ -15,6 +15,7 @@ export interface GuideData {
   year: number;
   lines: Form2086Line[];
   exempt: boolean;
+  totalCessions: Dec;
   net: Dec;
   pfu: Dec;
   bareme: Dec;
@@ -72,7 +73,7 @@ export function DeclarationGuide({ g }: { g: GuideData }) {
   });
 
   const boxes = [
-    taxable && tr("« Plus-values et gains divers » et « Le formulaire 2086 »"),
+    g.lines.length > 0 && tr("« Plus-values et gains divers » et « Le formulaire 2086 »"),
     accounts.length > 0 && tr("« Comptes, contrats ou placements à l'étranger »"),
     g.incomeMode === "income" && g.incomeCount > 0 && tr("« Revenus non commerciaux non professionnels »"),
   ].filter(Boolean) as string[];
@@ -106,24 +107,25 @@ export function DeclarationGuide({ g }: { g: GuideData }) {
     </>,
   });
 
-  if (taxable) steps.push({
+  if (g.lines.length) steps.push({
     id: "2086", title: tr("Remplir l'annexe 2086 : {0} cession{1}", g.lines.length, g.lines.length > 1 ? "s" : ""),
     path: tr("Menu de gauche → « Annexe 2086 »"),
     body: <>
-      <Field label={tr("Nombre de cessions imposables")} value={String(g.lines.length)} />
-      <p className="muted" style={{ fontSize: 13 }}>{tr("Puis une colonne par cession, dans l'ordre. Les cases 216, 217 et 222 (soultes) restent à 0 ; le site calcule 215, 218 et 223 tout seul — vérifie qu'il trouve les mêmes montants.")}</p>
+      <Field label={tr("51 · Total des cessions nettes")} value={euros(g.totalCessions)} display={shown(euros(g.totalCessions))} />
+      <p className="muted" style={{ fontSize: 13 }}>{tr("Une colonne par cession, dans l’ordre ; vérifie les montants calculés par le site.")}</p>
       {g.lines.map((l, i) => (
         <div key={l.txId} className="tg-card">
           <strong>{tr("Cession {0}", i + 1)}</strong>
-          <Field label="211 · Date" value={frDate(l.l211)} />
-          <Field label={tr("212 · Valeur globale du portefeuille")} value={euros(l.l212)} display={l.l212 ? shown(euros(l.l212)) : tr("à compléter plus bas")} />
+          {!g.exempt && <><Field label="211 · Date" value={frDate(l.l211)} />
+          <Field label={tr("212 · Valeur globale du portefeuille")} value={euros(l.l212)} display={l.l212 ? shown(euros(l.l212)) : tr("à compléter plus bas")} /></>}
           <Field label={tr("213 · Prix de cession")} value={euros(l.l213)} display={shown(euros(l.l213))} />
           <Field label={tr("214 · Frais de cession")} value={euros(l.l214)} display={shown(euros(l.l214))} />
           <Field label={tr("215 · Prix net de frais")} value={euros(l.l215)} display={shown(euros(l.l215))} />
-          <Field label={tr("220 · Prix total d'acquisition")} value={euros(l.l220)} display={shown(euros(l.l220))} />
+          <Field label="216" value={euros(l.l216)} /><Field label="217" value={euros(l.l217)} /><Field label="218" value={euros(l.l218)} />
+          {!g.exempt && <><Field label={tr("220 · Prix total d'acquisition")} value={euros(l.l220)} display={shown(euros(l.l220))} />
           <Field label={tr("221 · Fractions déjà imputées")} value={euros(l.l221)} display={shown(euros(l.l221))} />
           <Field label={tr("223 · Prix total d'acquisition net")} value={euros(l.l223)} display={shown(euros(l.l223))} />
-          <Field label={tr("224 · Plus ou moins-value")} value={euros(l.l224)} display={l.l224 ? shown(euros(l.l224)) : "—"} />
+          <Field label={tr("224 · Plus ou moins-value")} value={euros(l.l224)} display={l.l224 ? shown(euros(l.l224)) : "—"} /></>}
         </div>
       ))}
     </>,
@@ -137,7 +139,7 @@ export function DeclarationGuide({ g }: { g: GuideData }) {
       body: <>
         <Field label={g.net.isPos() ? "3AN" : "3BN"} value={euros(g.net.abs())} display={shown(euros(g.net.abs()))} />
         <p className="muted" style={{ fontSize: 13 }}>{tr("En ligne, le montant est reporté tout seul depuis l'annexe 2086 : vérifie qu'il correspond. Une moins-value s'écrit en 3BN, sans signe moins.")}</p>
-        {g.net.isPos() && <p className={best === "bareme" ? "tg-warn" : "muted"} style={{ fontSize: 13 }}>{best === "bareme"
+        {g.year >= 2023 && g.net.isPos() && <p className={best === "bareme" ? "tg-warn" : "muted"} style={{ fontSize: 13 }}>{best === "bareme"
           ? tr("Avec ta tranche à {0} %, le barème coûterait moins cher que la flat tax : coche la case 3CN. Attention, cette option vaut pour TOUS tes revenus du capital de l'année (intérêts, dividendes…).", g.tmi)
           : tr("La flat tax est la plus avantageuse avec ta tranche à {0} % : ne coche pas la case 3CN.", g.tmi)}</p>}
       </>,
@@ -156,7 +158,7 @@ export function DeclarationGuide({ g }: { g: GuideData }) {
   steps.push({
     id: "sign", title: tr("Vérifier le récapitulatif et signer"),
     path: tr("Dernière étape « Récapitulatif » → « Signer ma déclaration »"),
-    body: <p>{tr("Relis le récapitulatif (cases 3AN/3BN, 5KU, comptes déclarés), signe, puis télécharge l'accusé de réception. Garde-le avec ton rapport fiscal Orbit (plus bas).")}</p>,
+    body: <p>{tr("Relis les cases applicables, signe, puis télécharge l’accusé de réception. Garde-le avec ton rapport fiscal Orbit.")}</p>,
   });
 
   const n = steps.filter((s) => done(s.id)).length;

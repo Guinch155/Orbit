@@ -9,7 +9,7 @@ for (const [name, opt] of [["PC", { viewport: { width: 1300, height: 900 } }], [
   // réseau lent : chaque requête met 4 s à répondre (puis échoue) → la synchro dure
   await ctx.route(/^https:\/\//, async (r) => { await new Promise((ok) => setTimeout(ok, 4000)); r.fulfill({ status: 503, body: "" }).catch(() => {}); });
   const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
-  await page.goto("file:///home/claude/portfoliox/dist-single/Orbit-app-sim.html#/dashboard"); await page.waitForSelector(".portfolio-table", { timeout: 90000 }); await page.waitForTimeout(1500);
+  await page.goto(new URL("../../", import.meta.url).href + "dist-single/Orbit-app-sim.html#/dashboard"); await page.waitForSelector(".portfolio-table", { timeout: 90000 }); await page.waitForTimeout(1500);
   await page.evaluate(() => { void window.__portfoliox.app.syncAll(); });
   const pct = async () => { const t = await page.locator(".sync-bar strong").first().textContent({ timeout: 5000 }).catch(() => ""); return Number((t.match(/(\d+) %/) || [])[1] ?? -1); };
   await page.waitForTimeout(2500); const p1 = await pct();

@@ -1,7 +1,7 @@
 // Verrouillage (application Android) : fenêtre du téléphone simulée (__ORBIT_LOCK_SIM). Absent sur PC.
 import { chromium } from "playwright";
 import { rmSync } from "node:fs";
-const URL0 = "file:///home/claude/portfoliox/dist-single/Orbit.html";
+const URL0 = new URL("../../", import.meta.url).href + "dist-single/Orbit.html";
 const fail = (m) => { console.log("ÉCHEC :", m); process.exitCode = 1; };
 const open = async (sim) => {
   const dir = "/tmp/pxlock" + (sim ? "a" : "p"); rmSync(dir, { recursive: true, force: true });

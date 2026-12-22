@@ -37,7 +37,8 @@ Les relectures et les questions passent par la **demande d'intégration (pull re
 | --- | --- | --- | --- | --- |
 | V1.35.0 : versements, fiscalité, imports Binance et Bitvavo | Codex + Claude | `main` | Intégrée, builds lancés | — |
 | Français / anglais — exports, lecture FR, interface | Codex | `codex/fr-en-exports` depuis `565cd5c` | Point 2 — à relire ; points 1 et 3 en cours | Réimport CSV exact, Excel FR/EN, documents fiscaux en français |
-| Imports parfaits (formats) | Codex | partir de `claude/imports` | 8 plateformes intégrées (Bitvavo, Bybit, OKX, KuCoin, Bitget, Nexo, Revolut, Bitpanda PDF) | Coinhouse, Trade Republic, Gate.io, MEXC (voir PR n° 1) |
+| Fiscalité lot 1 (A1–A5, A9, A11–A12, A14, A18, A20) | Codex | `codex/fiscal-lot1` | À relire | Tests normatifs ; pas de changement du réglage staking, ni Solana |
+| Imports parfaits (formats) | Codex | `codex/gate-mexc` depuis `02d262d` | À relire : Gate.io et MEXC | Formats vérifiés, limites documentées, conservation et réimport |
 | Imports parfaits (moteur, maths, invariants) | Claude | `claude/imports` | Étapes 1 à 3 faites (doublons entre fichiers) | Kraken, Coinbase, SwissBorg : mêmes invariants |
 | Solana : swaps multi-hop, achats par carte, DeFi (Kamino…) | Codex | `codex/orbit-fiabilite` | En pause (après les imports) | Tests simulés + compte de démonstration |
 | Archives Cosmos (panne Citizen Web3), fluidité Android | Claude | `main` | Livré V1.34.1–1.34.2 | Retour sur téléphone ; retour de l'archive |
@@ -74,6 +75,13 @@ Objectif : le suivi initial doit être exact dès l'import, quel que soit le fic
 Codex : branche `codex/imports`, partie du dernier `main`. Une plateforme = un commit avec ses fichiers d'exemple et ses tests. Ne pas modifier `portfolio-engine` ni `reconcile.ts` sans l'écrire d'abord dans la PR (zone de Claude).
 
 ## Journal (le plus récent en haut, une ligne par passage)
+
+- 22/12/2026 · Claude : lot fiscal 1 de Codex relu et intégré. Blocages ramenés à ce qui change le calcul (achats et ventes), frais et récompenses sans cours signalés, dernier cours connu à 3 jours au plus, dollar au cours de l'USDC. Lot 2 et choix par défaut du staking en attente.
+- 22/12/2026 · Claude : audit fiscal de Codex relu, lot 1 de corrections confié à Codex (PR n° 1) ; choix par défaut du staking en attente du propriétaire. Solana : récompenses lues en parallèle, serveur rapide contrôlé. Pas encore mesuré sur le vrai réseau.
+- 22/12/2026 · Codex : lot fiscal 1 préparé sur dcba478, patch transmis pour relecture PR n° 1 ; aucun build ni publication.
+
+- 22/12/2026 · Claude : Gate.io et MEXC de Codex relus et intégrés. Corrigés : totaux arrondis refusés, exécutions identiques refusées (et perdues par l'import commun : `ImportOptions.executions`), retraits du journal Gate comptés, dépôts MEXC sans TxID acceptés.
+- 22/12/2026 · Codex : Gate.io puis MEXC sur `02d262d`, patch PR n° 1 à relire : spot, journal Gate dépôts/intérêts, dépôts/retraits MEXC, PnL net conditionnel ; sources et limites dans docs/imports-gate-mexc.md. Réimport et conservation synthétiques. Retraits Gate, Earn MEXC et schémas futures complets encore non prouvés. Aucun push, build, release ni modification Solana.
 
 - 22/12/2026 · Claude : fuseaux et Trade Republic de Codex relus et intégrés. Corrigés : « _UTC_2_ » dans un nom de fichier pris pour UTC (relevé Binance refusé), fichier entier refusé pour une ligne sans date, fuseaux nommés gérés (été/hiver), mouvements bancaires Trade Republic non documentés comptés comme ignorés. 584 tests et 4 parcours réussis, sans build.
 - 22/12/2026 · Codex : fuseaux de relevés (préambule CSV/PDF, nom de fichier, feuille de métadonnées, dates absolues et décalages fractionnaires), patch PR n° 1 à relire sur base `1b2cb9c`. Tests synthétiques ; zones régionales annoncées hors tableau refusées, pas de build ni push.

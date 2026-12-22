@@ -1,7 +1,7 @@
 // Liens utiles sur téléphone : les planètes tournent, et sur un tour complet aucune planète ni
 // aucun nom ne sort de l'écran ni n'en chevauche un autre (W=largeur, LINKS=nombre de liens).
 import { chromium } from "playwright";
-const URL0 = "file:///home/claude/portfoliox/dist-single/Orbit-app-sim.html";
+const URL0 = new URL("../../", import.meta.url).href + "dist-single/Orbit-app-sim.html";
 const W = Number(process.env.W ?? 390), H = Number(process.env.H ?? 844);
 const ctx = await chromium.launchPersistentContext("/tmp/pxliens", { locale: "fr-FR",  viewport: { width: W, height: H }, isMobile: true, hasTouch: true });
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));

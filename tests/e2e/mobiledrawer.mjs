@@ -1,7 +1,7 @@
 // Téléphone : barre du haut (☰, logo, cloche), menu latéral avec toutes les pages.
 import { chromium, devices } from "playwright";
 import { rmSync } from "node:fs";
-const URL0 = "file:///home/claude/portfoliox/dist-single/Orbit-app-sim.html";
+const URL0 = new URL("../../", import.meta.url).href + "dist-single/Orbit-app-sim.html";
 const dir = "/tmp/pxmd"; rmSync(dir, { recursive: true, force: true });
 const ctx = await chromium.launchPersistentContext(dir, { locale: "fr-FR",  ...devices["Pixel 7"] });
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));

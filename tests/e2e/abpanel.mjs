@@ -2,7 +2,7 @@
 // le panneau ne se referme pas, 👁 montre le mot de passe enregistré.
 import { chromium } from "playwright";
 import { rmSync } from "node:fs";
-const URL0 = "file:///home/claude/portfoliox/dist-single/Orbit-app-sim.html";
+const URL0 = new URL("../../", import.meta.url).href + "dist-single/Orbit-app-sim.html";
 for (const phone of [false, true]) {
   const dir = `/tmp/pxab${phone ? "p" : ""}`; rmSync(dir, { recursive: true, force: true });
   const ctx = await chromium.launchPersistentContext(dir, phone ? { locale: "fr-FR",  viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36" } : { locale: "fr-FR", viewport: { width: 1280, height: 900 } });

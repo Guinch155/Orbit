@@ -1,7 +1,7 @@
 // Page d'un token : la projection 1/2/5/10 ans s'affiche.
 import { chromium } from "playwright";
 import { rmSync } from "node:fs";
-const URL0 = "file:///home/claude/portfoliox/dist-single/Orbit-app-sim.html";
+const URL0 = new URL("../../", import.meta.url).href + "dist-single/Orbit-app-sim.html";
 const dir = "/tmp/pxproj"; rmSync(dir, { recursive: true, force: true });
 const ctx = await chromium.launchPersistentContext(dir, { locale: "fr-FR",  viewport: { width: 1400, height: 900 } });
 await ctx.route(/^https:\/\//, (r) => { const u = new URL(r.request().url()); if (u.pathname.includes("/simple/price")) return r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ cosmos: { eur: 1.52 }, bitcoin: { eur: 74000 } }) }); return r.fulfill({ status: 503, body: "" }); });
