@@ -139,6 +139,9 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
   );
 }
 
+/** Fenêtres ouvertes en ce moment (entrées d'historique encore utiles). */
+const openModals = new Set<string>();
+
 export function Modal({ title, onClose, children, foot }: { title: string; onClose: () => void; children: ReactNode; foot?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   // la fonction de fermeture la plus récente, sans relancer les effets à chaque affichage
@@ -229,13 +232,20 @@ export function Modal({ title, onClose, children, foot }: { title: string; onClo
   // Une entrée d'historique marquée est ajoutée à l'ouverture ; fermée autrement, elle est retirée.
   useEffect(() => {
     const id = `m${Date.now()}${Math.random()}`;
-    try { history.pushState({ ...baseHistoryState(), orbitModal: id }, ""); } catch { return; }
+    // une fenêtre qui en remplace une autre reprend son entrée : sinon le « retour » de la première fermait aussitôt la seconde
+    const old = (history.state as { orbitModal?: string } | null)?.orbitModal;
+    const state = { ...baseHistoryState(), orbitModal: id };
+    try { if (old && !openModals.has(old)) history.replaceState(state, ""); else history.pushState(state, ""); } catch { return; }
+    openModals.add(id);
     let closedByBack = false;
     const onPop = () => { if ((history.state as { orbitModal?: string } | null)?.orbitModal !== id) { closedByBack = true; closeRef.current(); } };
     window.addEventListener("popstate", onPop);
     return () => {
       window.removeEventListener("popstate", onPop);
-      if (!closedByBack && (history.state as { orbitModal?: string } | null)?.orbitModal === id) history.back();
+      openModals.delete(id);
+      // juste après cet affichage : une fenêtre suivante a repris l'entrée ; pas plus tard, sinon un changement de page
+      // demandé aussitôt serait annulé
+      if (!closedByBack) queueMicrotask(() => { if ((history.state as { orbitModal?: string } | null)?.orbitModal === id && !openModals.has(id)) history.back(); });
     };
   }, []);
   // rendue directement dans <body> : une fenêtre ouverte depuis la barre latérale (♥, notifications…)
@@ -284,7 +294,7 @@ export function LineChart({ labels, series, height = 240, format, loading, onSel
   /** cliquer-glisser sur le graphique pour choisir une période (indices des points) */
   onSelect?: (from: number, to: number) => void;
 }) {
-  const [hover, setHover] = useState<number | null>(null);
+  const [hoverAt, setHover] = useState<number | null>(null);
   const [sel, setSel] = useState<[number, number] | null>(null);
   const W = 1000;
   const H = height;
@@ -345,6 +355,8 @@ export function LineChart({ labels, series, height = 240, format, loading, onSel
     }
     return out.length ? out : [{ i: 0, label: labels[0]! }, { i: n - 1, label: labels[n - 1]! }];
   })();
+  // après un zoom, la souris n'a pas bougé mais la courbe a moins de points : pas d'infobulle hors de la courbe (« NaN € »)
+  const hover = hoverAt !== null && hoverAt < n ? hoverAt : null;
   const idxAt = (e: React.PointerEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     return Math.max(0, Math.min(n - 1, Math.round(((e.clientX - r.left) / r.width) * (n - 1))));

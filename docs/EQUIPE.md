@@ -78,6 +78,7 @@ Codex : branche `codex/imports`, partie du dernier `main`. Une plateforme = un c
 
 ## Journal (le plus récent en haut, une ligne par passage)
 
+- 22/12/2026 · Claude : les 12 derniers parcours réglés. Défauts réels corrigés : résultat périmé gardé si une opération arrive pendant un calcul (`dashboard()`), fenêtre remplacée par une autre refermée aussitôt (`Modal`), « NaN € » après zoom. Préparation de la V1.36.0.
 - 22/12/2026 · Claude : tri des parcours de Codex rejoué : 19 sur 31 réparés (`docs/e2e-triage.md`). Défaut réel trouvé et corrigé dans le verrouillage (demande rouverte seule). Annonce de version : gardée si déjà vue avec son fichier.
 - 22/12/2026 · Codex : triage E2E partiel sur 7b9bfc1, tableau docs/e2e-triage.md ; fixtures fictives et sélecteurs/consentement mis à jour. Correctif update natif dans patch séparé, 4 tests ciblés verts, typecheck core OK. Chromium absent, E2E à rejouer avant intégration et pistes indéterminées à reprendre. Aucun push, publication ni Solana.
 

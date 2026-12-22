@@ -1,4 +1,5 @@
-// Page Collection (NFT) : Stargaze (adresse Cosmos, même clé) + Base (Blockscout), réseau simulé.
+// Page Collection (NFT) : Base (Blockscout), réseau simulé. L'ancienne chaîne Stargaze est fermée (NFT migrés sur le Cosmos Hub :
+// voir nfthub.mjs) : elle ne doit rien inventer ni bloquer la lecture des autres réseaux.
 import { chromium } from "playwright";
 import { rmSync } from "node:fs";
 rmSync("/tmp/pxnft", { recursive: true, force: true });
@@ -63,6 +64,6 @@ for (const t of await page.locator(".nft-row").allTextContents()) console.log("�
 console.log("collections :", (await page.locator(".panel-title").allTextContents()).join(" | "));
 await page.screenshot({ path: "/tmp/orbit-e2e-nft.png" });
 const n = await page.locator(".nft-row").count();
-if (n !== 3) { console.error("ÉCHEC : 3 NFT attendus, trouvé", n); process.exitCode = 1; }
+if (n !== 1 || !/Base Punk #9/.test(await page.locator(".nft-row").first().textContent())) { console.error("ÉCHEC : 1 NFT Base attendu, trouvé", n); process.exitCode = 1; }
 console.log(errs.length ? errs : "aucune erreur JS"); await ctx.close();
 

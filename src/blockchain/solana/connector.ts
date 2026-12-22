@@ -134,13 +134,26 @@ export class SolanaConnector implements BlockchainConnector {
    * transactions n'étaient jamais lues. Chaque appel attend maintenant son tour ; un refus repousse seulement ce tour.
    */
   private turns = new Map<string, number>();
+  /**
+   * Rythme ajusté à chaque serveur : un refus coûte 10 s d'attente (mesuré le 22/12/2026 : un tiers du temps perdu en refus).
+   * Refus → 30 % plus lent (2,3 s au plus) ; 12 réponses de suite → 5 % plus rapide (1,05 s au moins).
+   */
+  private pace = new Map<string, number>();
+  private streak = new Map<string, number>();
+  private answered(url: string, method: string) {
+    const key = `${url}|${method}`, n = (this.streak.get(key) ?? 0) + 1;
+    this.streak.set(key, n % 12);
+    if (n >= 12 && this.pace.has(key)) this.pace.set(key, Math.max(1050, this.pace.get(key)! * 0.95));
+  }
   private async turn(url: string, method: string): Promise<void> {
     const key = `${url}|${method}`, at = Math.max(Date.now(), this.turns.get(key) ?? 0);
     // récompenses : 5 appels par tranche de 10 s seulement, et un appel refusé compte aussi
-    this.turns.set(key, at + (/\.solana\.com/.test(url) ? (method === "getInflationReward" ? 2200 : 1050) : 60));
+    this.turns.set(key, at + (/\.solana\.com/.test(url) ? (method === "getInflationReward" ? 2200 : this.pace.get(key) ?? 1050) : 60));
     if (at > Date.now()) await new Promise((r) => setTimeout(r, at - Date.now()));
   }
   private refused(url: string, method: string, r: Response) {
+    const key = `${url}|${method}`;
+    this.pace.set(key, Math.min(2300, (this.pace.get(key) ?? 1050) * 1.3)); this.streak.set(key, 0);
     const s = Number(r.headers?.get?.("retry-after"));
     const pause = Number.isFinite(s) && s > 0 ? Math.min(s, 60) * 1000 + 300 : /\.solana\.com/.test(url) ? 10_300 : 1500;
     this.turns.set(`${url}|${method}`, Math.max(this.turns.get(`${url}|${method}`) ?? 0, Date.now() + pause));
@@ -461,6 +474,7 @@ export class SolanaConnector implements BlockchainConnector {
           if (!r.ok) { failed.set(url, (failed.get(url) ?? 0) + 1); continue; }
           const j = (await r.json()) as { result?: ParsedTx | null; error?: { code?: number } };
           if (j.error?.code === 429) { this.refused(url, "getTransaction", r); continue; }
+          this.answered(url, "getTransaction");
           const tx = j.result;
           if (!j.error && tx?.meta?.preBalances && tx.meta.postBalances && tx.transaction?.message?.accountKeys?.length && tx.blockTime) return tx;
           empty.add(url);
@@ -481,7 +495,7 @@ export class SolanaConnector implements BlockchainConnector {
       if (Date.now() - t0 > budget) break;
       const min = Math.ceil((chrono.length - i) / rate / 60);
       ctx.onProgress?.(`Historique Solana : ${i} / ${chrono.length} transactions lues${chrono.length - i > 60 ? ` (encore ${min} min environ)` : ""}…`);
-      const win = chrono.slice(i, i + 4);
+      const win = chrono.slice(i, i + 8); // un serveur en pause ne bloque pas l'autre
       // échouée : rien n'a bougé pour toi
       const res = await Promise.all(win.map((x) => (x.err ? "skip" as const : one(x.signature, t0 + budget))));
       // Une lacune bloque le curseur, jamais les autres opérations lisibles.
@@ -520,8 +534,8 @@ export class SolanaConnector implements BlockchainConnector {
         const todo = [...own.values()].reverse();
         ctx.onProgress?.(`Historique Solana : ancien compte (${todo.length} transactions, encore ${pending.size})…`);
         let k = 0;
-        for (; k < todo.length; k += 4) {
-          const win = todo.slice(k, k + 4);
+        for (; k < todo.length; k += 8) {
+          const win = todo.slice(k, k + 8);
           const res = await Promise.all(win.map((x) => (x.err || done.has(x.signature) ? "skip" as const : one(x.signature, t0 + budget))));
           if (res.includes("limit")) break;
           // illisible partout : signalé par `gap`, sans bloquer la suite de ce compte

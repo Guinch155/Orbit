@@ -691,6 +691,9 @@ export class PortfolioApp {
     await Promise.race([vaults, new Promise((r) => setTimeout(r, 3000))]);
     vaultLate = true;
     void this.refreshLogos().catch(orRecord("app.ts:488", 0));
+    // version relevée AVANT de lire les données : une opération ajoutée pendant ce calcul doit relancer le suivant
+    // (relevée après, l'ancien résultat était gardé comme s'il était à jour)
+    const version = this.version;
     const s = await this.settings();
     const txs = await this.activeTransactions();
     // Prix des tokens de l'historique ET de ceux vus on-chain (même sans transaction connue)
@@ -701,7 +704,7 @@ export class PortfolioApp {
     const prices = await pe.current(assetIds, opts.refreshPrices, !opts.refreshPrices);
     if (!opts.refreshPrices) void this.refreshPricesIfDue().catch(orRecord("app.ts:497", false));
     const priceMap = new Map<string, Dec | null>([...prices].map(([k, v]) => [k, v?.price ?? null]));
-    const key = `${this.version}|${s.hidden_assets ?? ""}|${s.cost_basis_method}|${s.swap_mode ?? ""}|${[...priceMap].map(([k, v]) => `${k}=${v}`).join(",")}`;
+    const key = `${version}|${s.hidden_assets ?? ""}|${s.cost_basis_method}|${s.swap_mode ?? ""}|${[...priceMap].map(([k, v]) => `${k}=${v}`).join(",")}`;
     // copie locale : une actualisation en arrière-plan peut vider le cache pendant le calcul
     let rc = this.reportCache?.key === key ? this.reportCache : null;
     if (!rc) {

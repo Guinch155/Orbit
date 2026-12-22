@@ -1,6 +1,6 @@
 # Changelog
 
-## V1.36.0 — Imports de plateformes et versements (22/12/2026)
+## V1.36.0 — Imports, fiscalité et calculs plus sûrs (23/12/2026)
 
 ### Nouveautés
 
@@ -22,6 +22,10 @@
 - **Fiscalité, ventes rapprochées** : la valeur du portefeuille est calculée juste avant chaque vente, même à la même seconde.
 - **Fiscalité, montants** : une vente sans prix bloque l'export au lieu de compter 0 €. Les frais payés en crypto sont déduits, les dollars convertis en euros, et chaque point douteux est listé avec un lien pour le corriger.
 - **Fiscalité, staking** : l'estimation tient compte de l'abattement minimum de 305 €, et le texte rappelle que l'administration classe le staking en BNC. Orbit demande maintenant à chacun comment déclarer ses récompenses, au lieu de les compter à 0 € d'office. Un choix déjà fait est conservé.
+- **Opération ajoutée pendant un calcul** : Orbit pouvait garder l'ancien résultat, avec une quantité fausse jusqu'à la modification suivante. Le calcul repart maintenant avec toutes les opérations.
+- **« Formulaire détaillé »** (Ajouter une transaction) : le lien fermait la fenêtre sans rien ouvrir.
+- **Courbe « Évolution »** : après un zoom, l'infobulle pouvait afficher « NaN € ».
+- **Liens utiles sur téléphone** : le défilement est plus fluide, l'animation des planètes demande moins de travail.
 - **Verrouillage (Android)** : après un refus, la demande du téléphone pouvait se rouvrir toute seule et le message d'explication disparaître.
 - **Nouvelle version** : elle n'est annoncée que lorsque le fichier pour ton appareil est publié.
 - **Fenêtre d'une transaction sur téléphone** : les champs de droite ne dépassent plus de l'écran et l'heure est visible.
@@ -36,7 +40,7 @@
 - **Exécutions identiques** : un ordre exécuté en plusieurs parts égales à la même seconde n'était compté qu'une fois dans les historiques d'échanges par paire. Chaque part compte maintenant, sans doublon si tu réimportes.
 - **Import annulé puis refait** : les valeurs du nouveau passage sont prises en compte.
 - **Solana, lecture complète** : le serveur public limite maintenant à une lecture par seconde environ. Orbit allait trop vite et abandonnait, donc la plupart des transactions manquaient. Il respecte ce rythme et va jusqu'au bout. La première lecture est plus longue : compte 1 à 2 minutes pour 100 transactions, davantage avec un long historique de staking.
-- **Solana, récompenses de staking** : plusieurs périodes sont lues à la fois sur plusieurs serveurs, au lieu d'une seule sur un seul. Le serveur le plus rapide ne sert que si ses réponses sont identiques à celles d'un serveur officiel.
+- **Solana, récompenses de staking** : plusieurs périodes sont lues à la fois sur plusieurs serveurs, au lieu d'une seule sur un seul. Le serveur le plus rapide ne sert que si ses réponses sont identiques à celles d'un serveur officiel. Le rythme de lecture s'adapte aux refus des serveurs.
 - **Solana** : les tokens reçus sur un compte déjà ouvert (retrait d'un exchange, ordre exécuté plus tard) n'apparaissaient pas. Un ancien staking terminé passait pour un envoi puis une réception. Le petit supplément en SOL d'un échange compte maintenant comme des frais. Tes adresses Solana sont relues en entier une fois, à la prochaine synchro.
 - **Première synchro d'une adresse Cosmos** : l'archive publique dispose de 30 minutes pour l'ancien historique, au lieu de 3. La lecture est enregistrée par étapes : si Orbit se ferme, il reprend à la dernière étape.
 - **Archive en panne** : à la synchro suivante, un serveur ordinaire pouvait faire croire l'ancien historique complet. Il reste maintenant « à lire » jusqu'au retour de l'archive.
@@ -48,6 +52,8 @@
 
 - Si tu avais saisi **tous** tes virements dans la V1.35, ouvre Mes versements et choisis « Liste complète ».
 - Pour corriger un relevé Binance PDF, Coinbase, SwissBorg ou Kraken déjà importé : annule cet import, puis refais-le.
+- **Solana avec beaucoup de staking** : la première lecture peut demander plusieurs synchros (parfois plus d'une heure en tout), car les serveurs publics gratuits sont très limités. Tant qu'elle n'est pas finie, Orbit l'indique et ton solde en SOL peut présenter un écart.
+- La fiscalité est une aide, pas un conseil : vérifie tes montants, surtout pour les dons, les paiements en crypto et les comptes étrangers.
 - Les nouveaux formats ont été testés avec des fichiers inventés : compare tes soldes après l'import.
 
 ## V1.35.0 — Versements, suivi Solana et sauvegardes (22/12/2026)

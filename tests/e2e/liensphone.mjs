@@ -1,14 +1,19 @@
 // Liens utiles sur téléphone : les planètes tournent, et sur un tour complet aucune planète ni
 // aucun nom ne sort de l'écran ni n'en chevauche un autre (W=largeur, LINKS=nombre de liens).
 import { chromium } from "playwright";
+import { rmSync } from "node:fs";
 const URL0 = new URL("../../", import.meta.url).href + "dist-single/Orbit-app-sim.html";
 const W = Number(process.env.W ?? 390), H = Number(process.env.H ?? 844);
-const ctx = await chromium.launchPersistentContext("/tmp/pxliens", { locale: "fr-FR",  viewport: { width: W, height: H }, isMobile: true, hasTouch: true });
+rmSync("/tmp/pxliensp", { recursive: true, force: true });
+const ctx = await chromium.launchPersistentContext("/tmp/pxliensp", { locale: "fr-FR",  viewport: { width: W, height: H }, isMobile: true, hasTouch: true });
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
 const page = await ctx.newPage();
 const errs = []; page.on("pageerror", (e) => errs.push(e.message));
+// profil neuf, guide terminé (avant l'horloge simulée)
+await page.goto(URL0); await page.waitForFunction(() => !!window.__portfoliox?.app);
+await page.evaluate(async () => { const { app, flush } = window.__portfoliox; for (const [k, v] of [["onboarding_active", ""], ["onboarding_done", "1"], ["welcome_seen", "1"]]) await app.setSetting(k, v); await flush?.(); });
 await page.clock.install();
-await page.goto(URL0 + "#/liens"); await page.clock.runFor(4000);
+await page.goto(URL0 + "#/liens"); await page.reload(); await page.clock.runFor(4000);
 for (let k = 0; k < 120 && !(await page.locator(".planet").count()); k++) await page.clock.runFor(1000);
 if (process.env.LINKS) {
   await page.evaluate(async (n) => {

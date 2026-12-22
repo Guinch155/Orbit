@@ -1000,6 +1000,8 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
 }
 
 @media (prefers-reduced-motion: reduce) { .planet-bands { animation: none; } }
+/* Téléphone : ces bandes (flou + mélange de couleurs) étaient redessinées à chaque image et saccadaient le défilement ; la planète, elle, tourne toujours */
+@media (hover: none), (max-width: 760px) { .planet-bands { animation: none; } }
 .planet-orb > .planet-body { position: absolute; inset: 0; width: auto; }
 
 /* Thème clair : lisibilité des textes posés directement sur le décor */
