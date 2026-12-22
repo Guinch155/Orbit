@@ -31,7 +31,8 @@ const copyText = async (t: string) => { try { await navigator.clipboard.writeTex
 import { detectSwissborg, detectLedgerLive, detectChainExport, detectTaxSoftwareCsv } from "../../services/import/exchanges";
 import { detectKraken } from "../../services/import/kraken";
 import { adaptAccountHistory, adaptExport } from "../../services/import/adapters";
-import { frenchExport } from "../../services/import/french";
+import { isOrbitCsv } from "../../services/import/orbit-csv";
+import { frenchExport, frenchHeaderScore } from "../../services/import/french";
 import { detectDerivatives } from "../../services/import/derivatives";
 import { DerivativesNote } from "../derivatives-note";
 import { tr, locale } from "../i18n";
@@ -45,7 +46,7 @@ async function readFile(file: File): Promise<Loaded> {
   if (/\.pdf$/i.test(file.name)) {
     // relevé PDF : le texte aligné devient un tableau, traité ensuite comme un CSV (colonnes devinées, aperçu)
     const { readPdfTable } = await import("../../services/import/pdf");
-    const grid = await readPdfTable(await file.arrayBuffer(), headerScore);
+    const grid = await readPdfTable(await file.arrayBuffer(), cells => Math.max(headerScore(cells), frenchHeaderScore(cells)));
     if (grid.length < 2) throw new Error(tr("Aucun tableau reconnu dans ce PDF."));
     return { name: file.name, sheets: { [file.name]: grid } };
   }
@@ -159,17 +160,20 @@ export function Import() {
     setForceGeneric(false);
     setMappingOpen(false);
     // relevé en français d'une plateforme connue : titres et opérations traduits, puis lu comme l'anglais
-    const fr = frenchExport(l.sheets[name]!, l.name);
+    const orbit = isOrbitCsv(l.sheets[name]!);
+    let fr: ReturnType<typeof frenchExport> = null;
+    try { if (!orbit) fr = frenchExport(l.sheets[name]!, l.name); }
+    catch (e) { setErr((e as Error).message); setFile(null); setFrench(null); return; }
     if (fr) l = { ...l, sheets: { ...l.sheets, [name]: fr.grid } };
     // changer de fuseau repasse par ici avec le fichier déjà traduit : l'avertissement reste
     setFrench((old) => fr ?? (zone ? old : null));
     const raw = l.sheets[name]!;
     // formats lus par un import dédié : laissés tels quels ; sinon, export d'une plateforme connue
     // réécrit dans le tableau standard, que la lecture générique relit ensuite
-    const accountHistory = adaptAccountHistory(raw, zone);
+    const accountHistory = orbit ? null : adaptAccountHistory(raw, zone);
     setAccountOriginal(accountHistory ? l : null);
     setAccountZone(accountHistory ? zone : "");
-    const dedicated = !accountHistory && (isBinanceStatement(raw[0] ?? []) || !!normalizeBinanceStatement(raw) || detectKraken(raw) !== null
+    const dedicated = orbit || !accountHistory && (isBinanceStatement(raw[0] ?? []) || !!normalizeBinanceStatement(raw) || detectKraken(raw) !== null
       || detectSwissborg(raw) !== null || detectLedgerLive(raw) || detectChainExport(raw) || detectTaxSoftwareCsv(raw)
       // export de futures / perpétuels : jamais lu comme des achats et ventes de cryptos
       || !!detectDerivatives(raw, l.name)
@@ -201,7 +205,7 @@ export function Import() {
   const [forceGeneric, setForceGeneric] = useState(false);
   const [mappingOpen, setMappingOpen] = useState(false);
   // Autres formats reconnus automatiquement (importés sans écran à remplir)
-  const known = !file || isBinance || detectHyperliquidExport(grid[0] ?? []) ? null : detectKraken(grid) !== null ? "kraken" : detectSwissborg(grid) !== null ? "swissborg" : detectLedgerLive(grid) ? "ledger" : detectChainExport(grid) ? "chain" : detectTaxSoftwareCsv(grid) ? "taxcsv" : detectDerivatives(grid, file?.name ?? "") ? "derivatives" : null;
+  const known = file && isOrbitCsv(grid) ? "orbit" : !file || isBinance || detectHyperliquidExport(grid[0] ?? []) ? null : detectKraken(grid) !== null ? "kraken" : detectSwissborg(grid) !== null ? "swissborg" : detectLedgerLive(grid) ? "ledger" : detectChainExport(grid) ? "chain" : detectTaxSoftwareCsv(grid) ? "taxcsv" : detectDerivatives(grid, file?.name ?? "") ? "derivatives" : null;
   const partial = file && !isBinance && !known && !forceGeneric ? detectBinancePartialExport(grid[0] ?? [], file.name) : null;
   // Exports de l'interface dYdX (trades, transferts, funding, vault) : inutiles, Orbit lit
   // dYdX directement par ton adresse dydx1… ; les importer compterait tout deux fois
@@ -232,7 +236,11 @@ export function Import() {
     if (!file || !known) return;
     setBusy(true);
     try {
-      if (known === "kraken") {
+      if (known === "orbit") {
+        const r = await app.importOrbitCsv(file.name, grid);
+        setLastBatch(r.batchId);
+        setKnownDone({ title: tr("CSV Orbit importé"), lines: [[tr("Opérations ajoutées"), String(r.inserted)], [tr("Déjà connues (ignorées)"), String(r.skipped)]] });
+      } else if (known === "kraken") {
         const r = await app.importKraken(file.name, grid);
         setLastBatch(r.batchId);
         setKnownDone({ title: tr("Export Kraken importé"), lines: [
@@ -274,7 +282,7 @@ export function Import() {
       } else {
         const r = await app.importLedgerLive(file.name, grid);
         setLastBatch(r.batchId);
-        setKnownDone({ title: tr("Export Ledger Live importé"), lines: [[tr("Opérations ajoutées (Ethereum, Bitcoin…)"), String(r.inserted)], [tr("Déjà lues depuis la blockchain (ignorées)"), String(r.skipped)], [tr("Swaps et transferts reliés"), String(r.matched)]] });
+        setKnownDone({ title: tr("Export Ledger Live importé"), lines: [[tr("Opérations ajoutées (Ethereum, Bitcoin…)"), String(r.inserted)], [tr("Lignes ignorées (déjà lues, non confirmées ou spam)"), String(r.skipped)], [tr("Swaps et transferts reliés"), String(r.matched)], ...(r.unread.length ? [[tr("Lignes non reconnues (non importées)"), r.unread.join(", ")] as [string, string]] : [])] });
       }
       setFile(null);
     } catch (e) {
@@ -286,7 +294,8 @@ export function Import() {
   // Formats reconnus (Binance, SwissBorg, Ledger Live) : importés tout de suite, sans écran à remplir
   useEffect(() => {
     if (!file || busy) return;
-    if (isBinance) void commitBinance();
+    if (known === "orbit") void commitKnown();
+    else if (isBinance) void commitBinance();
     else if (known) void commitKnown();
     else if (absorbable) void commitPartial();
   }, [file, sheet]);
@@ -474,7 +483,7 @@ export function Import() {
           </dl>
           <AccountStillOpen name="Binance" />
           {binanceDone.derivatives.days > 0 && <DerivativesNote byCoin={binanceDone.derivatives.byCoin} days={binanceDone.derivatives.days} platform="Binance" />}
-          {binanceDone.unknownOperations.length > 0 && <p className="muted" style={{ fontSize: 13 }}>{tr("Opérations non reconnues, à vérifier : ")}{binanceDone.unknownOperations.join(", ")}</p>}
+          {binanceDone.unknownOperations.length > 0 && <p className="muted" style={{ fontSize: 13 }}>{tr("Opérations non reconnues, à vérifier : ")}{binanceDone.unknownOperations.map(op => tr(op)).join(", ")}</p>}
           {(opening.data ?? []).length > 0 && (
             <div className="notice" style={{ marginTop: 14, marginBottom: 0 }}>
               <span>{tr("Tes soldes d'ouverture (tableur) font maintenant doublon avec cet historique. Passe à l'historique complet : les soldes d'ouverture sont retirés et tes wallets sont resynchronisés depuis le début.")}</span>
@@ -598,8 +607,8 @@ export function Import() {
             {adapted && (
               <p className="import-adapted" style={{ marginTop: -4 }}>
                 {tr("Export {0} reconnu : achats, ventes, conversions, récompenses, dépôts et retraits sont lus automatiquement.", adapted.platform)}
-                {adapted.skipped === 1 && " " + tr("1 ligne sans crypto (euros, mouvement interne) ignorée.")}
-                {adapted.skipped > 1 && " " + tr("{0} lignes sans crypto (euros, mouvements internes) ignorées.", adapted.skipped)}
+                {adapted.skipped === 1 && " " + tr("1 ligne ignorée (mouvement interne, fiat, annulation ou donnée non exploitable).")}
+                {adapted.skipped > 1 && " " + tr("{0} lignes ignorées (mouvements internes, fiat, annulations ou données non exploitables).", adapted.skipped)}
               </p>
             )}
             {accountOriginal && (accountZone || grid.slice(1).some(r => !r[0])) && (

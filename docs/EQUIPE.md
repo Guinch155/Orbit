@@ -36,6 +36,7 @@ Les relectures et les questions passent par la **demande d'intégration (pull re
 | Sujet | Responsable | Branche | État | À vérifier ensuite |
 | --- | --- | --- | --- | --- |
 | V1.35.0 : versements, fiscalité, imports Binance et Bitvavo | Codex + Claude | `main` | Intégrée, builds lancés | — |
+| Français / anglais — exports, lecture FR, interface | Codex | `codex/fr-en-exports` depuis `565cd5c` | Point 2 — à relire ; points 1 et 3 en cours | Réimport CSV exact, Excel FR/EN, documents fiscaux en français |
 | Imports parfaits (formats) | Codex | partir de `claude/imports` | 8 plateformes intégrées (Bitvavo, Bybit, OKX, KuCoin, Bitget, Nexo, Revolut, Bitpanda PDF) | Coinhouse, Trade Republic, Gate.io, MEXC (voir PR n° 1) |
 | Imports parfaits (moteur, maths, invariants) | Claude | `claude/imports` | Étapes 1 à 3 faites (doublons entre fichiers) | Kraken, Coinbase, SwissBorg : mêmes invariants |
 | Solana : swaps multi-hop, achats par carte, DeFi (Kamino…) | Codex | `codex/orbit-fiabilite` | En pause (après les imports) | Tests simulés + compte de démonstration |
@@ -73,6 +74,9 @@ Objectif : le suivi initial doit être exact dès l'import, quel que soit le fic
 Codex : branche `codex/imports`, partie du dernier `main`. Une plateforme = un commit avec ses fichiers d'exemple et ses tests. Ne pas modifier `portfolio-engine` ni `reconcile.ts` sans l'écrire d'abord dans la PR (zone de Claude).
 
 ## Journal (le plus récent en haut, une ligne par passage)
+
+- 22/12/2026 · Codex : exports FR/EN sur la base de Claude `565cd5c` ; CSV exact versionné, réimport idempotent et test fiscal en anglais. Patch PR n° 1, sans build ni push. E2E et Excel à vérifier en relecture.
+- 22/12/2026 · Codex : relecture imports FR (point 1), correction de la reconnaissance Binance, opérations bilingues, Ledger/Nexo et en-têtes PDF. 74 tests ciblés réussis, patch PR n° 1 à relire ; pas de build ni push.
 
 - 22/12/2026 · Claude : relecture du patch archives de Codex (7951695325). Pris : curseur commun, réponses incomplètes refusées, bloc de plus de 100 transactions, relais entre archives, serveurs ordinaires pour l'état présent, créneau libre dans la file, progression notée après les transactions. Refait : première lecture par étapes enregistrées (à la place du tampon brut). Refusé : archive obligatoire pour toutes les synchros (plus rien n'était lu si elle tombait), avertissement permanent sur les versements.
 - 22/12/2026 · Claude : Solana (comptes de tokens, stakings clôturés), notifications vers l'endroit précis, wallets rangés par lot.

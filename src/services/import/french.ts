@@ -3,7 +3,7 @@
  * d'opérations traduits AVANT la lecture, pour que le même lecteur serve aux deux langues.
  *
  * Prudence (aucun relevé réel traduit n'a pu être obtenu pour la plupart des plateformes) :
- *  - un fichier déjà reconnu en anglais n'est jamais touché ;
+ *  - les titres anglais sont conservés ; un format reconnu peut encore contenir des opérations françaises ;
  *  - la traduction n'est gardée que si le format devient reconnu par un lecteur dédié ;
  *  - un mot inconnu reste tel quel et il est rendu dans `unknown` (montré à l'écran), jamais deviné ;
  *  - ni les montants, ni les dates, ni les tokens ne sont modifiés.
@@ -22,7 +22,7 @@ const key = (v: Cell) => v instanceof Date || typeof v === "number" ? "" : Strin
 
 /** Types d'opérations communs ; un modèle peut les remplacer (`ops`). */
 const OPS: Record<string, string> = {
-  "achat": "Buy", "acheter": "Buy", "vente": "Sell", "vendre": "Sell", "trade": "Trade", "transaction": "Trade", "echange": "Exchange",
+  "achat": "Buy", "acheter": "Buy", "vente": "Sell", "vendre": "Sell", "trade": "Trade", "echange": "Exchange",
   "depot": "Deposit", "depot de cryptos": "Deposit", "depot de crypto": "Deposit", "depot crypto": "Deposit",
   "retrait": "Withdrawal", "retrait de cryptos": "Withdrawal", "retrait de crypto": "Withdrawal", "retrait crypto": "Withdrawal",
   "envoi": "Send", "envoye": "Send", "reception": "Receive", "recu": "Receive",
@@ -66,7 +66,7 @@ const TEMPLATES: Template[] = [
   { platform: "Kraken",
     heads: { "txid": ["id de transaction", "id transaction"], "refid": ["id de reference", "reference"], "time": TIME, "type": ["type", "type d'operation"], "subtype": ["sous-type", "sous type"], "aclass": ["classe d'actif", "categorie d'actif"], "asset": ["actif"], "wallet": ["portefeuille"], "amount": ["montant"], "fee": ["frais"], "balance": ["solde"] },
     words: ["type", "subtype"],
-    ops: { "echange": "trade", "transaction": "trade", "depense": "spend", "reception": "receive", "recu": "receive", "gains": "earn", "staking": "staking", "marge": "margin", "ajustement": "adjustment", "recompense": "reward", "allocation": "allocation", "desallocation": "deallocation" } },
+    ops: { "echange": "trade", "depense": "spend", "reception": "receive", "recu": "receive", "gains": "earn", "staking": "staking", "marge": "margin", "ajustement": "adjustment", "recompense": "reward", "allocation": "allocation", "desallocation": "deallocation" } },
   { platform: "Coinbase",
     heads: { "ID": ["identifiant"], "Timestamp": TIME, "Transaction Type": ["type de transaction", "type d'operation"], "Asset": ["actif", "crypto", "cryptomonnaie"], "Quantity Transacted": ["quantite echangee", "quantite traitee", "quantite de la transaction", "quantite transigee", "quantite"], "Price Currency": ["devise du prix", "devise"], "Price at Transaction": ["prix lors de la transaction", "prix au moment de la transaction", "prix a la transaction"], "Subtotal": ["sous-total", "sous total"], "Total (inclusive of fees and/or spread)": ["total"], "Fees and/or Spread": ["frais et/ou spread", "frais et/ou marge", "frais"], "Notes": ["notes", "remarques"] },
     words: ["Transaction Type"],
@@ -109,10 +109,17 @@ const TEMPLATES: Template[] = [
 
 /** Déjà reconnu par un lecteur dédié. L'historique d'ordres par paire ne suffit pas : il comprend quelques titres français
  *  et cacherait un export de futures (contrat, levier…), qui serait lu comme des achats de cryptos. */
-function alreadyKnown(grid: Cell[][], fileName: string): boolean {
-  const a = adaptAccountHistory(grid) ?? adaptExport(grid);
-  return (!!a && !a.pairs) || isBinanceStatement(grid[0] ?? []) || !!normalizeBinanceStatement(grid) || detectKraken(grid) !== null
-    || detectSwissborg(grid) !== null || detectLedgerLive(grid) || detectChainExport(grid) || !!detectTaxSoftwareCsv(grid) || !!detectDerivatives(grid, fileName);
+function knownPlatform(grid: Cell[][], fileName: string): string | null {
+  const account = adaptAccountHistory(grid);
+  if (account) return account.platform;
+  if (isBinanceStatement(grid[0] ?? []) || !!normalizeBinanceStatement(grid)) return "Binance";
+  if (detectKraken(grid) !== null) return "Kraken";
+  if (detectSwissborg(grid) !== null) return "SwissBorg";
+  if (detectLedgerLive(grid)) return "Ledger Live";
+  if (detectChainExport(grid) || detectTaxSoftwareCsv(grid)) return "Other";
+  if (detectDerivatives(grid, fileName)) return "Futures";
+  const a = adaptExport(grid);
+  return a && !a.pairs ? a.platform : null;
 }
 const DEDICATED: Record<string, (g: Cell[][]) => boolean> = {
   Binance: (g) => !!normalizeBinanceStatement(g),
@@ -127,7 +134,7 @@ const recognizes = (t: Template, g: Cell[][]) => {
   return !!a && !a.pairs && a.platform === t.platform;
 };
 
-function translate(grid: Cell[][], hr: number, t: Template): { out: Cell[][]; unknown: string[] } | null {
+function translate(grid: Cell[][], hr: number, t: Template, native: boolean): { out: Cell[][]; unknown: string[] } | null {
   const en = new Map(Object.keys(t.heads).map((h) => [key(h), h]));
   const fr = new Map(Object.entries(t.heads).flatMap(([h, names]) => names.map((n) => [n, h] as const)));
   const taken = new Set<string>();
@@ -139,40 +146,85 @@ function translate(grid: Cell[][], hr: number, t: Template): { out: Cell[][]; un
     if (!to || taken.has(to + suffix)) return c;
     taken.add(to + suffix);
     // déjà le titre anglais (« Détails » n'en diffère que par l'accent, que les lecteurs n'enlèvent pas)
-    if (same && String(c).toLowerCase().includes(key(same))) return c;
+    if (same && String(c).toLowerCase().replace(/_/g, " ").includes(key(same))) return c;
     changed++;
     // précision gardée (« (UTC+2) », « (EUR) ») : le fuseau et la monnaie se lisent là
     if (!suffix || to.includes("(") || (to === "UTC_Time" && suffix.trim() === "(utc)")) return to;
     return `${to} ${suffix.trim().toUpperCase()}`;
   });
   // au moins deux titres vraiment traduits : sinon ce n'est pas un relevé français de cette plateforme
-  if (changed < 2) return null;
-  const at = (names: readonly string[]) => new Set(head.map((c, i) => (names.some((n) => key(n) === key(c)) ? i : -1)).filter((i) => i >= 0));
+  if (changed < 2 && !native) return null;
+  const at = (names: readonly string[]) => new Set(head.map((c, i) => (names.some((n) => key(n) === key(c).replace(/\s*\([^)]*\)$/, "")) ? i : -1)).filter((i) => i >= 0));
   const words = at(t.words), status = at(t.status ?? []);
+  const details = t.platform === "Nexo" ? head.findIndex(c => key(c) === "details") : -1;
+  let valueChanges = 0;
   const unknown = new Set<string>();
   const english = new Set([...Object.values(OPS), ...Object.values(STATUS), ...Object.values(t.ops ?? {})].map(key));
   const out = grid.map((r, i) => i < hr ? r : i === hr ? head : r.map((c, k) => {
+    if (k === details && typeof c === "string") {
+      const match = /^([^/]+)(\s*\/.*)?$/.exec(c);
+      const translated = match ? STATUS[key(match[1])] : undefined;
+      // Les détails Nexo commencent par le statut ; conserver le reste exactement.
+      if (translated && key(translated) !== key(match![1])) { valueChanges++; return translated + (match![2] ?? ""); }
+      return c;
+    }
     if (!words.has(k) && !status.has(k)) return c;
     const v = key(c);
     if (!v || v === "-") return c;
+    const ledgerAllowed = t.platform === "Ledger Live" ? (status.has(k) ? ["confirmed", "pending", "failed", "cancelled"] : ["in", "out", "reward", "fees"]) : null;
     const to = status.has(k) ? STATUS[v] : t.ops?.[v] ?? OPS[v];
-    if (to) return to;
+    if (ledgerAllowed && !ledgerAllowed.includes(key(to ?? c))) {
+      unknown.add(String(c).trim().slice(0, 60));
+      return c;
+    }
+    if (to) {
+      // Même mot (ex. Staking) : pas une traduction française en soi.
+      if (key(to) !== v) valueChanges++;
+      return changed || key(to) !== v ? to : c;
+    }
     if (!english.has(v)) unknown.add(String(c).trim().slice(0, 60));
     return c;
   }));
-  // la première ligne doit porter les titres pour le lecteur Binance
-  return { out: t.platform === "Binance" ? out.slice(hr) : out, unknown: [...unknown].slice(0, 12) };
+  if (changed < 2 && !valueChanges) return null;
+  // Ces deux lecteurs attendent les titres dès la première ligne.
+  return { out: t.platform === "Binance" || t.platform === "Ledger Live" ? out.slice(hr) : out, unknown: [...unknown] };
 }
 
 /** Relevé français d'une plateforme connue → le même en anglais ; null si déjà reconnu ou pas concerné. */
 export function frenchExport(grid: Cell[][], fileName = ""): FrenchExport | null {
-  if (grid.length < 2 || alreadyKnown(grid, fileName)) return null;
+  if (grid.length < 2) return null;
+  const known = knownPlatform(grid, fileName);
   for (let hr = 0; hr < Math.min(grid.length, 30); hr++) {
     if ((grid[hr] ?? []).filter((c) => key(c)).length < 4) continue;
+    const candidates: FrenchExport[] = [];
     for (const t of TEMPLATES) {
-      const r = translate(grid, hr, t);
-      if (r && recognizes(t, r.out)) return { platform: t.platform, grid: r.out, unknown: r.unknown };
+      // Une traduction ne doit ni écraser un format connu, ni fabriquer un Binance
+      // sur la base de quatre intitulés génériques.
+      const native = known === t.platform;
+      if (known && !native) continue;
+      if (t.platform === "Binance" && !normalizeBinanceStatement(grid.slice(hr))) continue;
+      const r = translate(grid, hr, t, native);
+      if (r && recognizes(t, r.out)) candidates.push({ platform: t.platform, grid: r.out, unknown: r.unknown });
     }
+    if (candidates.length === 1) return candidates[0]!;
+    if (candidates.length > 1) throw new Error("Plusieurs formats de relevé correspondent. Télécharge le relevé en anglais pour éviter une attribution erronée.");
   }
   return null;
+}
+
+/** Score des intitulés propres aux relevés FR/EN, avant reconstruction des colonnes PDF.
+ * Ne compte chaque titre qu'une fois ; une ligne de texte libre ne suffit pas. */
+export function frenchHeaderScore(cells: Cell[]): number {
+  let best = 0;
+  for (const t of TEMPLATES) {
+    const matches = new Set<string>();
+    for (const c of cells) {
+      const full = key(c), bare = full.replace(/\s*\([^)]*\)$/, "");
+      if (!bare) continue;
+      const h = Object.entries(t.heads).find(([name, aliases]) => [key(name), ...aliases].some(a => a === full || a === bare));
+      if (h) matches.add(h[0]);
+    }
+    if (matches.size >= 4 && matches.size >= cells.length * 0.6) best = Math.max(best, matches.size);
+  }
+  return best;
 }

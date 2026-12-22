@@ -43,6 +43,7 @@ import { parseKraken } from "./import/kraken";
 import { parseDerivatives, USD_STABLES } from "./import/derivatives";
 import { checkImport } from "./import-check";
 import { parseCsv } from "./import/importer";
+import { readOrbitCsv, writeOrbitCsv, type CsvLang } from "./import/orbit-csv";
 import { simplifyTokenName, CHAIN_REGISTRY, registryLogo, type RegistryAsset } from "./tokens";
 import { CosmwasmVaultClient, factoryCreator } from "../blockchain/cosmos/vaults";
 import { buildPreview, buildSnapshotPreview, fingerprint, transactionsToImport, type Cell, type ColumnMapping, type ImportOptions, type SnapshotMapping, type SnapshotOptions } from "./import/importer";
@@ -4716,8 +4717,10 @@ export class PortfolioApp {
     const batchId = newId("ll");
     const known = new Set((await this.allTransactions()).map((t) => t.txHash).filter(Boolean) as string[]);
     const extra = new Map<string, string>(); // comptes Ledger sans wallet Orbit (Bitcoin xpub…)
+    const header = (grid[0] ?? []).map(c => String(c ?? "").trim().toLowerCase());
+    const [xp, ac, ticker] = ["account xpub", "account name", "currency ticker"].map(k => header.indexOf(k));
     for (const r of grid.slice(1)) {
-      const xpub = String(r[8] ?? "").trim(), acc = String(r[7] ?? "").trim(), tk = String(r[2] ?? "").trim();
+      const xpub = String(r[xp!] ?? "").trim(), acc = String(r[ac!] ?? "").trim(), tk = String(r[ticker!] ?? "").trim();
       if (!xpub || wallets.some((w) => w.address?.toLowerCase() === xpub.toLowerCase()) || extra.has(xpub)) continue;
       if (/^(ATOM|OSMO|TIA|INJ|DYDX|AKT)$/i.test(tk)) continue; // chaînes Cosmos : ajoute plutôt l'adresse
       const lw = await this.addWallet({ name: `Ledger · ${acc}`, network: "manual", address: "" });
@@ -4743,7 +4746,7 @@ export class PortfolioApp {
     this.changed();
     const matched = await this.rebuildReconciliation().catch(orRecord("app.ts:2009", 0));
     await this.autoClassify();
-    return { inserted, skipped: p.skipped, matched, batchId };
+    return { inserted, skipped: p.skipped, unread: p.unread, matched, batchId };
   }
 
   /**
@@ -4811,11 +4814,20 @@ export class PortfolioApp {
    */
   async importBinance(fileName: string, grid: Cell[][], onProgress?: (m: string) => void): Promise<BinanceImport & { inserted: number; valued: number; matched: number; batchId: string }> {
     const s = await this.settings();
-    const walletId = await this.binanceWallet();
-    const batchId = newId("bnb");
     // Relevé reconnu par son contenu (export en français, en anglais…) puis remis au format standard
     const norm = normalizeBinanceStatement(grid);
-    const parsed = parseBinance(norm?.grid ?? grid, { walletId, currency: s.currency as FiatCurrency, batchId, tzOffsetHours: norm?.tzOffsetHours ?? 0 });
+    if (!norm) throw new Error("Colonnes Binance ambiguës ou absentes. Télécharge le relevé complet de l'historique des transactions.");
+    const walletId = await this.binanceWallet();
+    const batchId = newId("bnb");
+    if (norm.tzOffsetHours) {
+      // déjà importé quand le fuseau du PDF n'était pas lu : mêmes opérations, à d'autres heures → tout serait en double
+      const live = new Set((await this.repos.transactions.all()).map((t) => t.externalId).filter(Boolean));
+      const as = (tz: number) => parseBinance(norm.grid, { walletId, currency: s.currency as FiatCurrency, batchId, tzOffsetHours: tz }).transactions;
+      const seen = (l: Transaction[]) => l.filter((t) => live.has(t.externalId!)).length;
+      const old = as(0);
+      if (seen(old) > old.length / 2 && seen(as(norm.tzOffsetHours)) < old.length / 2) throw new Error("Ce relevé a déjà été importé avec un décalage horaire (corrigé depuis). Annule d'abord l'ancien import dans « Tes imports », puis réimporte-le.");
+    }
+    const parsed = parseBinance(norm.grid, { walletId, currency: s.currency as FiatCurrency, batchId, tzOffsetHours: norm.tzOffsetHours });
     await this.repos.imports.create(batchId, fileName, parsed.transactions.length, { binance: true });
     for (const a of new Set(parsed.transactions.flatMap((t) => [t.asset, t.counterAsset, t.feeAsset]).filter((x): x is string => !!x && !/^[A-Z]{3}$/.test(x)))) await this.repos.assets.ensure(a);
     const inserted = (await this.repos.transactions.insertMany(parsed.transactions)) + (await this.repos.transactions.reviveUndone(parsed.transactions, batchId));
@@ -6680,25 +6692,32 @@ export class PortfolioApp {
    * Transactions en CSV : toutes, ou celles d'UN wallet (adresse par adresse : ce qui part de lui
    * ou y arrive). Colonnes « symbol » et « wallet_name » lisibles en plus des identifiants.
    */
-  async exportCsv(walletId?: string): Promise<string> {
+  async exportCsv(walletId?: string | null, lang: CsvLang = "en"): Promise<string> {
     const { report, symbols } = await this.dashboard();
     const names = new Map((await this.repos.wallets.all()).map((w) => [w.id, w.name]));
-    const cols = ["date", "type", "asset", "quantity", "price", "fiat_value", "cost_basis_delta", "realized_pnl", "value_at_receipt", "fee_asset", "fee_amount", "wallet", "counter_asset", "counter_quantity", "tx_hash", "status", "notes", "symbol", "counter_symbol", "wallet_name", "counter_wallet_name"];
-    const esc = (v: unknown) => {
-      const s = v === null || v === undefined ? "" : String(v);
-      return /[",;\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-    };
-    const lines = [cols.join(",")];
-    for (const t of await this.allTransactions()) {
-      if (walletId && t.walletId !== walletId && t.counterWalletId !== walletId) continue;
-      const e = report.effects.get(t.id);
-      lines.push(
-        [t.timestamp, t.type, t.asset, t.quantity, t.priceAtTransaction, t.fiatValue, e?.costBasisDelta, e?.realizedPnl, e?.valueAtReceipt, t.feeAsset, t.feeAmount, t.walletId, t.counterAsset, t.counterQuantity, t.txHash, t.status, t.notes, symbols.get(t.asset) ?? t.asset, t.counterAsset ? symbols.get(t.counterAsset) ?? t.counterAsset : "", t.walletId ? names.get(t.walletId) ?? "" : "", t.counterWalletId ? names.get(t.counterWalletId) ?? "" : ""]
-          .map(esc)
-          .join(","),
-      );
+    const txs = (await this.allTransactions()).filter(t => walletId === undefined || (walletId === null ? t.walletId === null && !t.counterWalletId : t.walletId === walletId || t.counterWalletId === walletId));
+    return writeOrbitCsv(txs, lang, names, symbols, report.effects);
+  }
+
+  /** Un CSV de transactions n'est pas une sauvegarde de la configuration des wallets. */
+  async importOrbitCsv(fileName: string, grid: Cell[][]) {
+    const txs = readOrbitCsv(grid);
+    await this.settled();
+    const ids = new Set([...(await this.repos.wallets.all()), ...(await this.repos.wallets.archived())].map(w => w.id));
+    if (txs.some(t => [t.walletId, t.counterWalletId].some(id => id && !ids.has(id)))) {
+      throw new Error("Des wallets de ce CSV Orbit sont absents. Restaure la sauvegarde Orbit correspondante avant de réimporter.");
     }
-    return lines.join("\n");
+    const batchId = newId("imp");
+    await this.repos.imports.create(batchId, fileName, txs.length, { orbitCsv: true });
+    const incoming = txs.map(t => ({ ...t, importBatchId: batchId }));
+    for (const asset of new Set(txs.flatMap(t => [t.asset, t.counterAsset, t.feeAsset].filter((a): a is string => !!a)))) {
+      await this.repos.assets.ensure(asset);
+    }
+    // Ne jamais réécrire une opération déjà connue (même id, ou même source + externalId).
+    // Pas de conversion de devise, recherche de prix, ou reclassement du journal exporté.
+    const inserted = (await this.repos.transactions.insertMany(incoming)) + (await this.repos.transactions.reviveOrbitCsvUndone(incoming, batchId));
+    this.changed();
+    return { batchId, inserted, skipped: txs.length - inserted };
   }
 
   networks() {

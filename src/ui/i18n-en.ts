@@ -1,5 +1,16 @@
 /** Traductions anglaises (US) : texte français exact (clé) → anglais. Clé absente : le français s'affiche. */
 export const EN: Record<string, string> = {
+  "Toutes tes transactions, à ouvrir dans Excel. Pour réimporter sans perte, conserve le CSV original ; pour transférer les wallets et réglages, utilise la sauvegarde.": "All your transactions, for Excel. Keep the original CSV for lossless reimport; use a backup to transfer wallets and settings.",
+  "CSV Orbit importé": "Orbit CSV imported",
+  "Déjà connues (ignorées)": "Already known (skipped)",
+  "CSV Orbit invalide.": "Invalid Orbit CSV.",
+  "Des wallets de ce CSV Orbit sont absents. Restaure la sauvegarde Orbit correspondante avant de réimporter.": "Wallets referenced by this Orbit CSV are missing. Restore the corresponding Orbit backup before reimporting.",
+  "Colonnes Binance ambiguës ou absentes. Télécharge le relevé complet de l'historique des transactions.": "Binance columns are ambiguous or missing. Download the complete transaction history statement.",
+  "Lignes ignorées (déjà lues, non confirmées ou spam)": "Rows skipped (already read, unconfirmed or spam)",
+  "Plusieurs formats de relevé correspondent. Télécharge le relevé en anglais pour éviter une attribution erronée.": "Several statement formats match. Download the English statement to avoid assigning it to the wrong platform.",
+  "1 ligne ignorée (mouvement interne, fiat, annulation ou donnée non exploitable).": "1 row skipped (internal movement, fiat, cancellation or unusable data).",
+  "{0} lignes ignorées (mouvements internes, fiat, annulations ou données non exploitables).": "{0} rows skipped (internal movements, fiat, cancellations or unusable data).",
+
   "Dans Fiscalité, année {0}, renseigne la case 212 du tableau Annexe 2086. Les calculs et les exports définitifs restent en attente.": "Under Taxes, year {0}, fill in box 212 of the form 2086 table. Calculations and final exports are pending.",
   "{0} — cours manquants : {1}": "{0} — missing prices: {1}",
   "{0} — valeur inconnue, historique à vérifier.": "{0} — unknown value; check the transaction history.",
@@ -31,6 +42,7 @@ export const EN: Record<string, string> = {
   "Ranger": "Move",
   "Cocher tout : {0}": "Select all: {0}",
   "Cocher {0}": "Select {0}",
+  "Ce relevé a déjà été importé avec un décalage horaire (corrigé depuis). Annule d'abord l'ancien import dans « Tes imports », puis réimporte-le.": "This statement was already imported with a time offset (now fixed). First undo the old import under \"Your imports\", then import it again.",
   "Comment compter cette liste": "How to count this list",
   "L'ajouter à mes achats (conseillé)": "Add it to my purchases (recommended)",
   "Liste complète : elle remplace mes achats": "Complete list: it replaces my purchases",

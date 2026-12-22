@@ -551,5 +551,17 @@ export function linesToGrid(lines: ReturnType<typeof itemsToLines>, isHeader: (c
 
 /** Un relevé PDF → tableau prêt pour l'import (même chemin qu'un CSV). */
 export async function readPdfTable(buf: ArrayBuffer | Uint8Array, isHeader: (cells: string[]) => number): Promise<Cell[][]> {
-  return linesToGrid(itemsToLines(await readPdfItems(buf)), isHeader);
+  const lines = itemsToLines(await readPdfItems(buf));
+  return withStatedZone(linesToGrid(lines, isHeader), lines.slice(0, 60).map((l) => l.cells.map((c) => c.str).join(" ")));
+}
+
+/**
+ * Fuseau annoncé AU-DESSUS du tableau (Binance : « Period(UTC+2): … ») : reporté dans le titre de la colonne d'heure,
+ * où les lecteurs le cherchent. Sans lui, tout le relevé était lu avec ce décalage (retraits partis après leur arrivée).
+ */
+export function withStatedZone(grid: Cell[][], preamble: string[]): Cell[][] {
+  const zone = preamble.map((l) => /(?:period|p[ée]riode|time ?zone|fuseau)[^()]*\(?\s*(UTC\s*[+-]\s*\d{1,2}(?::\d{2})?)/i.exec(l)?.[1]).find(Boolean)?.replace(/\s/g, "");
+  const i = zone && grid[0] ? grid[0].findIndex((c) => /^(time|date|heure|date et heure|date & time)$/i.test(String(c ?? "").trim())) : -1;
+  if (i < 0) return grid;
+  return [grid[0]!.map((c, k) => (k === i ? `${String(c).trim()} (${zone})` : c)), ...grid.slice(1)];
 }

@@ -176,3 +176,79 @@ test("mot inconnu : signalé, jamais deviné ; tableau personnel et ordres par p
   assert.equal(frenchExport(paires), null);
   assert.equal(adaptExport(paires)!.pairs, true);
 });
+
+test("un journal personnel signé n'est pas attribué à Binance au seul vu de ses mouvements", () => {
+  const personal = T(`Date|Opération|Actif|Montant
+    2025-01-03 09:00:00|Dépôt|ATOM|12
+    2025-01-04 09:00:00|Retrait|ATOM|-3`);
+  assert.equal(frenchExport(personal), null);
+  const partlyEnglish = [personal[0]!, ...personal.slice(1).map((r, i) => [r[0]!, i ? "Withdraw" : "Deposit", ...r.slice(2)])];
+  assert.equal(normalizeBinanceStatement(partlyEnglish), null);
+});
+
+test("titres anglais et opérations françaises : traduction nécessaire avant la lecture", () => {
+  const g = T(`Date (UTC)|Coin|Type|Amount|Fee|Available
+    2025-01-03 09:00:00|ATOM|Dépôt|12|0|12
+    2025-01-04 09:00:00|ATOM|Retrait|-3|0|9`);
+  const fr = frenchExport(g)!;
+  assert.equal(fr?.platform, "Bitget");
+  assert.deepEqual(fr.grid.slice(1).map(r => r[2]), ["Deposit","Withdrawal"]);
+  assert.deepEqual(fr.unknown, []);
+});
+
+test("une opération Ledger non prise en charge n'est pas réputée traduite", () => {
+  const g = T(`Date de l'opération|Statut|Symbole de la devise|Type d'opération|Montant de l'opération|Frais de l'opération|Hash de l'opération|Nom du compte|xpub du compte
+    2025-01-03 09:00:00|Confirmé|ATOM|Achat|12|0|fictif|Test|fictif`);
+  const fr = frenchExport(g)!;
+  assert.equal(fr?.platform, "Ledger Live");
+  assert.deepEqual(fr.unknown, ["Achat"]);
+  assert.equal(fr.grid[1]![3], "Achat");
+});
+
+test("Binance : toutes les lignes et précision exacte, même sans vente ni retrait", () => {
+  const g = T(`ID utilisateur|Heure (UTC)|Compte|Opération|Jeton|Variation|Remarque
+    1|2025-01-03 09:00:00|Spot|Dépôt|ATOM|1,234567890123456789|
+    1|date invalide|Spot|Dépôt|ATOM|15|`);
+  const fr = frenchExport(g)!;
+  assert.equal(fr?.platform, "Binance");
+  const n = normalizeBinanceStatement(fr.grid)!;
+  assert.equal(n.grid.length, 3);
+  const p = parseBinance(n.grid, { walletId:"fictif",currency:"EUR" });
+  assert.equal(p.transactions[0]!.quantity, "1.234567890123456789");
+  assert.ok(p.unknownOperations.some(s => s.includes("3")));
+});
+
+test("Nexo : un détail d'annulation français ne devient pas un crédit", () => {
+  const g = T(`Transaction|Type|Devise d'entrée|Montant d'entrée|Devise de sortie|Montant de sortie|Équivalent USD|Détails|Date / Heure (UTC)
+    a|Intérêts|ATOM|1|ATOM|1|4|Annulé / Interest|2025-01-03 09:00:00
+    b|Intérêts|ATOM|2|ATOM|2|8|approved / Interest|2025-01-04 09:00:00
+    c|Intérêts|ATOM|3|ATOM|3|12|En attente / Interest|2025-01-05 09:00:00`);
+  const fr = frenchExport(g)!;
+  assert.equal(fr?.platform, "Nexo");
+  const a = adaptExport(fr.grid)!;
+  assert.equal(a.skipped, 2);
+  assert.equal(a.grid.length, 2);
+});
+
+test("Binance : compte non reconnu : signalé, et compté (sinon des tokens manqueraient)", () => {
+  const g = T(`User_ID|UTC_Time|Account|Operation|Coin|Change|Remark
+    1|2025-01-03 09:00:00|Compte inconnu|Deposit|ATOM|12|`);
+  const p = parseBinance(normalizeBinanceStatement(g)!.grid, { walletId:"fictif",currency:"EUR" });
+  assert.equal(p.transactions.length, 1);
+  assert.match(p.unknownOperations.join(" "), /compte non reconnu/);
+});
+
+test("Ledger : le lecteur signale une ligne de type inconnu, au-delà de la traduction", () => {
+  const g = T(`Operation Date|Status|Currency Ticker|Operation Type|Operation Amount|Operation Fees|Operation Hash|Account Name|Account xpub
+    2025-01-03T09:00:00.000Z|Confirmed|ATOM|Inconnu|12|0|fictif|Test|fictif`);
+  const p = parseLedgerLive(g, { ...o, walletFor: () => "w", skipAccount: () => false, knownHashes: new Set<string>() });
+  assert.equal(p.transactions.length, 0);
+  assert.deepEqual(p.unread, [2]);
+});
+
+test("Binance PDF : colonne « Time » (titre réel du relevé PDF) reconnue", () => {
+  const g = T(`User ID|Time|Account|Operation|Coin|Change|Remark
+    1|2024-03-05 10:15:00|Spot|Deposit|ATOM|10|
+    1|2024-03-06 10:15:00|Spot|Withdraw|ATOM|-3|`);
+  assert.equal(normalizeBinanceStatement(g)?.grid.length, 3);
+});

@@ -599,7 +599,7 @@ function nexoHistory(grid: Cell[][], zone: string): AdaptedExport | null {
     const base: Row={date,type:"NEEDS_REVIEW",asset:a||b||"INCONNU",qty:abs(q)??abs(z)??"",hash:str(cell(r,c.id))||undefined,notes:"Nexo : "+t};
     const review=()=>rows.push(base);
     // L'état doit être approuvé ; jamais faire passer une opération en attente pour un mouvement.
-    if (/^(rejected|cancelled|canceled|failed)\b/.test(details)) { skipped++; continue; }
+    if (/^(rejected|cancelled|canceled|failed|pending)\b/.test(details)) { skipped++; continue; }
     if (!date || (details && !/^approved\b/.test(details)) || !q || !z || !f || (!f.isZero() && !fa)) { review(); continue; }
     const fee=f.abs();
     const common={...base,fee:fee.isPos()?fee.toString():undefined,feeAsset:fee.isPos()?fa:undefined};

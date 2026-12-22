@@ -15,7 +15,7 @@ import { explorerName, explorerTxUrl, explorerAddressUrl, txNetwork } from "../.
 import { openExternal } from "../open-external";
 import { AddressPill } from "../address";
 import { AccountOperation } from "./Wallets";
-import { tr, locale } from "../i18n";
+import { tr, locale, lang } from "../i18n";
 
 
 type Group = "all" | "in" | "out" | "swap" | "staking" | "trade" | "manual";
@@ -192,7 +192,7 @@ export function Transactions({ reviewOnly }: { reviewOnly?: boolean }) {
                 </div>
                 <div className="explorer-count"><strong>{total.toLocaleString(locale())}</strong>{tr(" transaction")}{total > 1 ? "s" : ""}
                   <button className="btn btn-sm btn-ghost" style={{ marginLeft: 10 }} title={wallet.id === ALL ? tr("Toutes tes transactions en CSV") : tr("Les transactions de « {0} » seulement, en CSV", wallet.name)}
-                    onClick={async () => { const csv = await app.exportCsv(wallet.id === ALL || wallet.id === NO_WALLET ? undefined : wallet.id); const ok = await saveFile(new Blob([csv], { type: "text/csv" }), tr("Orbit-{0}-{1}.csv", (wallet.id === ALL ? "transactions" : wallet.name).replace(/[^\p{L}\p{N}_-]+/gu, "-"), new Date().toISOString().slice(0, 10))); if (ok) toast(tr("Export CSV enregistré")); }}>
+                    onClick={async () => { const csv = await app.exportCsv(wallet.id === ALL ? undefined : wallet.id === NO_WALLET ? null : wallet.id, lang()); const ok = await saveFile(new Blob([csv], { type: "text/csv" }), tr("Orbit-{0}-{1}.csv", (wallet.id === ALL ? "transactions" : wallet.name).replace(/[^\p{L}\p{N}_-]+/gu, "-"), new Date().toISOString().slice(0, 10))); if (ok) toast(tr("Export CSV enregistré")); }}>
                     <Icon name="download" size={14} />{tr(" CSV")}</button>
                 </div>
               </div>

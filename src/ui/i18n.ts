@@ -43,6 +43,9 @@ export function applyLang(setting: string | undefined | null) {
  * les valeurs `{0}`… ; on en traduit les morceaux connus une fois le texte assemblé.
  */
 const FRAGMENTS: [RegExp, string][] = [
+  [/CSV Orbit invalide : ligne (\d+)/g, "Invalid Orbit CSV: row $1"],
+  [/Ligne (\d+) : date, montant, token ou opération illisible/g, "Row $1: unreadable date, amount, token or operation"],
+  [/Ligne (\d+) : type de compte non reconnu/g, "Row $1: unrecognized account type"],
   [/Montant très élevé \(([^)]*)\) : vérifie le séparateur décimal et l'unité de cette ligne/g, "Very high amount ($1): check the decimal separator and unit of this line"],
   [/cette adresse n'a jamais reçu de bitcoins\. Si c'est l'adresse « Recevoir » de Ledger Live \(ou d'un autre wallet\), c'est normal : il en donne une nouvelle à chaque réception et tes bitcoins sont sur les autres\. Ajoute plutôt la clé publique du compte \(xpub\) : Ledger Live → ton compte Bitcoin → ⋯ → Modifier le compte → Avancé → copie la clé « xpub » ; Orbit retrouvera toutes les adresses du compte\./g, "this address has never received any bitcoin. If it's the \"Receive\" address from Ledger Live (or another wallet), that's normal: it gives a new one for every payment and your bitcoin is on the others. Add the account's public key (xpub) instead: Ledger Live → your Bitcoin account → ⋯ → Edit account → Advanced → copy the \"xpub\" key; Orbit will find every address of the account."],
   [/Connexion impossible : pas d'internet, ou le navigateur bloque l'accès à ce service depuis un fichier ouvert sur le PC\./g, "Can't connect: no internet, or the browser is blocking this service from a file opened on the PC."],

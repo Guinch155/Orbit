@@ -121,6 +121,10 @@ const norm = (s: string) =>
  * faisait tout lire comme une seule colonne).
  */
 function detectDelimiter(t: string): string {
+  // En-tête Orbit versionné : le séparateur est non ambigu, même avec des notes multilignes.
+  const first = t.split(/\r?\n/, 1)[0]!;
+  if (/;(?:"Orbit JSON v1"|Orbit JSON v1)$/.test(first)) return ";";
+  if (/,(?:"Orbit JSON v1"|Orbit JSON v1)$/.test(first)) return ",";
   const lines = t.split(/\r?\n/).filter((l) => l.trim()).slice(0, 30);
   const count = (l: string, d: string) => { let n = 0, q = false; for (const c of l) { if (c === '"') q = !q; else if (!q && c === d) n++; } return n; };
   let best = ",", bestScore = -1;

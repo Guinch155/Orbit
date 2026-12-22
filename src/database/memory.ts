@@ -46,7 +46,7 @@ export function createMemoryRepositories(seed: { assets?: Asset[]; settings?: Pa
     ...(seed.settings as Record<string, string>),
   };
   const settings = { ...defaults };
-  const batches: { id: string; file_name: string; imported_at: string; row_count: number; undone_at?: string | null }[] = [];
+  const batches: { id: string; file_name: string; imported_at: string; row_count: number; undone_at?: string | null; mapping?: unknown }[] = [];
   let balances: BalanceRow[] = [];
   const live = () => txs.filter((t) => !t.deleted);
   // index des prix, partagé avec dump/load
@@ -154,6 +154,16 @@ export function createMemoryRepositories(seed: { assets?: Asset[]; settings?: Pa
           const x = txs.find((y) => y.deleted && t.externalId && y.source === t.source && y.externalId === t.externalId && ((y.importBatchId && undone.has(y.importBatchId)) || (!y.importBatchId && y.source.startsWith("import:"))));
           // valeurs du fichier relu, pas celles de l'import annulé (un lecteur corrigé doit corriger les données)
           if (x) (Object.assign(x, t, { id: x.id, importBatchId: batchId, deleted: false }), n++);
+        }
+        return n;
+      },
+      async reviveOrbitCsvUndone(list, batchId) {
+        const undone = new Set(batches.filter(b => b.undone_at && JSON.stringify(b.mapping) === JSON.stringify({ orbitCsv: true })).map(b => b.id));
+        if (!undone.size) return 0;
+        let n = 0;
+        for (const t of list) {
+          const x = txs.find(y => y.deleted && y.id === t.id && y.importBatchId && undone.has(y.importBatchId));
+          if (x) { Object.assign(x, t, { importBatchId: batchId, deleted: false }); n++; }
         }
         return n;
       },
@@ -325,8 +335,8 @@ export function createMemoryRepositories(seed: { assets?: Asset[]; settings?: Pa
       },
     },
     imports: {
-      async create(id, file_name, row_count) {
-        batches.unshift({ id, file_name, imported_at: new Date().toISOString(), row_count, undone_at: null });
+      async create(id, file_name, row_count, mapping) {
+        batches.unshift({ id, file_name, imported_at: new Date().toISOString(), row_count, mapping, undone_at: null });
       },
       async markUndone(id, undone) {
         const b = batches.find((x) => x.id === id);

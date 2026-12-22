@@ -118,7 +118,7 @@ describe("Application de bout en bout", () => {
     assert.ok(h.points.length >= 30);
     assert.ok(h.points[h.points.length - 1]!.value.isPos());
     const csv = await app.exportCsv();
-    assert.match(csv, /STAKING_REWARD,atom,10,4,40,0,0,40/);
+    assert.match(csv, /Staking reward,atom,10,4,40,0,0,40/);
     const json = JSON.parse(await app.exportJson());
     assert.equal(json.transactions.length, 4);
   });

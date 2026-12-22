@@ -270,6 +270,24 @@ export class TransactionRepository {
     return n;
   }
 
+  /** Réimport d'un CSV Orbit annulé : même identifiant exact, y compris les saisies sans externalId.
+   * Ne réactive pas les lignes supprimées manuellement ni écartées par un rapprochement. */
+  async reviveOrbitCsvUndone(txs: readonly Transaction[], batchId: string): Promise<number> {
+    let n = 0;
+    const ids = new Set((await this.db.select<{ id: string }>("SELECT id FROM transactions WHERE deleted_at IS NOT NULL AND import_batch_id IN (SELECT id FROM import_batches WHERE undone_at IS NOT NULL AND mapping = ?)", [JSON.stringify({ orbitCsv: true })])).map(t => t.id));
+    if (!ids.size) return 0;
+    for (const t of txs) {
+      if (!ids.has(t.id)) continue;
+      const r = await this.db.execute(
+        "UPDATE transactions SET deleted_at = NULL, import_batch_id = ?, updated_at = ? WHERE id = ? AND deleted_at IS NOT NULL AND import_batch_id IN (SELECT id FROM import_batches WHERE undone_at IS NOT NULL AND mapping = '{\"orbitCsv\":true}')",
+        [batchId, now(), t.id],
+      );
+      if (r.rowsAffected) await this.update({ ...t, importBatchId: batchId });
+      n += r.rowsAffected;
+    }
+    return n;
+  }
+
   /** Annule une suppression logique. */
   async restore(id: string): Promise<void> {
     await this.db.execute("UPDATE transactions SET deleted_at = NULL, updated_at = ? WHERE id = ?", [now(), id]);

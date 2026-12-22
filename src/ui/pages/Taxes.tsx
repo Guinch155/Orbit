@@ -7,7 +7,7 @@ import { PageSkeleton, Spinner } from "../components";
 import { HowLink } from "./Methode";
 import { money, date, qty } from "../format";
 import { openExternal } from "../open-external";
-import { tr } from "../i18n";
+import { tr, lang } from "../i18n";
 import { DeclarationGuide } from "../tax-guide";
 import { ReviewWizard } from "../tax-fixes";
 import { SaleSimulator } from "../tax-sim";
@@ -144,7 +144,7 @@ export function Taxes() {
     title: tr("Garder tes justificatifs"),
     why: tr("Conserve tes relevés d'exchange (ex. CSV Binance), et un export de Orbit, au moins jusqu'à la fin de la période où l'administration peut contrôler (en général 3 ans, davantage en cas de compte étranger non déclaré). Depuis 2026, les plateformes européennes transmettent tes opérations au fisc (directive DAC8) : tes chiffres doivent concorder."),
     when: "always",
-    actions: [{ label: tr("Exporter mes transactions (CSV)"), run: async () => download(tr("portfoliox-transactions-{0}.csv", new Date().toISOString().slice(0, 10)), await app.exportCsv(), "text/csv") }],
+    actions: [{ label: tr("Exporter mes transactions (CSV)"), run: async () => download(tr("portfoliox-transactions-{0}.csv", new Date().toISOString().slice(0, 10)), await app.exportCsv(undefined, lang()), "text/csv") }],
   });
 
   const missing = d.lines.filter((l) => l.l212 === null);
@@ -382,7 +382,7 @@ function VgpInput({ txId }: { txId: string }) {
 }
 
 function download(name: string, content: string, type: string) {
-  void saveFile(new Blob(["\ufeff" + content], { type: `${type};charset=utf-8` }), name);
+  void saveFile(new Blob([content.startsWith("\ufeff") ? content : "\ufeff" + content], { type: `${type};charset=utf-8` }), name);
 }
 
 /**
