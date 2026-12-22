@@ -2019,3 +2019,9 @@ body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #ma
 .reveal { animation: reveal 2.6s ease-out; border-radius: 12px; }
 @keyframes reveal { 0%, 45% { box-shadow: 0 0 0 2px var(--accent); background-color: color-mix(in srgb, var(--accent) 16%, transparent); } 100% { box-shadow: 0 0 0 2px transparent; } }
 .wl-item, .data-panel { scroll-margin-top: 12px; }
+
+/* Ranger plusieurs wallets d'un coup : la barre reste visible pendant qu'on coche */
+.wl-pick { position: sticky; top: 0; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--accent); border-radius: 12px; background: var(--surface); }
+.wl-pick .input { width: auto; min-width: 150px; flex: 1 1 150px; max-width: 240px; }
+.wl-check { width: 20px; height: 20px; flex: none; margin: 0 6px 0 4px; accent-color: var(--accent); cursor: pointer; }
+@media (max-width: 760px) { .wl-pick { top: calc(56px + env(safe-area-inset-top, 0px)); } }

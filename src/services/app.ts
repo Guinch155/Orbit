@@ -1532,16 +1532,21 @@ export class PortfolioApp {
   }
   /** Range un wallet dans un groupe existant, un nouveau groupe (nom), ou aucun (null). */
   async setWalletGroup(walletId: string, group: { id: string } | { name: string } | null): Promise<void> {
+    await this.setWalletsGroup([walletId], group);
+  }
+  /** Même chose pour plusieurs wallets, en un seul enregistrement. */
+  async setWalletsGroup(walletIds: string[], group: { id: string } | { name: string } | null): Promise<void> {
     const g = await this.walletGroups();
-    if (!group) delete g.of[walletId];
-    else if ("id" in group) g.of[walletId] = group.id;
+    const put = (id: string) => { for (const w of walletIds) g.of[w] = id; };
+    if (!group) for (const w of walletIds) delete g.of[w];
+    else if ("id" in group) put(group.id);
     else {
       const name = group.name.trim();
       if (!name) return;
       const found = g.groups.find((x) => x.name.toLowerCase() === name.toLowerCase());
       const id = found?.id ?? `g${Date.now().toString(36)}`;
       if (!found) g.groups.push({ id, name });
-      g.of[walletId] = id;
+      put(id);
     }
     await this.saveGroups(g);
   }

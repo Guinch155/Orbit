@@ -7,6 +7,7 @@
 - **Nouveaux relevés reconnus** : journaux de compte Bybit, OKX, KuCoin et Bitget, Nexo, Revolut (français et anglais) et PDF Bitpanda.
 - **Doublons entre fichiers** : une même opération présente dans deux exports du même compte n'est comptée qu'une fois.
 - **Lignes non reconnues** : elles sont comptées et affichées avant l'import.
+- **Ranger ses wallets** (Wallets → « Ranger en groupes ») : coche plusieurs wallets, ou toute une section, et range-les d'un coup dans un groupe existant ou nouveau.
 - **Relevés en français** : les titres et les opérations en français sont traduits avant la lecture pour Binance, Kraken, Coinbase, SwissBorg, Bitvavo, Bitpanda, Crypto.com, Ledger Live, Bybit, OKX, KuCoin, Bitget, Nexo et les exports de futures. Un mot inconnu est signalé, jamais deviné. Si le format n'est pas reconnu, Orbit conseille de télécharger le relevé en anglais.
 
 ### Corrections
