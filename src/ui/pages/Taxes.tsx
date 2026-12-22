@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { IN_APP, lastSavedPath, saveFile } from "../save-file";
 import { Dec } from "../../core/decimal/decimal";
+import { parseTaxPortfolioValue } from "../../core/tax/france";
 import { useApp, useData } from "../context";
 import { PageSkeleton, Spinner } from "../components";
 import { HowLink } from "./Methode";
@@ -62,7 +63,7 @@ export function Taxes() {
 
   // ── Verdict ─────────────────────────────────────────────────────────
   const verdict = !d.complete
-    ? { tone: "loss", title: tr("Calcul fiscal incomplet"), text: tr("Renseigne la valeur du portefeuille à la date de la vente en {0}. Les calculs suivants et les exports fiscaux restent en attente.", d.firstMissingYear) }
+    ? { tone: "loss", title: tr("Calcul fiscal incomplet"), text: tr("Dans Fiscalité, année {0}, renseigne la case 212 du tableau Annexe 2086. Les calculs et les exports définitifs restent en attente.", d.firstMissingYear) }
     : d.lines.length === 0
       ? { tone: "gain", title: tr("Aucune vente contre des euros en {0}", year), text: tr("Aucune plus-value à déclarer et rien à payer sur tes cryptos. Tes swaps crypto → crypto ne sont pas imposables (sursis d'imposition).") }
       : d.exempt
@@ -180,9 +181,17 @@ export function Taxes() {
             {tr("Corriger l’année {0}", d.firstMissingYear)}
           </button>
         )}
-        {!d.complete && missing.length > 0 && (
+        {!d.complete && (
           <div className="notice compact" style={{ marginTop: 12 }}>
-            <span>{tr("La valeur de ton portefeuille au moment de ")}{missing.length}{tr(" vente")}{missing.length > 1 ? "s" : ""}{tr(" n'a pas pu être calculée (prix historiques manquants) : indique-la plus bas pour finaliser le calcul.")}</span>
+            <ul>{d.missingValuations.map(v => <li key={v.txId}>
+              {v.assets.length ? tr("{0} — cours manquants : {1}", date(v.date), v.assets.join(", ")) : tr("{0} — valeur inconnue, historique à vérifier.", date(v.date))}
+            </li>)}</ul>
+            <button type="button" className="btn btn-sm" disabled={busy} onClick={async () => {
+              setBusy(true);
+              try { download(`annexe-2086-travail-incomplet-${year}.csv`, await app.exportForm2086Csv(year, { draft: true }), "text/csv"); }
+              catch { toast(tr("Impossible de préparer le CSV de travail."), true); }
+              finally { setBusy(false); }
+            }}>{tr("Télécharger le CSV 2086 de travail (incomplet)")}</button>
           </div>
         )}
       </section>
@@ -362,10 +371,12 @@ function ChecksPanel({ year, missingVgp, unpricedRewards, review, missingCost }:
 function VgpInput({ txId }: { txId: string }) {
   const { app } = useApp();
   const [v, setV] = useState("");
+  const amount = parseTaxPortfolioValue(v);
   return (
     <span className="btn-row no-print" style={{ justifyContent: "flex-end", gap: 6 }}>
       <input className="input" style={{ width: 110, padding: "4px 6px" }} inputMode="decimal" placeholder={tr("valeur €")} value={v} onChange={(e) => setV(e.target.value)} />
-      <button className="btn btn-sm" disabled={!v.trim()} onClick={() => app.setTaxPortfolioValue(txId, Dec.from(v.replace(/\s/g, "").replace(",", ".")).toString())}>{tr("OK")}</button>
+      <button className="btn btn-sm" disabled={!amount} onClick={() => amount && app.setTaxPortfolioValue(txId, amount.toString())}>{tr("OK")}</button>
+      {v.trim() && !amount && <small role="alert">{tr("Indique une valeur du portefeuille strictement positive.")}</small>}
     </span>
   );
 }

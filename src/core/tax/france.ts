@@ -35,6 +35,7 @@ export interface TaxCessionInput {
   /** Ligne 212 : valeur globale du portefeuille juste avant la cession (null = inconnue) */
   portfolioValue: Dec | null;
   portfolioValueSource: "calculée" | "saisie" | "inconnue";
+  missingPrices?: string[];
 }
 
 /** Une colonne de l'annexe 2086 (soultes à 0 : non suivies). */
@@ -176,4 +177,12 @@ export function computeFrenchTax(acquisitions: readonly TaxAcquisition[], cessio
 
 export function requireCompleteTax(report: Pick<TaxYearResult, "complete">): void {
   if (!report.complete) throw new Error("Calcul incomplet. Renseigne les valeurs du portefeuille manquantes avant de continuer.");
+}
+
+/** Saisie de la case 212 : montant strictement positif, français ou point décimal. */
+export function parseTaxPortfolioValue(value: string): Dec | null {
+  const clean = value.trim().replace(/\s/g, "").replace(",", ".");
+  if (!/^\d+(?:\.\d+)?$/.test(clean) || clean.length > 60) return null;
+  const amount = Dec.tryFrom(clean);
+  return amount?.isPos() ? amount : null;
 }
