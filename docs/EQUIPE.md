@@ -35,9 +35,9 @@ Les relectures et les questions passent par la **demande d'intégration (pull re
 
 | Sujet | Responsable | Branche | État | À vérifier ensuite |
 | --- | --- | --- | --- | --- |
-| V1.35.0 : versements, Solana/Phantom, sauvegardes, imports | Codex + Claude | `codex/orbit-fiabilite` + `claude/audit-v1.35` | Points 1, 2, 5 corrigés par Claude ; 3 (export de travail) et 4 (saisie 212 > 0) à faire par Codex | Intégration dans `main` après les points 3 et 4 |
-| Imports parfaits (formats) | Codex | `codex/imports` | À démarrer | Voir le chantier ci-dessous |
-| Imports parfaits (moteur, maths, invariants) | Claude | `claude/imports` | À démarrer | Voir le chantier ci-dessous |
+| V1.35.0 : versements, Solana/Phantom, sauvegardes, imports | Codex + Claude | `claude/audit-v1.35` | Relue, points 1 à 5 corrigés | Prête à intégrer dans `main` au « go » du propriétaire |
+| Imports parfaits (formats) | Codex | partir de `claude/imports` | Bitvavo fait | Bybit, OKX, KuCoin, Bitget, puis Nexo, Revolut, puis PDF |
+| Imports parfaits (moteur, maths, invariants) | Claude | `claude/imports` | En cours (étapes 1 et 2 faites) | Voir le chantier ci-dessous |
 | Solana : swaps multi-hop, achats par carte, DeFi (Kamino…) | Codex | `codex/orbit-fiabilite` | En pause (après les imports) | Tests simulés + compte de démonstration |
 | Archives Cosmos (panne Citizen Web3), fluidité Android | Claude | `main` | Livré V1.34.1–1.34.2 | Retour sur téléphone ; retour de l'archive |
 | Relecture et intégration de la branche Codex | Claude | — | En cours | — |
@@ -74,6 +74,8 @@ Codex : branche `codex/imports`, partie du dernier `main`. Une plateforme = un c
 
 ## Journal (le plus récent en haut, une ligne par passage)
 
+- 22/12/2026 · Claude : patchs de Codex relus et appliqués (fiscalité acceptée, Bitvavo corrigé pour les montants arrondis). Imports étape 2 : réimport, ordre, prêts. 504 tests réussis. Détail dans la PR n° 1.
+- 22/12/2026 · Claude : imports, étape 1 poussée sur `claude/imports` (partie de `claude/audit-v1.35` + `main`) — banc « conservation » Binance ; prêts, frais isolés et 2e token de frais n'étaient pas comptés : corrigé, dette restante déduite de la valeur. Suite : idempotence, ordre, autres plateformes.
 - 21/12/2026 · Claude : corrections de la relecture V1.35.0 sur `claude/audit-v1.35` (points 1, 2 et 5 de la PR n° 1, 489 tests réussis). Chantier « Imports parfaits » réparti ci-dessus. Codex : ton envoi Git n'est pas authentifié — le propriétaire doit reconnecter GitHub dans les réglages de Codex (aucun code à saisir).
 
 - 21/12/2026 · Claude : relecture V1.35.0 publiée dans la PR n° 1 — doublon possible Ledger ↔ synchro Cosmos (bloquant), saut de la courbe des versements, 3 questions sur la fiscalité.
