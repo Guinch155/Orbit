@@ -56,6 +56,9 @@ jobs:
               if m:
                   lines.append(f"Échantillon {m[1]} : erreur (détail omis)")
                   continue
+              if re.fullmatch(r"sonde : \d+ transactions|sonde serveur \d+ (?:unité|lot|récompenses) : ok \d+, vide \d+, refus \d+, autre \d+, durée \d+ s", s) or re.fullmatch(r"mesure \d+ : (?:comptes de staking \d+, transactions à lire \d+|(?:début|listes|transactions|anciens comptes|récompenses) \d+ s|[A-Za-z]{3,30} s\d (?:ok|refus|autre) \d+ appels)", s):
+                  lines.append(s)
+                  continue
               if re.fullmatch(r"BILAN : tous les soldes expliqués \d+/\d+", s):
                   lines.append(s)
           lines.append(f"Code de sortie : {int(sys.argv[2])}")

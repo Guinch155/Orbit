@@ -25,6 +25,34 @@ for (const v of votes) {
   await wait(3000);
 }
 console.log("wallets candidats :", pool.size);
+// Débit réel : serveurs publics sans clé, un par un puis par lots de 10 demandes (transactions publiques prises au hasard, jamais affichées)
+{
+  const HOSTS = [...SOLANA_RPC, "https://solana.drpc.org", "https://solana.api.onfinality.io/public", "https://public.rpc.solanavibestation.com", "https://solana.leorpc.com/?api_key=FREE", "https://solana-mainnet.gateway.tatum.io", "https://solana.therpc.io", "https://endpoints.omniatech.io/v1/sol/mainnet/public", "https://rpc.ankr.com/solana"];
+  let sigs: string[] = [], acc = "";
+  for (const a of pool) {
+    const st = (await rpc("getProgramAccounts", ["Stake11111111111111111111111111111111111111", { encoding: "jsonParsed", filters: [{ memcmp: { offset: 44, bytes: a } }] }])) ?? [];
+    for (const x of st.slice(0, 3)) { const l = (await rpc("getSignaturesForAddress", [x.pubkey, { limit: 1000 }])) ?? []; await wait(1200); if (l.length > sigs.length) { sigs = l.filter((q: any) => !q.err).map((q: any) => q.signature); acc = x.pubkey; } }
+    if (sigs.length >= 60) break;
+  }
+  const old = sigs.slice(-60);
+  console.log(`sonde : ${old.length} transactions`);
+  const opts = { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "finalized" };
+  const post = (u: string, body: unknown) => fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(25000) });
+  const valid = (x: any) => !!x?.result?.meta?.postBalances;
+  await wait(12000);
+  await Promise.all(HOSTS.map(async (u, n) => {
+    let ok = 0, vide = 0, refus = 0, autre = 0; const t0 = Date.now();
+    await Promise.all(old.slice(0, 30).map(async (sig, k) => { await wait(k * 200); try { const r = await post(u, { jsonrpc: "2.0", id: 1, method: "getTransaction", params: [sig, opts] }); const x: any = r.status === 429 ? null : await r.json().catch(() => null); if (r.status === 429 || x?.error?.code === 429) refus++; else if (valid(x)) ok++; else if (r.ok && x && "result" in x) vide++; else autre++; } catch { autre++; } }));
+    console.log(`sonde serveur ${n + 1} unité : ok ${ok}, vide ${vide}, refus ${refus}, autre ${autre}, durée ${Math.round((Date.now() - t0) / 1000)} s`);
+    await wait(12000);
+    let bok = 0, bv = 0, br = 0, ba = 0;
+    for (let k = 0; k < 6; k++) { try { const r = await post(u, old.slice(k * 10, k * 10 + 10).map((sig, id) => ({ jsonrpc: "2.0", id, method: "getTransaction", params: [sig, opts] }))); const x: any = await r.json().catch(() => null); if (Array.isArray(x)) for (const y of x) { if (valid(y)) bok++; else if (y?.error?.code === 429) br++; else if (y && "result" in y) bv++; else ba++; } else if (r.status === 429) br += 10; else ba += 10; } catch { ba += 10; } await wait(1100); }
+    console.log(`sonde serveur ${n + 1} lot : ok ${bok}, vide ${bv}, refus ${br}, autre ${ba}, durée 0 s`);
+    const ep: number[] = Array.from({ length: 10 }, (_, k) => epoch - 40 - k); let gok = 0, gr = 0, ga = 0;
+    try { const r = await post(u, ep.map((e, id) => ({ jsonrpc: "2.0", id, method: "getInflationReward", params: [[acc], { epoch: e }] }))); const x: any = await r.json().catch(() => null); if (Array.isArray(x)) for (const y of x) { if (Array.isArray(y?.result)) gok++; else if (y?.error?.code === 429) gr++; else ga++; } else if (r.status === 429) gr = 10; else ga = 10; } catch { ga = 10; }
+    console.log(`sonde serveur ${n + 1} récompenses : ok ${gok}, vide 0, refus ${gr}, autre ${ga}, durée 0 s`);
+  }));
+}
 await wait(15000); // laisser les serveurs oublier la préparation
 let done = 0, good = 0;
 const check = (r: any) => {
@@ -48,21 +76,30 @@ const check = (r: any) => {
   return { bad, line: `soldes expliqués ${n - bad}/${n}${det.length ? ` (${det.slice(0, 4).join(", ")})` : ""} · reçus ${c("TRANSFER_IN")}, envoyés ${c("TRANSFER_OUT")}, échanges ${c("SWAP")}, rewards ${c("STAKING_REWARD")}${r.historyError ? " · incomplet" : ""}` };
 };
 for (const a of pool) {
-  if (done >= 5) break;
+  if (done >= 3) break;
   const n = ((await rpc("getSignaturesForAddress", [a, { limit: 1000 }])) ?? []).length; await wait(1200);
   if (n < 8 || n > 130) continue;
   done++;
   const t0 = Date.now(), all = new Map<string, any>(); let cursor: string | null = null, r: any = null, k = 0;
-  const c = new SolanaConnector(fetch as never);
+  // compteurs anonymes : par méthode et par serveur, réponses et refus ; temps passé par étape
+  const cnt = new Map<string, number>(), spent = new Map<string, number>(); let phase = "début", since = Date.now(), toRead = 0;
+  const bump = (m: Map<string, number>, k: string, n = 1) => m.set(k, (m.get(k) ?? 0) + n);
+  const counted = async (u: any, init: any) => { let m = "jetons"; try { m = JSON.parse(init.body).method ?? "lot"; } catch { /* autre service */ } const h = SOLANA_RPC.findIndex((x) => String(u).startsWith(x)) + 1; const r = await fetch(u, init); bump(cnt, `${m} s${h} ${r.status === 429 ? "refus" : r.ok ? "ok" : "autre"}`); return r; };
+  const c = new SolanaConnector(counted as never);
+  const onProgress = (t: string) => { const p = /ancien compte/.test(t) ? "anciens comptes" : /transactions lues/.test(t) ? "transactions" : /Rewards/.test(t) ? "récompenses" : "listes"; const q = /\/ (\d+) transactions lues/.exec(t); if (q) toRead = Math.max(toRead, Number(q[1])); bump(spent, phase, Date.now() - since); phase = p; since = Date.now(); };
   try {
-    for (; k < 6; k++) {
-      r = await c.sync({ walletId: "w", address: a, cursor, ownedAddresses: new Map(), currency: "EUR", deepBudgetMs: 4 * 60_000 } as never);
+    for (; k < 4; k++) {
+      r = await c.sync({ walletId: "w", address: a, cursor, ownedAddresses: new Map(), currency: "EUR", deepBudgetMs: 4 * 60_000, onProgress } as never);
       for (const t of r.transactions) all.set(t.externalId, t);
       if (!r.historyError || r.cursor === cursor) break;
       cursor = r.cursor;
     }
     const x = check({ ...r, transactions: [...all.values()] }); if (!x.bad) good++;
     console.log(`wallet ${done} (${n} tx, ${k + 1} étape(s)) : ${x.line} · staké ${Dec.from(r.balances[0].staked).isPos() ? "oui" : "non"} · ${Math.round((Date.now() - t0) / 1000)} s`);
+    bump(spent, phase, Date.now() - since);
+    console.log(`mesure ${done} : comptes de staking ${r.balances[0].detail?.length ?? 0}, transactions à lire ${toRead}`);
+    for (const [k, v] of spent) console.log(`mesure ${done} : ${k} ${Math.round(v / 1000)} s`);
+    for (const [k, v] of [...cnt].sort()) console.log(`mesure ${done} : ${k} ${v} appels`);
   } catch (e) { console.log(`wallet ${done} : ERREUR ${(e as Error).message.slice(0, 120)}`); }
 }
 console.log(`BILAN : tous les soldes expliqués ${good}/${done}`);
