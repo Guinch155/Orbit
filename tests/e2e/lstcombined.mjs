@@ -5,7 +5,7 @@ rmSync("/tmp/pxlstc", { recursive: true, force: true });
 const ctx = await chromium.launchPersistentContext("/tmp/pxlstc", { locale: "fr-FR",  viewport: { width: 1280, height: 900 } });
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
 const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
-const url = "file:///home/claude/portfoliox/dist-single/Orbit.html";
+const url = new URL("../../", import.meta.url).href + "dist-single/Orbit.html";
 await page.goto(url + "#/settings"); await page.waitForTimeout(1500);
 await page.evaluate(async () => { const a = window.__portfoliox.app, r = window.__portfoliox.repos; const H = "tf:hatom:960spc"; const now = new Date().toISOString();
   await a.setSetting("onboarding_done", "1"); await a.setSetting("onboarding_active", ""); await a.setSetting("auto_sync_minutes", "0");

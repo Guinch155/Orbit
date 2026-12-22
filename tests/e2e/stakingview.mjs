@@ -8,7 +8,7 @@ const P = "/tmp/pxstkv"; rmSync(P, { recursive: true, force: true }); cpSync("/t
 const ctx = await chromium.launchPersistentContext(P, { locale: "fr-FR", viewport: { width: 1400, height: 900 } });
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
 const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
-await page.goto("file:///home/claude/portfoliox/dist-single/Orbit-app-sim.html#/dashboard"); await page.waitForSelector(".portfolio-table", { timeout: 90000 }); await page.waitForTimeout(1500);
+await page.goto(new URL("../../", import.meta.url).href + "dist-single/Orbit-app-sim.html#/dashboard"); await page.waitForSelector(".portfolio-table", { timeout: 90000 }); await page.waitForTimeout(1500);
 const tokens = page.locator('.home-widget[data-rid="tokens"]');
 check(await page.locator('.home-widget[data-rid="staking"]').count() === 1, "vue « Tous » : bloc « Ton staking » séparé présent");
 await tokens.getByRole("button", { name: "Staking", exact: true }).click(); await page.waitForTimeout(2500);

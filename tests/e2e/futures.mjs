@@ -2,7 +2,7 @@
 // dans « Ton résultat » ; libellés « Gain / Perte de trading (futures) » ; ordres sans résultat refusés avec explication.
 import { chromium } from "playwright";
 import { rmSync, writeFileSync } from "node:fs";
-const url = "file:///home/claude/portfoliox/dist-single/Orbit.html";
+const url = new URL("../../", import.meta.url).href + "dist-single/Orbit.html";
 const dir = "/tmp/pxfut"; rmSync(dir, { recursive: true, force: true });
 const ctx = await chromium.launchPersistentContext(dir, { locale: "fr-FR", viewport: { width: 1280, height: 900 } });
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));

@@ -1,3 +1,4 @@
+import { yearOf, monthKey } from "../../core/dates";
 import { useState } from "react";
 import { IN_APP, lastSavedPath, saveFile } from "../save-file";
 import { Dec } from "../../core/decimal/decimal";
@@ -7,12 +8,13 @@ import { PageSkeleton, Spinner } from "../components";
 import { HowLink } from "./Methode";
 import { money, date, qty } from "../format";
 import { openExternal } from "../open-external";
-import { tr, lang, displayNumber } from "../i18n";
+import { tr, lang, displayNumber, locale } from "../i18n";
 import { DeclarationGuide } from "../tax-guide";
 import { ReviewWizard } from "../tax-fixes";
 import { SaleSimulator } from "../tax-sim";
 
 /** Pages officielles (vérifiées) */
+const fiscalDate = (iso: string) => new Date(iso).toLocaleDateString(locale(), { timeZone: "Europe/Paris" });
 const LINKS = {
   faq: "https://www.impots.gouv.fr/particulier/questions/comment-declarer-les-plus-ou-moins-values-sur-cessions-dactifs-numeriques",
   form2086: "https://www.service-public.gouv.fr/particuliers/vosdroits/R70452",
@@ -22,13 +24,13 @@ const LINKS = {
 /** Année fiscale proposée par défaut selon la date du jour. */
 function defaultYear(now = new Date()) {
   // janvier → juin : saison de déclaration des revenus de l'année précédente
-  return now.getMonth() < 6 ? now.getFullYear() - 1 : now.getFullYear();
+  return Number(monthKey(now).slice(5)) <= 6 ? yearOf(now) - 1 : yearOf(now);
 }
 
 /** Étape du calendrier fiscal pour les revenus de `year`. */
 function phase(year: number, now = new Date()): { step: 0 | 1 | 2 | 3; label: string } {
-  const y = now.getFullYear();
-  const m = now.getMonth(); // 0 = janvier
+  const y = yearOf(now);
+  const m = Number(monthKey(now).slice(5)) - 1; // 0 = janvier
   if (y <= year) return { step: 0, label: tr("Année {0} en cours : les opérations s'accumulent, rien à déclarer pour l'instant.", year) };
   if (y === year + 1 && m < 3) return { step: 1, label: tr("Préparation : la déclaration des revenus {0} ouvre généralement en avril {1}.", year, year + 1) };
   if (y === year + 1 && m < 6) return { step: 2, label: tr("C'est le moment : déclaration des revenus {0} en ligne (dates limites selon ton département, entre fin mai et début juin).", year) };
@@ -36,7 +38,7 @@ function phase(year: number, now = new Date()): { step: 0 | 1 | 2 | 3; label: st
 }
 
 export function Taxes() {
-  const { app, toast } = useApp();
+  const { app, toast, navigate } = useApp();
   // La fiscalité française se déclare en euros, quelle que soit l'unité d'affichage
   const currency = "EUR";
   const [year, setYear] = useState(defaultYear());
@@ -53,8 +55,8 @@ export function Taxes() {
   if (!r.data) return r.error ? <div className="page"><div className="notice error">{tr(r.error.message)}</div></div> : <PageSkeleton label={tr("Calcul de ta situation fiscale…")} />;
   const d = r.data;
   const ph = phase(year);
-  const firstYear = Math.min(new Date().getFullYear(), ...(txs.data ?? []).map((t) => Number(t.timestamp.slice(0, 4))));
-  const years = Array.from({ length: new Date().getFullYear() - firstYear + 1 }, (_, i) => new Date().getFullYear() - i);
+  const firstYear = Math.min(yearOf(new Date()), ...(txs.data ?? []).map((t) => yearOf(t.timestamp)));
+  const years = Array.from({ length: yearOf(new Date()) - firstYear + 1 }, (_, i) => yearOf(new Date()) - i);
   const ratePct = (x: Dec) => `${displayNumber(Number(x.mul(100).toFixed(1)))} %`;
   const isDone = (id: string) => s.data?.[`tax_todo:${year}:${id}`] === "1";
   const toggle = (id: string) => app.setSetting(`tax_todo:${year}:${id}`, isDone(id) ? "0" : "1");
@@ -63,7 +65,7 @@ export function Taxes() {
 
   // ── Verdict ─────────────────────────────────────────────────────────
   const verdict = !d.complete
-    ? { tone: "loss", title: tr("Calcul fiscal incomplet"), text: tr("Dans Fiscalité, année {0}, renseigne la case 212 du tableau Annexe 2086. Les calculs et les exports définitifs restent en attente.", d.firstMissingYear) }
+    ? { tone: "loss", title: tr("Calcul fiscal incomplet"), text: tr("Corrige les opérations et les valeurs manquantes à partir de {0}. Les exports définitifs restent bloqués.", d.firstMissingYear) }
     : d.lines.length === 0
       ? { tone: "gain", title: tr("Aucune vente contre des euros en {0}", year), text: tr("Aucune plus-value à déclarer et rien à payer sur tes cryptos. Tes swaps crypto → crypto ne sont pas imposables (sursis d'imposition).") }
       : d.exempt
@@ -101,7 +103,7 @@ export function Taxes() {
       why: tr("En ligne, l'annexe 2086 remplit automatiquement la case 3AN (plus-value) ou 3BN (moins-value) de la déclaration 2042-C. Vérifie simplement le montant reporté."),
       when: "declaration",
     });
-    if (d.net.isPos()) {
+    if (year >= 2023 && d.net.isPos()) {
       todos.push({
         id: "3cn",
         title: tr("Choisir : flat tax ({0}) ou barème ({1} avec ta tranche à {2} %)", money(d.pfu, currency), money(bareme, currency), tmi),
@@ -111,7 +113,7 @@ export function Taxes() {
     }
   }
   if (d.complete && d.lines.length && d.exempt) {
-    todos.push({ id: "305", title: tr("Rien à payer : cessions sous 305 €"), why: tr("Tes ventes de l'année restent sous le seuil d'exonération. Conserve tout de même le détail de ces opérations."), when: "declaration" });
+    todos.push({ id: "305", title: tr("Rien à payer : cessions sous 305 €"), why: tr("Renseigne uniquement les lignes 213 à 218 et 51 de l'annexe 2086 ; aucun report sur la 2042-C."), when: "declaration" });
   }
   if (d.derivatives.events) {
     todos.push({
@@ -122,7 +124,7 @@ export function Taxes() {
       actions: [{ label: tr("Page officielle (impots.gouv) ↗"), run: () => openExternal(LINKS.faq) }],
     });
   }
-  if (d.income.count && d.income.mode === "income") {
+  if (d.complete && d.income.count && d.income.mode === "income") {
     todos.push({
       id: "5ku",
       title: tr("Déclarer {0} de revenus de staking en case 5KU (déclaration 2042-C-PRO)", money(d.income.value, currency)),
@@ -130,11 +132,11 @@ export function Taxes() {
       when: "declaration",
       actions: [{ label: tr("Télécharger le détail des rewards (CSV)"), run: async () => download(`revenus-staking-${year}.csv`, await app.exportRewardsCsv(year), "text/csv") }],
     });
-  } else if (d.income.count) {
+  } else if (d.income.count && d.income.mode === "zero") {
     todos.push({
       id: "staking",
-      title: tr("{0} rewards de staking/airdrops reçus en {1} : rien à déclarer cette année", d.income.count, year),
-      why: tr("Méthode choisie : rewards à 0 €. Ils ne sont pas imposés à la réception ; ils entrent à 0 € dans ton prix d'acquisition et sont donc taxés le jour où tu vends contre des euros. Garde quand même leur détail (valeur à la réception : environ {0}).", money(d.income.value, currency)),
+      title: tr("{0} rewards de staking/airdrops reçus en {1} : mode 0 € choisi", d.income.count, year),
+      why: tr("Mode 0 € choisi. L’administration classe le staking en BNC à sa mise à disposition ; ce choix s’en écarte. Valeur connue à réception : {0}.", money(d.income.value, currency)),
       when: "always",
       actions: [{ label: tr("Télécharger le détail des rewards (CSV)"), run: async () => download(`rewards-staking-${year}.csv`, await app.exportRewardsCsv(year), "text/csv") }],
     });
@@ -183,8 +185,8 @@ export function Taxes() {
         )}
         {!d.complete && (
           <div className="notice compact" style={{ marginTop: 12 }}>
-            <ul>{d.missingValuations.map(v => <li key={v.txId}>
-              {v.assets.length ? tr("{0} — cours manquants : {1}", date(v.date), v.assets.join(", ")) : tr("{0} — valeur inconnue, historique à vérifier.", date(v.date))}
+            <ul>{d.inputIssues.slice(0, 8).map((i, n) => <li key={i.txId + n}>{fiscalDate(i.date)} — {i.asset} : {tr(i.reason)} <button className="linklike" onClick={() => navigate("transactions/edit/" + encodeURIComponent(i.txId))}>{tr("Corriger cette transaction")}</button></li>)}{d.inputIssues.length > 8 && <li>{tr("… et {0} autres opérations", d.inputIssues.length - 8)}</li>}{d.missingValuations.map(v => <li key={v.txId}>
+              {v.contradictory ? tr("Valeur du portefeuille inférieure au prix de vente : à vérifier") : v.assets.length ? tr("{0} — cours manquants : {1}", fiscalDate(v.date), v.assets.join(", ")) : tr("{0} — valeur inconnue, historique à vérifier.", fiscalDate(v.date))}
             </li>)}</ul>
             <button type="button" className="btn btn-sm" disabled={busy} onClick={async () => {
               setBusy(true);
@@ -194,9 +196,19 @@ export function Taxes() {
             }}>{tr("Télécharger le CSV 2086 de travail (incomplet)")}</button>
           </div>
         )}
+        {d.complete && (d.inputWarnings.length > 0 || d.nearbyPrices.length > 0) && (
+          <details className="notice compact" style={{ marginTop: 12 }}>
+            <summary>{tr("{0} point(s) à vérifier, sans bloquer le calcul", d.inputWarnings.length + d.nearbyPrices.length)}</summary>
+            <ul>
+              {d.inputWarnings.slice(0, 8).map((i, n) => <li key={i.txId + n}>{fiscalDate(i.date)} — {i.asset} : {tr(i.reason)} <button className="linklike" onClick={() => navigate("transactions/edit/" + encodeURIComponent(i.txId))}>{tr("Corriger cette transaction")}</button></li>)}
+              {d.inputWarnings.length > 8 && <li>{tr("… et {0} autres opérations", d.inputWarnings.length - 8)}</li>}
+              {d.nearbyPrices.length > 0 && <li>{tr("{0} cours pris au dernier jour connu (3 jours avant au plus) : {1}", d.nearbyPrices.length, [...new Set(d.nearbyPrices.map((n) => n.asset))].slice(0, 6).join(", "))}</li>}
+            </ul>
+          </details>
+        )}
       </section>
 
-      <ChecksPanel year={year} missingVgp={missing.length} unpricedRewards={d.income.unpriced} review={(txs.data ?? []).filter((t) => t.status === "NEEDS_REVIEW" && Number(t.timestamp.slice(0, 4)) <= year).length} missingCost={missingCost.data?.size ?? 0} />
+      <ChecksPanel year={year} missingVgp={missing.length} unpricedRewards={d.income.unpriced} review={(txs.data ?? []).filter((t) => t.status === "NEEDS_REVIEW" && yearOf(t.timestamp) <= year).length} missingCost={missingCost.data?.size ?? 0} />
 
       {d.income.count > 0 && <RewardsChoice year={year} d={d} other={other.data} tmi={tmi} setTmi={setTmi} />}
 
@@ -228,7 +240,7 @@ export function Taxes() {
 
       {/* Déclarer pas à pas (impots.gouv.fr), valeurs à copier */}
       {d.complete && <DeclarationGuide g={{
-        year, lines: d.lines, exempt: d.exempt, net: d.net, pfu: d.pfu, bareme, tmi,
+        year, totalCessions: d.totalCessions, lines: d.lines, exempt: d.exempt, net: d.net, pfu: d.pfu, bareme, tmi,
         incomeMode: d.income.mode === "income" ? "income" : "zero", incomeValue: d.income.value, incomeCount: d.income.count,
         exchanges: d.exchanges.map((e) => {
           const own = (txs.data ?? []).filter((t) => t.walletId === e.id || t.counterWalletId === e.id).map((t) => t.timestamp).sort();
@@ -237,7 +249,7 @@ export function Taxes() {
       }} />}
 
       {/* Flat tax ou barème */}
-      {d.complete && d.lines.length > 0 && !d.exempt && d.net.isPos() && (
+      {d.complete && year >= 2023 && d.lines.length > 0 && !d.exempt && d.net.isPos() && (
         <section className="panel" style={{ marginBottom: 16 }}>
           <h2 className="panel-title">{tr("Flat tax ou barème ?")}</h2>
           <div className="btn-row" style={{ marginBottom: 10 }}>
@@ -255,7 +267,7 @@ export function Taxes() {
       )}
 
       {/* Simulateur : « et si je vendais ? » (année en cours) */}
-      {d.complete && year === new Date().getFullYear() && <SaleSimulator tmi={tmi} />}
+      {d.complete && year === yearOf(new Date()) && <SaleSimulator tmi={tmi} />}
 
       {/* Détail 2086 */}
       {d.lines.length > 0 && (
@@ -268,22 +280,24 @@ export function Taxes() {
               </thead>
               <tbody>
                 {([
-                  ["211 · Date", (l) => date(l.l211)],
+                  ["211 · Date", (l) => fiscalDate(l.l211)],
                   [tr("212 · Valeur globale du portefeuille"), (l) => l.l212 ? <>{money(l.l212, currency)}<div className="asset-sub">{l.portfolioValueSource}</div></> : <VgpInput txId={l.txId} />],
                   [tr("213 · Prix de cession"), (l) => money(l.l213, currency)],
                   [tr("214 · Frais de cession"), (l) => money(l.l214, currency)],
                   [tr("215 · Prix net de frais"), (l) => money(l.l215, currency)],
-                  [tr("220 · Prix total d'acquisition"), (l) => money(l.l220, currency)],
+                  ["216", (l) => money(l.l216, currency)], ["217", (l) => money(l.l217, currency)], ["218", (l) => money(l.l218, currency)],
+                  [tr("220 · Prix total d'acquisition"), (l) => l.l224 === null ? "—" : money(l.l220, currency)],
                   [tr("221 · Fractions déjà imputées"), (l) => l.l224 === null ? "—" : money(l.l221, currency)],
                   [tr("223 · Prix total d'acquisition net"), (l) => l.l224 === null ? "—" : money(l.l223, currency)],
                   [tr("224 · Plus ou moins-value"), (l) => l.l224 ? <strong className={l.l224.isNeg() ? "loss" : "gain"}>{money(l.l224, currency, { sign: true })}</strong> : "—"],
-                ] as [string, (l: (typeof d.lines)[number]) => React.ReactNode][]).map(([label, f]) => (
+                ] as [string, (l: (typeof d.lines)[number]) => React.ReactNode][]).filter(([label]) => !d.exempt || !d.complete || /^(213|214|215|216|217|218)/.test(label)).map(([label, f]) => (
                   <tr key={label}><td className="muted">{tr(label)}</td>{d.lines.map((l, i) => <td key={i} className="right">{f(l)}</td>)}</tr>
                 ))}
+              <tr><td>{tr("51 · Total des cessions nettes")}</td><td colSpan={d.lines.length} className="right">{d.complete ? money(d.totalCessions, currency) : "—"}</td></tr>
               </tbody>
             </table>
           </div>
-          <p className="faint" style={{ fontSize: 12, margin: "8px 0 0" }}>{tr("Soultes (cases 216, 217, 222) : non suivies, laissées à 0. La valeur globale du portefeuille (212) est calculée avec les prix du marché juste avant chaque vente ; tu peux la corriger.")}</p>
+          {(!d.exempt || !d.complete) && <p className="faint" style={{ fontSize: 12, margin: "8px 0 0" }}>{tr("Soultes (cases 216, 217, 222) : non suivies, laissées à 0. La valeur globale du portefeuille (212) est calculée avec les prix du marché juste avant chaque vente ; tu peux la corriger.")}</p>}
         </section>
       )}
 
@@ -314,9 +328,9 @@ function RewardsChoice({ year, d, other, tmi, setTmi }: { year: number; d: Repor
     const total = r ? pvTax(r).add(mode === "income" ? r.income.estimate(tmi) : Dec.ZERO) : null;
     return (
       <button type="button" className={"tax-choice" + (on ? " on" : "")} aria-pressed={on} onClick={() => { if (!on) void app.setSetting("tax_rewards_mode", mode); }}>
-        <span className="tax-choice-head"><span className="radio" aria-hidden="true" />{mode === "zero" ? tr("À 0 € — imposés seulement quand tu vends") : tr("En revenus — imposés à la réception")}</span>
+        <span className="tax-choice-head"><span className="radio" aria-hidden="true" />{mode === "zero" ? tr("À 0 € — choix distinct du traitement BNC") : tr("En revenus — imposés à la réception")}</span>
         <span className="muted tax-choice-why">{mode === "zero"
-          ? tr("Le plus simple, et le plus courant pour un particulier : rien à déclarer à la réception. Les rewards entrent à 0 € dans ton prix d'acquisition, donc ils sont taxés (à {0}) le jour où tu vends contre des euros.", `${displayNumber(Number(d.rates.total.mul(100).toFixed(1)))} %`)
+          ? tr("L’administration classe le staking en BNC à sa mise à disposition ; ce choix s’en écarte. Le mode 0 € ne garantit pas une absence d’impôt à réception.")
           : tr("Revenus non commerciaux (BNC), case 5KU : déclarés chaque année pour leur valeur le jour de la réception, avec 34 % d'abattement. En échange, cette valeur s'ajoute à ton prix d'acquisition : tes ventes futures sont moins taxées.")}</span>
         {r && !r.complete ? <span className="muted">{tr("Calcul fiscal incomplet")}</span> : r ? (
           <span className="tax-choice-nums">
@@ -336,7 +350,7 @@ function RewardsChoice({ year, d, other, tmi, setTmi }: { year: number; d: Repor
         <span className="muted" style={{ fontSize: 13 }}>{tr("Ta tranche marginale d'imposition (pour l'estimation des revenus) :")}</span>
         <select className="input" style={{ width: "auto" }} value={tmi} onChange={(e) => setTmi(Number(e.target.value))}>{[0, 11, 30, 41, 45].map((x) => <option key={x} value={x}>{x} %</option>)}</select>
       </div>
-      <p className="faint" style={{ fontSize: 12, margin: "8px 0 0" }}>{tr("L'administration n'a pas tranché tous les cas : les deux méthodes sont utilisées. Choisis-en une et garde-la toutes les années (elle s'applique à tout ton historique). Pour des montants importants, demande l'avis d'un professionnel. Impôt sur les revenus estimé : 66 % de la valeur × (ta tranche + prélèvements sociaux).")}</p>
+      <p className="faint" style={{ fontSize: 12, margin: "8px 0 0" }}>{tr("Le réglage s’applique à tout l’historique. Le staking relève des BNC selon l’administration. Estimation micro-BNC : base après abattement de 34 % (minimum 305 €) × (tranche + prélèvements sociaux).")}</p>
     </section>
   );
 }
@@ -345,7 +359,7 @@ function RewardsChoice({ year, d, other, tmi, setTmi }: { year: number; d: Repor
 function ChecksPanel({ year, missingVgp, unpricedRewards, review, missingCost }: { year: number; missingVgp: number; unpricedRewards: number; review: number; missingCost: number }) {
   const { navigate, app, toast } = useApp();
   const fetchRewardPrices = async () => {
-    const need = (await app.activeTransactions()).filter((t) => (t.type === "STAKING_REWARD" || t.type === "AIRDROP") && !t.fiatValue && Number(t.timestamp.slice(0, 4)) === year);
+    const need = (await app.activeTransactions()).filter((t) => (t.type === "STAKING_REWARD" || t.type === "AIRDROP") && !t.fiatValue && yearOf(t.timestamp) === year);
     toast(tr("Recherche des cours de {0} reward(s)… le calcul se met à jour tout seul.", need.length));
     await app.valueInBackground(need);
   };

@@ -7,7 +7,7 @@ await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
 const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message)); page.on("dialog", (d) => d.accept());
 const opened = []; await page.exposeFunction("__opened", (u) => opened.push(u));
 await page.addInitScript(() => { const o = window.open; window.open = (u, ...r) => { window.__opened?.(String(u)); return null; }; });
-const url = "file:///home/claude/portfoliox/dist-single/Orbit.html";
+const url = new URL("../../", import.meta.url).href + "dist-single/Orbit.html";
 const fail = (m) => { console.error("ÉCHEC :", m); process.exitCode = 1; };
 await page.goto(url); await page.waitForTimeout(1500);
 await page.evaluate(async () => { const a = window.__portfoliox.app; await a.setSetting("onboarding_done", "1"); await a.setSetting("onboarding_active", ""); });

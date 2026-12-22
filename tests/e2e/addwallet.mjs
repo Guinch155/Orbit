@@ -23,7 +23,7 @@ await ctx.route(/^https:\/\//, (r) => {
   return r.fulfill({ status: 503, body: "" });
 });
 const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
-await page.goto("file:///home/claude/portfoliox/dist-single/Orbit-app-sim.html#/wallets"); await page.waitForTimeout(3000);
+await page.goto(new URL("../../", import.meta.url).href + "dist-single/Orbit-app-sim.html#/wallets"); await page.waitForTimeout(3000);
 await page.evaluate(async () => { const a = window.__portfoliox.app; await a.setSetting("onboarding_active", ""); await a.setSetting("onboarding_done", "1"); location.hash = "#/dashboard"; });
 await page.waitForTimeout(800); await page.evaluate(() => { location.hash = "#/wallets"; }); await page.waitForTimeout(2000);
 check(await page.getByRole("button", { name: "Ajouter mes chaînes Keplr" }).count() === 0, "plus qu'un seul bouton d'ajout (« Ajouter mes chaînes Keplr » fusionné)");

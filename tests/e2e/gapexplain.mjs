@@ -6,7 +6,7 @@ const ctx = await chromium.launchPersistentContext(dir, { locale: "fr-FR", viewp
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
 const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
 const fail = (m) => { console.log("ÉCHEC :", m); process.exitCode = 1; };
-await page.goto("file:///home/claude/portfoliox/dist-single/Orbit.html"); await page.waitForTimeout(2500);
+await page.goto(new URL("../../", import.meta.url).href + "dist-single/Orbit.html"); await page.waitForTimeout(2500);
 await page.evaluate(async () => {
   const { app, repos } = window.__portfoliox;
   for (const [k, v] of [["onboarding_active", ""], ["onboarding_done", "1"], ["welcome_seen", "1"]]) await app.setSetting(k, v);
@@ -23,7 +23,7 @@ await page.evaluate(async () => {
   await app.setDeclaredBalance(ex.id, "tether", "1");
   await window.__portfoliox.flush?.();
 });
-await page.goto("file:///home/claude/portfoliox/dist-single/Orbit.html#/wallets"); await page.reload(); await page.waitForTimeout(3500);
+await page.goto(new URL("../../", import.meta.url).href + "dist-single/Orbit.html#/wallets"); await page.reload(); await page.waitForTimeout(3500);
 await page.screenshot({ path: "/tmp/gapdbg.png", fullPage: true });
 console.log("DBG", JSON.stringify(await page.evaluate(async () => (await window.__portfoliox.app.exchangeAccounts()).map((a) => ({ n: a.name, rows: a.rows.map((r) => [r.symbol, String(r.quantity), String(r.declared), String(r.gap)]) })))));
 await page.locator("text=Exchange test >> visible=true").first().click(); await page.waitForTimeout(1200);

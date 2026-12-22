@@ -5,7 +5,7 @@ rmSync("/tmp/pxbell", { recursive: true, force: true });
 const ctx = await chromium.launchPersistentContext("/tmp/pxbell", { locale: "fr-FR",  viewport: { width: 1280, height: 700 } });
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
 const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
-const url = "file:///home/claude/portfoliox/dist-single/Orbit.html";
+const url = new URL("../../", import.meta.url).href + "dist-single/Orbit.html";
 await page.goto(url); await page.waitForTimeout(1200);
 await page.waitForTimeout(600); await page.evaluate(async () => { const a = window.__portfoliox.app; await a.setSetting("onboarding_done", "1"); await a.setSetting("onboarding_active", ""); }); await page.waitForTimeout(600); await page.goto(url); await page.waitForTimeout(800); // guide terminé (sans attendre un rechargement)
 await page.evaluate(async () => { const r = window.__portfoliox.repos; await r.settings.set("onboarding_done", "1"); await r.settings.set("onboarding_active", ""); });

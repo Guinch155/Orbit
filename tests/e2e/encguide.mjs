@@ -1,7 +1,7 @@
 // Premier lancement (écran d'accueil) : « Restaurer ma sauvegarde » accepte une sauvegarde chiffrée (.orbit).
 import { chromium } from "playwright";
 import { rmSync } from "node:fs";
-const URL0 = "file:///home/claude/portfoliox/dist-single/Orbit-app-sim.html";
+const URL0 = new URL("../../", import.meta.url).href + "dist-single/Orbit-app-sim.html";
 const dir = "/tmp/pxencg"; rmSync(dir, { recursive: true, force: true });
 const ctx = await chromium.launchPersistentContext(dir, { locale: "fr-FR",  viewport: { width: 390, height: 800 } });
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));

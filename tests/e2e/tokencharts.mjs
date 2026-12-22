@@ -3,7 +3,7 @@ import { chromium } from "playwright";
 const b = await chromium.launch(); const page = await b.newPage({ locale: "fr-FR", viewport: { width: 1280, height: 900 } });
 const errs = []; page.on("pageerror", (e) => errs.push(e.message));
 await page.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
-await page.goto("file:///home/claude/portfoliox/dist-single/Orbit.html?demo#/asset/atom"); await page.waitForTimeout(4000);
+await page.goto(new URL("../../", import.meta.url).href + "dist-single/Orbit.html?demo#/asset/atom"); await page.waitForTimeout(4000);
 console.log("boutons 1M/1Y :", await page.getByRole("button", { name: "1Y" }).count());
 const charts = page.locator("section.panel", { has: page.locator("svg") });
 console.log("graphiques :", await charts.count());

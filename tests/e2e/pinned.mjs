@@ -4,7 +4,7 @@ const ctx = await chromium.launchPersistentContext("/tmp/pxpin", { locale: "fr-F
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
 const page = await ctx.newPage();
 const errs = []; page.on("pageerror", (e) => errs.push(e.message));
-await page.goto("file:///home/claude/portfoliox/dist-single/Orbit-app-sim.html#/portfolio");
+await page.goto(new URL("../../", import.meta.url).href + "dist-single/Orbit-app-sim.html#/portfolio");
 await page.waitForSelector(".portfolio-table tbody tr", { timeout: 90000 });
 // affiche les tokens sans prix, épingle ELYS, puis masque à nouveau les sans-prix
 await page.evaluate(() => window.__portfoliox.app.setSetting("portfolio_show_unpriced", "1"));

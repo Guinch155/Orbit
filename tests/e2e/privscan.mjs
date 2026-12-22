@@ -9,7 +9,7 @@ const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => e
 const AMOUNT = /(\d[\d  .,]*\d[  ]?[€$])|([€$][  ]?\d[\d  .,]*\d)/g;
 let leaks = 0;
 for (const p of ["dashboard", "dashboard/tokens", "portfolio", "transactions", "performance", "taxes", "wallets", "collection"]) {
-  await page.goto(`file:///home/claude/portfoliox/dist-single/Orbit.html?demo#/${p}`); await page.waitForTimeout(3500);
+  await page.goto(new URL("../../", import.meta.url).href + `dist-single/Orbit.html?demo#/${p}`); await page.waitForTimeout(3500);
   // tout déplier (détails, onglets fermés)
   for (const b of await page.locator("details:not([open]) > summary, button[aria-expanded=false]").all()) await b.click({ timeout: 500 }).catch(() => {});
   await page.waitForTimeout(800);

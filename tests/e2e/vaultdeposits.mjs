@@ -7,7 +7,7 @@ const DEPOSITS = ["2026-07-14 6.40", "2026-07-22 12.85", "2026-07-30 10.10", "20
 const ctx = await chromium.launchPersistentContext("/tmp/pxvd", { locale: "fr-FR",  viewport: { width: 1280, height: 1000 }, deviceScaleFactor: 2 });
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
 const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
-const url = "file:///home/claude/portfoliox/dist-single/Orbit.html";
+const url = new URL("../../", import.meta.url).href + "dist-single/Orbit.html";
 await page.goto(url + "#/portfolio"); await page.waitForTimeout(1500);
 await page.waitForTimeout(600); await page.evaluate(async () => { const a = window.__portfoliox.app; await a.setSetting("onboarding_done", "1"); await a.setSetting("onboarding_active", ""); }); await page.waitForTimeout(600); await page.goto(url + "#/portfolio"); await page.waitForTimeout(800); // guide terminé (sans attendre un rechargement)
 await page.evaluate(async ({ SHARE, USDC }) => { const r = window.__portfoliox.repos; const now = new Date().toISOString(); await r.settings.set("onboarding_done", "1"); await r.settings.set("auto_sync_minutes", "0");

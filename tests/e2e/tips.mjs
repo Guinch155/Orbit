@@ -5,7 +5,7 @@ rmSync("/tmp/pxtips", { recursive: true, force: true });
 const ctx = await chromium.launchPersistentContext("/tmp/pxtips", { locale: "fr-FR",  viewport: { width: 1280, height: 900 } });
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
 const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
-const url = "file:///home/claude/portfoliox/dist-single/Orbit.html";
+const url = new URL("../../", import.meta.url).href + "dist-single/Orbit.html";
 const fails = []; const check = (ok, m) => { if (!ok) fails.push(m); console.log((ok ? "✓ " : "✗ ") + m); };
 await page.goto(url + "#/wallets"); await page.waitForTimeout(1500);
 await page.evaluate(async () => { const a = window.__portfoliox.app; await a.setSetting("onboarding_done", "1"); await a.setSetting("onboarding_active", ""); await a.setSetting("auto_sync_minutes", "0");

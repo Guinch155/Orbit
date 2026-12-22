@@ -6,7 +6,7 @@ import { cpSync, rmSync } from "node:fs";
 const PROFILE = "/tmp/pxhome";
 rmSync(PROFILE, { recursive: true, force: true });
 cpSync(process.env.SRC ?? "/tmp/pxvs2", PROFILE, { recursive: true });
-const URL = "file:///home/claude/portfoliox/dist-single/Orbit-app-sim.html";
+const PAGE_URL = new URL("../../", import.meta.url).href + "dist-single/Orbit-app-sim.html";
 const errs = [];
 const fails = [];
 const check = (ok, msg) => { if (!ok) fails.push(msg); console.log((ok ? "✓ " : "✗ ") + msg); };
@@ -17,7 +17,7 @@ async function open(viewport, touch) {
   await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errs.push(e.message));
-  await page.goto(URL + "#/dashboard");
+  await page.goto(PAGE_URL + "#/dashboard");
   await page.waitForSelector(".home-widget", { timeout: 90000 });
   for (const sel of [".portfolio-table tbody tr", ".stk-table", ".mbars-plot"]) await page.waitForSelector(sel, { timeout: 90000 });
   await page.waitForTimeout(1000);
@@ -65,11 +65,11 @@ async function open(viewport, touch) {
   check(await page.locator(".modal").count() === 0, "glisser sur les barres ne déclenche pas le détail");
   // anciens liens
   for (const r of ["portfolio", "performance"]) {
-    await page.goto(URL + "#/" + r); await page.waitForSelector(".home-widget", { timeout: 30000 });
+    await page.goto(PAGE_URL + "#/" + r); await page.waitForSelector(".home-widget", { timeout: 30000 });
     check(true, `#/${r} → accueil`);
   }
   // clic droit sur un token : son menu (toujours afficher / masquer)
-  await page.goto(URL + "#/dashboard"); await page.waitForSelector(".portfolio-table tbody tr", { timeout: 90000 }); await page.waitForTimeout(800);
+  await page.goto(PAGE_URL + "#/dashboard"); await page.waitForSelector(".portfolio-table tbody tr", { timeout: 90000 }); await page.waitForTimeout(800);
   await page.locator(".portfolio-table tbody tr").first().click({ button: "right" }); await page.waitForTimeout(300);
   check(await page.getByRole("menuitem", { name: /Toujours afficher|Ne plus forcer/ }).count() === 1, "clic droit sur un token : son menu");
   await page.keyboard.press("Escape"); await page.mouse.click(5, 5); await page.waitForTimeout(200);

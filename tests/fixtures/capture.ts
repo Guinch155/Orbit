@@ -24,7 +24,7 @@ export async function captureReference() {
     positions,
     adjustments: d.adjustments.map((t) => `${t.type} ${t.asset} ${t.quantity}${t.costBasisOverride !== undefined && t.costBasisOverride !== null ? ` coût=${t.costBasisOverride}` : ""}`).sort(),
     activeTypes: (await app.activeTransactions()).map((t) => `${t.timestamp.slice(0, 10)} ${t.type} ${t.asset}${t.counterAsset ? "→" + t.counterAsset : ""} ${t.quantity}`).sort(),
-    tax2023: { lines: tax.lines.map((l) => ({ C: s(l.l213, 2), V: s(l.l212, 2), PTA: s(l.l223, 2), PV: s(l.l224, 2) })), net: s(tax.net, 2) },
+    tax2023: { complete: tax.complete, lines: tax.lines.map((l) => ({ C: s(l.l213, 2), V: s(l.l212, 2), PTA: s(l.l223, 2), PV: s(l.l224, 2) })), net: tax.complete ? s(tax.net, 2) : null },
     staking: { count: inc.count, total: s(inc.allTime, 2), last12: s(inc.last12, 2), unpriced: inc.unpriced },
   };
 }

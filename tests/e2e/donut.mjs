@@ -6,7 +6,7 @@ const ctx = await chromium.launchPersistentContext("/tmp/pxdn", { locale: "fr-FR
 const svg = (c, t) => "data:image/svg+xml," + encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='16' fill='${c}'/><text x='16' y='21' font-size='13' text-anchor='middle' fill='#fff' font-family='Arial' font-weight='bold'>${t}</text></svg>`);
 await ctx.route(/^https:\/\//, async (route) => { const u = new URL(route.request().url()); if (u.pathname.includes("/simple/price")) return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ cosmos: { eur: 2.3 }, "staked-ether": { eur: 2900 }, "injective-protocol": { eur: 6.4 }, chainlink: { eur: 12 }, "theta-token": { eur: 0.6 }, bittensor: { eur: 300 } }) }); return route.fulfill({ status: 503, body: "" }); });
 const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
-const url = "file:///home/claude/portfoliox/dist-single/Orbit.html";
+const url = new URL("../../", import.meta.url).href + "dist-single/Orbit.html";
 await page.goto(url); await page.waitForTimeout(1500);
 await page.evaluate(async (logos) => { const r = window.__portfoliox.repos; const now = new Date().toISOString();
   await r.settings.set("last_backup_at", now);

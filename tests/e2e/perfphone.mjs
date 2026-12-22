@@ -1,6 +1,6 @@
 // Téléphone simulé (processeur ralenti ×5) avec la vraie sauvegarde : temps d'affichage des pages.
 import { chromium } from "playwright";
-const URL0 = "file:///home/claude/portfoliox/dist-single/Orbit-app-sim.html";
+const URL0 = new URL("../../", import.meta.url).href + "dist-single/Orbit-app-sim.html";
 const ctx = await chromium.launchPersistentContext("/tmp/pxvs2", { locale: "fr-FR",  viewport: { width: 390, height: 844 }, isMobile: true });
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
 const page = await ctx.newPage();

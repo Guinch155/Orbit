@@ -8,7 +8,7 @@ const P = "/tmp/pxreo"; rmSync(P, { recursive: true, force: true }); cpSync("/tm
 const ctx = await chromium.launchPersistentContext(P, { locale: "fr-FR", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
 const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
-await page.goto("file:///home/claude/portfoliox/dist-single/Orbit-app-sim.html#/dashboard"); await page.waitForSelector(".home-widget", { timeout: 90000 }); await page.waitForTimeout(1500);
+await page.goto(new URL("../../", import.meta.url).href + "dist-single/Orbit-app-sim.html#/dashboard"); await page.waitForSelector(".home-widget", { timeout: 90000 }); await page.waitForTimeout(1500);
 const order = () => page.locator(".home-widget").evaluateAll((e) => e.map((x) => x.dataset.rid));
 const cdp = await ctx.newCDPSession(page);
 const touch = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });

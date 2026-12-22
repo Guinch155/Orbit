@@ -7,9 +7,9 @@ for (const [w, h, touch, name] of [[1280, 800, false, "pc"], [390, 844, true, "t
   const ctx = await chromium.launchPersistentContext("/tmp/pxtip-" + name, { locale: "fr-FR",  viewport: { width: w, height: h }, isMobile: touch, hasTouch: touch });
   await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
   const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
-  await page.goto("file:///home/claude/portfoliox/dist-single/Orbit.html#/settings"); await page.waitForTimeout(2000);
+  await page.goto(new URL("../../", import.meta.url).href + "dist-single/Orbit.html#/settings"); await page.waitForTimeout(2000);
   await page.evaluate(async () => { const a = window.__portfoliox.app; await a.setSetting("onboarding_done", "1"); await a.setSetting("onboarding_active", ""); });
-  await page.goto("file:///home/claude/portfoliox/dist-single/Orbit.html#/settings"); await page.waitForTimeout(1500);
+  await page.goto(new URL("../../", import.meta.url).href + "dist-single/Orbit.html#/settings"); await page.waitForTimeout(1500);
   if (touch) { await page.locator("button[aria-label*='enu']").first().click().catch(() => {}); await page.waitForTimeout(600); }
   const tip = page.locator(".tip-link:visible").first();
   check(await tip.count() === 1, `${name} : ♥ visible`);
@@ -29,8 +29,8 @@ for (const [w, h, touch, name] of [[1280, 800, false, "pc"], [390, 844, true, "t
   check(page.url() === before, `${name} : retour reste sur la page (${page.url().split("#")[1]})`);
   // fermée par Échap : un retour ensuite ne « ferme » rien de fantôme, il quitte la page comme d'habitude
   if (!touch) {
-    await page.goto("file:///home/claude/portfoliox/dist-single/Orbit.html#/taxes"); await page.waitForTimeout(800);
-    await page.goto("file:///home/claude/portfoliox/dist-single/Orbit.html#/settings"); await page.waitForTimeout(800);
+    await page.goto(new URL("../../", import.meta.url).href + "dist-single/Orbit.html#/taxes"); await page.waitForTimeout(800);
+    await page.goto(new URL("../../", import.meta.url).href + "dist-single/Orbit.html#/settings"); await page.waitForTimeout(800);
     await page.locator(".tip-link:visible").first().click(); await page.waitForTimeout(300);
     await page.keyboard.press("Escape"); await page.waitForTimeout(400);
     check(await page.getByRole("dialog").count() === 0, `${name} : Échap ferme`);

@@ -7,7 +7,7 @@ const P = "/tmp/pxpriv"; rmSync(P, { recursive: true, force: true }); cpSync("/t
 const ctx = await chromium.launchPersistentContext(P, { viewport: { width: 1400, height: 900 }, locale: "fr-FR" });
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
 const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
-await page.goto("file:///home/claude/portfoliox/dist-single/Orbit-app-sim.html#/wallets"); await page.waitForSelector(".wl-item", { timeout: 90000 }); await page.waitForTimeout(1500);
+await page.goto(new URL("../../", import.meta.url).href + "dist-single/Orbit-app-sim.html#/wallets"); await page.waitForSelector(".wl-item", { timeout: 90000 }); await page.waitForTimeout(1500);
 const ADDR = /\b[a-z]{2,16}1[02-9ac-hj-np-z]{1,}(?:…|\.\.\.)[02-9ac-hj-np-z]{2,}|\b[a-z]{2,16}1[02-9ac-hj-np-z]{20,}|\b0x[0-9a-fA-F]{2,}(?:…|\.\.\.)[0-9a-fA-F]{2,}|\b0x[0-9a-fA-F]{16,}/;
 const visible = () => page.evaluate((src) => new RegExp(src).test(document.body.innerText), ADDR.source);
 check(await visible(), "mode normal : des adresses sont affichées");

@@ -6,7 +6,7 @@ rmSync("/tmp/pxtx", { recursive: true, force: true });
 const ctx = await chromium.launchPersistentContext("/tmp/pxtx", { locale: "fr-FR",  viewport: { width: 1280, height: 900 } });
 await ctx.route(/^https:\/\//, (r) => { const j = searchRoute(new URL(r.request().url())); return j ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(j) }) : r.fulfill({ status: 503, body: "" }); });
 const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message)); page.on("dialog", (d) => d.accept());
-const url = "file:///home/claude/portfoliox/dist-single/Orbit.html";
+const url = new URL("../../", import.meta.url).href + "dist-single/Orbit.html";
 await page.goto(url); await page.waitForTimeout(1500);
 await page.evaluate(async () => { const a = window.__portfoliox.app; await a.setSetting("onboarding_done", "1"); await a.setSetting("onboarding_active", ""); });
 await page.evaluate(async () => { const r = window.__portfoliox.repos; await r.wallets.insert({ id: "okx", name: "OKX", network: "manual", address: null, isOwned: true, createdAt: new Date().toISOString(), lastSync: null, syncCursor: null }); });

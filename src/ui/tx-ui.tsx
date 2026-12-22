@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Dec } from "../core/decimal/decimal";
-import { TX_TYPES, type Transaction, type TxType, type Wallet } from "../domain/types";
+import { TX_TYPES, FIAT_CURRENCIES, isFiat, type FiatCurrency, type Transaction, type TxType, type Wallet } from "../domain/types";
 import type { TxEffect } from "../core/portfolio-engine/ledger";
 import { useApp } from "./context";
 import { Modal } from "./components";
@@ -53,6 +53,7 @@ type Draft = {
   total: string;
   date: string;
   fee: string;
+  feeValue: string;
   feeAsset: string;
   walletId: string;
   counterWalletId: string;
@@ -79,7 +80,7 @@ const MINE = "__mine__";
 export function TxForm({ initial, wallets, onClose }: { initial?: Transaction; wallets: Wallet[]; onClose: () => void }) {
   const { app, toast } = useApp();
   // Saisie toujours en euros (monnaie de tes achats et de ta fiscalité), quelle que soit l'unité d'affichage
-  const currency = "EUR";
+  const [currency, setCurrency] = useState<FiatCurrency>(initial?.currency ?? "EUR");
   const [d, setD] = useState<Draft>(() => ({
     type: initial?.type ?? "BUY",
     asset: initial?.asset ?? "",
@@ -88,6 +89,7 @@ export function TxForm({ initial, wallets, onClose }: { initial?: Transaction; w
     total: initial?.fiatValue ?? "",
     date: toLocalInput(initial?.timestamp ?? new Date().toISOString()),
     fee: initial?.feeAmount ?? "",
+    feeValue: initial?.feeValue ?? "",
     feeAsset: initial?.feeAsset ?? currency,
     walletId: initial?.walletId ?? wallets[0]?.id ?? "",
     counterWalletId: initial?.counterWalletId ?? "",
@@ -97,7 +99,7 @@ export function TxForm({ initial, wallets, onClose }: { initial?: Transaction; w
     notes: initial?.notes ?? "",
   }));
   const [err, setErr] = useState<string | null>(null);
-  const set = (k: keyof Draft) => (e: { target: { value: string } }) => setD({ ...d, [k]: e.target.value });
+  const set = (k: keyof Draft) => (e: { target: { value: string } }) => setD({ ...d, [k]: e.target.value, ...(k === "fee" ? { feeValue: "" } : {}) });
 
   const q = toNum(d.quantity);
   const p = toNum(d.price);
@@ -119,7 +121,7 @@ export function TxForm({ initial, wallets, onClose }: { initial?: Transaction; w
     const fee = toNum(d.fee);
     const base = {
       walletId: d.walletId || null,
-      timestamp: new Date(d.date).toISOString(),
+      timestamp: initial && d.date === toLocalInput(initial.timestamp) ? initial.timestamp : new Date(d.date).toISOString(),
       type,
       asset: d.asset.trim().toLowerCase(),
       quantity: q.toString(),
@@ -131,6 +133,7 @@ export function TxForm({ initial, wallets, onClose }: { initial?: Transaction; w
       counterWalletId: mineId ?? (d.type === "INTERNAL_TRANSFER" || d.type === "SWAP" ? d.counterWalletId || null : null),
       feeAsset: fee ? (d.feeAsset.length === 3 && d.feeAsset === d.feeAsset.toUpperCase() ? d.feeAsset : d.feeAsset.toLowerCase()) : null,
       feeAmount: fee?.toString() ?? null,
+      feeValue: fee && !isFiat(d.feeAsset) ? toNum(d.feeValue)?.toString() ?? null : null,
       costBasisOverride: toNum(d.costBasis)?.toString() ?? null,
       notes: d.notes || null,
     };
@@ -188,6 +191,14 @@ export function TxForm({ initial, wallets, onClose }: { initial?: Transaction; w
             <label className="field"><span>{tr("Quantité reçue")}</span><input className="input" inputMode="decimal" value={d.counterQuantity} onChange={set("counterQuantity")} /></label>
           </>
         )}
+        {initial && initial.currency !== "EUR" && <label className="field full">
+          <span>{tr("Devise du prix et du montant")}</span>
+          <select className="input" value={currency} onChange={e => {
+            setCurrency(e.target.value as FiatCurrency);
+            setD({ ...d, price: "", total: "", costBasis: "", feeValue: "" });
+          }}>{FIAT_CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}</select>
+          <small>{tr("Changer de devise efface les montants à ressaisir au cours du jour.")}</small>
+        </label>}
         <label className="field">
           <span>{income ? tr("Prix à la réception") : tr("Prix unitaire")} ({currency})</span>
           <input className="input" inputMode="decimal" value={d.price} onChange={set("price")} placeholder={income ? tr("vide = recherché automatiquement") : ""} />
@@ -227,8 +238,12 @@ export function TxForm({ initial, wallets, onClose }: { initial?: Transaction; w
         </label>
         <div className="field">
           <span>{tr("Devise des frais")}</span>
-          <TokenPicker value={d.feeAsset} onChange={(v) => setD({ ...d, feeAsset: v })} fiat placeholder={tr("{0} ou token", currency)} label={tr("Devise des frais")} />
+          <TokenPicker value={d.feeAsset} onChange={(v) => setD({ ...d, feeAsset: v, feeValue: "" })} fiat placeholder={tr("{0} ou token", currency)} label={tr("Devise des frais")} />
         </div>
+        {d.fee && !isFiat(d.feeAsset) && <label className="field full">
+          <span>{tr("Valeur des frais au cours du jour")} ({currency})</span>
+          <input className="input" inputMode="decimal" value={d.feeValue} onChange={set("feeValue")} placeholder={tr("vide = cours à rechercher")} />
+        </label>}
         <label className="field full">
           <span>{tr("Notes")}</span>
           <input className="input" value={d.notes} onChange={set("notes")} />

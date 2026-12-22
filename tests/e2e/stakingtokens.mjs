@@ -5,7 +5,7 @@ rmSync("/tmp/pxst", { recursive: true, force: true });
 const ctx = await chromium.launchPersistentContext("/tmp/pxst", { locale: "fr-FR",  viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 });
 await ctx.route(/^https:\/\//, async (route) => { const u = new URL(route.request().url()); if (u.pathname.includes("/simple/price")) return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ cosmos: { eur: 2.3 }, "injective-protocol": { eur: 6.4 } }) }); return route.fulfill({ status: 503, body: "" }); });
 const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
-const url = "file:///home/claude/portfoliox/dist-single/Orbit.html";
+const url = new URL("../../", import.meta.url).href + "dist-single/Orbit.html";
 await page.goto(url); await page.waitForTimeout(1500);
 await page.evaluate(async () => { const r = window.__portfoliox.repos; const now = new Date(); const iso = now.toISOString();
   await r.settings.set("last_backup_at", iso);

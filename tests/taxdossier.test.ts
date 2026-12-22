@@ -27,7 +27,7 @@ describe("Dossier de justificatifs fiscaux", () => {
     assert.equal(z.get("récap.txt"), "Prix d'acquisition : 58 421,25 €");
   });
 
-  test("échange vers un stablecoin justifié comme non imposable ; vente en euros imposable ; relevé d'origine joint", async () => {
+  test("échange vers un stablecoin justifié comme non imposable ; vente en euros exonérée ; relevé d'origine joint", async () => {
     const app = new PortfolioApp({ repos: createRepositories(memoryDb()), fetchFn: async () => new Response("", { status: 503 }), priceProviders: () => [] });
     const w = await app.addWallet({ name: "Binance", network: "manual", address: "" });
     await app.repos.imports.create("b1", "releve.csv", 3);
@@ -45,7 +45,7 @@ describe("Dossier de justificatifs fiscaux", () => {
     const z = unzip(d.zip);
     const ces = z.get("donnees-detaillees/03_cessions-et-echanges-2025.csv")!;
     assert.match(ces, /Échange contre un stablecoin.*Non \(sursis d'imposition/);
-    assert.match(ces, /Vente contre des euros";"Oui"/);
+    assert.match(ces, /Vente contre des euros";"Non \(seuil de 305 €\)"/);
     assert.equal(z.get("releves/releve.csv"), "Date;Op\n2025;Buy", "relevé joint tel quel");
     assert.ok(z.get("donnees-detaillees/04_journal-des-transactions-2025.csv")!.split("\r\n").length >= 4);
     assert.match(z.get("donnees-detaillees/01_recapitulatif-fiscal-2025.html")!, /Récapitulatif fiscal 2025/);
@@ -55,7 +55,7 @@ describe("Dossier de justificatifs fiscaux", () => {
     assert.ok(pdf.startsWith("%PDF-1.4") && pdf.trimEnd().endsWith("%%EOF"), "PDF bien formé");
     assert.ok(z.has("Orbit-rapport-fiscal-2025.pdf"));
     assert.match(pdf, /En r\xe9sum\xe9/, "accents encodés (WinAnsi)");
-    assert.match(pdf, /1 cession imposable|Ventes imposables : 1 cession/, "la vente en euros apparaît dans le résumé");
+    assert.match(pdf, /Cessions exon.r.es : ligne 51/, "la vente en euros apparaît dans le résumé");
   });
 });
 

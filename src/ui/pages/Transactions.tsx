@@ -69,6 +69,13 @@ export function Transactions({ reviewOnly }: { reviewOnly?: boolean }) {
   const [offset, setOffset] = useState(0);
   const [pageSize, setPageSize] = useState(50);
   const [editing, setEditing] = useState<Transaction | "new" | null>(null);
+  const editId = route[1] === "edit" && route[2] ? decodeURIComponent(route[2]) : null;
+  useEffect(() => {
+    if (!editId) return;
+    let active = true;
+    void app.transactions().then(txs => { if (active) setEditing(txs.find(t => t.id === editId) ?? null); });
+    return () => { active = false; };
+  }, [app, editId]);
   const [showContributions, setShowContributions] = useState(false);
   const [adding, setAdding] = useState(false);
   const [wEdit, setWEdit] = useState<string | null>(null);
