@@ -1,61 +1,42 @@
-// Contrôle sur le vrai réseau : wallets PUBLICS pris au hasard dans le programme de staking (aucune adresse en entrée,
-// aucune adresse, aucun hash ni aucun montant affichés). Question : l'historique lu explique-t-il les soldes ?
-import { SolanaConnector, SOLANA_RPC } from "../src/blockchain/solana/connector";
-import { SolanaConnector as Old } from "../src/blockchain/solana/connector-old";
-import { Dec } from "../src/core/decimal/decimal";
+// Mesure des serveurs publics Solana (lecture d'une transaction). Aucune adresse ni hash affichés.
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const rpc = async (method: string, params: unknown[]): Promise<any> => {
-  for (let n = 0; n < 4; n++) for (const u of SOLANA_RPC) {
-    try { const r = await fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(25000) }); if (r.ok) { const j = await r.json(); if (j.result != null) return j.result; } } catch { /* suivant */ }
-    await wait(700 * (n + 1));
-  }
-  return null;
+const C = ["https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com", "https://solana.drpc.org", "https://solana.api.onfinality.io/public", "https://endpoints.omniatech.io/v1/sol/mainnet/public", "https://public.rpc.solanavibestation.com", "https://solana.rpc.subquery.network/public", "https://api.mainnet.solana.com", "https://solana.leorpc.com/?api_key=FREE", "https://rpc.ankr.com/solana", "https://solana.lava.build", "https://solana-mainnet.gateway.tatum.io", "https://api.blockeden.xyz/solana/public", "https://solana.therpc.io", "https://sol-protect.rpc.blxrbdn.com", "https://solana-mainnet.public.blastapi.io", "https://mainnet.helius-rpc.com"];
+const call = async (u: string, method: string, params: unknown[]) => {
+  const t0 = Date.now();
+  try {
+    const r = await fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(15000) });
+    const h = [...r.headers].filter(([k]) => /retry|ratelimit/i.test(k)).map(([k, v]) => `${k}=${v}`).join(" ");
+    const x = await r.text(); let j: any = null; try { j = JSON.parse(x); } catch { /* texte */ }
+    const res = j?.result;
+    return { res, code: r.status !== 200 ? `HTTP ${r.status}` : j?.error ? `erreur ${j.error.code}: ${String(j.error.message).slice(0, 90)}` : res == null ? "vide" : "ok", h, ms: Date.now() - t0 };
+  } catch (e) { return { res: null, code: `injoignable (${(e as Error).name})`, h: "", ms: Date.now() - t0 }; }
 };
-for (const u of SOLANA_RPC) for (const m of ["getProgramAccounts", "getTokenAccountsByOwner", "getInflationReward"]) {
-  const p = m === "getProgramAccounts" ? ["Stake11111111111111111111111111111111111111", { encoding: "jsonParsed", filters: [{ memcmp: { offset: 12, bytes: "Stake11111111111111111111111111111111111111" } }] }] : m === "getInflationReward" ? [["Stake11111111111111111111111111111111111111"], {}] : ["Stake11111111111111111111111111111111111111", { programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" }, { encoding: "jsonParsed" }];
-  const r = await fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: m, params: p }) }).then(async (x) => `${x.status} ${/"result"/.test(await x.clone().text()) ? "répond" : "refuse"}`).catch(() => "injoignable");
-  console.log(`serveur ${SOLANA_RPC.indexOf(u) + 1} · ${m} : ${r}`);
+const votes = ((await call(C[0]!, "getVoteAccounts", [])).res?.current ?? []).filter((v: any) => v.activatedStake > 5e13 && v.activatedStake < 4e14).sort(() => Math.random() - 0.5);
+const accs = (await call(C[0]!, "getProgramAccounts", ["Stake11111111111111111111111111111111111111", { encoding: "jsonParsed", filters: [{ memcmp: { offset: 124, bytes: votes[0].votePubkey } }] }])).res ?? [];
+const sigs: { s: string; t: number }[] = []; let owner = "";
+for (const a of accs) {
+  if (sigs.length > 120) break;
+  const w = a.account.data?.parsed?.info?.meta?.authorized?.withdrawer; if (!w) continue;
+  const l = (await call(C[0]!, "getSignaturesForAddress", [w, { limit: 200 }])).res ?? []; await wait(400);
+  if (l.length < 150) { owner = w; for (const x of l) if (!x.err) sigs.push({ s: x.signature, t: x.blockTime }); }
 }
-// wallets qui stakent AUJOURD'HUI chez des validateurs de taille modeste pris au hasard
-const pool = new Set<string>();
-const votes = ((await rpc("getVoteAccounts", []))?.current ?? []).filter((v: any) => v.activatedStake > 5e13 && v.activatedStake < 4e14).sort(() => Math.random() - 0.5).slice(0, 4);
-for (const v of votes) {
-  const accs = (await rpc("getProgramAccounts", ["Stake11111111111111111111111111111111111111", { encoding: "jsonParsed", filters: [{ memcmp: { offset: 124, bytes: v.votePubkey } }] }])) ?? [];
-  for (const a of accs.sort(() => Math.random() - 0.5).slice(0, 25)) { const w = a.account.data?.parsed?.info?.meta?.authorized?.withdrawer; if (w) pool.add(w); }
-  await wait(3000);
-}
-console.log("wallets candidats :", pool.size);
-let done = 0; const good = { old: 0, neu: 0 };
-const check = (r: any) => {
-  const sum = new Map<string, Dec>(); const add = (a: string, q: Dec) => sum.set(a, (sum.get(a) ?? Dec.ZERO).add(q));
-  for (const t of r.transactions) {
-    const q = Dec.from(t.quantity);
-    if (t.type === "TRANSFER_IN" || t.type === "STAKING_REWARD") add(t.asset, q); else add(t.asset, q.neg());
-    if (t.type === "SWAP") add(t.counterAsset, Dec.from(t.counterQuantity));
-    if (t.feeAmount) add(t.feeAsset, Dec.from(t.feeAmount).neg());
-  }
-  let bad = 0, n = 0; const det: string[] = [];
-  for (const b of r.balances) {
-    if (b.meta?.spam) continue;
-    const have = Dec.from(b.liquid).add(b.staked).add(b.unbonding); if (!have.isPos()) continue;
-    n++;
-    const gap = have.sub(sum.get(b.assetId) ?? Dec.ZERO), pct = Math.abs(gap.div(have).toNumber()) * 100;
-    const ok = pct < 1 || (b.assetId === "sol" && gap.abs().lt("0.05"));
-    if (!ok) { bad++; det.push(`${b.assetId === "sol" ? "SOL" : "token"} ${gap.isPos() ? "manque" : "en trop"} ${pct > 100 ? ">100" : pct.toFixed(0)} %`); }
-  }
-  const c = (k: string) => r.transactions.filter((t: any) => t.type === k).length;
-  return { bad, line: `soldes expliqués ${n - bad}/${n}${det.length ? ` (${det.slice(0, 4).join(", ")})` : ""} · reçus ${c("TRANSFER_IN")}, envoyés ${c("TRANSFER_OUT")}, échanges ${c("SWAP")}, rewards ${c("STAKING_REWARD")}${r.historyError ? ` · ${r.historyError}` : ""}` };
-};
-for (const a of pool) {
-  if (done >= 6) break;
-  const n = ((await rpc("getSignaturesForAddress", [a, { limit: 1000 }])) ?? []).length; await wait(400);
-  if (n < 8 || n > 150) continue;
-  done++;
-  for (const [k, C] of [["old", Old], ["neu", SolanaConnector]] as const) {
-    const t0 = Date.now();
-    try { const r = await new (C as any)(fetch).sync({ walletId: "w", address: a, cursor: null, ownedAddresses: new Map(), currency: "EUR", deepBudgetMs: 3 * 60_000 }); const x = check(r); if (!x.bad) good[k]++; console.log(`wallet ${done} (${n} tx) ${k === "old" ? "AVANT" : "APRÈS"} : ${x.line} · staké ${Dec.from(r.balances[0].staked).isPos() ? "oui" : "non"} · ${Math.round((Date.now() - t0) / 1000)} s`); }
-    catch (e) { console.log(`wallet ${done} ${k} : ERREUR ${(e as Error).message.slice(0, 120)}`); }
-    await wait(4000);
+sigs.sort((a, b) => a.t - b.t);
+const age = (t: number) => Math.round((Date.now() / 1000 - t) / 86400 / 30);
+console.log(`échantillon : ${sigs.length} transactions, de ${age(sigs[0]!.t)} à ${age(sigs.at(-1)!.t)} mois`);
+const opt = { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "finalized" };
+for (const u of C) {
+  const old = await call(u, "getTransaction", [sigs[0]!.s, opt]); await wait(1500);
+  const mid = await call(u, "getTransaction", [sigs[Math.floor(sigs.length / 2)]!.s, opt]); await wait(1500);
+  const neu = await call(u, "getTransaction", [sigs.at(-1)!.s, opt]); await wait(1500);
+  const lst = await call(u, "getSignaturesForAddress", [owner, { limit: 5 }]); await wait(1500);
+  const tok = await call(u, "getTokenAccountsByOwner", [owner, { programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" }, { encoding: "jsonParsed" }]);
+  console.log(`${new URL(u).host} | ancienne ${old.code} | milieu ${mid.code} | récente ${neu.code} | liste ${lst.code} | tokens ${tok.code} | ${old.h || mid.h}`);
+  if ([old, mid, neu].filter((x) => x.code === "ok").length < 2) continue;
+  for (const gap of [1500, 700, 280]) {
+    await wait(12000);
+    const n = new Map<string, number>(); let h = "", first = -1; const t0 = Date.now(); const ps: Promise<void>[] = [];
+    for (let k = 0; k < 30; k++) { ps.push(call(u, "getTransaction", [sigs[(k * 3) % sigs.length]!.s, opt]).then((r) => { n.set(r.code, (n.get(r.code) ?? 0) + 1); if (r.code !== "ok") { if (first < 0) first = k; h ||= r.h; } })); await wait(gap); }
+    await Promise.all(ps);
+    console.log(`   une toutes les ${gap} ms : ${[...n].map(([k, v]) => `${v}× ${k}`).join(", ")}${first >= 0 ? ` · 1er échec au n° ${first + 1}` : ""} ${h} (${Math.round((Date.now() - t0) / 1000)} s)`);
   }
 }
-console.log(`BILAN : tous les soldes expliqués, avant ${good.old}/${done}, après ${good.neu}/${done}`);
