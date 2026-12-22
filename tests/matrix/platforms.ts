@@ -20,11 +20,11 @@ const coinbaseNew: Fixture = {
     ["aa08", "2025-03-01 08:00:00 UTC", "Deposit", "EUR", "500", "EUR", "€1.00", "€500.00", "€500.00", "€0.00", "Deposit from bank"],
   ],
   expect: [
-    { type: "BUY", asset: "btc", qty: "0.0125", total: "728.04", fee: "1.5", day: "2024-03-05" },
+    { type: "BUY", asset: "btc", qty: "0.0125", total: "726.54", fee: "1.5", day: "2024-03-05" },
     { type: "SELL", asset: "eth", qty: "0.5", total: "1605.35", fee: "0.8", day: "2024-04-11" },
     { type: "STAKING_REWARD", asset: "atom", qty: "0.123456", total: "1", day: "2024-07-14" },
     { type: "SWAP", asset: "eth", qty: "0.1", toAsset: "usdc", toQty: "230.5", day: "2024-09-01" },
-    { type: "BUY", asset: "sol", qty: "2", total: "261.04", fee: "1.04", day: "2024-10-02" },
+    { type: "BUY", asset: "sol", qty: "2", total: "260", fee: "1.04", day: "2024-10-02" },
     { type: "DEPOSIT", asset: "usdc", qty: "1000", day: "2025-01-31" },
     { type: "WITHDRAWAL", asset: "eth", qty: "0.00001", day: "2025-02-03" },
   ],
@@ -41,7 +41,7 @@ const coinbaseOld: Fixture = {
     ["2021-07-14T10:00:00Z", "Coinbase Earn", "GRT", "4.2", "USD", "0.60", "2.52", "2.52", "", ""],
   ],
   expect: [
-    { type: "BUY", asset: "btc", qty: "0.0125", total: "609.99", fee: "9.99", day: "2021-03-05" },
+    { type: "BUY", asset: "btc", qty: "0.0125", total: "600", fee: "9.99", day: "2021-03-05" },
     { type: "STAKING_REWARD", asset: "xtz", qty: "0.5", total: "1.5", day: "2021-06-01" },
     { type: "STAKING_REWARD", asset: "grt", qty: "4.2", total: "2.52", day: "2021-07-14" },
   ],

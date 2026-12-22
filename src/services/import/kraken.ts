@@ -16,7 +16,7 @@
  *    jamais classés au hasard.
  */
 import { Dec } from "../../core/decimal/decimal";
-import type { FiatCurrency, Transaction } from "../../domain/types";
+import { isFiat, type FiatCurrency, type Transaction } from "../../domain/types";
 import { detectDecimalSeparator, detectUsDates, parseDate, parseNumber, type Cell } from "./importer";
 import { binanceAsset } from "./binance";
 
@@ -102,6 +102,10 @@ export function parseKraken(grid: Cell[][], opts: { walletId: string; currency: 
   const txs: Transaction[] = [];
   const base = (r: Row, k: string) => ({ walletId: opts.walletId, timestamp: r.t, currency: opts.currency, source: "import:kraken", status: "OK" as const, importBatchId: opts.batchId, externalId: `kraken:${r.refid}:${k}`, id: `kr:${opts.batchId}:${r.line}:${k}` });
   const asset = (sym: string) => binanceAsset(sym);
+  // monnaie réelle de l'achat ou de la vente (un achat en dollars n'est pas en euros) ; monnaie non suivie : montant laissé inconnu
+  const paid = (sym: string, value: Dec, fee: Dec, note: string) => isFiat(sym)
+    ? { currency: sym as FiatCurrency, fiatValue: value.toString(), feeAsset: fee.isPos() ? sym : null, feeAmount: fee.isPos() ? fee.toString() : null, notes: note }
+    : { fiatValue: null, feeAsset: null, feeAmount: null, notes: `${note} — [coût manquant] payé en ${sym}, monnaie non convertie` };
   let fiatDeposited = Dec.ZERO;
   let toReview = 0;
   const balances: Record<string, string> = {};
@@ -137,9 +141,9 @@ export function parseKraken(grid: Cell[][], opts: { walletId: string; currency: 
         const qOut = o.amount.abs(), qIn = i.amount.sub(i.fee); // reçu net des frais
         const fiatOut = FIAT.test(o.sym), fiatIn = FIAT.test(i.sym);
         if (fiatOut && !fiatIn) {
-          txs.push({ ...base(i, `buy:${i.sym}`), type: "BUY", asset: asset(i.sym), quantity: qIn.toString(), fiatValue: qOut.toString(), feeAsset: o.fee.isPos() ? opts.currency : null, feeAmount: o.fee.isPos() ? o.fee.toString() : null, notes: `Kraken : achat de ${qIn.toString()} ${i.sym} pour ${qOut.toString()} ${o.sym}` });
+          txs.push({ ...base(i, `buy:${i.sym}`), type: "BUY", asset: asset(i.sym), quantity: qIn.toString(), ...paid(o.sym, qOut, o.fee, `Kraken : achat de ${qIn.toString()} ${i.sym} pour ${qOut.toString()} ${o.sym}`) });
         } else if (!fiatOut && fiatIn) {
-          txs.push({ ...base(o, `sell:${o.sym}`), type: "SELL", asset: asset(o.sym), quantity: qOut.add(o.fee).toString(), fiatValue: i.amount.toString(), feeAsset: i.fee.isPos() ? opts.currency : null, feeAmount: i.fee.isPos() ? i.fee.toString() : null, notes: `Kraken : vente de ${qOut.add(o.fee).toString()} ${o.sym}` });
+          txs.push({ ...base(o, `sell:${o.sym}`), type: "SELL", asset: asset(o.sym), quantity: qOut.add(o.fee).toString(), ...paid(i.sym, i.amount, i.fee, `Kraken : vente de ${qOut.add(o.fee).toString()} ${o.sym}`) });
         } else if (!fiatOut && !fiatIn) {
           txs.push({ ...base(o, `swap:${o.sym}:${i.sym}`), type: "SWAP", asset: asset(o.sym), quantity: qOut.toString(), counterAsset: asset(i.sym), counterQuantity: qIn.toString(), feeAsset: o.fee.isPos() ? asset(o.sym) : null, feeAmount: o.fee.isPos() ? o.fee.toString() : null, notes: `Kraken : échange ${o.sym} → ${i.sym}` });
         }
@@ -159,7 +163,7 @@ export function parseKraken(grid: Cell[][], opts: { walletId: string; currency: 
       const qNet = r.amount.abs().sub(r.amount.isPos() ? r.fee : Dec.ZERO);
       const feeOut = r.amount.isNeg() && r.fee.isPos();
       if (r.type === "deposit") {
-        if (fiat) { fiatDeposited = fiatDeposited.add(r.amount.sub(r.fee)); continue; }
+        if (fiat) { if (r.sym === opts.currency) fiatDeposited = fiatDeposited.add(r.amount.sub(r.fee)); continue; }
         txs.push({ ...base(r, `in:${r.sym}`), type: "TRANSFER_IN", asset: asset(r.sym), quantity: qNet.toString(), notes: "Dépôt sur Kraken" });
       } else if (r.type === "withdrawal") {
         if (fiat) continue;

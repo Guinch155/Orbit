@@ -45,6 +45,11 @@ export function parseSwissborg(grid: Cell[][], opts: { walletId: string; currenc
   let pendingDepositFee = Dec.ZERO; // frais de dépôt en euros, ajoutés au prochain achat
   let fiatDeposited = Dec.ZERO;
   const used = new Set<number>();
+  /** lignes de crypto non comprises : jamais ignorées en silence (type → nombre) */
+  const unread = new Map<string, number>();
+  const miss = (r: Row) => unread.set(`${r.type} ${r.cur}`, (unread.get(`${r.type} ${r.cur}`) ?? 0) + 1);
+  // relevé du plus récent au plus ancien : les frais d'un dépôt vont à l'achat qui SUIT dans le temps
+  rows.sort((a, b) => a.t.localeCompare(b.t));
   for (let i = 0; i < rows.length; i++) {
     if (used.has(i)) continue;
     const r = rows[i]!;
@@ -54,8 +59,9 @@ export function parseSwissborg(grid: Cell[][], opts: { walletId: string; currenc
       continue;
     }
     if (r.type === "sell") {
-      const j = rows.findIndex((x, k) => k > i && !used.has(k) && x.type === "buy" && x.t === r.t);
-      if (j < 0) continue;
+      // l'achat peut être écrit avant ou après la vente
+      const j = rows.findIndex((x, k) => k !== i && !used.has(k) && x.type === "buy" && x.t === r.t && x.cur !== r.cur);
+      if (j < 0) { if (!FIAT.test(r.cur)) miss(r); continue; }
       used.add(j);
       const b = rows[j]!;
       if (FIAT.test(r.cur)) {
@@ -75,9 +81,18 @@ export function parseSwissborg(grid: Cell[][], opts: { walletId: string; currenc
     }
     if (r.type === "deposit" && !FIAT.test(r.cur)) {
       txs.push({ ...base(r, `in:${r.cur}:${r.net}`), type: "TRANSFER_IN", asset: binanceAsset(r.cur), quantity: r.net.toString(), notes: "Dépôt sur SwissBorg" });
+      continue;
     }
+    if (FIAT.test(r.cur)) continue;
+    // rendements (« Payouts », « Earnings »…) et cadeaux : récompenses reçues sur le compte
+    if (/payout|earning|yield|reward|interest|staking/.test(r.type) && r.net.isPos()) {
+      txs.push({ ...base(r, `reward:${r.cur}:${r.net}`), type: "STAKING_REWARD", asset: binanceAsset(r.cur), quantity: r.net.toString(), fiatValue: r.grossEur.isPos() ? r.grossEur.toString() : null, notes: `SwissBorg : récompense (${r.type})` });
+    } else if (/cashback|bonus|referral|airdrop|gift/.test(r.type) && r.net.isPos()) {
+      txs.push({ ...base(r, `gift:${r.cur}:${r.net}`), type: "AIRDROP", asset: binanceAsset(r.cur), quantity: r.net.toString(), notes: `SwissBorg : ${r.type}` });
+    } else if (r.type !== "buy") miss(r);
   }
-  return { transactions: txs, fiatDeposited, rows: rows.length };
+  rows.forEach((r, i) => { if (r.type === "buy" && !used.has(i) && !FIAT.test(r.cur)) miss(r); }); // achat sans sa contrepartie
+  return { transactions: txs, fiatDeposited, rows: rows.length, unread: [...unread].map(([type, count]) => ({ type, count })) };
 }
 
 // ────────────────────────────── Ledger Live ──────────────────────────────

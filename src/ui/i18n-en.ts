@@ -2488,4 +2488,5 @@ export const EN: Record<string, string> = {
   "{0} wallet(s) ajouté(s) — lance « Synchroniser » (barre latérale) pour lire leur historique": "{0} wallet(s) added — run “Sync” (sidebar) to read their history",
   ". Le serveur d'archive est lent ou momentanément hors service ; chaque synchro reprend là où la précédente s'est arrêtée.": ". The archive server is slow or temporarily down; each sync resumes where the previous one stopped.",
   "Charger les logos et la liste des tokens depuis GitHub (décoché : certains logos ou réseaux peuvent manquer).": "Load token logos and lists from GitHub (unchecked: some logos or networks may be missing).",
+  "Lignes non reconnues (non importées)": "Unrecognized rows (not imported)",
 };

@@ -151,7 +151,8 @@ export function createMemoryRepositories(seed: { assets?: Asset[]; settings?: Pa
         let n = 0;
         for (const t of list) {
           const x = txs.find((y) => y.deleted && t.externalId && y.source === t.source && y.externalId === t.externalId && ((y.importBatchId && undone.has(y.importBatchId)) || (!y.importBatchId && y.source.startsWith("import:"))));
-          if (x) (x.deleted = false, (x.importBatchId = batchId), n++);
+          // valeurs du fichier relu, pas celles de l'import annulé (un lecteur corrigé doit corriger les données)
+          if (x) (Object.assign(x, t, { id: x.id, importBatchId: batchId, deleted: false }), n++);
         }
         return n;
       },

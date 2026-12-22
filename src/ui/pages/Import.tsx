@@ -238,7 +238,8 @@ export function Import() {
       } else if (known === "swissborg") {
         const r = await app.importSwissborg(file.name, grid);
         setLastBatch(r.batchId);
-        setKnownDone({ title: tr("Relevé SwissBorg importé"), lines: [[tr("Opérations ajoutées"), String(r.inserted)], [tr("Euros déposés sur SwissBorg"), money(r.fiatDeposited, "EUR")], [tr("Retraits rapprochés de tes wallets"), String(r.matched)]] });
+        setKnownDone({ title: tr("Relevé SwissBorg importé"), lines: [[tr("Opérations ajoutées"), String(r.inserted)], [tr("Euros déposés sur SwissBorg"), money(r.fiatDeposited, "EUR")], [tr("Retraits rapprochés de tes wallets"), String(r.matched)],
+          ...(r.unread?.length ? [[tr("Lignes non reconnues (non importées)"), r.unread.map((u) => `${u.count} × ${u.type}`).join(" · ")] as [string, string]] : [])] });
       } else if (known === "derivatives") {
         const r = await app.importDerivatives(file.name, grid);
         setLastBatch(r.batchId);

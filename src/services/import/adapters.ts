@@ -81,7 +81,8 @@ function coinbase(grid: Cell[][]): AdaptedExport | null {
   let skipped = 0;
   for (const r of data) {
     const t = norm(cell(r, c.type));
-    const asset = str(cell(r, c.asset)).toUpperCase();
+    // ETH2 : ancien nom de l'ETH mis en staking chez Coinbase, même token
+    const asset = str(cell(r, c.asset)).toUpperCase().replace(/^ETH2$/, "ETH");
     const q = numUnit(cell(r, c.qty), sep).n;
     const cur = str(cell(r, c.cur)).toUpperCase();
     if (cur === "USD") currency = "USD";
@@ -89,7 +90,10 @@ function coinbase(grid: Cell[][]): AdaptedExport | null {
     const notes = str(cell(r, c.notes));
     const base = { date: str(cell(r, c.date)), asset, qty: abs(q) ?? "", price: abs(price), fee: fee && !fee.isZero() ? abs(fee) : undefined, feeAsset: fee && !fee.isZero() ? cur || undefined : undefined, notes: notes || undefined, hash: str(cell(r, c.id)) || undefined };
     if (!asset || !q || FIAT.has(asset)) { skipped++; continue; } // dépôts / retraits d'euros
-    if (/buy/.test(t)) rows.push({ ...base, type: "Buy", total: abs(total ?? sub) });
+    // Passage en staking / hors staking, coffre, migration : mêmes tokens, même compte — jamais une récompense
+    if (/(staking|unstaking) transfer|deprecation|vault|asset migration/.test(t)) { skipped++; continue; }
+    // « Total » comprend les frais, qui sont comptés à part : montant hors frais = sous-total (sinon total − frais)
+    if (/buy/.test(t)) rows.push({ ...base, type: "Buy", total: abs(sub ?? (total && fee ? total.abs().sub(fee.abs()) : total)) });
     else if (/sell/.test(t)) rows.push({ ...base, type: "Sell", total: abs(sub ?? total) });
     else if (/convert/.test(t)) {
       // « Converted 0.1 ETH to 230.5 USDC »
@@ -97,6 +101,9 @@ function coinbase(grid: Cell[][]): AdaptedExport | null {
       if (m) rows.push({ ...base, type: "Swap", asset: m[2]!.toUpperCase(), qty: abs(parseNumber(m[1]!, ".")) ?? base.qty, toAsset: m[4]!.toUpperCase(), toQty: abs(parseNumber(m[3]!, ".")), total: abs(sub ?? total) });
       else rows.push({ ...base, type: "NEEDS_REVIEW" });
     } else if (/(staking|reward|interest|income|learning|earn|inflation)/.test(t)) rows.push({ ...base, type: "Staking reward", total: abs(sub ?? total) });
+    // « Exchange / Pro Deposit » : envoyé vers Coinbase Exchange, donc une sortie (et « Withdrawal » un retour)
+    else if (/^(exchange|pro|prime|advanced)\b.*deposit/.test(t)) rows.push({ ...base, type: "Withdrawal" });
+    else if (/^(exchange|pro|prime|advanced)\b.*withdraw/.test(t)) rows.push({ ...base, type: "Deposit" });
     else if (/(receive|deposit)/.test(t)) rows.push({ ...base, type: "Deposit" });
     else if (/(send|withdraw)/.test(t)) rows.push({ ...base, type: "Withdrawal" });
     else rows.push({ ...base, type: "NEEDS_REVIEW", notes: `Coinbase : ${str(cell(r, c.type))}${notes ? ` — ${notes}` : ""}` });

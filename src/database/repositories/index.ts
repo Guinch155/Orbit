@@ -257,6 +257,11 @@ export class TransactionRepository {
         "UPDATE transactions SET deleted_at = NULL, import_batch_id = ?, updated_at = ? WHERE source = ? AND external_id = ? AND deleted_at IS NOT NULL AND ((import_batch_id IS NULL AND source LIKE 'import:%') OR import_batch_id IN (SELECT id FROM import_batches WHERE undone_at IS NOT NULL))",
         [batchId, now(), t.source, t.externalId],
       );
+      if (r.rowsAffected) {
+        // valeurs du fichier relu, pas celles de l'import annulé (un lecteur corrigé doit corriger les données)
+        const [row] = await this.db.select<{ id: string }>("SELECT id FROM transactions WHERE source = ? AND external_id = ? AND import_batch_id = ? AND deleted_at IS NULL", [t.source, t.externalId, batchId]);
+        if (row) await this.update({ ...t, id: row.id, importBatchId: batchId });
+      }
       n += r.rowsAffected;
     }
     return n;

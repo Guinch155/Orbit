@@ -4504,7 +4504,7 @@ export class PortfolioApp {
     this.changed();
     const matched = await this.rebuildReconciliation().catch(orRecord("app.ts:1969", 0));
     await this.autoClassify();
-    return { inserted, rows: p.rows, fiatDeposited: p.fiatDeposited, matched, batchId };
+    return { inserted, rows: p.rows, fiatDeposited: p.fiatDeposited, matched, batchId, unread: p.unread };
   }
 
   /**
@@ -4543,6 +4543,7 @@ export class PortfolioApp {
     const batchId = newId("kr");
     const p = parseKraken(grid, { walletId, currency: s.currency as FiatCurrency, batchId });
     if (!p) throw new Error("Ce fichier n'est pas un export « Ledgers » de Kraken.");
+    await this.convertImportCurrency(p.transactions.filter((t) => t.currency === "USD"), "USD"); // achats et ventes en dollars
     await this.repos.imports.create(batchId, fileName, p.transactions.length, { kraken: true, format: p.format });
     for (const a of new Set(p.transactions.flatMap((t) => [t.asset, t.counterAsset]).filter(Boolean) as string[])) await this.repos.assets.ensure(a);
     const inserted = (await this.repos.transactions.insertMany(p.transactions)) + (await this.repos.transactions.reviveUndone(p.transactions, batchId));
