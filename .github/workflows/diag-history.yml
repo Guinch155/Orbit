@@ -1,4 +1,4 @@
-# Aucun portefeuille en entrée. Les diagnostics réels restent sur la machine du propriétaire.
+# Aucun portefeuille en entrée. Wallets publics pris au hasard ; ni adresse ni montant affichés.
 name: Diagnostic historique
 on:
   workflow_dispatch:
@@ -7,14 +7,15 @@ permissions:
 jobs:
   diag:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm ci --no-audit --no-fund
-      - name: Scénarios simulés uniquement
-        run: node --import tsx --test tests/archivenode.test.ts tests/deephistory.test.ts
+      - run: git show origin/main:src/blockchain/solana/connector.ts > src/blockchain/solana/connector-old.ts
+      - run: npx tsx scripts/diag-solana.mts
