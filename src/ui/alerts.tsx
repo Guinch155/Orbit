@@ -24,10 +24,16 @@ export interface Alert {
   pages: AlertPage[];
   /** action ; un texte renvoyé est affiché (résultat), puis on mène au sujet si un lien existe */
   action?: { label: string; run: () => Promise<unknown> | void };
+  /** l'action renvoie `{ to }` : on mène au résultat (ex. le wallet qui vient d'être ajouté) */
+  /** où régler le point : l'endroit PRÉCIS (wallet, token, réglage…), jamais seulement une page */
   link?: { label: string; to: string };
+  /** plusieurs sujets (tokens) : un bouton pour chacun */
+  links?: { label: string; to: string }[];
   /** Fermer l'alerte avec × : décision retenue durablement (ex. « ce n'est pas vers mon compte »). */
   onDismiss?: () => Promise<unknown> | void;
 }
+
+const assetLinks = (ids: string[], sym: (a: string) => string) => ids.slice(0, 4).map((x) => ({ label: sym(x), to: `asset/${encodeURIComponent(x)}` }));
 
 export function useAlerts() {
   const { app, navigate } = useApp();
@@ -53,7 +59,7 @@ export function useAlerts() {
       if (big.length) out.push({
         id: `missing-cost:${big.map(([x]) => x).join(",")}`, level: "warn", pages: ["dashboard", "portfolio"],
         text: tr("Origine à justifier : {0}, arrivés sans achat retrouvé (coût d'acquisition inconnu).", big.map(([x, q]) => `${qty(q)} ${sym(x)}`).join(", ")),
-        link: { label: tr("Voir tes tokens"), to: "dashboard/tokens" },
+        links: assetLinks(big.map(([x]) => x), sym),
       });
       // Écarts non expliqués : reste calculé sur un exchange d'après le relevé
       const rest = new Map<string, Dec>();
@@ -74,7 +80,7 @@ export function useAlerts() {
         // l'id porte les écarts (token=écart arrondi) : une notification fermée revient si l'écart change
         id: `exchange-gap:${acc.id}:${gaps.map((r) => `${r.symbol}=${r.gap!.toFixed(2)}`).join(",")}`, level: "warn", pages: ["dashboard", "wallets"],
         text: tr("{0} : le calcul d'Orbit diffère du solde que tu as relevé ({1}). Un mouvement manque ou est en trop : achat, retrait, frais…", acc.name, gaps.map((r) => `${r.gap!.isPos() ? "+" : "−"}${qty(r.gap!.abs())} ${r.symbol}`).join(", ")),
-        link: { label: tr("Voir le compte"), to: "wallets" },
+        link: { label: tr("Comprendre l'écart"), to: `wallets/w/${acc.id}/${encodeURIComponent(gaps[0]!.asset)}` },
       });
     }
     // Relecture de l'historique ancien en attente : proposée, jamais lancée seule
@@ -83,6 +89,7 @@ export function useAlerts() {
       if (ids.length) out.push({
         id: `reread:${ids.slice().sort().join(",")}`, level: "info", pages: ["dashboard", "wallets"],
         text: ids.length > 1 ? tr("Relecture de l'historique ancien en attente pour {0} wallets : elle complète ce qui manque (peut durer longtemps ; tu peux l'arrêter à tout moment).", ids.length) : tr("Relecture de l'historique ancien en attente pour 1 wallet : elle complète ce qui manque (peut durer longtemps ; tu peux l'arrêter à tout moment)."),
+        link: { label: "Voir", to: `wallets/w/${ids[0]}` },
         action: { label: tr("Lancer la relecture"), run: async () => { void app.runScheduledRereads(); return tr("Relecture lancée"); } },
       });
     }
@@ -100,6 +107,7 @@ export function useAlerts() {
       out.push({
         id: `dup:${d.dup.id}`, level: "warn", pages: ["dashboard", "wallets"],
         text: tr("Doublon : « {0} » fait double emploi avec « {1} » ({2}, {3} transaction{4} en commun).", d.dup.name, d.keep.name, d.reason, d.shared, d.shared > 1 ? "s" : ""),
+        link: { label: "Voir", to: `wallets/w/${d.dup.id}` },
         action: { label: tr("Régulariser"), run: async () => {
           if (!confirm(tr("Régulariser ce doublon ?\n\n« {0} » est conservé.{1} Les transactions en double sont retirées, puis « {2} » est supprimé.\n\nRien n'est perdu.", d.keep.name, d.onlyInDup ? tr(" Les {0} transaction{1} qui n'existent que dans « {2} » y sont rattachées.", d.onlyInDup, d.onlyInDup > 1 ? "s" : "", d.dup.name) : "", d.dup.name))) return;
           await app.resolveDuplicateWallet(d.dup.id, d.keep.id);
@@ -119,17 +127,17 @@ export function useAlerts() {
       out.push({ id: "clean-slate-v2", level: "warn", text: tr("Mise à jour importante des rapprochements : pour des chiffres parfaitement fiables, repars proprement une fois puis redépose tes relevés (dans n'importe quel ordre)."), pages: ["dashboard", "performance"], link: { label: tr("Voir comment"), to: "import" } });
     }
     for (const o of d.global.otherCurrency) {
-      out.push({ id: `cur:${o.currency}:${o.count}`, level: "warn", text: tr("{0} achat(s) ou vente(s) en {1} ne sont pas comptés dans « Tu as versé » (qui ne compte que les euros).", o.count, o.currency), pages: ["dashboard", "transactions"] });
+      out.push({ id: `cur:${o.currency}:${o.count}`, level: "warn", text: tr("{0} achat(s) ou vente(s) en {1} ne sont pas comptés dans « Tu as versé » (qui ne compte que les euros).", o.count, o.currency), pages: ["dashboard", "transactions"], link: { label: "Voir", to: `transactions/currency/${encodeURIComponent(o.currency)}` } });
     }
     await safe(() => {
     const sus = app.suspiciousPositions(d.report);
     if (sus.length) {
-      out.push({ id: `sus:${sus.map((p) => p.asset).join(",")}`, level: "error", text: tr("Quantité anormale pour {0} (erreur de décimales probable) : ta valeur totale est faussée.", sus.map((p) => sym(p.asset)).join(", ")), pages: ["dashboard", "portfolio"], action: { label: tr("Tout resynchroniser"), run: () => app.resyncAllFromScratch() } });
+      out.push({ id: `sus:${sus.map((p) => p.asset).join(",")}`, level: "error", text: tr("Quantité anormale pour {0} (erreur de décimales probable) : ta valeur totale est faussée.", sus.map((p) => sym(p.asset)).join(", ")), pages: ["dashboard", "portfolio"], links: assetLinks(sus.map((p) => p.asset), sym), action: { label: tr("Tout resynchroniser"), run: () => app.resyncAllFromScratch() } });
     }
     });
     const paid = d.report.summary.missingPrices.filter((a) => d.report.positions.find((p) => p.asset === a)?.costBasis.isPos());
     if (paid.length) {
-      out.push({ id: `missing:${paid.join(",")}`, level: "warn", text: tr("Pas de prix pour {0} (achetés, donc masqués par défaut) : comptés à leur prix d'achat.", paid.map(sym).join(", ")), pages: ["dashboard"] });
+      out.push({ id: `missing:${paid.join(",")}`, level: "warn", text: tr("Pas de prix pour {0} (achetés, donc masqués par défaut) : comptés à leur prix d'achat.", paid.map(sym).join(", ")), pages: ["dashboard"], links: assetLinks(paid, sym) });
     }
     await safe(async () => {
     const unknown = await app.unknownDenoms();
@@ -143,12 +151,12 @@ export function useAlerts() {
     await safe(async () => {
     const spam = await app.suspectedSpam(d.report);
     if (spam.length) {
-      out.push({ id: `spam:${spam.length}`, level: "warn", text: tr("{0} token(s) ressemblent à du spam ({1}{2}). N'interagis jamais avec eux.", spam.length, spam.slice(0, 3).map(sym).join(", "), spam.length > 3 ? "…" : ""), pages: ["wallets"], action: { label: tr("Tout masquer"), run: () => app.setAssetsHidden(spam, true) } });
+      out.push({ id: `spam:${spam.length}`, level: "warn", text: tr("{0} token(s) ressemblent à du spam ({1}{2}). N'interagis jamais avec eux.", spam.length, spam.slice(0, 3).map(sym).join(", "), spam.length > 3 ? "…" : ""), pages: ["wallets"], links: assetLinks(spam, sym), action: { label: tr("Tout masquer"), run: () => app.setAssetsHidden(spam, true) } });
     }
     });
     await safe(async () => {
     if ((await app.openingBalances()).length && !s.historical_capital && !(await app.transactions()).some((t) => t.source === "import:binance")) {
-      out.push({ id: "capital", level: "warn", text: tr("Indique combien d'euros tu as réellement versés pour voir ton vrai gain."), pages: ["dashboard", "performance"], link: { label: "Indiquer", to: "dashboard/details" } });
+      out.push({ id: "capital", level: "warn", text: tr("Indique combien d'euros tu as réellement versés pour voir ton vrai gain."), pages: ["dashboard", "performance"], link: { label: "Indiquer", to: "settings/capital" } });
     }
     });
     await safe(async () => {
@@ -161,7 +169,8 @@ export function useAlerts() {
             : tr("{0} envoi{1} vers ton adresse {2} ({3}…), qui n'est pas suivie : tes swaps faits là-bas n'apparaissent pas.", d.count, d.count > 1 ? "s" : "", d.label, d.address.slice(0, 10)),
           pages: ["dashboard", "transactions", "wallets"],
           // ajout immédiat ; la synchronisation de l'adresse continue en arrière-plan
-          action: { label: tr("Ajouter mon adresse {0}", d.label), run: async () => { const w = await app.addWallet({ name: d.address.startsWith("0x") ? `${d.label} ${d.address.slice(0, 6)}…${d.address.slice(-4)}` : `Keplr · ${d.label}`, network: d.network, address: d.address }); void app.syncWallet(w.id).catch(orRecord("alerts.tsx:110", undefined)); } },
+          action: { label: tr("Ajouter mon adresse {0}", d.label), run: async () => { const w = await app.addWallet({ name: d.address.startsWith("0x") ? `${d.label} ${d.address.slice(0, 6)}…${d.address.slice(-4)}` : `Keplr · ${d.label}`, network: d.network, address: d.address }); void app.syncWallet(w.id).catch(orRecord("alerts.tsx:110", undefined)); return { to: `wallets/w/${w.id}` }; } },
+          link: { label: "Voir", to: `wallets/add/${d.address}` },
         });
       }
     });
@@ -170,12 +179,12 @@ export function useAlerts() {
     // request »…) = UNE notification, sans adresse web ; seule une vraie erreur propre à un wallet
     // a sa propre ligne. Un arrêt (à ta demande, ou lecture trop longue reprise ensuite) : rien.
     const NET = /error sending request|connexion impossible|failed to fetch|networkerror|load failed|dns error|connection (refused|reset|closed)|tcp connect|unreachable|injoignable|ne répond pas|timed? ?out|délai|HTTP 5\d\d/i;
-    const net: { name: string; at: string }[] = [];
+    const net: { id: string; name: string; at: string }[] = [];
     for (const w of await app.repos.wallets.all()) {
       const st = await app.syncStatus(w.id);
       if (!st || st.ok || /arrêt|aborted|abort/i.test(st.message ?? "")) continue;
-      if (NET.test(st.message ?? "")) { net.push({ name: w.name, at: st.at }); continue; }
-      out.push({ id: `sync:${w.id}:${st.at}`, level: "warn", text: tr("{0} : dernière synchro en échec — {1}", w.name, String(st.message ?? "").replace(/\s*\(https?:\/\/[^)]*\)/g, "").slice(0, 160)), pages: ["dashboard"], link: { label: "Voir", to: "wallets" } });
+      if (NET.test(st.message ?? "")) { net.push({ id: w.id, name: w.name, at: st.at }); continue; }
+      out.push({ id: `sync:${w.id}:${st.at}`, level: "warn", text: tr("{0} : dernière synchro en échec — {1}", w.name, String(st.message ?? "").replace(/\s*\(https?:\/\/[^)]*\)/g, "").slice(0, 160)), pages: ["dashboard"], link: { label: "Voir", to: `wallets/w/${w.id}` } });
     }
     if (net.length) {
       const last = net.map((n) => n.at).sort().at(-1)!;
@@ -185,7 +194,7 @@ export function useAlerts() {
         text: net.length === 1
           ? tr("{0} n'a pas pu être lu à la dernière synchro (connexion impossible). Ça se règle à la prochaine synchro.", names[0])
           : tr("{0} wallets n'ont pas pu être lus à la dernière synchro (connexion impossible : réseau coupé ou appli en arrière-plan) : {1}. Ça se règle à la prochaine synchro.", net.length, names.slice(0, 4).join(", ") + (names.length > 4 ? "…" : "")),
-        pages: ["dashboard"], link: { label: "Voir", to: "wallets" } });
+        pages: ["dashboard"], link: { label: "Voir", to: `wallets/w/${net[0]!.id}` } });
     }
     });
     // sauvegarde réussie sur cet appareil (3 jours) : confirmation dans la cloche
@@ -198,7 +207,7 @@ export function useAlerts() {
     }
     // nouvelle version d'Orbit (vérifiée une fois par jour, réglable dans Réglages)
     const up = s.update_check !== "0" ? availableUpdate() : null;
-    if (up) out.push({ id: `update:${up.latest}`, level: "info", pages: ["dashboard"], text: updateText(up), action: { label: tr("Télécharger"), run: async () => { await openExternal(up.url); return tr("Page de téléchargement ouverte"); } } });
+    if (up) out.push({ id: `update:${up.latest}`, level: "info", pages: ["dashboard"], text: updateText(up), link: { label: "Voir", to: "settings/version" }, action: { label: tr("Télécharger"), run: async () => { await openExternal(up.url); return tr("Page de téléchargement ouverte"); } } });
     void navigate;
     // une notification fermée ne revient pas ; elle ne réapparaît que si quelque chose de NOUVEAU
     // apparaît (un token de plus dans la liste, un nombre plus grand) — voir dismissedEnough()
@@ -235,11 +244,9 @@ export function dismissKeys(id: string, s: Record<string, string | undefined>): 
   return out;
 }
 
-/** Où régler une notification : son lien, sinon la page la plus utile. */
+/** Où régler une notification. Aucune destination par défaut : mener à une page sans rapport est pire que ne pas mener. */
 function target(a: Alert): string | null {
-  if (a.link) return a.link.to;
-  if (a.id.startsWith("backup:")) return "settings";
-  return a.pages.find((p) => p !== "dashboard") ?? null;
+  return a.link?.to ?? a.links?.[0]?.to ?? (a.id.startsWith("backup:") ? "settings/sauvegarde" : null);
 }
 
 /**
@@ -270,7 +277,8 @@ export function NotificationBell() {
   const list = (alerts.data ?? []).filter((a) => !closed.has(a.id));
   const urgent = list.some((a) => a.level === "error");
   const { toast } = useApp();
-  const go = (a: Alert) => { const t = target(a); if (t) { setOpen(false); navigate(t); } };
+  const open_ = (to: string) => { setOpen(false); navigate(to); };
+  const go = (a: Alert) => { const t = target(a); if (t) open_(t); };
   // messages déjà passés à l'écran (ils disparaissent seuls) : relisibles ici
   const [, bump] = useState(0);
   useEffect(() => onToastLog(() => bump((n) => n + 1)), []);
@@ -315,10 +323,13 @@ export function NotificationBell() {
                     // toujours un retour visible : le résultat, et le sujet concerné à l'écran
                     toast(typeof r === "string" ? r : tr("{0} : fait", a.action!.label));
                     alerts.reload();
-                    if (a.link) go(a);
+                    const to = (r as { to?: string } | undefined)?.to;
+                    if (to) open_(to);
+                    else if (a.id.startsWith("unknown:")) go(a); // le reste à identifier est listé là
                   } catch (e) { toast((e as Error).message, true); } finally { setBusy(null); }
                 }}>{busy === a.id ? "…" : a.action.label}</button>}
-                {!a.action && target(a) && <button className="btn btn-sm" onClick={() => go(a)}>{tr(a.link?.label ?? "Voir")}</button>}
+                {a.links?.map((l) => <button key={l.to} className="btn btn-sm" onClick={() => open_(l.to)}>{l.label}</button>)}
+                {!a.action && !a.links && target(a) && <button className="btn btn-sm" onClick={() => go(a)}>{tr(a.link?.label ?? "Voir")}</button>}
               </div>
               <button className="bell-x" aria-label={tr("Fermer cette notification")} title={tr("Ne plus afficher")} onClick={async () => { setClosed((c) => new Set([...c, a.id])); await dismiss(a, await app.settings()); alerts.reload(); }}>×</button>
             </div>

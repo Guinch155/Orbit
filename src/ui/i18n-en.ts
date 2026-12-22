@@ -20,6 +20,8 @@ export const EN: Record<string, string> = {
   "La somme de tes achats, plus les versements que tu saisis dans Mes versements. Un versement ne crée aucun achat.": "The sum of your purchases, plus the contributions you enter in My contributions. A contribution does not create a purchase.",
   "Tes achats": "Your purchases",
   "Mot de passe incorrect.": "Wrong password.",
+  "Retirer ce filtre": "Remove this filter",
+  "Montants en {0}": "Amounts in {0}",
   "Comment compter cette liste": "How to count this list",
   "L'ajouter à mes achats (conseillé)": "Add it to my purchases (recommended)",
   "Liste complète : elle remplace mes achats": "Complete list: it replaces my purchases",

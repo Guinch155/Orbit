@@ -2014,3 +2014,8 @@ body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #ma
 /* menu du téléphone fermé : ses animations sans fin (lueur de l'onglet ouvert, cœur) s'arrêtent —
    sinon le téléphone recompose tout l'écran à chaque image, même quand rien ne bouge */
 .drawer:not(.on) .nav-item[aria-current="page"]::before, .drawer:not(.on) .tip-link { animation: none; will-change: auto; }
+
+/* Élément visé par une notification : éclairé un instant */
+.reveal { animation: reveal 2.6s ease-out; border-radius: 12px; }
+@keyframes reveal { 0%, 45% { box-shadow: 0 0 0 2px var(--accent); background-color: color-mix(in srgb, var(--accent) 16%, transparent); } 100% { box-shadow: 0 0 0 2px transparent; } }
+.wl-item, .data-panel { scroll-margin-top: 12px; }

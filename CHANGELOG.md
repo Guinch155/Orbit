@@ -12,6 +12,7 @@
 ### Corrections
 
 - **Mes versements** : un versement saisi s'ajoute maintenant à « Tu as versé ». Avant, il remplaçait tout le montant calculé. La fenêtre, le tableau de bord et la courbe affichent le même total. Si ta liste contient tous tes virements, choisis « Liste complète » : elle remplace alors tes achats, pour ne pas compter deux fois le même argent.
+- **Notifications** : un appui mène à l'endroit précis du problème (le wallet ouvert à l'écran, la fiche du token, l'écart expliqué, la fenêtre d'ajout déjà remplie), et non plus à une page générale.
 - **Coinbase** : les frais ne sont plus comptés deux fois et une mise en staking n'est plus prise pour une récompense.
 - **SwissBorg** : des achats écrits avant la vente correspondante ne disparaissent plus et les rendements sont reconnus.
 - **Kraken** : les montants en dollars ne sont plus lus comme des euros.

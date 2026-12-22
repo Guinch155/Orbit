@@ -110,6 +110,7 @@ export function createMemoryRepositories(seed: { assets?: Asset[]; settings?: Pa
               (!f.walletId || t.walletId === f.walletId || t.counterWalletId === f.walletId) &&
               (!f.network || net.get(t.walletId ?? "") === f.network) &&
               (!f.status || t.status === f.status) &&
+              (!f.currency || t.currency === f.currency) &&
               (!f.types?.length || f.types.includes(t.type)) &&
               (!f.sources?.length || f.sources.includes(t.source)) &&
               (!f.excludeAssets?.length || !f.excludeAssets.includes(t.asset)) &&

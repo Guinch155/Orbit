@@ -63,6 +63,9 @@ export function Transactions({ reviewOnly }: { reviewOnly?: boolean }) {
   const linked = route[1] === "token" && route[2] ? route[2] : null;
   const [search, setSearch] = useState(linked ?? "");
   useEffect(() => { if (linked) { setSearch(linked); setWalletSel(ALL); } }, [linked]);
+  // achats et ventes dans une autre monnaie que l'euro : #/transactions/currency/USD
+  const curFilter = route[1] === "currency" && route[2] ? route[2] : null;
+  useEffect(() => { if (curFilter) { setSearch(""); setGroup("all"); setWalletSel(ALL); setOffset(0); } }, [curFilter]);
   const [offset, setOffset] = useState(0);
   const [pageSize, setPageSize] = useState(50);
   const [editing, setEditing] = useState<Transaction | "new" | null>(null);
@@ -95,19 +98,20 @@ export function Transactions({ reviewOnly }: { reviewOnly?: boolean }) {
   const unpriced = dash.data ? [...dash.data.report.positions.filter((p) => !p.price).map((p) => p.asset)] : [];
   const filter: TxFilter = {
     walletId: current && current !== NO_WALLET && current !== ALL ? current : undefined,
-    types: GROUPS.find((g) => g.id === group)?.types,
+    types: curFilter && group === "all" ? ["BUY", "SELL"] : GROUPS.find((g) => g.id === group)?.types,
+    currency: curFilter ?? undefined,
     sources: GROUPS.find((g) => g.id === group)?.sources,
     status: reviewOnly ? "NEEDS_REVIEW" : undefined,
     search: search || undefined,
   };
   const page = useData(async () => {
     if (!current) return { rows: [] as Transaction[], total: 0 };
-    const exclude = [...(await app.hiddenAssets()), ...(showUnpriced ? [] : unpriced)];
+    const exclude = [...(await app.hiddenAssets()), ...(showUnpriced || curFilter || linked ? [] : unpriced)];
     const r = await app.repos.transactions.page({ ...filter, excludeAssets: exclude, limit: current === NO_WALLET ? 1_000_000 : pageSize, offset: current === NO_WALLET ? 0 : offset });
     if (current !== NO_WALLET) return r;
     const rows = r.rows.filter((t) => !t.walletId);
     return { rows: rows.slice(offset, offset + pageSize), total: rows.length };
-  }, [current, group, search, offset, pageSize, showUnpriced, unpriced.join(","), reviewOnly]);
+  }, [current, group, search, offset, pageSize, showUnpriced, unpriced.join(","), reviewOnly, curFilter]);
   useEffect(() => setOffset(0), [current, group, search]);
   // futures / perpétuels de la page : cours de leur monnaie (USDT…) le jour du résultat et valeur en €
   const perpRates = useData(async () => {
@@ -198,6 +202,7 @@ export function Transactions({ reviewOnly }: { reviewOnly?: boolean }) {
               <div className="seg" role="group" aria-label={tr("Type")}>
                 {GROUPS.map((g) => <button key={g.id} className={g.id === group ? "on" : ""} onClick={() => setGroup(g.id)}>{tr(g.label)}</button>)}
               </div>
+              {curFilter && <button className="chip" onClick={() => navigate("transactions")} title={tr("Retirer ce filtre")}>{tr("Montants en {0}", curFilter)} ×</button>}
               <input className="input" style={{ maxWidth: 240 }} placeholder={tr("Rechercher un token ou un hash")} value={search} onChange={(e) => setSearch(e.target.value)} aria-label={tr("Rechercher")} />
               <label className="btn-row muted" style={{ gap: 6, fontSize: 13 }}>
                 <input type="checkbox" checked={showUnpriced} onChange={(e) => app.setSetting("tx_show_unpriced", e.target.checked ? "1" : "0")} />{tr(" Tokens sans prix")}</label>

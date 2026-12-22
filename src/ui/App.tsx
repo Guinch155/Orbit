@@ -169,10 +169,10 @@ export function App({ toasts, closeToast }: { toasts: Toast[]; closeToast?: (id:
   switch (page) {
     case "asset": content = <AssetPage id={arg ?? ""} />; break;
     case "transactions": content = <Transactions reviewOnly={arg === "review"} />; break;
-    case "wallets": content = <Wallets diagnostic={arg === "diagnostic"} />; break;
+    case "wallets": content = <Wallets diagnostic={arg === "diagnostic"} focus={arg === "w" ? route[2] : undefined} focusAsset={arg === "w" ? route[3] : undefined} addAddress={arg === "add" ? route[2] : undefined} />; break;
     case "taxes": content = <Taxes />; break;
     case "import": content = <Import />; break;
-    case "settings": content = <Settings />; break;
+    case "settings": content = <Settings focus={arg} />; break;
     case "guide": content = <Guide />; break;
     case "methode": content = <Methode />; break;
     case "liens": content = <Liens />; break;

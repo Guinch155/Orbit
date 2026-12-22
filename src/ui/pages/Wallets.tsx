@@ -14,9 +14,11 @@ import { detectNetwork } from "../../services/app";
 import { COSMOS_CHAINS, CHAIN_DEFS } from "../../blockchain/cosmos/chains";
 import { AddressPill } from "../address";
 import { money, qty, relative, date, TYPE_LABELS } from "../format";
+import { reveal } from "../reveal";
 import { tr, locale } from "../i18n";
 
-export function Wallets({ diagnostic }: { diagnostic?: boolean }) {
+/** focus : wallet à ouvrir et à montrer (notification) ; focusAsset : écart de ce token à expliquer ; addAddress : fenêtre d'ajout préremplie */
+export function Wallets({ diagnostic, focus, focusAsset, addAddress }: { diagnostic?: boolean; focus?: string; focusAsset?: string; addAddress?: string }) {
   const { app, toast, demo, navigate } = useApp();
   const statuses = useData(async () => {
     const list = await app.repos.wallets.all();
@@ -99,7 +101,7 @@ export function Wallets({ diagnostic }: { diagnostic?: boolean }) {
       ) : wallets.data.length === 0 ? (
         <div className="panel"><Empty title={tr("Aucun wallet")}>{tr("Ajoute une adresse Cosmos (cosmos1…), Osmosis, Bitcoin ou EVM.")}</Empty></div>
       ) : (
-        <WalletList
+        <WalletList focus={focus}
           version={listVersion}
           wallets={wallets.data ?? []}
           order={(settings.data?.wallet_order ?? "").split(",").filter(Boolean)}
@@ -126,7 +128,7 @@ export function Wallets({ diagnostic }: { diagnostic?: boolean }) {
               <>
                 {w.address && (["theta", "dydx", "hyperliquid"].includes(w.network) || !!EVM_CHAINS[w.network]) && <div style={{ marginBottom: 6 }}><button className="btn btn-sm btn-ghost" onClick={async () => { if (w.network === "dydx") toast(tr("Diagnostic dYdX en cours (jusqu'à 2 min)…")); const t = await app.diagnoseWallet(w.id); try { await navigator.clipboard.writeText(t); toast(tr("Diagnostic copié : colle-le dans la conversation")); } catch { toast(tr("Copie impossible"), true); } }}>{tr("Copier le diagnostic")}</button></div>}
                 <div style={{ margin: "4px 0 2px" }}>{w.address ? <AddressPill address={w.address} network={w.network} /> : <span className="muted">{tr("Compte sans adresse (exchange, saisies)")}</span>}</div>
-                {(!w.address || w.network === "bittensor") && <ExchangeAccount walletId={w.id} />}
+                {(!w.address || w.network === "bittensor") && <ExchangeAccount walletId={w.id} explainAsset={w.id === focus ? focusAsset : undefined} />}
                 {w.address && <EarliestActivity walletId={w.id} />}
                 {w.address && networks.find((n) => n.id === w.network)?.family === "cosmos" && (
                   <div style={{ margin: "6px 0" }}>
@@ -163,7 +165,7 @@ export function Wallets({ diagnostic }: { diagnostic?: boolean }) {
       )}
 
       {diagnostic && <Diagnostic onClose={() => navigate("wallets")} />}
-      {adding && <AddWallet onClose={() => setAdding(false)} />}
+      {(adding || addAddress) && <AddWallet key={addAddress ?? ""} initial={addAddress} onClose={() => { setAdding(false); if (addAddress) navigate("wallets"); }} />}
       {editing && <EditWallet w={editing} onClose={() => { setEditing(null); setListVersion((v) => v + 1); }} />}
     </div>
   );
@@ -433,10 +435,10 @@ type Usage = "active" | "empty" | "error" | "pending";
  * clé (cosmos1… → Osmosis, Neutron, Nolus… ; 0x… → réseaux EVM + Injective…), regarde tout de
  * suite lesquelles sont utilisées et les coche. Les vides et les arrêtées restent repliées.
  */
-function AddWallet({ onClose }: { onClose: () => void }) {
+function AddWallet({ onClose, initial = "" }: { onClose: () => void; initial?: string }) {
   const { app, toast } = useApp();
   const networks = app.networks();
-  const [address, setAddress] = useState("");
+  const [address, setAddress] = useState(initial);
   const [name, setName] = useState("");
   const [owned, setOwned] = useState(true);
   const [exchange, setExchange] = useState(false);
@@ -462,6 +464,9 @@ function AddWallet({ onClose }: { onClose: () => void }) {
       setCands(list);
       const fresh = list.filter((c) => !c.already);
       if (list.length === 1 || !fresh.some((c) => c.detect)) { setPicked(Object.fromEntries(fresh.map((c) => [c.network, true]))); return; }
+      // venu d'une notification : la chaîne de cette adresse est cochée d'office, même si sa détection échoue
+      const asked = initial && a === initial ? fresh.find((c) => c.address === initial) : undefined;
+      if (asked) { setPicked({ [asked.network]: true }); }
       setUsage(Object.fromEntries(fresh.filter((c) => c.detect).map((c) => [c.network, "pending" as Usage])));
       await app.detectUsage(fresh.filter((c) => c.detect), (n, st) => {
         if (id !== run.current) return;
@@ -683,6 +688,7 @@ function EditWallet({ w, onClose }: { w: Wallet; onClose: () => void }) {
  * Ordre : appui LONG sur un wallet puis glisser (téléphone), ou poignée ⠿ à la souris.
  */
 function WalletList(props: {
+  focus?: string;
   version?: number;
   wallets: Wallet[];
   order: string[];
@@ -701,6 +707,12 @@ function WalletList(props: {
 }) {
   const { app, currency, toast } = useApp();
   const [open, setOpen] = useState<Set<string>>(new Set());
+  // notification : le wallet concerné s'ouvre et vient à l'écran
+  useEffect(() => {
+    if (!props.focus) return;
+    setOpen((o) => new Set([...o, props.focus!]));
+    return reveal(`[data-wallet="${CSS.escape(props.focus)}"]`);
+  }, [props.focus]);
   const [order, setOrder] = useState<string[] | null>(null);
   const groups = useData(() => app.walletGroups(), [props.version]);
   const st = useData(() => app.settings(), [props.version]);
@@ -780,7 +792,7 @@ function WalletList(props: {
         const isOpen = open.has(w.id);
         const v = props.values.get(w.id);
         return (
-          <div key={w.id} className={"wl-item" + (isOpen ? " open" : "") + (ro.dragId === w.id ? " dragging" : "")} {...ro.item(w.id, sort === "manual" && sec.ws.length > 1)}>
+          <div key={w.id} data-wallet={w.id} className={"wl-item" + (isOpen ? " open" : "") + (ro.dragId === w.id ? " dragging" : "")} {...ro.item(w.id, sort === "manual" && sec.ws.length > 1)}>
             <div className="wl-row">
               {sort === "manual" && sec.ws.length > 1 && <span className="wl-grip" aria-hidden="true" title={tr("Glisser pour déplacer")} {...ro.grip(w.id)}>⠿</span>}
               <button className="wl-main" onClick={() => { if (ro.justMoved() || ro.dragId) return; setOpen((o) => { const n = new Set(o); if (n.has(w.id)) n.delete(w.id); else n.add(w.id); return n; }); }} aria-expanded={isOpen}>
@@ -863,12 +875,13 @@ function GapExplainer({ walletId, asset, symbol, declared }: { walletId: string;
   );
 }
 
-function ExchangeAccount({ walletId }: { walletId: string }) {
+function ExchangeAccount({ walletId, explainAsset }: { walletId: string; explainAsset?: string }) {
   const { app, currency, toast } = useApp();
   const x = useData(() => app.exchangeAccounts());
   const [op, setOp] = useState(false);
   const [check, setCheck] = useState(false);
-  const [explain, setExplain] = useState<string | null>(null);
+  const [explain, setExplain] = useState<string | null>(explainAsset ?? null);
+  useEffect(() => { if (explainAsset) setExplain(explainAsset); }, [explainAsset]);
   const found = x.data?.find((a) => a.id === walletId);
   if (!found) return null;
   const acc = { ...found, computedOnly: false };

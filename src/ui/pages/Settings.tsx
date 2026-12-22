@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { reveal } from "../reveal";
 import { saveFile } from "../save-file";
 import { ARCHIVE_REST } from "../../blockchain/cosmos/chains";
 const ARCHIVE_HOSTS = new Set(Object.values(ARCHIVE_REST).flat());
@@ -24,7 +25,9 @@ function download(name: string, content: string, type: string) {
 }
 
 
-export function Settings() {
+/** focus : partie visée par une notification (sauvegarde, version, capital) */
+export function Settings({ focus }: { focus?: string } = {}) {
+  useEffect(() => (focus && /^[a-z]+$/.test(focus) ? reveal(`#set-${focus}`) : undefined), [focus]);
   const { app, toast, demo, setCurrency, navigate } = useApp();
   const s = useData(() => app.settings());
   const [key, setKey] = useState<string | null>(null);
@@ -110,7 +113,7 @@ export function Settings() {
 
       <LockSettings />
 
-      <section className="panel data-panel" style={{ marginTop: 16 }}>
+      <section id="set-sauvegarde" className="panel data-panel" style={{ marginTop: 16 }}>
         <h2 className="panel-title">{tr("Tes données ")}<small><HowLink to="donnees" /></small></h2>
         {!browserRepos() ? (
           <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>{tr("Tes données sont dans le fichier ")}<code>{tr("portfoliox.db")}</code>{tr(" (sous Windows : ")}<code>{tr("%APPDATA%\\app.portfoliox.desktop")}</code>{tr("). Pour les sauvegarder, copie ce fichier sur une clé USB ou dans ton cloud, application fermée.")}</p>
@@ -153,11 +156,11 @@ export function Settings() {
             <AutoBackupPanel onDone={() => s.reload()} />
             <p className="faint" style={{ fontSize: 12, margin: "10px 0 0" }}>{tr("Version ")}{versionLabel()}{s.data.last_restore_at ? tr(" · dernière restauration {0}", relative(s.data.last_restore_at)) : ""}
             </p>
-            {!demo && <UpdateStatus />}
+            {!demo && <div id="set-version"><UpdateStatus /></div>}
           </>
         )}
 
-        <CapitalBefore />
+        <div id="set-capital"><CapitalBefore /></div>
         <ResetUndo />
         <details className="data-more">
           <summary>{tr("Recommencer")}</summary>
