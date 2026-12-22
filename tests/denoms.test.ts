@@ -61,6 +61,7 @@ describe("Resynchronisation depuis zéro", () => {
     const fetchFn = async (url: string) => {
       const u = new URL(url);
       const j = (o: unknown) => new Response(JSON.stringify(o));
+      if (u.pathname.endsWith("/blocks/latest")) return j({ block: { header: { height: "100" } } });
       if (u.pathname.endsWith("/txs")) return j({ tx_responses: (u.searchParams.get("query") ?? "").includes("transfer.recipient") ? [spamTx] : [] });
       if (u.pathname.includes("/bank/v1beta1/balances")) return j({ balances: [{ denom: "uatom", amount: "1000000000" }, { denom: SPAM, amount: "1000000000000" }] });
       return j({});

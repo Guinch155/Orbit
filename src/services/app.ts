@@ -7,7 +7,7 @@ import type { CostBasisMethod } from "../core/cost-basis-engine/cost-basis";
 import type { FiatCurrency, Transaction, Wallet } from "../domain/types";
 import type { Repositories, Settings } from "../database/repositories";
 import { createConnector, NETWORKS, COMPUTED_NETWORKS, validateComputedAddress, isSolanaAddress, type FetchFn, type OnChainBalance } from "../blockchain/index";
-import { mapLimit, knownFactoryExponent } from "../blockchain/cosmos/connector";
+import { CosmosConnector, mapLimit, knownFactoryExponent } from "../blockchain/cosmos/connector";
 import { CoinGeckoProvider, PriceEngine, explainNetworkError, priceStatus, type QuotedPrice, type PriceProvider } from "../prices/price-engine";
 import { COSMOS_CHAINS, BASE_DENOMS, DEAD_NETWORKS, ARCHIVE_REST } from "../blockchain/cosmos/chains";
 import { isAaveDebt, isAaveSupply, aaveOfAsset } from "../core/aave";
@@ -1678,7 +1678,8 @@ export class PortfolioApp {
       if (!r) {
         let eps: string[] = [];
         try { eps = (JSON.parse(st[`node_rank:${net}`] ?? "null") as { endpoints?: string[] } | null)?.endpoints ?? []; } catch { eps = []; }
-        if (!eps.length) eps = COSMOS_CHAINS[net]!.restEndpoints;
+        // état présent : les serveurs ordinaires suffisent, l'archive seulement en dernier
+        eps = ordinaryFirst([...eps, ...COSMOS_CHAINS[net]!.restEndpoints], net);
         r = await readNetworkApy(this.deps.fetchFn, eps, COSMOS_CHAINS[net]!.nativeDenom, e.addrs, { compoundsPerYear: 365 }).catch(() => null);
         if (r) await this.repos.settings.set(key, JSON.stringify({ ...r, at: this.now() }));
         else if (cached) r = cached; // chaîne injoignable : dernière valeur connue
@@ -2075,6 +2076,7 @@ export class PortfolioApp {
       // ordinaires d'abord (ceux d'archive sont plus lents, l'historique ancien est inutile ici)
       let eps: string[] = [];
       try { eps = (JSON.parse(st[`node_rank:${net}`] ?? "null") as { endpoints?: string[] } | null)?.endpoints ?? []; } catch { eps = []; }
+      if (eps.length) eps = ordinaryFirst(eps, net);
       if (!eps.length) eps = [...new Set(net === "stargaze" ? [...(ARCHIVE_REST.stargaze ?? []), ...chain.restEndpoints] : [...chain.restEndpoints, ...(ARCHIVE_REST[net] ?? [])])];
       // recensement de toutes les collections NFT de la chaîne (une fois, partagé par les
       // adresses ; refait au plus une fois par jour, programmes déjà classés jamais
@@ -2932,7 +2934,34 @@ export class PortfolioApp {
       return { inserted: 0, skipped: 0, ignoredSpam: 0, unpriced: 0, historyError: null } as unknown as Awaited<ReturnType<PortfolioApp["syncWalletInner"]>>;
     }
     try {
+      const fresh = !!COSMOS_CHAINS[net] && !opts.archiveOnly && !(await this.repos.wallets.get(walletId))?.syncCursor;
       const r = await this.syncWalletInner(walletId, onProgress, signal, opts.archiveOnly);
+      // Solana : une transaction par seconde environ (limite du serveur public) ; étapes enregistrées, enchaînées tant
+      // que la lecture avance
+      if (net === "solana") {
+        const cursor = async () => (await this.repos.wallets.get(walletId))?.syncCursor ?? "";
+        const t0 = Date.now();
+        for (let from = ""; /à relire|à compléter/.test(r.historyError ?? "") && Date.now() - t0 < FIRST_READ_BUDGET_MS && !signal?.aborted;) {
+          const at0 = await cursor();
+          if (!at0 || at0 === from) break; // plus aucun progrès : la suite à la prochaine synchro
+          from = at0;
+          const x = await this.syncWalletInner(walletId, onProgress, signal);
+          r.inserted += x.inserted; r.skipped += x.skipped; r.unpriced = x.unpriced; r.historyError = x.historyError; r.partialError = x.partialError;
+        }
+      }
+      // Première lecture : l'historique ancien se lit PAR ÉTAPES, chacune enregistrée. Une fermeture de l'application
+      // ne perd que l'étape en cours (quelques minutes au plus), pas toute la lecture.
+      if (fresh) {
+        const reached = async () => Number(((await this.settings())[`deep_from:${walletId}`] ?? "").split("|")[0]) || 0;
+        const t0 = Date.now();
+        for (let from = await reached(); from && !r.historyError && Date.now() - t0 < FIRST_READ_BUDGET_MS && !signal?.aborted;) {
+          const x = await this.syncWalletInner(walletId, onProgress, signal, false, true);
+          r.inserted += x.inserted; r.skipped += x.skipped; r.unpriced = x.unpriced; r.partialError = x.partialError; r.unknownDenoms = [...new Set([...r.unknownDenoms, ...x.unknownDenoms])];
+          const now = await reached();
+          if (x.historyError || !now || now >= from) break; // panne, fini, ou aucun progrès : la suite à la prochaine synchro
+          from = now;
+        }
+      }
       if (opts.finalize) {
         onProgress?.("Rapprochement des transferts…");
         await this.repairUnknownAssets().catch(orRecord("app.ts:1135", 0));
@@ -3018,7 +3047,10 @@ export class PortfolioApp {
     await this.repos.settings.set("denom_rules", PortfolioApp.DENOM_RULES);
   }
 
-  private async syncWalletInner(walletId: string, onProgress?: (m: string) => void, signal?: AbortSignal, archiveOnly = false) {
+  /** Durée d'une étape de l'historique ancien (défaut : celle du connecteur, 3 min) ; modifiable dans les tests. */
+  deepStageMs: number | undefined = undefined;
+
+  private async syncWalletInner(walletId: string, onProgress?: (m: string) => void, signal?: AbortSignal, archiveOnly = false, resuming = false) {
     await this.refreshDenomRules();
     // relecture complète programmée (écart non expliqué) : faite APRÈS la synchro normale, à part
     // (rereadScheduled) — elle ne retient plus les autres wallets ni les transactions du jour
@@ -3084,6 +3116,9 @@ export class PortfolioApp {
     const endpoints = chain ? (archiveOnly && archives.length ? archives : [...new Set([...everyday, ...archiveFirst, ...(ranking?.endpoints.slice(0, 4) ?? []), ...chain.restEndpoints])]) : undefined;
     const c = createConnector(w.network, this.deps.fetchFn, store, endpoints);
     if (!c) throw new Error(`Réseau non supporté : ${w.network}`);
+    // l'archive ne sert qu'à l'historique ; soldes, noms de tokens, staking… se lisent sur les serveurs ordinaires
+    const ordinary = chain ? ordinaryFirst([...(ranking?.endpoints ?? []), ...chain.restEndpoints, ...(endpoints ?? [])], w.network) : [];
+    if (c instanceof CosmosConnector) { const own = (s[`custom_rest:${w.network}`] ?? "").trim().replace(/\/+$/, ""); c.archiveEndpoints = new Set([...knownArchives, ...(own ? [own] : [])]); c.ordinaryEndpoints = ordinary; }
     const owned = await this.ownedAddresses();
     // dYdX : l'historique de trading (des milliers de points) est relu au plus une fois par 24 h,
     // sauf si le compte a des fonds (position possible) ; la valeur du compte est lue à chaque fois
@@ -3096,23 +3131,15 @@ export class PortfolioApp {
     const deepFrom = wipe ? undefined : Number((s[deepKey] ?? "").split("|")[0]) || undefined;
     const gapsKey = `deep_gaps:${w.id}`;
     const gaps = wipe ? [] : (() => { try { return JSON.parse(s[gapsKey] || "[]") as [number, number][]; } catch { return []; } })();
-    const res = await c.sync({ walletId: w.id, address: w.address, cursor: wipe ? null : w.syncCursor, ownedAddresses: owned, currency: s.currency as FiatCurrency, onProgress, signal, trackUnsolicited: s.track_unsolicited === "1", perpHistory, perpSince: w.network === "dydx" && !wipe ? (await this.repos.transactions.all()).filter((t) => t.walletId === w.id && t.source === "dydx:pnl").reduce<string | null>((m, t) => (!m || t.timestamp > m ? t.timestamp : m), null) : null, deepFrom, gaps, deepBudgetMs: archiveOnly ? 2 * 3600_000 : firstRead ? FIRST_READ_BUDGET_MS : undefined, patientDeep: !!chain && (firstRead || archiveOnly) });
+    const res = await c.sync({ walletId: w.id, address: w.address, cursor: wipe ? null : w.syncCursor, ownedAddresses: owned, currency: s.currency as FiatCurrency, onProgress, signal, trackUnsolicited: s.track_unsolicited === "1", perpHistory, perpSince: w.network === "dydx" && !wipe ? (await this.repos.transactions.all()).filter((t) => t.walletId === w.id && t.source === "dydx:pnl").reduce<string | null>((m, t) => (!m || t.timestamp > m ? t.timestamp : m), null) : null, deepFrom, gaps, deepBudgetMs: archiveOnly ? 2 * 3600_000 : wipe && w.network === "solana" && w.syncCursor ? 40 * 60_000 : this.deepStageMs, patientDeep: !!chain && (firstRead || archiveOnly || resuming) });
     // arrêtée pendant la lecture : rien n'est enregistré (ni transactions ni curseur) — la synchro
     // suivante reprendra au même point
     if (signal?.aborted) throw new Error("Synchronisation arrêtée");
-    if (!res.historyError && res.gaps && (res.gaps.length || s[gapsKey])) await this.repos.settings.set(gapsKey, res.gaps.length ? JSON.stringify(res.gaps) : "");
-    if (!res.historyError && res.deepFrom !== undefined) {
-      if (res.deepFrom) {
-        // date atteinte (plus ancienne transaction lue), pour l'affichage « remonte au … »
-        const reached = [...res.transactions.map((t) => t.timestamp), ...(await this.allTransactions()).filter((t) => t.walletId === w.id).map((t) => t.timestamp)].sort()[0] ?? "";
-        await this.repos.settings.set(deepKey, `${res.deepFrom}|${reached}`);
-      } else if (s[deepKey]) await this.repos.settings.set(deepKey, "");
-    }
     if (w.network === "dydx" && perpHistory && !res.historyError && !res.partialError) await this.repos.settings.set(`perp_hist_at:${w.id}`, String(this.now()));
     const ignoredSpam = (c as { ignoredDenoms?: Set<string> }).ignoredDenoms?.size ?? 0;
     // REStake (recompound automatique) : autorisation de déléguer donnée à un robot, lue sans bloquer
     // attendu (quelques secondes au plus) : le statut est à jour dès la fin de la synchro
-    if (chain && endpoints?.length) await this.readRestake(w.id, w.address, [...new Set([...chain.restEndpoints, ...endpoints])]).catch(orRecord("app.ts:readRestake", undefined));
+    if (chain && endpoints?.length) await this.readRestake(w.id, w.address, ordinary).catch(orRecord("app.ts:readRestake", undefined));
     // déstakings en cours (quantité + date de retour), rangés à part pour le suivi du staking
     const keepBalances = res.balancesIncomplete && (await this.repos.balances.all()).some(b => b.wallet_id === w.id);
     if (keepBalances) res.historyError = [res.historyError, "Soldes précédents conservés."].filter(Boolean).join(" ");
@@ -3177,6 +3204,16 @@ export class PortfolioApp {
     if (res.nolusLeases) await this.saveNolusLeases(w.id, res.nolusLeases);
     if (!keepBalances) await this.repos.balances.replaceForWallet(w.id, aggregateBalances(res.balances));
     await this.logPending().catch(orRecord("app.ts:pending_log", undefined));
+    // progression notée APRÈS les transactions : une fermeture entre les deux fait relire (sans doublon) ; l'inverse
+    // oublierait des blocs pour toujours
+    if (!res.historyError && res.gaps && (res.gaps.length || s[gapsKey])) await this.repos.settings.set(gapsKey, res.gaps.length ? JSON.stringify(res.gaps) : "");
+    if (!res.historyError && res.deepFrom !== undefined) {
+      if (res.deepFrom) {
+        // date atteinte (plus ancienne transaction lue), pour l'affichage « remonte au … »
+        const reached = [...res.transactions.map((t) => t.timestamp), ...(await this.allTransactions()).filter((t) => t.walletId === w.id).map((t) => t.timestamp)].sort()[0] ?? "";
+        await this.repos.settings.set(deepKey, `${res.deepFrom}|${reached}`);
+      } else if (s[deepKey]) await this.repos.settings.set(deepKey, "");
+    }
     await this.repos.wallets.markSynced(w.id, res.cursor);
     this.changed();
     void this.valueInBackground(final.filter((t) => !t.fiatValue));
@@ -3190,7 +3227,7 @@ export class PortfolioApp {
     if (chain && endpoints?.length && verifyDue) {
       const recent = [...new Set(final.filter((t) => t.txHash && Date.parse(t.timestamp) > this.now() - 30 * 86400000).map((t) => t.txHash!))];
       const v = await Promise.race([
-        crossVerify(this.deps.fetchFn, endpoints[0]!, secondSource(endpoints), w.address, recent, this.now()),
+        crossVerify(this.deps.fetchFn, endpoints[0]!, secondSource([...endpoints, ...ordinary]), w.address, recent, this.now()),
         new Promise<null>((r) => setTimeout(() => r(null), 12000)),
       ]).catch(orRecord("app.ts:1294", null));
       if (v) await this.repos.settings.set(`verify:${w.id}`, JSON.stringify(v));
@@ -3531,7 +3568,9 @@ export class PortfolioApp {
       // Chaînes différentes = serveurs différents : 3 wallets en parallèle
       // 5 wallets à la fois : des chaînes différentes, donc des serveurs différents
       // File d'attente (et non liste figée) : un wallet demandé pendant la synchro passe en tête
-      this.syncQueue = list.map((w) => w.id);
+      // premières lectures (longues) après les mises à jour courtes, et jamais sur tous les créneaux
+      const long = new Set((await this.repos.wallets.all()).filter((w) => !w.syncCursor && !!COSMOS_CHAINS[w.network]).map((w) => w.id));
+      this.syncQueue = list.map((w) => w.id).sort((a, b) => Number(long.has(a)) - Number(long.has(b)));
       this.queueOpen = true;
       const byId = new Map(list.map((w) => [w.id, w]));
       const doOne = async (w: Wallet) => {
@@ -3542,7 +3581,7 @@ export class PortfolioApp {
         // garde-fou : un wallet qui ne finit pas (serveur qui ne répond plus, appli mise en veille)
         // ne bloque plus toute la synchro — arrêté après 6 min (2 h pour une relecture complète, 45 min pour la
         // première lecture d'une adresse Cosmos : l'archive doit pouvoir donner tout l'historique d'un coup)
-        const limitMin = archiveOnly ? 120 : !w.syncCursor && COSMOS_CHAINS[w.network] ? 45 : 6;
+        const limitMin = archiveOnly ? 120 : w.network === "solana" || (!w.syncCursor && COSMOS_CHAINS[w.network]) ? 45 : 6;
         let tooLong = false;
         const watchdog = setTimeout(() => { tooLong = true; wc.abort(); }, limitMin * 60_000);
         const stopped = new Promise<never>((_, rej) => wc.signal.addEventListener("abort", () => rej(new Error(tooLong ? `Trop long (plus de ${limitMin} min) : arrêté, reprise au même point à la prochaine synchro` : signal?.aborted ? "Synchronisation arrêtée" : "Arrêté à ta demande")), { once: true }));
@@ -3587,15 +3626,25 @@ export class PortfolioApp {
           this.walletAbort.delete(w.id);
         }
       };
-      const workers = Array.from({ length: Math.min(5, Math.max(1, list.length)) }, async () => {
+      // au plus quatre premières lectures à la fois : le cinquième créneau reste libre pour une mise à jour demandée ensuite
+      let active = 0;
+      const workers = Array.from({ length: 5 }, async (_, slot) => {
         for (;;) {
           if (signal?.aborted) return;
-          const id = this.syncQueue.shift();
-          if (!id) return;
-          const w = byId.get(id) ?? (await this.repos.wallets.get(id));
-          if (!w) continue;
-          byId.set(id, w);
-          await doOne(w);
+          const i = slot < 4 ? 0 : this.syncQueue.findIndex((id) => !long.has(id));
+          if (i < 0 || !this.syncQueue.length) {
+            if (!active) return;
+            await new Promise((r) => setTimeout(r, 100));
+            continue;
+          }
+          const [id] = this.syncQueue.splice(i, 1);
+          active++;
+          try {
+            const w = byId.get(id!) ?? (await this.repos.wallets.get(id!));
+            if (!w) continue;
+            byId.set(id!, w);
+            await doOne(w);
+          } finally { active--; }
         }
       });
       await Promise.all(workers);
@@ -6851,6 +6900,12 @@ export interface NftCollection { v?: number; at: number; items: NftItem[]; error
   status?: Record<string, string> }
 
 
+/** Serveurs d'une chaîne, archives publiques en dernier : pour tout ce qui ne demande pas l'ancien historique. */
+function ordinaryFirst(bases: readonly string[], network: string): string[] {
+  const arch = new Set(ARCHIVE_REST[network] ?? []);
+  return [...new Set(bases)].sort((a, b) => Number(arch.has(a)) - Number(arch.has(b)));
+}
+
 /**
  * Serveurs ordinaires sûrs pour une synchro courante : ils répondent et gardent, preuve à l'appui, les blocs
  * d'au moins 9 jours avant la dernière synchro (classement mémorisé 7 jours + 2 de marge). Au-delà de 14 jours sans synchro : aucun (l'archive lit).
@@ -6861,7 +6916,7 @@ export function everydayNodes(probes: readonly { base: string; ok: boolean; olde
   return probes.filter((p) => p.ok && !archives.has(p.base) && p.oldest && Date.parse(p.oldest) < last - 9 * 86400000).slice(0, 2).map((p) => p.base);
 }
 
-/** Première lecture d'une adresse Cosmos : temps laissé à l'archive pour l'ancien historique (ensuite, reprise à la synchro suivante). */
+/** Première lecture d'une adresse Cosmos : temps laissé à l'archive pour l'ancien historique (par étapes enregistrées ; ensuite, reprise à la synchro suivante). */
 const FIRST_READ_BUDGET_MS = 30 * 60_000;
 
 /** Réception sur un wallet de tips : revenu au cours du jour, aucun capital versé. */

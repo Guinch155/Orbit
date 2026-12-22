@@ -17,9 +17,14 @@
 - **Coinbase** : les frais ne sont plus comptés deux fois et une mise en staking n'est plus prise pour une récompense.
 - **SwissBorg** : des achats écrits avant la vente correspondante ne disparaissent plus et les rendements sont reconnus.
 - **Kraken** : les montants en dollars ne sont plus lus comme des euros.
+- **Logos, noms de tokens et serveurs de secours** : la V1.35 ne les chargeait plus par défaut. Ils le sont de nouveau pour tout le monde, et l'option disparaît des Réglages.
 - **Import annulé puis refait** : les valeurs du nouveau passage sont prises en compte.
-- **Première synchro d'une adresse Cosmos** : l'archive publique dispose de 30 minutes pour l'ancien historique, au lieu de 3.
-- **Synchros suivantes** : Orbit utilise un serveur ordinaire quand il remonte assez loin, et interroge l'archive plus lentement.
+- **Solana** : les tokens reçus sur un compte déjà ouvert (retrait d'un exchange, ordre exécuté plus tard) n'apparaissaient pas. Un ancien staking terminé passait pour un envoi puis une réception. Le petit supplément en SOL d'un échange compte maintenant comme des frais. Tes adresses Solana sont relues en entier une fois, à la prochaine synchro.
+- **Première synchro d'une adresse Cosmos** : l'archive publique dispose de 30 minutes pour l'ancien historique, au lieu de 3. La lecture est enregistrée par étapes : si Orbit se ferme, il reprend à la dernière étape.
+- **Archive en panne** : à la synchro suivante, un serveur ordinaire pouvait faire croire l'ancien historique complet. Il reste maintenant « à lire » jusqu'au retour de l'archive.
+- **Synchros suivantes** : Orbit utilise un serveur ordinaire quand il remonte assez loin, et interroge l'archive plus lentement. Les soldes et le staking ne passent plus par elle.
+- **Aucune transaction sautée** : si deux serveurs n'ont pas la même avance, Orbit repart du bloc lu par les deux recherches.
+- **File de synchro** : une longue première lecture ne bloque plus la mise à jour des autres wallets.
 
 ### À savoir
 

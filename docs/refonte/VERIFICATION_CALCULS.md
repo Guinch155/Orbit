@@ -94,3 +94,4 @@ Invariant testé (`tests/import-invariants.test.ts`, relevé inventé couvrant s
 - Espèces des exchanges : entières avec une liste complète ; en ajout, au plus à hauteur des versements ajoutés (800 € connus, 100 € ajoutés → 100 € comptés).
 - Coinbase : frais comptés deux fois (51,49 € payés → 52,98 € avant, 51,49 € après) ; mise en staking = mouvement interne. SwissBorg : achat écrit avant la vente conservé. Kraken : montants en dollars convertis au cours du jour.
 - Import annulé puis refait : valeurs du nouveau passage (avant : anciennes valeurs ressuscitées).
+- Solana (inventé) : staking de 5 SOL puis retrait de 5,004 SOL, compte fermé → avant : envoi 5 et réception 5,004 à coût manquant ; après : aucun mouvement, 0,004 SOL de rewards. Réception de 100 USDC sur un compte de tokens déjà ouvert → avant : absente ; après : visible.

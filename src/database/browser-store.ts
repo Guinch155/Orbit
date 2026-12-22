@@ -362,7 +362,7 @@ export async function resetBrowserData(repos?: PersistableRepos): Promise<void> 
     });
     for (const key of Object.keys(localStorage)) {
       if (key === fallbackKey || key.startsWith("orbit_ab_") ||
-          ["orbit_github_resources", "orbit-theme", "orbit_backup_done", "orbit_update", "orbit_lang", "orbit_private"].includes(key)) {
+          ["orbit-theme", "orbit_backup_done", "orbit_update", "orbit_lang", "orbit_private"].includes(key)) {
         localStorage.removeItem(key);
       }
     }

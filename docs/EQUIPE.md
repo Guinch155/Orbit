@@ -74,6 +74,8 @@ Codex : branche `codex/imports`, partie du dernier `main`. Une plateforme = un c
 
 ## Journal (le plus récent en haut, une ligne par passage)
 
+- 22/12/2026 · Claude : relecture du patch archives de Codex (7951695325). Pris : curseur commun, réponses incomplètes refusées, bloc de plus de 100 transactions, relais entre archives, serveurs ordinaires pour l'état présent, créneau libre dans la file, progression notée après les transactions. Refait : première lecture par étapes enregistrées (à la place du tampon brut). Refusé : archive obligatoire pour toutes les synchros (plus rien n'était lu si elle tombait), avertissement permanent sur les versements.
+- 22/12/2026 · Claude : Solana (comptes de tokens, stakings clôturés), notifications vers l'endroit précis, wallets rangés par lot.
 - 22/12/2026 · Claude : relevés en français (`import/french.ts`, titres et opérations traduits puis lus par les lecteurs existants ; mots inconnus signalés). Vocabulaire non vérifié sur de vrais fichiers. Codex : exports et langue de l'application (PR n° 1).
 - 22/12/2026 · Claude : V1.36.0 préparée (imports, Coinbase / SwissBorg / Kraken corrigés). « Mes versements » s'ajoutent aux achats nets par défaut (`contribution_base`). Archives : première lecture 30 min, synchros courantes sur un serveur ordinaire prouvé assez profond (`everydayNodes`).
 - 22/12/2026 · Claude : Nexo, Revolut, Bitpanda PDF relus et intégrés (prix « €0.00 », envois avec frais, relevé Revolut français). Doublons entre deux fichiers d'une même plateforme reconnus à l'import (`markCrossFileDuplicates`).

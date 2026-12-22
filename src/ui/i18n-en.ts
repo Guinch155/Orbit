@@ -8,8 +8,6 @@ export const EN: Record<string, string> = {
   "Indique une valeur du portefeuille strictement positive.": "Enter a strictly positive portfolio value.",
   "Le détail par token explique le résultat calculé à partir des achats nets.": "The token breakdown explains the result based on net purchases.",
   "Vérifier automatiquement les versions sur GitHub. Le serveur voit ton adresse IP.": "Automatically check GitHub for updates. The server sees your IP address.",
-  "Autoriser sur cet appareil les registres et logos de tokens hébergés sur GitHub. Certains logos ou réseaux peuvent manquer sans cet accès.": "Allow GitHub-hosted registries and token icons on this device. Some icons or networks may be missing without access.",
-  "Impossible de mémoriser ce réglage sur cet appareil.": "This device could not save the setting.",
   "Dont {0} disponibles sur les plateformes": "Includes {0} available on exchanges",
   "Les versements que tu saisis s'ajoutent à tes achats. Un virement qui a payé un achat déjà suivi serait compté deux fois : dans ce cas, choisis « Liste complète » dans Mes versements.": "Contributions you enter are added to your purchases. A transfer that paid for a purchase already tracked would count twice: in that case, choose \"Complete list\" in My contributions.",
   "Les montants saisis dans Mes versements s'ajoutent à ce que tu as versé, ou le remplacent si tu as choisi « Liste complète ». La valeur inclut alors aussi les euros connus sur tes comptes actifs, au plus à hauteur des versements ajoutés.": "Amounts entered in My contributions are added to what you put in, or replace it if you chose \"Complete list\". The value then also includes known cash on active accounts, up to the contributions added.",
@@ -2511,6 +2509,5 @@ export const EN: Record<string, string> = {
   "Adresse de « {0} » copiée": "“{0}” address copied",
   "{0} wallet(s) ajouté(s) — lance « Synchroniser » (barre latérale) pour lire leur historique": "{0} wallet(s) added — run “Sync” (sidebar) to read their history",
   ". Le serveur d'archive est lent ou momentanément hors service ; chaque synchro reprend là où la précédente s'est arrêtée.": ". The archive server is slow or temporarily down; each sync resumes where the previous one stopped.",
-  "Charger les logos et la liste des tokens depuis GitHub (décoché : certains logos ou réseaux peuvent manquer).": "Load token logos and lists from GitHub (unchecked: some logos or networks may be missing).",
   "Lignes non reconnues (non importées)": "Unrecognized rows (not imported)",
 };

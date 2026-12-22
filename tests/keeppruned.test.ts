@@ -13,6 +13,7 @@ function setup(history: "ok" | "down") {
   const fetchFn = async (url: string) => {
     const u = new URL(url);
     const j = (o: unknown) => new Response(JSON.stringify(o));
+    if (u.pathname.endsWith("/blocks/latest")) return j({ block: { header: { height: "1000" } } });
     if (u.pathname.endsWith("/txs")) {
       if (history === "down") return new Response("boom", { status: 500 });
       return j({ tx_responses: (u.searchParams.get("query") ?? "").includes("transfer.recipient") ? [recent] : [] });

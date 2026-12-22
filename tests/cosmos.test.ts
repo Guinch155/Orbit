@@ -242,6 +242,7 @@ describe("Connecteur Cosmos (réseau simulé)", () => {
       calls.push(url);
       const u = new URL(url);
       const json = (o: unknown) => new Response(JSON.stringify(o), { status: 200 });
+      if (u.pathname.endsWith("/blocks/latest")) return json({ block: { header: { height: String(Math.max(1, ...txs.map(t => Number(t.height)))) } } });
       if (u.pathname.startsWith("/cosmos/tx/v1beta1/txs")) {
         if (u.searchParams.has("query")) return new Response("unknown param", { status: 400 }); // vieux SDK
         const q = u.searchParams.get("events")!;
