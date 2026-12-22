@@ -32,7 +32,7 @@ import { readNetworkApy, type NetworkApy } from "../blockchain/cosmos/staking-ap
 import { computeFrenchTax, requireCompleteTax, ratesFor, type TaxCessionInput } from "../core/tax/france";
 import { BinanceKlinesProvider } from "../prices/binance-klines";
 import { DefiLlamaProvider } from "../prices/defillama";
-import { unmatchedCosmosEvents, matchTransfers, toInternal, matchCrossChainSwaps, toCrossSwap, coveredReceptions, relinkParked, estimateSwapFromIntent, refineEstimatedSwaps, matchPurchaseDeliveries, matchValueSwaps, matchOrphanDeposits } from "./reconcile";
+import { unmatchedCosmosEvents, matchTransfers, toInternal, matchCrossChainSwaps, toCrossSwap, coveredReceptions, relinkParked, estimateSwapFromIntent, refineEstimatedSwaps, matchPurchaseDeliveries, matchValueSwaps, matchOrphanDeposits, exchangeLoan } from "./reconcile";
 import { readIntent, decodeEvents } from "../blockchain/cosmos/tx-parser";
 import { sameKeyChains, ethKeyChains, CHAIN_DEFS, MINTSCAN_SLUGS } from "../blockchain/cosmos/chains";
 import { convertPrefix, bech32Decode, bech32Encode } from "../blockchain/cosmos/bech32";
@@ -784,20 +784,20 @@ export class PortfolioApp {
       if (prev) { prev.quantity = prev.quantity.add(q); prev.value = p ? prev.quantity.mul(p) : null; }
       else debts.push({ asset: b.asset_id, underlying, quantity: q, value: p ? q.mul(p) : null });
     }
-    // + emprunts encore dus sur un compte d'exchange actif (relevé le plus récent non annulé)
+    // + emprunts encore dus sur un compte d'exchange actif : emprunté − remboursé, sur TOUTES les opérations
+    // importées (indépendant du nombre de relevés, de leur ordre et d'un réimport ; un import annulé ne compte plus)
     {
-      const st = await this.settings();
-      const undone = new Set((await this.repos.imports.all()).filter((b) => b.undone_at).map((b) => b.id));
-      for (const [k, raw] of Object.entries(st)) {
-        if (!k.startsWith("exchange_debt:") || st[`exchange_active:${k.slice(14)}`] !== "1") continue;
-        let list: { batch: string; last: string; loans: Record<string, string> }[] = [];
-        try { list = (JSON.parse(raw || "[]") as typeof list).filter((x) => !undone.has(x.batch)); } catch { continue; }
-        const latest = list.sort((a, b) => (a.last < b.last ? 1 : -1))[0];
-        for (const [asset, qty] of Object.entries(latest?.loans ?? {})) {
-          const q = Dec.from(qty); if (!q.isPos()) continue;
-          const p = priceMap.get(asset);
-          debts.push({ asset: `loan:${asset}`, underlying: asset, quantity: q, value: p ? q.mul(p) : null });
-        }
+      const owed = new Map<string, Dec>();
+      for (const t of txs) {
+        const sign = exchangeLoan(t);
+        if (!sign || !t.walletId || s[`exchange_active:${t.walletId}`] !== "1") continue;
+        const k = `${t.walletId}|${t.asset}`;
+        owed.set(k, (owed.get(k) ?? Dec.ZERO).add(sign > 0 ? Dec.from(t.quantity) : Dec.from(t.quantity).neg()));
+      }
+      for (const [k, q] of owed) {
+        if (!q.isPos()) continue; // remboursé plus qu'emprunté = emprunt antérieur au relevé : rien à déduire
+        const asset = k.slice(k.indexOf("|") + 1), p = priceMap.get(asset);
+        debts.push({ asset: `loan:${k}`, underlying: asset, quantity: q, value: p ? q.mul(p) : null });
       }
     }
     const debt = Dec.sum(debts.map((x) => x.value ?? Dec.ZERO));
@@ -4450,7 +4450,7 @@ export class PortfolioApp {
   }
   private async parkExchangeTransfersInner(): Promise<number> {
     const EXCH = /^import:(binance|swissborg)$/;
-    const txs = (await this.activeTransactions()).filter((t) => EXCH.test(t.source) && (t.type === "TRANSFER_OUT" || t.type === "TRANSFER_IN"));
+    const txs = (await this.activeTransactions()).filter((t) => EXCH.test(t.source) && !exchangeLoan(t) && (t.type === "TRANSFER_OUT" || t.type === "TRANSFER_IN"));
     if (txs.length === 0) return 0;
     const pool = new Map<string, Dec>(); // tokens partis vers tes autres wallets, par actif
     for (const t of (await this.activeTransactions()).filter((x) => x.type === "INTERNAL_TRANSFER" && !x.counterWalletId && EXCH.test(x.source))) {
@@ -4765,16 +4765,8 @@ export class PortfolioApp {
       list.push({ batch: batchId, ...parsed.cash });
       await this.repos.settings.set(k, JSON.stringify(list));
     }
-    // emprunts encore dus à la fin du relevé (le plus récent fait foi) : dette déduite de la valeur
-    {
-      const k = `exchange_debt:${walletId}`;
-      let list: { batch: string; last: string; loans: Record<string, string> }[] = [];
-      try { list = (JSON.parse((await this.settings())[k] || "[]") as typeof list).filter((x) => x.batch !== batchId); } catch { list = []; }
-      const last = parsed.transactions.reduce((m, t) => (t.timestamp > m ? t.timestamp : m), "");
-      list.push({ batch: batchId, last, loans: parsed.loans });
-      await this.repos.settings.set(k, JSON.stringify(list));
-    }
     this.changed();
+    await this.ensurePriceIds().catch(orRecord("app.ts:importBinance:priceIds", 0)); // avant la valorisation
     onProgress?.("Rapprochement avec tes wallets…");
     const matched = await this.rebuildReconciliation();
     await this.autoClassify();
@@ -6031,7 +6023,11 @@ export class PortfolioApp {
   }
 
   async ensurePriceIds(): Promise<number> {
-    const known: Record<string, string> = { atone: "atomone", saga: "saga-2", tfuel: "theta-fuel", theta: "theta-token", tao: "bittensor" };
+    const known: Record<string, string> = { atone: "atomone", saga: "saga-2", tfuel: "theta-fuel", theta: "theta-token", tao: "bittensor",
+      // monnaies courantes des exchanges : connues d'avance (un import hors ligne ou une réponse refusée de CoinGecko ne les laisse plus sans prix)
+      usdt: "tether", fdusd: "first-digital-usd", busd: "binance-usd", dai: "dai", bnb: "binancecoin", xrp: "ripple", ada: "cardano", doge: "dogecoin",
+      dot: "polkadot", trx: "tron", ltc: "litecoin", bch: "bitcoin-cash", avax: "avalanche-2", shib: "shiba-inu", near: "near", uni: "uniswap",
+      matic: "matic-network", pol: "polygon-ecosystem-token", xlm: "stellar", algo: "algorand", aave: "aave", arb: "arbitrum", op: "optimism", cro: "crypto-com-chain" };
     let n = 0;
     const assets = await this.repos.assets.all();
     for (const a of assets) {

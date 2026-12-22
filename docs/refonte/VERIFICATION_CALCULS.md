@@ -75,3 +75,9 @@ Invariant testé (`tests/import-invariants.test.ts`, relevé inventé couvrant s
 - Avant → après : frais de retrait sur une ligne à part : perdus → comptés (FEE). Frais dans un 2e token ou frais d'un reward : perdus → comptés.
 - Prêts (« Borrow », « Margin Loan », « Repay ») : ignorés → emprunt = entrée hors « versé », remboursement = sortie, intérêts = frais ; dette restante en fin de relevé déduite de la valeur (`exchange_debt:<compte>`, relevé le plus récent).
 - Exemple inventé : emprunt 300 USDT, intérêts 1,2, remboursement 300 → USDT : 102,95 → 101,75 (= somme du relevé).
+
+## Imports parfaits, étape 2 — réimport, ordre, prêts, Bitvavo (22/12/2026, Claude + Codex)
+- Invariants 2 et 3 testés à travers toute l'application (Binance, relevé inventé) : réimport = 0 ajout ; relevés chevauchants = relevé complet ; A puis B = B puis A (quantités ET coûts).
+- Dette d'un prêt : calculée sur toutes les opérations importées (emprunté − remboursé), plus sur le seul relevé le plus récent. Avant → après (inventé) : prêt 300 USDT en 2024 puis relevé 2025 sans prêt : dette 0 → 300.
+- Remboursement d'un prêt : était reclassé « retrait vers un de tes wallets, toujours à toi » (tokens fantômes) → sortie réelle. Emprunt : était « coût manquant, 0 € » → coût au cours du jour.
+- Bitvavo (Codex, tolérances de Claude) : montant brut déduit du montant payé, contrôlé par quantité × cours à 0,2 % près. Format réel non vérifié sur un vrai relevé.

@@ -178,6 +178,70 @@ function bitpanda(grid: Cell[][]): AdaptedExport | null {
   return out("Bitpanda", rows, currency, skipped);
 }
 
+/** Décalage (minutes) d'un fuseau nommé (« Europe/Amsterdam ») à une date locale : heure d'été comprise. */
+export function zoneOffset(zone: string, localIso: string): number | null {
+  const at = (ms: number) => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+    return Math.round((Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}Z`) - Math.floor(ms / 1000) * 1000) / 60000);
+  };
+  const local = Date.parse(localIso);
+  // deux passes : le décalage dépend de l'instant UTC, lui-même déduit du décalage (nuits de changement d'heure)
+  try { return at(local - at(local) * 60000); } catch { return null; }
+}
+
+// ─────────────────────────── Bitvavo (historique CSV récent) ────────────
+// Format documenté : https://taxchain.eu/en/sources/bitvavo
+// Montant brut déduit du montant payé / reçu, contrôlé par quantité × cours (à l'arrondi près).
+function bitvavo(grid: Cell[][]): AdaptedExport | null {
+  const hr = findRow(grid, h => ["timezone", "date", "time", "type", "currency", "amount", "quote currency", "quote price", "received / paid currency", "received / paid amount", "fee currency", "fee amount", "status"].every(x => h.includes(x)));
+  if (hr < 0) return null;
+  const h = grid[hr]!.map(norm);
+  const c = { tz: col(h, "timezone"), date: col(h, "date"), time: col(h, "time"), type: col(h, "type"), asset: col(h, "currency"), qty: col(h, "amount"), quote: col(h, "quote currency"), price: col(h, "quote price"), paid: col(h, "received / paid amount"), paidAsset: col(h, "received / paid currency"), fee: col(h, "fee amount"), feeAsset: col(h, "fee currency"), status: col(h, "status"), id: col(h, "transaction id") };
+  const data = grid.slice(hr + 1).filter(r => r.some(x => str(x)));
+  const sep = sepOf(data, [c.qty, c.price, c.paid, c.fee]);
+  const rows: Row[] = [];
+  let skipped = 0;
+  for (const r of data) {
+    const t = norm(cell(r, c.type)).replace(/_/g, " "), status = norm(cell(r, c.status));
+    const asset = str(cell(r, c.asset)).toUpperCase(), quote = str(cell(r, c.quote)).toUpperCase(), paidAsset = str(cell(r, c.paidAsset)).toUpperCase();
+    const q = numUnit(cell(r, c.qty), sep).n?.abs(), price = numUnit(cell(r, c.price), sep).n?.abs(), paid = numUnit(cell(r, c.paid), sep).n?.abs();
+    const fee = numUnit(cell(r, c.fee), sep).n?.abs(), feeAsset = str(cell(r, c.feeAsset)).toUpperCase();
+    const zone = str(cell(r, c.tz)), tz = zone.toUpperCase(), dayCell = cell(r, c.date), timeCell = cell(r, c.time);
+    const day = dayCell instanceof Date ? str(dayCell).slice(0, 10) : str(dayCell);
+    const time = timeCell instanceof Date ? str(timeCell).slice(11, 19) : typeof timeCell === "number" && timeCell >= 0 && timeCell < 1 ? new Date(Math.round(timeCell * 86400) * 1000).toISOString().slice(11, 19) : str(timeCell).replace(/[.,]\d+$/, "");
+    const iso = /^\d{1,2}:\d{2}(:\d{2})?$/.test(time) ? parseDate(day + " " + time) : null;
+    const offset = /^(UTC|GMT|Z)$/.test(tz) ? 0 : tz === "CET" ? 60 : tz === "CEST" ? 120 : iso && zone.includes("/") ? zoneOffset(zone, iso) : headerUtcOffset(tz);
+    const date = iso && offset !== null ? new Date(Date.parse(iso) - offset * 60000).toISOString() : "";
+    const base = { date, asset, qty: q?.toString() ?? str(cell(r, c.qty)), fee: fee?.isPos() ? fee.toString() : undefined, feeAsset: fee?.isPos() ? feeAsset : undefined, hash: str(cell(r, c.id)) || undefined, notes: "Bitvavo : " + str(cell(r, c.type)) };
+    // Le type non reconnu rend la ligne non importable et visible dans l'aperçu.
+    const review = (reason: string) => rows.push({ ...base, asset: asset || "INCONNU", type: "NEEDS_REVIEW", notes: base.notes + " — " + reason });
+    if (!date || !asset || !q?.isPos() || !/^(completed|complete|success|successful|filled)$/.test(status) || (fee?.isPos() && (!feeAsset || (FIAT.has(feeAsset) && feeAsset !== "EUR"))) || (str(cell(r, c.fee)) && !fee && !/^(-|—|n\/a)$/i.test(str(cell(r, c.fee))))) { review("date, état, quantité ou frais ambigus"); continue; }
+    if (t === "buy" || t === "sell") {
+      const buy = t === "buy";
+      if (!price?.isPos() || !paid?.isPos() || !quote || paidAsset !== quote || FIAT.has(asset) || (FIAT.has(quote) && quote !== "EUR") || (fee?.isPos() && feeAsset === asset)) { review("contrepartie ou frais ambigus"); continue; }
+      // « Payé / reçu » comprend les frais (net) ou non (brut) selon les lignes : on garde la lecture la plus
+      // proche de quantité × cours. Le fichier arrondit montants et cours : tolérance 0,2 % (au moins 2 centimes).
+      const expected = q.mul(price);
+      const withoutFee = fee?.isPos() && feeAsset === quote ? (buy ? paid.sub(fee) : paid.add(fee)) : paid;
+      const gap = (x: Dec) => x.sub(expected).abs();
+      const gross = gap(withoutFee).lte(gap(paid)) ? withoutFee : paid;
+      if (!gross.isPos() || gap(gross).gt(Dec.max(expected.mul("0.002"), Dec.from("0.02")))) { review("montants incohérents"); continue; }
+      if (quote === "EUR") rows.push({ ...base, type: buy ? "Buy" : "Sell", total: gross.toString() });
+      else if (buy) rows.push({ ...base, type: "Swap", asset: quote, qty: gross.toString(), toAsset: asset, toQty: q.toString() });
+      else rows.push({ ...base, type: "Swap", toAsset: quote, toQty: gross.toString() });
+    } else if ((t === "deposit" || t === "withdrawal") && FIAT.has(asset)) { skipped++; // virements en euros : comme les autres plateformes
+    } else if (t === "deposit" || t === "withdrawal") {
+      rows.push({ ...base, type: t === "deposit" ? "Deposit" : "Withdrawal" });
+    } else if (["staking", "fixed staking", "staking reward", "coin reward", "reward"].includes(t) && !FIAT.has(asset)) {
+      if (fee?.isPos()) { review("frais sur récompense à vérifier"); continue; }
+      rows.push({ ...base, type: "Staking reward" });
+    } else if (["affiliate", "distribution", "rebate"].includes(t) && !FIAT.has(asset)) {
+      rows.push({ ...base, type: "Airdrop" });
+    } else review("opération non prise en charge : " + t);
+  }
+  return out("Bitvavo", rows, "EUR", skipped);
+}
+
 // ─────────────────────────── Exports « par paire » ─────────────────────
 
 function pairTrades(grid: Cell[][]): AdaptedExport | null {
@@ -231,7 +295,7 @@ function pairTrades(grid: Cell[][]): AdaptedExport | null {
 
 /** Format de plateforme reconnu → tableau standard ; null si le fichier n'est d'aucune de ces familles. */
 export function adaptExport(grid: Cell[][]): AdaptedExport | null {
-  for (const f of [coinbase, cryptoCom, bitpanda, pairTrades]) {
+  for (const f of [coinbase, cryptoCom, bitpanda, bitvavo, pairTrades]) {
     const r = f(grid);
     if (r && r.grid.length > 1) return r;
   }

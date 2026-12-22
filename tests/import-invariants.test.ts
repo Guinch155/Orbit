@@ -5,6 +5,10 @@ import { parseCsv } from "../src/services/import/importer";
 import { computePortfolio, Dec } from "../src/core/index";
 import { isFiat } from "../src/domain/types";
 import { prices } from "./helpers";
+import { PortfolioApp } from "../src/services/app";
+import { createRepositories } from "../src/database/repositories";
+import { memoryDb } from "./sqlite-driver";
+import type { PriceProvider } from "../src/core/index";
 
 /**
  * INVARIANT 1 — CONSERVATION. Pour chaque token, ce qu'Orbit retient d'un relevé doit retomber
@@ -81,5 +85,59 @@ describe("Imports — invariant de conservation (relevé Binance inventé)", () 
   }
   test("aucune opération ignorée en silence", () => {
     assert.ok(parsed.unknownOperations.includes("Brand New Product"));
+  });
+});
+
+/** INVARIANTS 2 et 3 — réimport et ordre des fichiers, à travers toute l'application (relevés inventés). */
+const HEAD = `"User_ID","UTC_Time","Account","Operation","Coin","Change","Remark"\n`;
+const csvOf = (rows: string[][]) => parseCsv(HEAD + rows.map((r) => `"1","${r.join('","')}",""`).join("\n"));
+const NO_FUT = ROWS.filter((r) => !/futures/i.test(r[1]) && !/Futures/.test(r[2]));
+const provider: PriceProvider = {
+  id: "faux",
+  async current(ids) { return new Map(ids.map((i) => [i, { price: Dec.from("2"), change24h: null, marketCap: null }])); },
+  async range() { return []; },
+};
+
+async function run(files: string[][][]) {
+  const app = new PortfolioApp({ repos: createRepositories(memoryDb()), fetchFn: async () => new Response("", { status: 503 }), priceProviders: () => [provider] });
+  let inserted: number[] = [];
+  for (const [i, f] of files.entries()) inserted.push((await app.importBinance(`releve-${i}.csv`, csvOf(f))).inserted);
+  const txs = await app.activeTransactions();
+  const rep = computePortfolio(txs, prices({}));
+  const state = rep.positions.filter((p) => !p.quantity.isZero()).map((p) => `${p.asset} ${p.quantity} coût ${p.costBasis}`).sort();
+  return { app, inserted, state, count: txs.length };
+}
+
+describe("Imports — réimport et ordre des relevés", () => {
+  const cut = NO_FUT.findIndex((r) => r[0] >= "2024-02-01"), over = NO_FUT.findIndex((r) => r[0] >= "2024-01-10");
+  const A = NO_FUT.slice(0, cut), B = NO_FUT.slice(cut), Bover = NO_FUT.slice(over);
+
+  test("réimporter le même relevé n'ajoute rien", async () => {
+    const once = await run([NO_FUT]), twice = await run([NO_FUT, NO_FUT]);
+    assert.equal(twice.inserted[1], 0);
+    assert.deepEqual(twice.state, once.state);
+  });
+  test("relevés qui se chevauchent = relevé complet", async () => {
+    assert.deepEqual((await run([A, Bover])).state, (await run([NO_FUT])).state);
+  });
+  test("A puis B = B puis A (quantités et coûts)", async () => {
+    assert.deepEqual((await run([B, A])).state, (await run([A, B])).state);
+  });
+  test("prêt encore dû : dette déduite de la valeur, même si un relevé plus récent n'en parle pas, puis soldée", async () => {
+    const loan = [["2024-03-01 10:00:00", "Spot", "Crypto Loans Borrow", "USDT", "300"]];
+    const later = [["2025-01-01 10:00:00", "Spot", "Airdrop Assets", "ATOM", "1"]];
+    const repay = [["2025-02-01 10:00:00", "Spot", "Crypto Loans Repay", "USDT", "-300"]];
+    for (const [files, owed] of [[[loan, later], "300"], [[later, loan], "300"], [[loan, loan], "300"], [[loan, later, repay], "0"]] as [string[][][], string][]) {
+      const { app } = await run(files);
+      await app.setExchangeActive(await app.binanceWallet(), true);
+      const d = await app.dashboard({ refreshPrices: true });
+      const q = Dec.sum(d.global.debts.filter((x) => x.asset.startsWith("loan:")).map((x) => x.quantity));
+      assert.equal(q.toString(), owed);
+      if (owed === "300") assert.ok(d.global.debt.isPos(), "dette valorisée");
+      assert.equal(d.global.versed.toString(), "0", "un emprunt n'est pas de l'argent versé");
+      const usdt = d.report.positions.find((x) => x.asset === "usdt");
+      assert.equal((usdt?.quantity ?? Dec.ZERO).toString(), owed, "remboursé = vraiment sorti (pas « toujours à toi »)");
+      assert.ok((await app.activeTransactions()).filter((t) => t.notes?.includes("[emprunt Binance]")).every((t) => !t.notes!.includes("[coût manquant]") && t.costBasisOverride == null), "emprunt : jamais « coût manquant »");
+    }
   });
 });

@@ -25,7 +25,13 @@ const IN_TYPES = new Set(["TRANSFER_IN", "DEPOSIT"]);
  * Résultat de trading de produits dérivés (futures, perpétuels : gain reçu, perte payée) : ce n'est
  * PAS un transfert. Jamais rapproché d'un envoi (un gain de 100 USDT n'est pas l'envoi de 100 USDT).
  */
-const isTradingResult = (t: { source: string }) => t.source === "dydx:pnl" || t.source.startsWith("perp:");
+const isTradingResult = (t: { source: string; type?: string; notes?: string | null }) => t.source === "dydx:pnl" || t.source.startsWith("perp:") || exchangeLoan(t) !== 0;
+
+/** Emprunt (+1) ou remboursement (−1) sur un compte d'exchange, 0 sinon : jamais rapproché d'un transfert. */
+export function exchangeLoan(t: { notes?: string | null }): 1 | -1 | 0 {
+  const n = t.notes ?? "";
+  return n.includes("[emprunt Binance]") ? 1 : n.includes("[remboursement Binance]") ? -1 : 0;
+}
 const H = 3600_000;
 /**
  * Tolérance d'horloge : une réception on-chain peut apparaître jusqu'à 3 h AVANT la sortie
@@ -37,7 +43,7 @@ const SKEW = 3 * H;
 export function matchTransfers(txs: readonly Transaction[], opts: { windowHours?: number; maxFeeRatio?: string } = {}): TransferMatch[] {
   const window = (opts.windowHours ?? 72) * H;
   const maxRatio = Dec.from(opts.maxFeeRatio ?? "0.03");
-  const outs = txs.filter((t) => OUT_TYPES.has(t.type)).sort((a, b) => (a.timestamp < b.timestamp ? -1 : 1));
+  const outs = txs.filter((t) => OUT_TYPES.has(t.type) && !exchangeLoan(t)).sort((a, b) => (a.timestamp < b.timestamp ? -1 : 1));
   const ins = txs.filter((t) => IN_TYPES.has(t.type) && !isTradingResult(t) && !t.externalId?.startsWith("snapshot:"));
   const used = new Set<string>();
   const matches: TransferMatch[] = [];
@@ -271,7 +277,7 @@ export function matchPurchaseDeliveries(txs: readonly Transaction[]): { buy: Tra
 export function matchValueSwaps(txs: readonly Transaction[]): { out: Transaction; in: Transaction }[] {
   const val = (t: Transaction) => (t.fiatValue ? Dec.from(t.fiatValue) : null);
   // dès 5 € ; sous 50 €, la réception doit suivre l'envoi de 10 minutes au plus (moins de coïncidences)
-  const outs = txs.filter((t) => t.type === "TRANSFER_OUT" && val(t)?.gte(5));
+  const outs = txs.filter((t) => t.type === "TRANSFER_OUT" && !exchangeLoan(t) && val(t)?.gte(5));
   const ins = txs.filter((t) => t.type === "TRANSFER_IN" && !isTradingResult(t) && val(t)?.gte(5) && !t.source.startsWith("adjust"));
   const used = new Set<string>();
   const res: { out: Transaction; in: Transaction }[] = [];
@@ -329,7 +335,7 @@ export function refineEstimatedSwaps(txs: readonly Transaction[], windowHours = 
  */
 export function matchOrphanDeposits(txs: readonly Transaction[], windowHours = 72): { out: Transaction; deposit: Transaction }[] {
   const orphans = txs.filter((t) => t.type === "INTERNAL_TRANSFER" && !t.walletId && t.counterWalletId);
-  const outs = txs.filter((t) => t.type === "TRANSFER_OUT" && t.walletId && !t.counterWalletId).sort((a, b) => (a.timestamp < b.timestamp ? -1 : 1));
+  const outs = txs.filter((t) => t.type === "TRANSFER_OUT" && !exchangeLoan(t) && t.walletId && !t.counterWalletId).sort((a, b) => (a.timestamp < b.timestamp ? -1 : 1));
   const used = new Set<string>();
   const res: { out: Transaction; deposit: Transaction }[] = [];
   for (const o of outs) {

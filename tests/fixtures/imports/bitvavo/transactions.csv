@@ -1,0 +1,11 @@
+Timezone,Date,Time,Type,Currency,Amount,Quote Currency,Quote Price,Received / Paid Currency,Received / Paid Amount,Fee currency,Fee amount,Status,Transaction ID,Address
+UTC,2025-01-03,09:00:00,buy,ATOM,10,EUR,5,EUR,51,EUR,1,completed,DEMO-BUY,
+UTC,2025-01-04,10:00:00,sell,ATOM,2,EUR,6,EUR,11.50,EUR,0.50,completed,DEMO-SELL,
+CET,2025-01-05,00:30:00,deposit,SOL,3,,,,,,,completed,DEMO-DEPOSIT,
+UTC,2025-01-06,11:00:00,staking reward,ATOM,0.25,,,,,,,completed,DEMO-REWARD,
+UTC,2025-01-07,12:00:00,buy,SOL,2,USDC,20,USDC,40.5,USDC,0.5,completed,DEMO-SWAP,
+UTC,2025-01-08,13:00:00,withdrawal,SOL,1,,,,,,,completed,DEMO-WITHDRAW,
+UTC,2025-01-09,13:00:00,buy,ATOM,2,EUR,5,EUR,999,EUR,0.5,completed,DEMO-INCOHERENT,
+UTC,2025-01-10,13:00:00,convert,ATOM,3,,,,,,,completed,DEMO-REVIEW,
+UTC,2025-01-11,13:00:00,deposit,EUR,25,,,,,,,completed,DEMO-FIAT,
+UTC,2025-01-12,13:00:00,deposit,SOL,2,,,,,,,pending,DEMO-PENDING,
