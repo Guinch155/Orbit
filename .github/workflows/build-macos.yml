@@ -11,7 +11,7 @@ on:
 jobs:
   macos:
     # Mac Intel : les Mac Apple Silicon de GitHub sont souvent saturés (tâche jamais prise) ; le .dmg reste universel
-    runs-on: macos-15-intel
+    runs-on: macos-15
     permissions:
       contents: write
     steps:
