@@ -40,15 +40,12 @@ jobs:
       - name: Construction de l'installeur (.exe et .msi)
         run: npm run app:build
 
-      - name: Version sans installation (fichier unique)
-        run: npm run build:single
-
-      # tout à plat dans le zip téléchargé : l'installeur, le .msi et la version HTML côte à côte
+      # tout à plat dans le zip téléchargé : l'installeur et le .msi (version HTML abandonnée le 22/12/2026)
       - name: Rassembler les fichiers
         shell: bash
         run: |
           mkdir livraison
-          cp src-tauri/target/release/bundle/nsis/*.exe src-tauri/target/release/bundle/msi/*.msi dist-single/Orbit.html livraison/
+          cp src-tauri/target/release/bundle/nsis/*.exe src-tauri/target/release/bundle/msi/*.msi livraison/
           # empreintes SHA-256 : vérifier que le fichier installé est bien celui construit ici
           (cd livraison && sha256sum * > SHA256.txt)
           sha256sum src-tauri/target/release/portfoliox.exe | tee -a livraison/SHA256.txt

@@ -60,7 +60,6 @@ Tu ajoutes tes wallets par leurs **adresses publiques** — lecture seule : jama
 | **Android** | `Orbit_…_android.apk` | Ouvre-le sur le téléphone et autorise l'installation (« sources inconnues »). |
 | **Linux** | `Orbit_…_amd64.AppImage` (toutes distributions) ou `Orbit_…_amd64.deb` (Ubuntu, Debian, Mint…) | AppImage : clic droit → *Propriétés* → *Autoriser l'exécution*, puis double-clic. .deb : double-clic pour l'installer. |
 | **Mac** | `Orbit_…_universal.dmg` (Intel et Apple Silicon) | Glisse Orbit dans *Applications*. Premier lancement : clic droit → *Ouvrir* → *Ouvrir* (application non signée par Apple). |
-| **Navigateur** | `Orbit.html` | Sans installation : ouvre-le dans Chrome, Edge ou Firefox. |
 
 **Mettre à jour** : installe simplement la nouvelle version **par-dessus** l'ancienne — tes données sont conservées. Sur Android, **ne désinstalle pas** Orbit avant : ça efface tout. Par précaution, fais une sauvegarde juste avant.
 
@@ -134,12 +133,6 @@ Pas à pas détaillé : [GUIDE-INSTALLATION.md](GUIDE-INSTALLATION.md).
 - **Ce dépôt** ne contient aucune adresse, aucun hash de transaction ni aucun montant réel : les tests utilisent des données inventées.
 
 > Orbit est un outil de suivi personnel. **Ce n'est pas un conseil financier ni fiscal.**
-
-<a id="demo"></a>
-
-## 🧪 Essayer sans rien installer
-
-Ouvre `Orbit.html` (dans [la dernière version](https://github.com/Guinch155/Orbit/releases/latest)) en ajoutant **`?demo`** à la fin de l'adresse dans le navigateur : Orbit se remplit de wallets et d'opérations **fictifs**, entièrement hors ligne. Rien n'est enregistré.
 
 <a id="faq"></a>
 

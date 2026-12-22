@@ -25,7 +25,7 @@ Builds et publications : uniquement par Claude, depuis `main`, au « go » du pr
 ## Commandes
 - Tests : `tsx --test tests/*.test.ts` (réseau simulé ; > 5 min en un bloc : lancer en deux moitiés).
 - Typecheck : `tsc --noEmit -p tsconfig.json` et `tsc --noEmit -p tsconfig.core.json`.
-- Build HTML autonome : `node scripts/build-single.mjs` → `dist-single/Orbit.html`.
+- Version HTML **abandonnée** pour les utilisateurs (22/12/2026, jamais publiée) ; le build HTML ne sert plus qu'aux tests e2e : `node scripts/build-single.mjs` → `dist-single/Orbit.html`.
 - Parcours navigateur : `node tests/e2e/<nom>.mjs` après le build (home, guide, dupui, miss, nft, nfthub, nftui, tokencharts, version, charts, backupzip, liens, mobile, visualdiff…) ; `Orbit-app-sim.html` : `SIM_APP=1 node scripts/build-single.mjs`.
 - Application Windows / Android : workflows GitHub (`.github/workflows/`), voir `GUIDE-INSTALLATION.md`.
 

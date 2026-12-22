@@ -43,8 +43,8 @@ Un seul fichier pour tous les Mac (Intel et Apple Silicon M1, M2, M3…), macOS 
 
 **Mise à jour** : glisse la nouvelle version dans Applications en remplaçant l'ancienne. Tes données sont conservées (dans `~/Library/Application Support/app.portfoliox.desktop`).
 
-## Navigateur (sans installation)
-Télécharge `Orbit.html` et ouvre-le dans Chrome, Edge ou Firefox. Les données restent dans ce navigateur : fais des sauvegardes régulières (**Réglages → Tes données → Sauvegarder**).
+## Version HTML (abandonnée)
+La version à ouvrir dans un navigateur n'est plus publiée depuis la V1.35.0. Pour passer à l'application sans rien perdre : dans ton ancienne version, **Réglages → Tes données → Sauvegarder**, puis dans l'application, **Restaurer ma sauvegarde**.
 
 ## Tes données
 - Elles restent **sur ton appareil** : pas de compte, pas de serveur Orbit.

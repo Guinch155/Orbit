@@ -1,6 +1,6 @@
 # Changelog
 
-## V1.35.0 — Versements, suivi Solana et sauvegardes (21/12/2026)
+## V1.35.0 — Versements, suivi Solana et sauvegardes (22/12/2026)
 
 ### Nouveautés
 
@@ -8,8 +8,14 @@
 - **Tableau de bord**. Dès la première saisie, le montant versé, le résultat et la ligne pointillée utilisent tes versements. La courbe monte par paliers à chaque date. Si tu n'as saisi qu'une partie de tes virements, choisis **Achats nets calculés par Orbit** pour éviter de surestimer ton résultat.
 - Les deux méthodes restent séparées. Ajouter un versement ne crée aucun achat et ne change ni tes quantités de tokens ni ta fiscalité.
 
+- **Bitvavo** : l'historique CSV est reconnu (achats, ventes, échanges, dépôts, retraits, récompenses). Une ligne ambiguë est signalée, jamais ignorée en silence.
+- **Annexe 2086 de travail** : si une valeur manque, tu peux télécharger un fichier marqué « à compléter ». Orbit nomme les tokens sans prix et la date concernée.
+
 ### Corrections
 
+- **Relevé Binance**. Les prêts sont suivis : l'emprunt n'est pas compté comme de l'argent versé, la dette restante est déduite de ta valeur et le remboursement sort vraiment du compte. Les frais écrits sur une ligne à part ou payés dans un second token ne sont plus perdus. Pour en profiter sur un relevé déjà importé, importe-le à nouveau : seules les lignes manquantes sont ajoutées.
+- **Prix des monnaies d'exchange** (USDT, BNB, XRP…) : reconnus d'avance, même si le service de prix ne répond pas.
+- **Ledger et Cosmos**. Une même opération décrite avec ou sans les frais n'est plus comptée deux fois.
 - **Solana et Phantom**. Orbit interroge un second serveur si le premier ne fournit pas les comptes de staking, les tokens ou les échanges. Une ancienne transaction illisible ne bloque plus les suivantes. Si la lecture reste incomplète, Orbit le signale et garde les soldes déjà connus.
 - **Imports et Cosmos**. Deux achats distincts le même jour sont mieux différenciés. Lorsqu'une transaction Cosmos comprend plusieurs mouvements, Orbit rapproche chacun d'eux avec les données importées.
 - **Rendement du staking**. Un dépôt effectué après la dernière récompense ne réduit plus artificiellement le rendement de la période passée.
@@ -18,6 +24,8 @@
 
 ### Confidentialité et limites
 
+- **La version HTML n'est plus publiée.** Pour passer à l'application : sauvegarde depuis l'ancienne version, puis « Restaurer ma sauvegarde » dans l'application.
+- L'import Bitvavo a été testé avec des relevés inventés : vérifie tes soldes après l'import.
 - Dans les réglages, tu peux choisir séparément la recherche automatique de mises à jour et l'accès aux logos et registres hébergés sur GitHub. Les diagnostics réels restent sur ton appareil.
 - Le suivi Solana a été testé avec des réponses simulées. Si un achat par carte n'apparaît sur la blockchain que comme une réception, importe le relevé ou saisis l'achat pour renseigner le prix payé.
 
