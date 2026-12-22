@@ -283,6 +283,14 @@ export function headerUtcOffset(h: Cell): number | null {
   return min ? (m[1] === "-" ? -min : min) : null;
 }
 
+/** « 4 janv. 2024, 15:37 », « 12 août 2025 » → mois anglais abrégé, lu ensuite comme les autres dates. */
+const FR_MONTHS: [RegExp, string][] = [["janv(?:ier)?", "Jan"], ["f[ée]vr(?:ier)?", "Feb"], ["mars", "Mar"], ["avr(?:il)?", "Apr"], ["mai", "May"], ["juin", "Jun"], ["juil(?:let)?", "Jul"], ["ao[ûu]t", "Aug"], ["sept(?:embre)?", "Sep"], ["oct(?:obre)?", "Oct"], ["nov(?:embre)?", "Nov"], ["d[ée]c(?:embre)?", "Dec"]].map(([r, e]) => [new RegExp(`^(\\d{1,2})(?:er)? ${r}\\.? (?=\\d{4})`, "i"), `$1 ${e} `]);
+function englishMonth(s: string): string {
+  if (!/^\d{1,2}(?:er)? [A-Za-zéûÉÛ]/.test(s)) return s;
+  for (const [re, to] of FR_MONTHS) if (re.test(s)) return s.replace(re, to).replace(/ à /, " ");
+  return s;
+}
+
 export function parseDate(v: Cell, us = false): string | null {
   if (v === null || v === undefined || v === "") return null;
   if (v instanceof Date) return isNaN(v.getTime()) ? null : v.toISOString();
@@ -293,7 +301,7 @@ export function parseDate(v: Cell, us = false): string | null {
     return new Date(Date.UTC(1899, 11, 30) + Math.round(v * 86400000)).toISOString();
   }
   if (typeof v !== "string") return null;
-  const s = v.trim();
+  const s = englishMonth(v.trim());
   // horodatage Unix (exports d'API : 1709633700 en secondes, 1709633700000 en millisecondes), années 2009 à 2100
   if (/^\d{10}(\.\d+)?$|^\d{13}$/.test(s)) {
     const ms = s.length === 13 ? Number(s) : Math.round(Number(s) * 1000);
@@ -424,6 +432,8 @@ export function buildPreview(
   headerRow = findHeaderRow(grid),
   existing: ReadonlySet<string> = new Set(),
   batchId = "preview",
+  /** opérations déjà importées : reconnaît la même opération décrite par un AUTRE fichier de la plateforme */
+  known: readonly Transaction[] = [],
 ): ImportPreview {
   const dataRows = grid.slice(headerRow + 1);
   const numericCols = (["quantity", "price", "total", "fee", "counterQuantity"] as const)
@@ -538,6 +548,8 @@ export function buildPreview(
     rows.push({ line, tx: t, errors, warnings, duplicate, skipped: false });
   });
 
+  if (known.length) markCrossFileDuplicates(rows, known);
+
   const stats = {
     detected: rows.filter((r) => !r.skipped).length,
     valid: rows.filter((r) => r.tx && !r.duplicate).length,
@@ -547,6 +559,59 @@ export function buildPreview(
     skipped: rows.filter((r) => r.skipped).length,
   };
   return { headerRow, rows, stats, decimalSeparator: sep };
+}
+
+const NEAR_MS = 10_000;
+/**
+ * Une plateforme donne souvent la même opération dans deux fichiers (historique du compte + historique
+ * des trades, journal + « Earn »…) : l'heure est la même à la seconde près, mais les prix, frais ou
+ * identifiants sont écrits autrement, et un ordre peut être en un bloc d'un côté, en morceaux de l'autre.
+ * Même compte, même sens, mêmes tokens, quantités à 0,5 % près, à 10 s près → doublon (non importé, visible
+ * dans l'aperçu, « Importer aussi les doublons » reste possible). Chaque opération connue ne sert qu'une fois :
+ * deux achats réellement identiques ne sont jamais réduits à un seul.
+ */
+export function markCrossFileDuplicates(rows: PreviewRow[], known: readonly Transaction[]): number {
+  type Item = { at: number; q: Dec; c: Dec; row?: PreviewRow; used: boolean };
+  const IN = new Set(["DEPOSIT", "TRANSFER_IN"]), OUT = new Set(["WITHDRAWAL", "TRANSFER_OUT"]), GAIN = new Set(["STAKING_REWARD", "AIRDROP", "INTEREST", "INCOME"]);
+  const keyOf = (t: Transaction) => {
+    const kind = IN.has(t.type) ? "in" : OUT.has(t.type) ? "out" : GAIN.has(t.type) ? "gain" : t.type;
+    return [t.walletId ?? "", kind, t.asset, t.type === "SWAP" ? t.counterAsset ?? "" : ""].join("|");
+  };
+  const item = (t: Transaction, row?: PreviewRow): Item => ({ at: Date.parse(t.timestamp), q: Dec.from(t.quantity).abs(), c: Dec.from(t.type === "SWAP" ? t.counterQuantity ?? "0" : "0").abs(), row, used: false });
+  const near = (a: Dec, b: Dec) => a.sub(b).abs().lte(Dec.max(a, b).mul("0.005"));
+  const pool = new Map<string, Item[]>();
+  const exact = new Map<string, number>();
+  for (const r of rows) if (r.tx && r.duplicate) { const fp = fingerprint(r.tx); exact.set(fp, (exact.get(fp) ?? 0) + 1); }
+  for (const t of known) {
+    // déjà reconnue à l'identique par une ligne du fichier : ne peut pas servir une 2e fois
+    const fp = fingerprint(t), n = exact.get(fp) ?? 0;
+    if (n > 0) { exact.set(fp, n - 1); continue; }
+    // retrait ou dépôt déjà relié à un autre de tes wallets : toujours la même sortie / entrée de ce compte
+    const keys = t.type === "INTERNAL_TRANSFER" ? [t.walletId && `${t.walletId}|out|${t.asset}|`, t.counterWalletId && `${t.counterWalletId}|in|${t.asset}|`].filter((x): x is string => !!x) : [keyOf(t)];
+    for (const k of keys) (pool.get(k) ?? pool.set(k, []).get(k)!).push(item(t));
+  }
+  const fresh = new Map<string, Item[]>();
+  for (const r of rows) if (r.tx && !r.duplicate) { const k = keyOf(r.tx); if (pool.has(k)) (fresh.get(k) ?? fresh.set(k, []).get(k)!).push(item(r.tx, r)); }
+  let n = 0;
+  const mark = (i: Item) => { i.used = true; i.row!.duplicate = true; i.row!.warnings.push("Déjà présente dans un autre fichier de ce compte (même heure, même quantité)"); n++; };
+  for (const [k, news] of fresh) {
+    const olds = pool.get(k)!.sort((a, b) => a.at - b.at);
+    news.sort((a, b) => a.at - b.at);
+    // 1. une ligne ↔ une opération
+    for (const i of news) {
+      const hit = olds.filter((o) => !o.used && Math.abs(o.at - i.at) <= NEAR_MS && near(o.q, i.q) && near(o.c, i.c)).sort((a, b) => Math.abs(a.at - i.at) - Math.abs(b.at - i.at))[0];
+      if (hit) { hit.used = true; mark(i); }
+    }
+    // 2. un ordre en un bloc ↔ le même ordre en plusieurs morceaux (dans un sens ou dans l'autre)
+    const sum = (l: Item[], f: "q" | "c") => Dec.sum(l.map((x) => x[f]));
+    for (const i of news) {
+      if (i.used) continue;
+      const a = news.filter((x) => !x.used && Math.abs(x.at - i.at) <= NEAR_MS), b = olds.filter((o) => !o.used && Math.abs(o.at - i.at) <= NEAR_MS);
+      if (!b.length || a.length + b.length < 3 || (a.length > 1 && b.length > 1)) continue;
+      if (near(sum(a, "q"), sum(b, "q")) && near(sum(a, "c"), sum(b, "c"))) { b.forEach((o) => (o.used = true)); a.forEach(mark); }
+    }
+  }
+  return n;
 }
 
 /** Ordre de grandeur, sans le montant exact : « ~50 », « ~3 000 », « ~2 millions ». */

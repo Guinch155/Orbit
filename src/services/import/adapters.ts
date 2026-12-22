@@ -149,25 +149,29 @@ function cryptoCom(grid: Cell[][]): AdaptedExport | null {
 
 // ─────────────────────────── Bitpanda ──────────────────────────────────
 
-function bitpanda(grid: Cell[][]): AdaptedExport | null {
+function bitpanda(grid: Cell[][], zone = ""): AdaptedExport | null {
   const hr = findRow(grid, (h) => h.includes("in/out") && h.includes("amount asset") && h.includes("transaction type"));
   if (hr < 0) return null;
   const h = grid[hr]!.map(norm);
-  const c = { id: col(h, "transaction id"), date: col(h, "timestamp"), type: col(h, "transaction type"), io: col(h, "in/out"), fiatAmt: col(h, "amount fiat"), fiat: col(h, "fiat"), amt: col(h, "amount asset"), asset: col(h, "asset"), price: col(h, "asset market price"), cls: col(h, "asset class"), fee: col(h, "fee"), feeAsset: col(h, "fee asset") };
+  const c = { id: col(h, "transaction id"), date: col(h, "timestamp", /^timestamp \(/), type: col(h, "transaction type"), io: col(h, "in/out"), fiatAmt: col(h, "amount fiat"), fiat: col(h, "fiat"), amt: col(h, "amount asset"), asset: col(h, "asset"), price: col(h, "asset market price"), cls: col(h, "asset class"), fee: col(h, "fee"), feeAsset: col(h, "fee asset") };
   const data = grid.slice(hr + 1).filter((r) => r.some((x) => str(x)));
   const sep = sepOf(data, [c.fiatAmt, c.amt, c.price, c.fee]);
-  let currency: "EUR" | "USD" = "EUR";
+  const currencies = new Set(data.map(r => str(cell(r,c.fiat)).toUpperCase()).filter(x => x === "EUR" || x === "USD"));
+  const currency = currencies.size === 1 && currencies.has("USD") ? "USD" : "EUR";
   const rows: Row[] = [];
   let skipped = 0;
   for (const r of data) {
     const t = norm(cell(r, c.type)), io = norm(cell(r, c.io));
     const asset = str(cell(r, c.asset)).toUpperCase();
     const cls = norm(cell(r, c.cls));
-    if (str(cell(r, c.fiat)).toUpperCase() === "USD") currency = "USD";
+    const fiat = str(cell(r,c.fiat)).toUpperCase();
     const q = numUnit(cell(r, c.amt), sep).n, fiatAmt = numUnit(cell(r, c.fiatAmt), sep).n, price = numUnit(cell(r, c.price), sep).n, fee = numUnit(cell(r, c.fee), sep).n;
-    if (!q || !asset || cls.startsWith("fiat") || FIAT.has(asset)) { skipped++; continue; }
+    if (cls.startsWith("fiat") || FIAT.has(asset)) { skipped++; continue; }
     const feeAsset = str(cell(r, c.feeAsset)).toUpperCase();
-    const base = { date: str(cell(r, c.date)), asset, qty: abs(q)!, price: abs(price), fee: fee && !fee.isZero() ? abs(fee) : undefined, feeAsset: fee && !fee.isZero() ? feeAsset || undefined : undefined, hash: str(cell(r, c.id)) || undefined };
+    const base = { date: accountDate(cell(r,c.date),grid[hr]![c.date],true,zone), asset: asset || "INCONNU", qty: abs(q)??"", price: abs(price), fee: fee && !fee.isZero() ? abs(fee) : undefined, feeAsset: fee && !fee.isZero() ? feeAsset || undefined : undefined, hash: str(cell(r, c.id)) || undefined };
+    const review = () => rows.push({...base,type:"NEEDS_REVIEW",notes:`Bitpanda : ${t} ${io}`});
+    if (!base.date || !asset || !q || q.isZero() || (cls && !/^(crypto|digital asset)/.test(cls)) || (str(cell(r,c.fee)) && str(cell(r,c.fee)) !== "-" && !fee) || (fee && !fee.isZero() && !feeAsset) || (fiatAmt && !fiatAmt.isZero() && fiat!==currency)) { review(); continue; }
+    if ((t==="buy"||t==="sell") && (!fiatAmt || fiatAmt.isZero() || fiat!==currency || (t==="buy"?io!=="incoming":io!=="outgoing"))) { review();continue; }
     if (t === "buy") rows.push({ ...base, type: "Buy", total: abs(fiatAmt) });
     else if (t === "sell") rows.push({ ...base, type: "Sell", total: abs(fiatAmt) });
     else if (/reward|staking|interest|bonus|airdrop/.test(t) || (t === "transfer" && /stak|reward/.test(norm(r.join(" "))))) rows.push({ ...base, type: "Staking reward", total: abs(fiatAmt) });
@@ -565,15 +569,123 @@ function pairTrades(grid: Cell[][]): AdaptedExport | null {
   return out(platform, rows, currency, skipped);
 }
 
+// Nexo : export général avec les deux jambes explicites (pas l'historique futures).
+// Les comptes fiat internes EURX/USDX sont des équivalents de fiat, pas des tokens on-chain.
+function nexoHistory(grid: Cell[][], zone: string): AdaptedExport | null {
+  const hr = findRow(grid, h => ["transaction","type","input currency","input amount","output currency","output amount","usd equivalent","details"].every(k => h.includes(k)) && h.some(k => /^date \/ time/.test(k)));
+  if (hr < 0) return null;
+  const h = grid[hr]!.map(norm);
+  const c = {id:col(h,"transaction"),type:col(h,"type"),a:col(h,"input currency"),q:col(h,"input amount"),b:col(h,"output currency"),r:col(h,"output amount"),usd:col(h,"usd equivalent"),details:col(h,"details"),date:col(h,/^date \/ time/),fee:col(h,"fee"),feeAsset:col(h,"fee currency")};
+  const data = grid.slice(hr+1).filter(r => r.some(x => str(x)));
+  const sep = sepOf(data,[c.q,c.r,c.usd,c.fee]);
+  const symbol = (v:Cell) => str(v).toUpperCase().replace(/^(EUR|USD|GBP)X$/, "$1");
+  const trade = (t:string) => ["exchange","exchange crypto","buy crypto","sell crypto"].includes(t);
+  const currencies = new Set(data.filter(r => trade(keyType(cell(r,c.type)))).flatMap(r => [symbol(cell(r,c.a)),symbol(cell(r,c.b))]).filter(a => a === "EUR" || a === "USD"));
+  const currency = currencies.size === 1 && currencies.has("USD") ? "USD" : "EUR";
+  const rows: Row[] = [];
+  let skipped = 0;
+  for (const r of data) {
+    const t = keyType(cell(r,c.type)), a=symbol(cell(r,c.a)), b=symbol(cell(r,c.b));
+    const q=accountNum(cell(r,c.q),sep), z=accountNum(cell(r,c.r),sep), f=accountFee(cell(r,c.fee),sep), fa=symbol(cell(r,c.feeAsset));
+    const date=accountDate(cell(r,c.date),grid[hr]![c.date],true,zone);
+    const details=keyType(cell(r,c.details));
+    const base: Row={date,type:"NEEDS_REVIEW",asset:a||b||"INCONNU",qty:abs(q)??abs(z)??"",hash:str(cell(r,c.id))||undefined,notes:"Nexo : "+t};
+    const review=()=>rows.push(base);
+    // L'état doit être approuvé ; jamais faire passer une opération en attente pour un mouvement.
+    if (/^(rejected|cancelled|canceled|failed)\b/.test(details)) { skipped++; continue; }
+    if (!date || (details && !/^approved\b/.test(details)) || !q || !z || !f || (!f.isZero() && !fa)) { review(); continue; }
+    const fee=f.abs();
+    const common={...base,fee:fee.isPos()?fee.toString():undefined,feeAsset:fee.isPos()?fa:undefined};
+    if (trade(t)) {
+      if (!a || !b || a===b || !q.isNeg() || !z.isPos() || (fee.isPos() && (fa===a || fa===b))) { review(); continue; }
+      if (FIAT.has(a) && FIAT.has(b)) { skipped++; continue; }
+      if (FIAT.has(a) || FIAT.has(b)) {
+        const fiat=FIAT.has(a)?a:b;
+        if (fiat!==currency) { review(); continue; }
+        rows.push({...common,type:fiat===a?"BUY":"SELL",asset:fiat===a?b:a,qty:(fiat===a?z:q.abs()).toString(),total:(fiat===a?q.abs():z).toString()});
+      } else rows.push({...common,type:"SWAP",asset:a,qty:q.abs().toString(),toAsset:b,toQty:z.toString()});
+      continue;
+    }
+    const single = !!a && (!b || a===b) && (z.isZero() || sameAmount(q.abs(),z.abs()));
+    if (["locking term deposit","unlocking term deposit","deposit to exchange","exchange deposited on","transfer between wallets"].includes(t) && single && fee.isZero()) { skipped++; continue; }
+    // Écritures miroir input/output du même actif : un seul mouvement, pas deux.
+    if (single && fee.isZero() && FIAT.has(a) && ["top up crypto","top up fiat","deposit","withdrawal","withdraw","interest","fixed term interest"].includes(t)) { skipped++; continue; }
+    // Retrait avec frais dans le même token : quantité + frais (le refuser laisserait des tokens déjà partis).
+    if (single && fee.isPos() && fa===a && q.isNeg() && !FIAT.has(a) && ["withdrawal","withdraw","withdraw crypto"].includes(t)) { rows.push({...common,type:"WITHDRAWAL"}); continue; }
+    if (!single || !fee.isZero() || FIAT.has(a) || q.isZero()) { review(); continue; }
+    if (["top up crypto","deposit crypto","deposit"].includes(t) && q.isPos()) rows.push({...base,type:"DEPOSIT"});
+    else if (["withdrawal","withdraw","withdraw crypto"].includes(t) && q.isNeg()) rows.push({...base,type:"WITHDRAWAL"});
+    else if (["interest","fixed term interest","staking reward"].includes(t) && q.isPos()) rows.push({...base,type:"STAKING_REWARD"});
+    else if (["referral bonus","exchange cashback","cashback","airdrop"].includes(t) && q.isPos()) rows.push({...base,type:"AIRDROP"});
+    else review();
+  }
+  return out("Nexo",rows,currency,skipped);
+}
+
+// Revolut et Revolut X : relevé crypto (et non relevé bancaire).
+// La monnaie est inscrite dans Price/Value/Fees. Ne jamais supposer EUR pour un montant sans unité.
+function revolutMoney(v: Cell, sep: DecimalSep): {n:Dec|null;unit:string} {
+  const x = str(v).replace(/−/g,"-");
+  const sign = x.startsWith("-") ? "-" : "";
+  const raw = x.replace(/^[-+]/,"").trim();
+  const match = /^(EUR|USD|GBP|€|\$|£)\s*(.+)$|^(.+?)\s*(EUR|USD|GBP|€|\$|£)$/i.exec(raw);
+  if (!match) return {n:accountNum(v,sep),unit:""};
+  const unit=(match[1]??match[4]!).toUpperCase().replace("€","EUR").replace("$","USD").replace("£","GBP");
+  return {n:accountNum(sign+(match[2]??match[3]!),sep),unit};
+}
+const REVOLUT_FR: Record<string,string> = {symbole:"symbol","quantité":"quantity",quantite:"quantity",prix:"price",valeur:"value",frais:"fees"};
+const REVOLUT_TYPES: Record<string,string> = {achat:"buy",vente:"sell",envoi:"send","réception":"receive",reception:"receive","récompense de staking":"staking reward"};
+function revolutHistory(source: Cell[][], zone: string): AdaptedExport | null {
+  // relevé demandé en français : seuls les titres de colonnes changent, remis sous leur nom anglais
+  const fr = findRow(source, h => ["symbole","type","prix","valeur","frais"].every(k => h.includes(k)));
+  const grid = fr < 0 ? source : source.map((r,i) => i === fr ? r.map(x => REVOLUT_FR[norm(x)] ?? x) : r);
+  const hr = findRow(grid, h => ["symbol","type","quantity","price","value","fees"].every(k => h.includes(k)) && h.some(k => /^date(?:$| \()/.test(k)));
+  if(hr<0) return null;
+  const h=grid[hr]!.map(norm);
+  const c={asset:col(h,"symbol"),type:col(h,"type"),q:col(h,"quantity"),price:col(h,"price"),value:col(h,"value"),fee:col(h,"fees"),date:col(h,/^date(?:$| \()/)};
+  const data=grid.slice(hr+1).filter(r=>r.some(x=>str(x)));
+  const sep=sepOf(data,[c.q,c.price,c.value,c.fee]);
+  const currencies=new Set(data.flatMap(r=>[c.price,c.value,c.fee].map(j=>revolutMoney(cell(r,j),sep).unit)).filter(Boolean));
+  const currency=currencies.size===1&&currencies.has("USD")?"USD":"EUR";
+  const rows:Row[]=[];
+  let skipped=0;
+  for(const r of data){
+    const kind=keyType(cell(r,c.type)), t=REVOLUT_TYPES[kind]??kind, asset=str(cell(r,c.asset)).toUpperCase(), q=accountNum(cell(r,c.q),sep);
+    const date=accountDate(cell(r,c.date),grid[hr]![c.date],true,zone);
+    const price=revolutMoney(cell(r,c.price),sep), value=revolutMoney(cell(r,c.value),sep), f=revolutMoney(cell(r,c.fee),sep);
+    const fee=f.n?.abs()??(str(cell(r,c.fee))===""||str(cell(r,c.fee))==="-"?Dec.ZERO:null);
+    const base:Row={date,type:"NEEDS_REVIEW",asset:asset||"INCONNU",qty:abs(q)??"",notes:"Revolut : "+t};
+    const review=()=>rows.push(base);
+    if(!date||!asset||FIAT.has(asset)||!q||q.isZero()||!fee){review();continue;}
+    if(["stake","unstake"].includes(t)&&fee.isZero()){skipped++;continue;}
+    if(t==="buy"||t==="sell"){
+      if(!price.n||price.n.isNeg()||!value.n||value.n.isZero()||price.unit!==currency||value.unit!==currency||(fee.isPos()&&f.unit!==currency)){review();continue;}
+      // Value = contrepartie brute, Fees = montant indépendant. Contrôle du prix arrondi.
+      // Le prix affiché n'a que quelques décimales (« €0.00 » pour un token très bon marché) : sa demi-unité d'arrondi × quantité est tolérée.
+      const gross=value.n.abs(), expected=q.abs().mul(price.n);
+      const shown=/[.,](\d{1,8})\D*$/.exec(str(cell(r,c.price)))?.[1]?.length??0;
+      const rounding=q.abs().mul(Dec.from("0.5").div(Dec.from((10**shown).toString())));
+      if(gross.sub(expected).abs().gt(Dec.sum([Dec.max(expected.mul("0.002"),Dec.from("0.02")),rounding]))){review();continue;}
+      rows.push({...base,type:t==="buy"?"BUY":"SELL",total:gross.toString(),fee:fee.isPos()?fee.toString():undefined,feeAsset:fee.isPos()?currency:undefined});
+    } else if(t==="send"&&(fee.isZero()||!!f.unit)) rows.push({...base,type:"WITHDRAWAL",fee:fee.isPos()?fee.toString():undefined,feeAsset:fee.isPos()?f.unit:undefined}); // un envoi refusé laisserait des tokens déjà partis
+    else if(!fee.isZero()) review();
+    else if(t==="receive"&&q.isPos()) rows.push({...base,type:"DEPOSIT"});
+    else if(t==="staking reward"&&q.isPos()) rows.push({...base,type:"STAKING_REWARD"});
+    else if(t==="learn reward"&&q.isPos()) rows.push({...base,type:"AIRDROP"});
+    else review();
+  }
+  return out("Revolut",rows,currency,skipped);
+}
+
 /** Format de plateforme reconnu → tableau standard ; null si le fichier n'est d'aucune de ces familles. */
 export function adaptAccountHistory(grid: Cell[][], chosenZone = ""): AdaptedExport | null {
-  return bybitHistory(grid) ?? okxHistory(grid, chosenZone) ?? kucoinHistory(grid, chosenZone) ?? bitgetHistory(grid, chosenZone);
+  return bybitHistory(grid) ?? okxHistory(grid, chosenZone) ?? kucoinHistory(grid, chosenZone) ?? bitgetHistory(grid, chosenZone) ?? nexoHistory(grid, chosenZone) ?? revolutHistory(grid, chosenZone) ?? bitpanda(grid, chosenZone);
 }
 
 export function adaptExport(grid: Cell[][]): AdaptedExport | null {
   const account = adaptAccountHistory(grid);
   if (account) return account;
-  for (const f of [coinbase, cryptoCom, bitpanda, bitvavo, pairTrades]) {
+  for (const f of [coinbase, cryptoCom, bitvavo, pairTrades]) {
     const r = f(grid);
     if (r && r.grid.length > 1) return r;
   }

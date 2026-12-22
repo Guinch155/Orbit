@@ -1,0 +1,22 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {Dec} from "../src/core/decimal/decimal";
+import {readPdfTable} from "../src/services/import/pdf";
+import {headerScore,buildPreview,suggestMapping,transactionsToImport} from "../src/services/import/importer";
+import {adaptAccountHistory} from "../src/services/import/adapters";
+import {tablePdf} from "./fixtures/imports/pdf/synthetic";
+test("Revolut PDF : marge variable, en-têtes répétés, pied de page, conservation",async()=>{
+ const h=["Symbol","Type","Quantity","Price","Value","Fees","Date (UTC)","Wallet Balance"];
+ const a=["SOL","Buy","1.234","EUR 50","EUR 61.70","EUR 0.25","2025-03-01 10:00:00","1.234"];
+ const b=["SOL","Sell","0.345","EUR 60","EUR 20.70","EUR 0.11","2025-03-02 10:00:00","0.889"];
+ const pdf=tablePdf([{rows:[h,a,["Page 1 of 2"]],xs:[10,90,170,250,330,410,490,620]},{rows:[["Account statement"],h,b,["Page 2 of 2"]],xs:[90,170,250,330,410,490,570,700]}]);
+ const g=await readPdfTable(pdf,headerScore);
+ assert.deepEqual(g,[h,a,b]);
+ const adapted=adaptAccountHistory(g)!;
+ assert.equal(adapted.platform,"Revolut");
+ const p=buildPreview(adapted.grid,suggestMapping(adapted.grid[0]!).mapping,{currency:adapted.currency,defaultType:"BUY",defaultWalletId:null},0);
+ const tx=transactionsToImport(p,true);
+ assert.equal(p.stats.errors,0); assert.equal(tx.length,2);
+ assert.equal(Dec.from(tx[0]!.quantity).sub(tx[1]!.quantity).toString(),b.at(-1));
+ assert.equal(tx[1]!.quantity,"0.345");assert.equal(tx[1]!.fiatValue,"20.7");assert.equal(tx[1]!.feeAmount,"0.11");
+});

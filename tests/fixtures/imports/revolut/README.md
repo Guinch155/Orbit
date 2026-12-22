@@ -1,0 +1,3 @@
+# Revolut — données entièrement inventées
+Format crypto : https://librefolio.github.io/LibreFolio/user/transactions/import/revolut/ ; téléchargement officiel https://help.revolut.com/fr-FR/help/profile-and-plan/managing-my-account/cryptocurrency-statement/ .
+Wallet Balance est une colonne de contrôle ajoutée au scénario fictif, non garantie par Revolut. Les dates locales sans fuseau nécessitent confirmation. Les valeurs sont brutes et les frais séparés ; la cohérence prix × quantité est vérifiée. Formats bancaires, anciens formats crypto, échanges multi-actifs et envois avec frais ambigus ne sont pas assimilés à des achats.

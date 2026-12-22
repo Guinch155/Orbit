@@ -107,6 +107,7 @@ export function Import() {
   }
   const [undoing, setUndoing] = useState<string | null>(null);
   const existing = useData(() => app.importFingerprints());
+  const imported = useData(() => app.importedOperations());
   const [file, setFile] = useState<Loaded | null>(null);
   const [sheet, setSheet] = useState("");
   const [headerRow, setHeaderRow] = useState(0);
@@ -132,8 +133,8 @@ export function Import() {
   const headers = grid[headerRow] ?? [];
   const opts = { currency: fileCurrency, defaultType, defaultWalletId: walletId || null };
   const preview = useMemo(
-    () => (file && mapping.date !== undefined ? buildPreview(grid, mapping, opts, headerRow, existing.data ?? new Set()) : null),
-    [file, sheet, headerRow, JSON.stringify(mapping), defaultType, walletId, existing.data, fileCurrency],
+    () => (file && mapping.date !== undefined ? buildPreview(grid, mapping, opts, headerRow, existing.data ?? new Set(), "preview", imported.data ?? []) : null),
+    [file, sheet, headerRow, JSON.stringify(mapping), defaultType, walletId, existing.data, imported.data, fileCurrency],
   );
 
   // fichier glissé n'importe où dans la fenêtre (hors cadre de dépôt) : repris ici

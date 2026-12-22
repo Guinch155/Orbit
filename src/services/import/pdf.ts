@@ -515,11 +515,29 @@ export function linesToGrid(lines: ReturnType<typeof itemsToLines>, isHeader: (c
   lines.forEach((l, k) => { const s = isHeader(l.cells.map((c) => c.str)); if (s > best) (best = s), (hi = k); });
   if (hi < 0) return lines.map((l) => l.cells.map((c) => c.str)); // pas d'en-tête reconnu : lignes brutes, colonnes à choisir
   const head = lines[hi]!.cells;
-  const sig = head.map((c) => c.str).join("|");
-  const bounds = head.map((c, k) => ({ from: k ? (head[k - 1]!.x2 + c.x) / 2 : -Infinity, to: k < head.length - 1 ? (c.x2 + head[k + 1]!.x) / 2 : Infinity, c }));
+  const signature = (cells: typeof head) => cells.map(c => c.str.toLowerCase().replace(/\s+/g," ").trim()).join("|");
+  const sig = signature(head);
+  const columns = (h: typeof head) => h.map((c, k) => ({ from: k ? (h[k - 1]!.x2 + c.x) / 2 : -Infinity, to: k < h.length - 1 ? (c.x2 + h[k + 1]!.x) / 2 : Infinity, c }));
+  let bounds = columns(head);
+  let page = lines[hi]!.page;
+  // Si les marges changent entre deux pages, prendre les positions de l'en-tête
+  // de cette page, et non celles de la première page.
+  const repeated = new Map<number, number>();
+  lines.slice(hi+1).forEach((l,k) => { if(signature(l.cells)===sig && !repeated.has(l.page)) repeated.set(l.page,hi+1+k); });
   const grid: Cell[][] = [head.map((c) => c.str)];
-  for (const l of lines.slice(hi + 1)) {
-    if (l.cells.map((c) => c.str).join("|") === sig) continue; // en-tête répété sur une nouvelle page
+  for (let k=hi+1;k<lines.length;k++) {
+    const l=lines[k]!;
+    if (l.page!==page) {
+      page=l.page;
+      const header=repeated.get(page);
+      if(header!==undefined){bounds=columns(lines[header]!.cells);if(k<header) continue;}
+    }
+    const header=repeated.get(page);
+    if(header!==undefined && k<header) continue;
+    if (signature(l.cells) === sig) { bounds=columns(l.cells); continue; }
+    // Pieds de page explicites, jamais des opérations. Ne pas filtrer les types inconnus.
+    const text=l.cells.map(c=>c.str).join(" ").trim();
+    if (/^(?:page |p\. )?\d+\s*(?:\/|of|sur)\s*\d+$/i.test(text) || /^(?:document generated automatically|document généré automatiquement)\.?$/i.test(text)) continue;
     const row: string[] = head.map(() => "");
     for (const c of l.cells) {
       let col = 0, ov = -Infinity;

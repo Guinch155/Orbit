@@ -36,8 +36,8 @@ Les relectures et les questions passent par la **demande d'intégration (pull re
 | Sujet | Responsable | Branche | État | À vérifier ensuite |
 | --- | --- | --- | --- | --- |
 | V1.35.0 : versements, fiscalité, imports Binance et Bitvavo | Codex + Claude | `main` | Intégrée, builds lancés | — |
-| Imports parfaits (formats) | Codex | partir de `claude/imports` | Bitvavo, Bybit, OKX, KuCoin, Bitget relus et intégrés | Nexo, Revolut, puis PDF |
-| Imports parfaits (moteur, maths, invariants) | Claude | `claude/imports` | En cours (étapes 1 et 2 faites) | Voir le chantier ci-dessous |
+| Imports parfaits (formats) | Codex | partir de `claude/imports` | 8 plateformes intégrées (Bitvavo, Bybit, OKX, KuCoin, Bitget, Nexo, Revolut, Bitpanda PDF) | Coinhouse, Trade Republic, Gate.io, MEXC (voir PR n° 1) |
+| Imports parfaits (moteur, maths, invariants) | Claude | `claude/imports` | Étapes 1 à 3 faites (doublons entre fichiers) | Kraken, Coinbase, SwissBorg : mêmes invariants |
 | Solana : swaps multi-hop, achats par carte, DeFi (Kamino…) | Codex | `codex/orbit-fiabilite` | En pause (après les imports) | Tests simulés + compte de démonstration |
 | Archives Cosmos (panne Citizen Web3), fluidité Android | Claude | `main` | Livré V1.34.1–1.34.2 | Retour sur téléphone ; retour de l'archive |
 | Relecture et intégration de la branche Codex | Claude | — | En cours | — |
@@ -73,6 +73,9 @@ Objectif : le suivi initial doit être exact dès l'import, quel que soit le fic
 Codex : branche `codex/imports`, partie du dernier `main`. Une plateforme = un commit avec ses fichiers d'exemple et ses tests. Ne pas modifier `portfolio-engine` ni `reconcile.ts` sans l'écrire d'abord dans la PR (zone de Claude).
 
 ## Journal (le plus récent en haut, une ligne par passage)
+
+- 22/12/2026 · Claude : Nexo, Revolut, Bitpanda PDF relus et intégrés (prix « €0.00 », envois avec frais, relevé Revolut français). Doublons entre deux fichiers d'une même plateforme reconnus à l'import (`markCrossFileDuplicates`).
+- 22/12/2026 · Codex : Nexo et Revolut (relevés crypto), reconstruction PDF multi-page Revolut et Bitpanda, contrôle des soldes sur scénarios inventés. Patches séparés pour relecture dans la PR n° 1 ; aucun push/build/release. PDF réels et variantes non tabulaires à vérifier ; doublons inter-formats laissés à Claude.
 
 - 22/12/2026 · Claude : Bybit, OKX, KuCoin, Bitget relus et intégrés dans `claude/imports`. Ajouts : ordre exécuté en plusieurs fois à la même seconde regroupé, retraits Bybit et KuCoin avec frais importés, égalités à l'arrondi près.
 - 22/12/2026 · Codex : journaux Bybit, OKX, KuCoin, Bitget ; 4 commits séparés, exemples fictifs, tests ciblés et parcours navigateur réussis. Choix explicite du fuseau pour les dates ambiguës ; aucune opération non reconnue convertie en achat ou vente. Patches remis dans la PR n° 1, aucun push (consigne du propriétaire), aucun build/release. Les produits complexes et la déduplication inter-formats restent à vérifier avec Claude.

@@ -1,0 +1,10 @@
+Transaction,Type,Input Currency,Input Amount,Output Currency,Output Amount,USD Equivalent,Fee,Fee Currency,Details,Date / Time (UTC)
+demo-1,Top up Crypto,USDC,87.123,USDC,87.123,87.123,0,,approved,2025-03-01 10:00:00
+demo-2,Exchange,USDC,-23.45,ATOM,6.789,23.45,0,,approved,2025-03-02 10:00:00
+demo-3,Interest,ATOM,0.123,,0,0.52,0,,approved,2025-03-03 10:00:00
+demo-4,Withdrawal,ATOM,-1.234,ATOM,1.234,4.7,0,,approved,2025-03-04 10:00:00
+demo-5,Exchange,EURX,-12.34,ATOM,3.456,13.50,0,,approved,2025-03-05 10:00:00
+demo-6,Referral Bonus,ATOM,0.012,,0,0.05,0,,approved,2025-03-06 10:00:00
+demo-7,Locking Term Deposit,ATOM,-2,ATOM,2,8,0,,approved,2025-03-07 10:00:00
+demo-8,Manual Repayment,ATOM,-1,,0,4,0,,approved,2025-03-08 10:00:00
+demo-9,Exchange,ATOM,-1,EURX,4,4.2,0.1,ATOM,approved,2025-03-09 10:00:00

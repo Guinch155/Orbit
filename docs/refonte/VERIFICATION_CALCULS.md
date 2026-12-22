@@ -85,3 +85,6 @@ Invariant testé (`tests/import-invariants.test.ts`, relevé inventé couvrant s
 - Pour une cession à valorisation inconnue, y compris une année précédente, les lignes dépendantes et le report 3AN/3BN restent inconnus dans le CSV de travail ; l'export final est bloqué. La case 212 doit être strictement positive.
 - Test inventé : vente de 3 ATOM dont la valeur globale manque en 2025, puis vente de 2 ATOM en 2026 ; la case 212 de 2026 est connue mais les cases 221/223/224 et le report restent à compléter jusqu'à correction de 2025.
 - Les points de valorisation sont associés à leur date et les tokens dépourvus de cours sont signalés. Snapshot de caractérisation inchangé, tests ciblés réussis.
+
+## Imports parfaits, étape 3 — même opération dans deux fichiers (22/12/2026, Claude)
+- Avant → après (Bybit, inventé) : journal du compte + historique des trades → ATOM compté deux fois (19 au lieu de 12,5) → une seule fois, dans les deux ordres d'import et après réimport ; deux achats identiques à une minute d'écart restent deux achats.

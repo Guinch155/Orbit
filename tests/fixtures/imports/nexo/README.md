@@ -1,0 +1,3 @@
+# Nexo — données entièrement inventées
+Format général : https://github.com/BittyTax/BittyTax/issues/246 et variantes avec Fee/Fee Currency https://github.com/BittyTax/BittyTax/issues/482 . Les écritures miroir et conversions fiatX sont documentées dans les échanges techniques du projet rotki (issue 9184).
+Les montants USD indicatifs ne remplacent jamais la contrepartie EUR ; un fichier mixte EUR/USD peut signaler des lignes à vérifier. Prêts, carte, frais dont la convention brut/net n'est pas prouvée et opérations ambiguës restent à vérifier. Pas de colonne de solde dans ce format : conservation testée sur des soldes attendus fictifs, pas sur un solde fourni.

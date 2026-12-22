@@ -1,0 +1,24 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {Dec} from "../src/core/decimal/decimal";
+import {readPdfTable} from "../src/services/import/pdf";
+import {headerScore,buildPreview,suggestMapping,transactionsToImport} from "../src/services/import/importer";
+import {adaptAccountHistory} from "../src/services/import/adapters";
+import {tablePdf} from "./fixtures/imports/pdf/synthetic";
+test("Bitpanda PDF : relevé multi-page, actifs et frais, contrôle de conservation",async()=>{
+ const h=["Transaction ID","Timestamp","Transaction Type","In/Out","Amount Fiat","Fiat","Amount Asset","Asset","Asset class","Fee","Fee asset","Wallet Balance"];
+ const a=["demo-1","2025-03-01T10:00:00Z","buy","incoming","23.45","EUR","3.456","ATOM","Cryptocurrency","0.12","EUR","3.456"];
+ const b=["demo-2","2025-03-02T10:00:00Z","withdrawal","outgoing","5.67","EUR","1.234","ATOM","Cryptocurrency","0.012","ATOM","2.21"];
+ const x=["demo-3","2025-03-03T10:00:00Z","unknown","incoming","1","EUR","0.1","ATOM","Cryptocurrency","0","ATOM",""];
+ const xs=[10,100,230,340,410,490,540,625,680,790,840,910];
+ const g=await readPdfTable(tablePdf([{rows:[h,a,["Page 1 of 2"]],xs},{rows:[h,b,x,["Page 2 of 2"]],xs:xs.map(n=>n+25)}]),headerScore);
+ assert.deepEqual(g,[h,a,b,x]);
+ const adapted=adaptAccountHistory(g)!;assert.equal(adapted.platform,"Bitpanda");
+ const p=buildPreview(adapted.grid,suggestMapping(adapted.grid[0]!).mapping,{currency:adapted.currency,defaultType:"BUY",defaultWalletId:null},0);
+ const tx=transactionsToImport(p,true);
+ assert.equal(p.stats.errors,1); assert.equal(tx.length,2);
+ assert.equal(tx[1]!.feeAmount,"0.012");
+ assert.equal(Dec.from(tx[0]!.quantity).sub(tx[1]!.quantity).sub(tx[1]!.feeAmount!).toString(),b.at(-1));
+ const noZone=g.map((r,i)=>i?r.map((v,j)=>j===1?String(v).replace("Z",""):v):r);
+ assert.equal(adaptAccountHistory(noZone)!.grid.slice(1).every(r=>!r[0]),true);
+});

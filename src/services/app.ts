@@ -3652,10 +3652,16 @@ export class PortfolioApp {
     return new Set((await this.allTransactions()).map(fingerprint));
   }
 
+  /** Opérations venues d'un fichier : pour reconnaître la même opération dans un autre fichier de la plateforme. */
+  async importedOperations(): Promise<Transaction[]> {
+    await this.settled();
+    return (await this.allTransactions()).filter((t) => !!t.importBatchId && t.source.startsWith("import:"));
+  }
+
   async commitImport(fileName: string, grid: Cell[][], mapping: ColumnMapping, opts: ImportOptions, headerRow: number, includeDuplicates = false) {
     const batchId = newId("imp");
     const existing = await this.importFingerprints();
-    const preview = buildPreview(grid, mapping, opts, headerRow, existing, batchId);
+    const preview = buildPreview(grid, mapping, opts, headerRow, existing, batchId, await this.importedOperations());
     const txs = transactionsToImport(preview, includeDuplicates);
     await this.convertImportCurrency(txs, opts.currency);
     await this.repos.imports.create(batchId, fileName, txs.length, { mapping, headerRow, opts });
