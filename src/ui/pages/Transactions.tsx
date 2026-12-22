@@ -25,7 +25,7 @@ const GROUPS: { id: Group; label: string; types?: TxType[]; sources?: string[] }
   { id: "out", label: "Envoyés", types: ["TRANSFER_OUT", "WITHDRAWAL", "INTERNAL_TRANSFER"] },
   { id: "swap", label: "Swaps", types: ["SWAP"] },
   { id: "staking", label: "Staking", types: ["STAKING_REWARD", "AIRDROP"] },
-  { id: "trade", label: tr("Achats / ventes"), types: ["BUY", "SELL"] },
+  { id: "trade", label: "Achats / ventes", types: ["BUY", "SELL"] },
   { id: "manual", label: "Saisies", sources: ["manual"] },
 ];
 const ALL = "__all__";
@@ -316,7 +316,7 @@ function WalletEmpty({ walletId }: { walletId: string }) {
           : !w.data.lastSync
             ? tr("Ce wallet n'a pas encore été synchronisé.")
             : status.data && !status.data.ok
-              ? tr("Dernière synchro en échec : {0}", status.data.message)
+              ? tr("Dernière synchro en échec : {0}", tr(status.data.message))
               : tr("La synchro n'a trouvé aucune transaction : soit l'adresse n'en a pas, soit le serveur public ne garde pas un historique aussi ancien.")}
       </p>
       <div className="btn-row" style={{ justifyContent: "center" }}>

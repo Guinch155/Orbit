@@ -77,6 +77,7 @@ Codex : branche `codex/imports`, partie du dernier `main`. Une plateforme = un c
 
 - 22/12/2026 · Codex : exports FR/EN sur la base de Claude `565cd5c` ; CSV exact versionné, réimport idempotent et test fiscal en anglais. Patch PR n° 1, sans build ni push. E2E et Excel à vérifier en relecture.
 - 22/12/2026 · Codex : relecture imports FR (point 1), correction de la reconnaissance Binance, opérations bilingues, Ledger/Nexo et en-têtes PDF. 74 tests ciblés réussis, patch PR n° 1 à relire ; pas de build ni push.
+- 22/12/2026 · Codex : français/anglais, point 3 à relire (PR n° 1) : messages dynamiques, remarques d’import, affichage des nombres/dates et notifications Android. Tests ciblés sur données fictives ; compilation native et revue écran par écran laissées à Claude. Aucun push/build/release.
 
 - 22/12/2026 · Claude : relecture du patch archives de Codex (7951695325). Pris : curseur commun, réponses incomplètes refusées, bloc de plus de 100 transactions, relais entre archives, serveurs ordinaires pour l'état présent, créneau libre dans la file, progression notée après les transactions. Refait : première lecture par étapes enregistrées (à la place du tampon brut). Refusé : archive obligatoire pour toutes les synchros (plus rien n'était lu si elle tombait), avertissement permanent sur les versements.
 - 22/12/2026 · Claude : Solana (comptes de tokens, stakings clôturés), notifications vers l'endroit précis, wallets rangés par lot.

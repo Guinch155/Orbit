@@ -59,7 +59,7 @@ async function saveViaCopy(uri: string, bytes: Uint8Array, name: string, onProgr
   const { invoke } = await import("@tauri-apps/api/core");
   let r: { written?: number; size?: number; readBack?: number };
   try { r = await invoke<{ written?: number; size?: number; readBack?: number }>("plugin:keepalive|copy_to_uri", { src: tmp, uri }); }
-  catch (e) { throw new Error(tr("« {0} » n'a pas pu être copié vers l'emplacement choisi ({1}). Recommence, ou choisis un autre emplacement.", name, e instanceof Error ? e.message : String(e))); }
+  catch (e) { throw new Error(tr("« {0} » n'a pas pu être copié vers l'emplacement choisi ({1}). Recommence, ou choisis un autre emplacement.", name, tr(e instanceof Error ? e.message : String(e)))); }
   if ((r.written ?? 0) < bytes.length) throw new Error(tr("« {0} » a été mal enregistré ({1} octets au lieu de {2}). Recommence.", name, r.written ?? 0, bytes.length));
   // taille annoncée trop petite (Google Drive : 0 tant que l'envoi est en cours) : c'est la relecture
   // du fichier qui tranche ; elle seule peut confirmer qu'il est complet

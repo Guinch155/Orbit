@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Dec } from "../core/decimal/decimal";
 import { assetColor, money, tone } from "./format";
-import { tr, locale } from "./i18n";
+import { tr, locale, displayNumber } from "./i18n";
 
 // ─────────────────────────── Icônes (SVG inline, sans dépendance) ───────────
 
@@ -528,7 +528,7 @@ export function Donut({ parts, size = 200, center, active, onHover }: {
                   </g>
                 );
               })()}
-              {s.label && <title>{tr(s.label)}{` · ${(s.share * 100).toFixed(1).replace(".", ",")} %`}</title>}
+              {s.label && <title>{tr(s.label)}{` · ${displayNumber(s.share * 100, 1, 1)} %`}</title>}
             </g>
           );
         })}

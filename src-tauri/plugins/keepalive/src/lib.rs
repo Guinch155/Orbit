@@ -15,6 +15,7 @@ struct Native<R: Runtime>(tauri::plugin::PluginHandle<R>);
 
 #[derive(serde::Serialize)]
 struct Note {
+    lang: Option<String>,
     title: Option<String>,
     text: String,
     done: u32,
@@ -23,8 +24,8 @@ struct Note {
 
 /// Démarre le service (ou met à jour sa notification : titre — synchro, sauvegarde, restauration —, texte et barre de progression done/total).
 #[tauri::command]
-async fn start<R: Runtime>(app: AppHandle<R>, title: Option<String>, text: String, done: u32, total: u32) -> Result<(), String> {
-    let note = Note { title, text, done, total };
+async fn start<R: Runtime>(app: AppHandle<R>, title: Option<String>, text: String, done: u32, total: u32, lang: Option<String>) -> Result<(), String> {
+    let note = Note { title, text, done, total, lang };
     #[cfg(target_os = "android")]
     app.state::<Native<R>>()
         .0
@@ -50,6 +51,7 @@ async fn stop<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
 
 #[derive(serde::Serialize)]
 struct Finish {
+    lang: Option<String>,
     title: String,
     text: String,
     ok: bool,
@@ -58,8 +60,8 @@ struct Finish {
 
 /// Fin d'une tâche : notification « terminé » qui reste affichée, puis arrêt du service (sauf `keep`).
 #[tauri::command]
-async fn finish<R: Runtime>(app: AppHandle<R>, title: String, text: String, ok: bool, keep: bool) -> Result<(), String> {
-    let args = Finish { title, text, ok, keep };
+async fn finish<R: Runtime>(app: AppHandle<R>, title: String, text: String, ok: bool, keep: bool, lang: Option<String>) -> Result<(), String> {
+    let args = Finish { title, text, ok, keep, lang };
     #[cfg(target_os = "android")]
     app.state::<Native<R>>()
         .0

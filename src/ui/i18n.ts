@@ -1,4 +1,5 @@
 import { EN } from "./i18n-en";
+import { translateGenerated } from "./i18n-dynamic";
 
 /**
  * Langue de l'interface : français (texte source) ou anglais (US).
@@ -26,6 +27,11 @@ function readStored(): string | null {
 export const lang = (): Lang => current;
 /** Locale des nombres et des dates. */
 export const locale = (): string => (current === "en" ? "en-US" : "fr-FR");
+/** Decimal field: display without grouping or loss of stored precision. */
+export const decimalInput = (value: string): string => current === "en" ? value : value.replace(".", ",");
+/** Display-only formatting (never used when persisting a quantity). */
+export const displayNumber = (value: number, digits = 1, min = 0): string =>
+  value.toLocaleString(locale(), { maximumFractionDigits: digits, minimumFractionDigits: min });
 
 const listeners = new Set<() => void>();
 export function onLangChange(f: () => void) { listeners.add(f); return () => { listeners.delete(f); }; }
@@ -115,6 +121,14 @@ export function tr(fr: string | null | undefined, ...vals: unknown[]): string {
   const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(fr)!;
   const en = EN[m[2]!];
   if (en !== undefined && !vals.length) return m[1] + en + m[3];
+  if (en === undefined && !vals.length) {
+    const generated = translateGenerated(m[2]!);
+    if (generated !== undefined) return m[1] + generated + m[3];
+    // Résultat de synchro composé dans app.ts : erreur ou compteurs, puis durée.
+    // Ne pas découper arbitrairement les noms et notes libres.
+    const timed = /^(.*) · (< 1 s|\d+ s|\d+ min \d+ s)$/.exec(m[2]!);
+    if (timed) return m[1] + tr(timed[1]) + " · " + timed[2] + m[3];
+  }
   if (en === undefined && /[A-Za-zÀ-ÿ]{2}/.test(m[2]!) && !(enValues ??= new Set(Object.values(EN))).has(m[2]!)) missing.add(m[2]!);
   const out = en !== undefined ? m[1] + en + m[3] : fr;
   return translateFragments(vals.length ? fill(out, vals) : out);

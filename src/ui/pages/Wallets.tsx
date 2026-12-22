@@ -15,7 +15,7 @@ import { COSMOS_CHAINS, CHAIN_DEFS } from "../../blockchain/cosmos/chains";
 import { AddressPill } from "../address";
 import { money, qty, relative, date, TYPE_LABELS } from "../format";
 import { reveal } from "../reveal";
-import { tr, locale } from "../i18n";
+import { tr, locale, decimalInput } from "../i18n";
 
 /** focus : wallet à ouvrir et à montrer (notification) ; focusAsset : écart de ce token à expliquer ; addAddress : fenêtre d'ajout préremplie */
 export function Wallets({ diagnostic, focus, focusAsset, addAddress }: { diagnostic?: boolean; focus?: string; focusAsset?: string; addAddress?: string }) {
@@ -941,7 +941,7 @@ function ExchangeAccount({ walletId, explainAsset }: { walletId: string; explain
                   <td className="right">{qty(r.quantity)}</td>
                   <td className="right">{r.value ? money(r.value, currency) : <span className="faint">{tr("prix manquant")}</span>}</td>
                   {showCheck && <><td className="right">
-                    <input className="input" style={{ width: 130, textAlign: "right", padding: "4px 8px" }} inputMode="decimal" placeholder={tr("à contrôler")} defaultValue={r.declared ? r.declared.toString().replace(".", ",") : ""} aria-label={tr("Solde {0} affiché par l'exchange", r.symbol)}
+                    <input className="input" style={{ width: 130, textAlign: "right", padding: "4px 8px" }} inputMode="decimal" placeholder={tr("à contrôler")} defaultValue={r.declared ? decimalInput(r.declared.toString()) : ""} aria-label={tr("Solde {0} affiché par l'exchange", r.symbol)}
                       onBlur={async (e) => { try { await app.setDeclaredBalance(walletId, r.asset, e.target.value || null); } catch { toast(tr("Nombre invalide"), true); } }} />
                   </td>
                   <td className="right">{r.gap === null ? <span className="faint">—</span> : r.gap.abs().lt("0.000001") ? <span className="gain">{tr("conforme")}</span> : <span className="loss" title={tr("Différence entre le calcul d'Orbit et le solde que tu as relevé : un mouvement manque ou est en trop (achat, retrait, frais…)")}>{r.gap.isPos() ? "+" : "−"}{qty(r.gap.abs())}</span>}

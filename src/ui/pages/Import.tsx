@@ -153,7 +153,7 @@ export function Import() {
       const first = Object.entries(l.sheets).sort((a, b) => b[1].length - a[1].length)[0]![0];
       choose(l, first);
     } catch (e) {
-      setErr(tr("Lecture impossible : {0}", (e as Error).message));
+      setErr(tr("Lecture impossible : {0}", tr((e as Error).message)));
     }
   }
   function choose(l: Loaded, name: string, zone = "") {
@@ -584,7 +584,7 @@ export function Import() {
                             <input className="input" style={{ width: 130, textAlign: "right" }} inputMode="decimal" value={costEdits[r.assetId!] ?? r.cost?.toFixed(2) ?? ""} onChange={(e) => setCostEdits({ ...costEdits, [r.assetId!]: e.target.value })} aria-label={tr("Coût total {0}", r.name)} />
                           ) : "—"}
                         </td>
-                        <td style={{ whiteSpace: "normal", fontSize: 13 }} className={r.status === "error" ? "loss" : "muted"}>{r.notes.join(" · ")}</td>
+                        <td style={{ whiteSpace: "normal", fontSize: 13 }} className={r.status === "error" ? "loss" : "muted"}>{r.notes.map(n => tr(n)).join(" · ")}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -733,9 +733,9 @@ export function Import() {
                         <td className="right">{r.tx ? qty(Dec.from(r.tx.quantity)) : "—"}</td>
                         <td className="right">{r.tx?.fiatValue ? money(Dec.from(r.tx.fiatValue), (r.tx.currency ?? currency) as typeof currency) : "—"}</td>
                         <td style={{ whiteSpace: "normal", fontSize: 13 }}>
-                          {r.errors.map((e) => <div key={e} className="loss">{e}</div>)}
+                          {r.errors.map((e) => <div key={e} className="loss">{tr(e)}</div>)}
                           {accountOriginal && r.errors.length > 0 && <div className="muted">{String(grid[r.line - 1]?.[mapping.notes ?? -1] ?? "")}</div>}
-                          {r.warnings.map((w) => <div key={w} className="staking">{w}</div>)}
+                          {r.warnings.map((w) => <div key={w} className="staking">{tr(w)}</div>)}
                         </td>
                       </tr>
                     ))}

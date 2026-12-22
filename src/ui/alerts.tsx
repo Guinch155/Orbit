@@ -184,7 +184,7 @@ export function useAlerts() {
       const st = await app.syncStatus(w.id);
       if (!st || st.ok || /arrêt|aborted|abort/i.test(st.message ?? "")) continue;
       if (NET.test(st.message ?? "")) { net.push({ id: w.id, name: w.name, at: st.at }); continue; }
-      out.push({ id: `sync:${w.id}:${st.at}`, level: "warn", text: tr("{0} : dernière synchro en échec — {1}", w.name, String(st.message ?? "").replace(/\s*\(https?:\/\/[^)]*\)/g, "").slice(0, 160)), pages: ["dashboard"], link: { label: "Voir", to: `wallets/w/${w.id}` } });
+      out.push({ id: `sync:${w.id}:${st.at}`, level: "warn", text: tr("{0} : dernière synchro en échec — {1}", w.name, tr(String(st.message ?? "").replace(/\s*\(https?:\/\/[^)]*\)/g, "")).slice(0, 160)), pages: ["dashboard"], link: { label: "Voir", to: `wallets/w/${w.id}` } });
     }
     if (net.length) {
       const last = net.map((n) => n.at).sort().at(-1)!;

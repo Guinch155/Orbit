@@ -6,7 +6,8 @@ import { useApp } from "./context";
 import { Modal } from "./components";
 import { TokenPicker } from "./token-picker";
 import { TYPE_LABELS, money, qty, date } from "./format";
-import { tr } from "./i18n";
+import { tr, lang } from "./i18n";
+import { translateGenerated } from "./i18n-dynamic";
 
 const INFLOW: TxType[] = ["BUY", "TRANSFER_IN", "DEPOSIT", "STAKING_REWARD", "AIRDROP"];
 
@@ -161,7 +162,7 @@ export function TxForm({ initial, wallets, onClose }: { initial?: Transaction; w
         </>
       }
     >
-      {initial?.status === "NEEDS_REVIEW" && <div className="notice">{initial.reviewReason ?? tr("Cette transaction doit être vérifiée.")}</div>}
+      {initial?.status === "NEEDS_REVIEW" && <div className="notice">{tr(initial.reviewReason ?? "Cette transaction doit être vérifiée.")}</div>}
       <div className="form-grid">
         <label className="field">
           <span>{tr("Type")}</span>
@@ -231,6 +232,9 @@ export function TxForm({ initial, wallets, onClose }: { initial?: Transaction; w
         <label className="field full">
           <span>{tr("Notes")}</span>
           <input className="input" value={d.notes} onChange={set("notes")} />
+          {lang() === "en" && initial && initial.source !== "manual" && d.notes === initial.notes && translateGenerated(d.notes) && (
+            <small className="muted">{tr("Traduction de la note automatique")} : {translateGenerated(d.notes)}</small>
+          )}
         </label>
       </div>
       {income && <p className="muted" style={{ marginBottom: 0 }}>{tr("Un ")}{TYPE_LABELS[d.type].toLowerCase()}{tr(" augmente ta quantité sans rien te coûter (0 € de prix d'achat) : l'argent que tu as versé ne change pas. Sa valeur au moment de la réception est gardée à part.")}</p>}

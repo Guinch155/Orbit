@@ -4,7 +4,7 @@ import { useDust } from "../dust";
 import { useApp, useData } from "../context";
 import { tipAt, usePeriodWindow, Modal } from "../components";
 import { money, qty, qtyExact, tone } from "../format";
-import { tr, locale } from "../i18n";
+import { tr, locale, decimalInput, lang } from "../i18n";
 
 /**
  * Widget de l'accueil : les tokens gagnés en staking, mois par mois, pour un token à la fois
@@ -70,7 +70,7 @@ export function CapitalBefore() {
   const ob = useData(() => app.openingBalances());
   const settings = useData(() => app.settings());
   const [capital, setCapital] = useState("");
-  useEffect(() => setCapital(settings.data?.historical_capital ? settings.data.historical_capital.replace(".", ",") : ""), [settings.data?.historical_capital]);
+  useEffect(() => setCapital(settings.data?.historical_capital ? decimalInput(settings.data.historical_capital) : ""), [settings.data?.historical_capital, lang()]);
   const saveCapital = async (v: string | null) => {
     const n = v === null ? null : Dec.tryFrom(v.replace(/\s/g, "").replace(",", "."));
     if (v !== null && (!n || n.isNeg())) return toast(tr("Montant invalide"), true);

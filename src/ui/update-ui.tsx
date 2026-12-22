@@ -1,6 +1,6 @@
 /** Nouvelle version d'Orbit : vérification quotidienne discrète + ligne d'état dans Réglages. */
 import { useEffect, useRef, useState } from "react";
-import { tr } from "./i18n";
+import { tr, locale } from "./i18n";
 import { useApp, useData, useProgress } from "./context";
 import { openExternal } from "./open-external";
 import { ORBIT_VERSION } from "./backup-guard";
@@ -64,7 +64,7 @@ export function UpdateStatus() {
         </p>
       ) : (
         <p className="faint" style={{ margin: 0, fontSize: 12 }}>
-          {last?.error ? tr("Dernière vérification impossible ({0})", last.error) : last && last.latest ? tr("À jour : V{0} (vérifié {1})", last.latest, new Date(last.checked).toLocaleString([], { dateStyle: "short", timeStyle: "short" })) : tr("Nouvelles versions : pas encore vérifié")}
+          {last?.error ? tr("Dernière vérification impossible ({0})", tr(last.error)) : last && last.latest ? tr("À jour : V{0} (vérifié {1})", last.latest, new Date(last.checked).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" })) : tr("Nouvelles versions : pas encore vérifié")}
           {" · "}<button className="link-btn" disabled={busy} onClick={() => void check()}>{busy ? tr("Vérification…") : tr("Vérifier maintenant")}</button>
         </p>
       )}
