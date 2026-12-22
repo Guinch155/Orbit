@@ -17,7 +17,7 @@ import { detectDecimalSeparator, headerUtcOffset, absoluteImportDate, shiftImpor
 export const STANDARD_HEADER = ["Date (UTC)", "Type", "Asset", "Quantity", "Price", "Total", "Fee", "Fee currency", "Received asset", "Received quantity", "Notes", "Tx hash"];
 type Row = { date: string; type: string; asset: string; qty: string; price?: string; total?: string; fee?: string; feeAsset?: string; toAsset?: string; toQty?: string; notes?: string; hash?: string };
 
-export interface AdaptedExport { platform: string; grid: Cell[][]; currency: "EUR" | "USD"; skipped: number; /** historique d'ordres par paire (format générique) */ pairs?: boolean }
+export interface AdaptedExport { platform: string; grid: Cell[][]; currency: "EUR" | "USD"; skipped: number; /** historique d'ordres par paire (format générique) */ pairs?: boolean; /** une ligne = une exécution (voir ImportOptions.executions) */ executions?: boolean }
 
 const FIAT = new Set(["EUR", "USD", "GBP", "CHF", "CAD", "AUD", "JPY"]);
 /** Monnaies de cotation des paires, de la plus longue à la plus courte (USDT avant USD). */
@@ -573,7 +573,7 @@ function pairTrades(grid: Cell[][]): AdaptedExport | null {
     else rows.push({ ...base, type: "Swap", asset: b, qty: abs(q.n)!, toAsset: quote, toQty: abs(value), price: undefined });
   }
   const platform = /^(spot pairs)$/.test(h[c.pair] ?? "") ? "Bybit" : /instrument/.test(h[c.pair] ?? "") ? "OKX" : "Échange par paires";
-  return { ...out(platform, rows, currency, skipped), pairs: true };
+  return { ...out(platform, rows, currency, skipped), pairs: true, executions: true };
 }
 
 // Nexo : export général avec les deux jambes explicites (pas l'historique futures).
@@ -736,9 +736,152 @@ function tradeRepublicHistory(grid: Cell[][]): AdaptedExport | null {
   return out("Trade Republic",rows,"EUR",skipped);
 }
 
+// Gate.io et MEXC : formats prouvés, voir docs/imports-gate-mexc.md.
+// Les signatures complètes priment sur l'adaptateur générique par paire : une
+// ligne invalide reste visible, notamment si les frais ou le fuseau sont ambigus.
+const exchangeTime = /^(?:time|trade time)(?:\s*\((?:utc|gmt)[^)]*\))?$/;
+const ticker = (s:string) => /^[A-Z0-9][A-Z0-9._-]{0,19}$/.test(s);
+const cash = new Set([...FIAT,"TRY","BRL","CNY","HKD","KRW","RUB","INR","PLN","SEK","NOK","DKK","NZD","SGD","AED","IDR","THB","VND","ZAR","ARS","MXN"]);
+function knownHeader(h:string[], keys:string[]):boolean {
+  return keys.every(k=>h.includes(k)) && h.some(v=>exchangeTime.test(v));
+}
+function strictHeader(h:string[], keys:string[]):boolean {
+  return keys.every(k=>h.filter(v=>v===k).length===1) && h.filter(v=>exchangeTime.test(v)).length===1;
+}
+type SpotColumns = { pair:string; side:string; price:string; qty:string; value:string; time?:RegExp };
+/**
+ * Dernière décimale écrite dans la cellule : les plateformes arrondissent ou coupent prix, quantité et total chacun de leur côté.
+ * L'écart toléré est au plus de 1 % : au-delà, la ligne est à vérifier.
+ */
+const shownStep = (v: Cell) => { const n = /[.,](\d+)(?=\s*[A-Za-z]*\s*$)/.exec(str(v))?.[1]?.length ?? 0; return n ? Dec.from("0." + "0".repeat(n - 1) + "1") : Dec.ZERO; };
+function roundedTotal(q: Dec, p: Dec, v: Dec, raw: { q: Cell; p: Cell; v: Cell }): boolean {
+  const gap = q.mul(p).sub(v).abs();
+  return gap.lte(shownStep(raw.v).add(q.mul(shownStep(raw.p))).add(p.mul(shownStep(raw.q)))) && gap.lte(v.mul("0.01"));
+}
+function strictSpot(grid:Cell[][], hr:number, platform:string, names:SpotColumns, zone:string, refused=false):AdaptedExport {
+  const h=grid[hr]!.map(norm);
+  const feeHeaders=platform==="Gate.io"?["fee currency","fee coin","fee unit"]:["fee currency","fee coin"];
+  const c={date:col(h,names.time??exchangeTime),pair:col(h,names.pair),side:col(h,names.side),price:col(h,names.price),qty:col(h,names.qty),total:col(h,names.value),fee:col(h,"fee"),feeAsset:col(h,...feeHeaders),id:platform==="Gate.io"?col(h,"trade id"):-1};
+  const data=grid.slice(hr+1).filter(r=>r.some(v=>str(v)));
+  const sep=sepOf(data,[c.price,c.qty,c.total,c.fee]);
+  const rows:Row[]=[];
+  for(const r of data){
+    const pair=splitPair(cell(r,c.pair)), side=norm(cell(r,c.side));
+    const q=numUnit(cell(r,c.qty),sep), p=numUnit(cell(r,c.price),sep), v=numUnit(cell(r,c.total),sep), f=numUnit(cell(r,c.fee),sep);
+    const date=accountDate(cell(r,c.date),grid[hr]![c.date],true,zone);
+    const feeAsset=(str(cell(r,c.feeAsset))||f.unit).toUpperCase();
+    const id=str(cell(r,c.id));
+    const base:Row={date,type:"NEEDS_REVIEW",asset:pair?.[0]??"INCONNU",qty:abs(q.n)??"",notes:platform+" : "+(side||"sens absent"),hash:id||undefined};
+    const review=(why:string)=>rows.push({...base,notes:base.notes+" — "+why});
+    if(refused||h.filter(v=>feeHeaders.includes(v)).length>1||h.filter(v=>v==="trade id").length>1||h.some(v=>/^(?:contract|contracts|leverage|position|position side|margin mode|funding fee|realized pnl)$/.test(v))){review("historique d'ordres ou statut non prouvé ; exporter les exécutions");continue;}
+    if(!date||!pair||pair[0]===pair[1]||!["buy","sell"].includes(side)||!q.n?.isPos()||!p.n?.isPos()||!v.n?.isPos()){
+      review("date, sens ou montants non valides");continue;
+    }
+    const [asset,quote]=pair;
+    // Le prix et la contrepartie sont obligatoires, en plus de la quantité.
+    if(!ticker(asset)||!ticker(quote)||cash.has(asset)||cash.has(quote)&&quote!=="EUR"||
+      (q.unit&&q.unit!==asset)||(p.unit&&p.unit!==quote)||(v.unit&&v.unit!==quote)||
+      !sameAmount(q.n.mul(p.n),v.n)&&!roundedTotal(q.n,p.n,v.n,{q:cell(r,c.qty),p:cell(r,c.price),v:cell(r,c.total)})){
+      review("paire, unité ou total incohérent");continue;
+    }
+    if(!f.n||f.n.isNeg()||!f.n.isZero()&&(!ticker(feeAsset)||cash.has(feeAsset)&&feeAsset!=="EUR"||!!f.unit&&f.unit!==feeAsset)){
+      review("frais absents, devise inconnue ou remise à vérifier");continue;
+    }
+    const common={...base,fee:f.n.isZero()?undefined:f.n.toString(),feeAsset:f.n.isZero()?undefined:feeAsset};
+    if(quote==="EUR") rows.push({...common,type:side==="buy"?"BUY":"SELL",price:p.n.toString(),total:v.n.toString()});
+    else if(side==="buy") rows.push({...common,type:"SWAP",asset:quote,qty:v.n.toString(),toAsset:asset,toQty:q.n.toString()});
+    else rows.push({...common,type:"SWAP",toAsset:quote,toQty:v.n.toString()});
+  }
+  // Un ordre au marché s'exécute souvent en plusieurs fois identiques à la même seconde : chaque ligne compte
+  // (au réimport, l'aperçu les reconnaît une à une). Seul un même identifiant sur deux contenus différents est suspect.
+  const ids=new Map<string,number[]>();
+  rows.forEach((r,i)=>{ if(r.type!=="NEEDS_REVIEW"&&r.hash) (ids.get(r.hash)??ids.set(r.hash,[]).get(r.hash)!).push(i); });
+  for(const group of ids.values()) if(group.length>1 && new Set(group.map(i=>JSON.stringify(rows[i]))).size>1) for(const i of group) {
+    const r=rows[i]!;
+    rows[i]={...r,type:"NEEDS_REVIEW",notes:r.notes+" — identifiant d'exécution contradictoire"};
+  }
+  return {...out(platform,rows,"EUR",0),executions:true};
+}
+
+function gateHistory(grid:Cell[][],zone:string):AdaptedExport|null {
+  // Format explicitement listé par Cryptolinc et deux variantes de TaxChain.
+  const layouts=[
+    {keys:["no","trade type","role","market","deal price","deal amount","total","fee"],names:{pair:"market",side:"trade type",price:"deal price",qty:"deal amount",value:"total"}},
+    {keys:["no.","market","side","price","amount","total","fee"],names:{pair:"market",side:"side",price:"price",qty:"amount",value:"total"}},
+    {keys:["no.","pair","type","order price","order amount","price","amount","total","fee","status"],names:{pair:"pair",side:"type",price:"price",qty:"amount",value:"total"},refused:true},
+  ];
+  for(const l of layouts){
+    const hr=findRow(grid,h=>knownHeader(h,l.keys));
+    if(hr>=0) return strictSpot(grid,hr,"Gate.io",l.names,zone,l.refused||!strictHeader(grid[hr]!.map(norm),l.keys));
+  }
+  const keys=["no","account type","action type","currency","order id","change amount","amount","additional info"];
+  const hr=findRow(grid,h=>knownHeader(h,keys));
+  if(hr<0) {
+    // Cryptolinc liste aussi un ancien mypurselog sans colonne Currency.
+    // Ne pas deviner la monnaie à partir d'action_data.
+    const old=findRow(grid,h=>knownHeader(h,["no","action_desc","action_data","change_amount","amount","additional_info"])||knownHeader(h,["no","account type","action type","order id","change amount","amount","additional info"]));
+    if(old<0) return null;
+    const h=grid[old]!.map(norm);
+    return out("Gate.io",grid.slice(old+1).filter(r=>r.some(v=>str(v))).map(r=>({
+      date:accountDate(r[col(h,exchangeTime)],grid[old]![col(h,exchangeTime)],true,zone),
+      type:"NEEDS_REVIEW",asset:"INCONNU",qty:"",notes:"Gate.io : "+str(r[col(h,"action_desc","action type")])+" — monnaie non documentée",
+    })),"EUR",0);
+  }
+  const h=grid[hr]!.map(norm);
+  const c={at:col(h,exchangeTime),account:col(h,"account type"),type:col(h,"action type"),asset:col(h,"currency"),delta:col(h,"change amount")};
+  const data=grid.slice(hr+1).filter(r=>r.some(v=>str(v)));
+  const sep=sepOf(data,[c.delta,col(h,"amount")]);
+  const legs:AccountLeg[]=[];
+  for(const r of data){
+    const date=accountDate(cell(r,c.at),grid[hr]![c.at],true,zone);
+    const asset=str(cell(r,c.asset)).toUpperCase(), note=str(cell(r,c.type)), t=norm(cell(r,c.type));
+    const delta=numUnit(cell(r,c.delta),sep);
+    // Ordre placé/rempli et frais peuvent aussi figurer dans l'historique spot.
+    // Ne jamais créer une acquisition ou déduire deux fois les frais.
+    // Retrait : le débit du journal est exactement ce qui a quitté le compte (frais compris ou non, le solde reste juste).
+    let type="NEEDS_REVIEW";
+    if(t==="deposits" && delta.n?.isPos()) type="DEPOSIT";
+    else if(t==="withdrawals" && delta.n?.isNeg()) type="WITHDRAWAL";
+    else if(t==="staking interest income" && delta.n?.isPos()) type="STAKING_REWARD";
+    legs.push({date,asset,amount:delta.n,fee:Dec.ZERO,type,note,invalid:!strictHeader(h,keys)||!ticker(asset)||cash.has(asset)||!!delta.unit&&delta.unit!==asset||norm(cell(r,c.account))!=="exchange account"});
+  }
+  return accountRows("Gate.io",legs);
+}
+
+function mexcHistory(grid:Cell[][],zone:string):AdaptedExport|null {
+  const layouts=[
+    {keys:["pairs","side","filled price","executed amount","total","fee","role"],names:{pair:"pairs",side:"side",price:"filled price",qty:"executed amount",value:"total"}},
+    {keys:["pairs","side","filled price","filled qty","filled amount","fee","role"],names:{pair:"pairs",side:"side",price:"filled price",qty:"filled qty",value:"filled amount"}},
+    {keys:["pairs","type","direction","average filled price","filled quantity","order amount","status"],names:{pair:"pairs",side:"direction",price:"average filled price",qty:"filled quantity",value:"order amount"},refused:true},
+  ];
+  for(const l of layouts){
+    const hr=findRow(grid,h=>knownHeader(h,l.keys));
+    if(hr>=0) return strictSpot(grid,hr,"MEXC",l.names,zone,l.refused||!strictHeader(grid[hr]!.map(norm),l.keys));
+  }
+  const deposit=["uid","status","crypto","network","deposit amount","txid","progress"];
+  const withdraw=["uid","status","crypto","network","request amount","withdrawal address","memo","txid","trading fee","settlement amount","withdrawal descriptions"];
+  const hr=findRow(grid,h=>knownHeader(h,deposit)||knownHeader(h,withdraw));
+  if(hr<0) return null;
+  const h=grid[hr]!.map(norm), incoming=knownHeader(h,deposit);
+  const c={at:col(h,exchangeTime),status:col(h,"status"),asset:col(h,"crypto"),id:col(h,"txid"),amount:col(h,incoming?"deposit amount":"settlement amount"),request:col(h,"request amount"),fee:col(h,"trading fee")};
+  const data=grid.slice(hr+1).filter(r=>r.some(v=>str(v)));
+  const sep=sepOf(data,[c.amount,c.request,c.fee]);
+  const legs:AccountLeg[]=[];
+  for(const r of data){
+    const date=accountDate(cell(r,c.at),grid[hr]![c.at],true,zone);
+    const asset=str(cell(r,c.asset)).toUpperCase(), id=str(cell(r,c.id)), status=norm(cell(r,c.status));
+    const q=numUnit(cell(r,c.amount),sep), fee=incoming?{n:Dec.ZERO,unit:""}:numUnit(cell(r,c.fee),sep), request=numUnit(cell(r,c.request),sep);
+    const good=status===(incoming?"credited successfully":"withdrawal successful");
+    const invalid=!strictHeader(h,incoming?deposit:withdraw)||knownHeader(h,deposit)&&knownHeader(h,withdraw)||!good||!ticker(asset)||cash.has(asset)||!q.n?.isPos()||!fee.n||fee.n.isNeg()||
+      !!q.unit&&q.unit!==asset||!!fee.unit&&fee.unit!==asset||!incoming&&(!request.n?.isPos()||!!request.unit&&request.unit!==asset||!sameAmount(request.n,q.n.add(fee.n)));
+    legs.push({date,asset,id,amount:q.n?.mul(incoming?1:-1)??null,fee:fee.n,type:incoming?"DEPOSIT":"WITHDRAWAL",note:status||"statut absent",invalid});
+  }
+  return accountRows("MEXC",legs);
+}
+
 /** Format de plateforme reconnu → tableau standard ; null si le fichier n'est d'aucune de ces familles. */
 export function adaptAccountHistory(grid: Cell[][], chosenZone = ""): AdaptedExport | null {
-  return tradeRepublicHistory(grid) ?? bybitHistory(grid) ?? okxHistory(grid, chosenZone) ?? kucoinHistory(grid, chosenZone) ?? bitgetHistory(grid, chosenZone) ?? nexoHistory(grid, chosenZone) ?? revolutHistory(grid, chosenZone) ?? bitpanda(grid, chosenZone);
+  return gateHistory(grid, chosenZone) ?? mexcHistory(grid, chosenZone) ?? tradeRepublicHistory(grid) ?? bybitHistory(grid) ?? okxHistory(grid, chosenZone) ?? kucoinHistory(grid, chosenZone) ?? bitgetHistory(grid, chosenZone) ?? nexoHistory(grid, chosenZone) ?? revolutHistory(grid, chosenZone) ?? bitpanda(grid, chosenZone);
 }
 
 export function adaptExport(grid: Cell[][]): AdaptedExport | null {

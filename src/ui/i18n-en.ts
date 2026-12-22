@@ -1,5 +1,6 @@
 /** Traductions anglaises (US) : texte français exact (clé) → anglais. Clé absente : le français s'affiche. */
 export const EN: Record<string, string> = {
+  "Export {0} reconnu : les échanges, dépôts et retraits vérifiables sont importés. Les autres lignes sont signalées : contrôle-les, ainsi que tes soldes.": "{0} export recognized: verifiable trades, deposits and withdrawals are imported. Other lines are flagged: check them, and your balances.",
   "Fuseaux horaires incompatibles dans le relevé. Vérifie le fuseau du fichier avant de l'importer.": "Conflicting time zones in this statement. Check the file's time zone before importing.",
   "Fuseau horaire du relevé illisible ou non pris en charge.": "Unreadable or unsupported statement time zone.",
   "Export Trade Republic reconnu : achats et ventes crypto en euros uniquement. Les titres boursiers et les mouvements d’espèces sont ignorés ; les autres lignes crypto sont à vérifier.": "Trade Republic export recognized: euro-denominated crypto buys and sells only. Securities and cash movements are excluded; other crypto entries need review.",

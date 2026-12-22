@@ -409,6 +409,8 @@ export interface ImportOptions {
   /** symbole du fichier → id d'actif (sinon symbole en minuscules) */
   assetAliases?: Record<string, string>;
   decimalSeparator?: DecimalSep;
+  /** Historique d'exécutions d'une plateforme : deux lignes identiques sans identifiant sont deux exécutions, pas un doublon. */
+  executions?: boolean;
 }
 
 export interface PreviewRow {
@@ -557,7 +559,7 @@ export function buildPreview(
     };
     const fp = fingerprint(t);
     t.externalId = `line:${line}:v2:${fp}`;
-    const duplicate = existing.has(fp) || seen.has(fp);
+    const duplicate = existing.has(fp) || (seen.has(fp) && !(opts.executions && !t.txHash));
     if (duplicate) warnings.push(existing.has(fp) ? "Doublon probable d'une transaction déjà présente" : "Doublon dans le fichier");
     seen.add(fp);
     rows.push({ line, tx: t, errors, warnings, duplicate, skipped: false });

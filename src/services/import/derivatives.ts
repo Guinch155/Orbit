@@ -172,7 +172,12 @@ export function parseDerivatives(grid: Cell[][], opts: { walletId: string; curre
     const cPnl = cNet >= 0 ? cNet : cRealized >= 0 ? cRealized : cGross;
     const feeCols = hb.map((x, i) => (/^(fee|fees|trading fee|trading fees|commission|opening fee|closing fee|open fee|close fee|fee paid|transaction fee)$/.test(x) ? i : -1)).filter((i) => i >= 0);
     const cFunding = find(/^(funding|funding fee|funding fees|funding cost)$/);
-    const isNet = cNet >= 0 || realizedIsNet;
+    // MEXC Position History : le résultat réalisé comprend déjà commissions et
+    // financement (guide officiel, cf. docs/imports-gate-mexc.md). Ne pas
+    // appliquer cette règle aux journaux de flux ni à un autre exchange.
+    const mexcPositionNet = platform === "MEXC" && /position[ _-]*history/i.test(opts.fileName ?? "") &&
+      cRealized >= 0 && hb[cRealized] === "realized pnl" && hb.includes("close time");
+    const isNet = cNet >= 0 || realizedIsNet || mexcPositionNet;
     for (const r of rows) {
       const time = at(r);
       const pnl = num(r[cPnl]);

@@ -123,7 +123,7 @@ export function Import() {
   const [accountOriginal, setAccountOriginal] = useState<Loaded | null>(null);
   const [accountZone, setAccountZone] = useState("");
   const [french, setFrench] = useState<{ platform: string; unknown: string[] } | null>(null);
-  const [adapted, setAdapted] = useState<{ platform: string; skipped: number } | null>(null);
+  const [adapted, setAdapted] = useState<{ platform: string; skipped: number; executions?: boolean } | null>(null);
   const [walletId, setWalletId] = useState("");
   const [includeDup, setIncludeDup] = useState(false);
   const [over, setOver] = useState(false);
@@ -135,10 +135,10 @@ export function Import() {
 
   const grid = file ? (file.sheets[sheet] ?? []) : [];
   const headers = grid[headerRow] ?? [];
-  const opts = { currency: fileCurrency, defaultType, defaultWalletId: walletId || null };
+  const opts = { currency: fileCurrency, defaultType, defaultWalletId: walletId || null, executions: adapted?.executions };
   const preview = useMemo(
     () => (file && mapping.date !== undefined ? buildPreview(grid, mapping, opts, headerRow, existing.data ?? new Set(), "preview", imported.data ?? []) : null),
-    [file, sheet, headerRow, JSON.stringify(mapping), defaultType, walletId, existing.data, imported.data, fileCurrency],
+    [file, sheet, headerRow, JSON.stringify(mapping), defaultType, walletId, existing.data, imported.data, fileCurrency, adapted?.executions],
   );
 
   // fichier glissé n'importe où dans la fenêtre (hors cadre de dépôt) : repris ici
@@ -182,7 +182,7 @@ export function Import() {
       || !!detectDydxExport(raw[0] ?? []) || detectHyperliquidExport(raw[0] ?? []));
     const a = accountHistory ?? (dedicated ? null : adaptExport(raw));
     if (a) l = { ...l, sheets: { ...l.sheets, [name]: a.grid } };
-    setAdapted(a ? { platform: a.platform, skipped: a.skipped } : null);
+    setAdapted(a ? { platform: a.platform, skipped: a.skipped, executions: a.executions } : null);
     const g = l.sheets[name]!;
     const h = findHeaderRow(g);
     setFile(l);
@@ -607,7 +607,7 @@ export function Import() {
             )}
             {adapted && (
               <p className="import-adapted" style={{ marginTop: -4 }}>
-                {adapted.platform === "Trade Republic" ? tr("Export Trade Republic reconnu : achats et ventes crypto en euros uniquement. Les titres boursiers et les mouvements d’espèces sont ignorés ; les autres lignes crypto sont à vérifier.") : tr("Export {0} reconnu : achats, ventes, conversions, récompenses, dépôts et retraits sont lus automatiquement.", adapted.platform)}
+                {adapted.platform === "Trade Republic" ? tr("Export Trade Republic reconnu : achats et ventes crypto en euros uniquement. Les titres boursiers et les mouvements d’espèces sont ignorés ; les autres lignes crypto sont à vérifier.") : adapted.platform === "Gate.io" || adapted.platform === "MEXC" ? tr("Export {0} reconnu : les échanges, dépôts et retraits vérifiables sont importés. Les autres lignes sont signalées : contrôle-les, ainsi que tes soldes.", adapted.platform) : tr("Export {0} reconnu : achats, ventes, conversions, récompenses, dépôts et retraits sont lus automatiquement.", adapted.platform)}
                 {adapted.skipped === 1 && " " + tr("1 ligne ignorée (mouvement interne, fiat, annulation ou donnée non exploitable).")}
                 {adapted.skipped > 1 && " " + tr("{0} lignes ignorées (mouvements internes, fiat, annulations ou données non exploitables).", adapted.skipped)}
               </p>
