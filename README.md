@@ -3,7 +3,7 @@
 <img src="docs/images/logo-orbit.webp" alt="Orbit" width="640">
 
 **Ton portefeuille crypto, chez toi.**
-Suivi personnel et local, en lecture seule — Windows · Android · Linux · Mac · navigateur.
+Suivi personnel et local, en lecture seule — Windows · Android · Linux · Mac.
 
 [![Dernière version](https://img.shields.io/github/v/release/Guinch155/Orbit?label=version&color=7c5cff)](https://github.com/Guinch155/Orbit/releases/latest)
 [![Licence](https://img.shields.io/badge/licence-PolyForm%20Noncommercial-2ea44f)](LICENSE.md)
@@ -26,8 +26,9 @@ Tu ajoutes tes wallets par leurs **adresses publiques** — lecture seule : jama
 
 - [Aperçu](#apercu)
 - [Installer](#installer)
-- [Ce que fait Orbit](#fonctions) — [portefeuille](#portefeuille) · [staking et DeFi](#staking) · [fiscalité française](#fiscalite) · [calculs justes](#calculs) · [confort](#confort)
+- [Ce que fait Orbit](#fonctions) : [portefeuille](#portefeuille) · [staking et DeFi](#staking) · [import de relevés](#import) · [fiscalité française](#fiscalite) · [calculs](#calculs) · [confort](#confort)
 - [Réseaux pris en charge](#reseaux)
+- [Limites à connaître](#limites)
 - [Confidentialité et sécurité](#confidentialite)
 - [Questions fréquentes](#faq)
 - [Développement](#developpement) · [Structure](#structure) · [Licence](#licence)
@@ -68,46 +69,189 @@ Pas à pas détaillé : [GUIDE-INSTALLATION.md](GUIDE-INSTALLATION.md).
 
 <a id="fonctions"></a>
 
-## ✨ Ce que fait Orbit
+## ✨ Ce que fait Orbit, en détail
+
+> Les fonctions marquées 🆕 arrivent avec la **V1.36**, en préparation. Tout le reste est dans la version publiée.
+
+**En bref**
+
+| | |
+|---|---|
+| 💼 **Suivre** | Wallets sur plus de 30 réseaux et comptes d'exchange, réunis dans un seul portefeuille |
+| 🧮 **Comprendre** | Prix de revient, argent versé et résultat, avec l'explication de chaque chiffre |
+| 🌱 **Mesurer** | Rewards de staking, rendement réel, vaults, prêts, leases et contrats perpétuels |
+| 📥 **Importer** | Relevés CSV, Excel, ODS et PDF, avec aperçu, contrôle et annulation |
+| 🇫🇷 **Déclarer** | Plus-values, annexe 2086, comptes 3916-bis et dossier justificatif |
+| 🔒 **Protéger** | Aucune clé privée, aucun compte, données sur ton appareil, sauvegarde chiffrée |
 
 <a id="portefeuille"></a>
 
-### Ton portefeuille
-- **Accueil en blocs** que tu ranges à ta main : chiffres clés (valeur, argent versé, résultat, gagnés ce mois-ci), évolution, tes tokens, staking, rewards par mois, répartition.
-- **Fiche de chaque token** : où il se trouve (wallet par wallet, disponible / staké), prix de revient, gain ou perte, et la courbe « ce que te coûte chaque token » avec et sans tes rewards.
-- **Wallets en lecture seule** et **comptes d'exchange** (Binance, OKX, Coinbase…) d'après leurs relevés, avec contrôle des soldes déclarés.
-- **Import** Excel / ODS / CSV, **relevés PDF** (même de comptes clôturés) et **export CoinMarketCap** : colonnes devinées, prix en dollars convertis en euros, aperçu, doublons détectés, annulation possible.
-- **Collection** : tes NFT (Stargaze, réseaux EVM), à part de la valeur du portefeuille.
+### 💼 Tableau de bord et portefeuille
+
+- **Valeur aujourd'hui** : tokens disponibles, stakés et en cours de déstaking, plus les comptes d'exchange actifs. Les emprunts sont déduits. La variation porte sur les dernières 24 heures.
+- **Tu as versé** : les euros sortis de ta poche, frais compris, moins ceux que tu as récupérés, avec le détail par source.
+- **Mes versements** : note tes apports en liquide ou par virement, ou importe un tableau. Tu peux modifier ou supprimer chaque ligne. 🆕 Ils s'ajoutent à tes achats, ou les remplacent si tu indiques que ta liste est complète.
+- **Ton résultat** : décomposé entre tokens détenus, contrats perpétuels, ventes et frais, puis token par token.
+- **Évolution** : courbe de la valeur et de l'argent versé depuis ta première opération. Choisis 1 mois, 6 mois, 1 an ou tout, ou glisse sur le graphique pour zoomer.
+- **Répartition** de tes tokens et **gains de staking** du mois.
+- **Accueil modulable** : tu déplaces les blocs dans l'ordre que tu veux.
+
+**La fiche de chaque token**
+
+- Où il se trouve, wallet par wallet : disponible, staké, en déstaking avec sa date de retour, à réclamer.
+- Ce que tu as **payé** en moyenne et ce qu'il te **revient** avec les rewards.
+- L'évolution de ton prix de revient, avec et sans staking.
+- L'historique de tes échanges sur ce token.
+- Une **projection** du staking sur la durée de ton choix.
+
+**Affichage** : euro, dollar ou bitcoin. Les petits montants et les tokens sans prix, souvent du spam, peuvent être masqués sans changer les totaux.
+
+### 👛 Wallets et comptes
+
+- **Une adresse suffit** : colle-la, Orbit cherche les réseaux où elle a servi et te propose de les ajouter.
+- **Bitcoin complet** : adresse seule ou clé publique du compte (xpub, ypub, zpub), y compris Taproot. Utile avec un Ledger, qui répartit les bitcoins sur plusieurs adresses.
+- **Comptes d'exchange** : leur contenu est calculé d'après tes relevés et tes saisies, puis comparé au solde que tu recopies.
+- **Comprendre l'écart** : si les deux diffèrent, Orbit liste chaque mouvement du token, son origine et les doublons probables.
+- **Groupes**, noms personnalisés, ordre au choix, comptes clôturés rangés à part.
+- **Collection** : tes NFT sur les réseaux Cosmos (dont les collections Stargaze migrées sur le Cosmos Hub), Ethereum, Base et Arbitrum. Ils ne comptent jamais dans la valeur du portefeuille.
+
+### 🔄 Synchronisation
+
+- **Seulement quand tu la demandes**, avec la progression de chaque wallet et un bouton pour arrêter.
+- **Première lecture sur l'archive** : sur Cosmos, Orbit interroge d'abord les serveurs d'archive connus, qui gardent les anciennes transactions. 🆕 Cette première lecture dispose de 30 minutes pour l'ancien historique.
+- **Ensuite, seules les nouveautés** sont lues. 🆕 Un serveur ordinaire s'en charge quand il remonte assez loin.
+- **Relecture manuelle** : un bouton relit tout l'historique d'une adresse Cosmos sur l'archive, quand tu veux.
+- **Panne ou serveur lent** : Orbit note ce qui reste à lire et reprend à la synchro suivante. Un historique incomplet n'est pas présenté comme complet.
+- **Historique conservé** : une transaction déjà lue reste chez toi, même si les serveurs publics l'effacent.
+- **Sur Android**, la synchro continue en arrière-plan avec une notification.
+
+### 🔀 Transactions et échanges multi-réseaux
+
+Orbit relie les opérations entre elles pour ne pas confondre un déplacement avec une vente ou un achat.
+
+- **Transferts entre tes wallets** : reconnus des deux côtés, ton prix de revient suit les tokens.
+- **Retraits et dépôts d'exchange** : reliés à l'arrivée ou au départ sur tes adresses.
+- **Échanges entre réseaux** : le trajet est suivi avec Skip:Go et Squid quand ces services le connaissent. Sinon, Orbit rapproche un départ et une arrivée de valeur et d'heure proches.
+- **IBC** : les transferts entre chaînes Cosmos sont suivis de bout en bout quand les deux adresses sont dans Orbit.
+- **Tout est vérifiable et corrigeable** : type, wallet, prix, association. Ta correction est conservée après chaque synchro.
+- **Recherche** par token ou par hash, filtres, vue par wallet, lien vers l'explorateur, export CSV.
+- **Saisie manuelle** d'achats, ventes, échanges et transferts. Si un relevé contient plus tard la même opération, elle ne compte qu'une fois.
 
 <a id="staking"></a>
 
-### Staking et DeFi
-- Vue **Staking** : staké, disponible, rewards reçus, à réclamer, **rendement réel**, rythme estimé, effet sur ton prix de revient, détail par wallet.
-- Staking liquide, vaults, **Aave** (dépôts, intérêts, dettes déduites du total), Hyperliquid, dYdX.
+### 🌱 Staking
+
+- **Staké, disponible, reçu, à réclamer** : par token et par wallet.
+- **Tokens gagnés par mois** : ce que le staking t'a vraiment rapporté, réclamé ou non.
+- **Rendement réel**, mesuré sur tes rewards, et non un taux affiché par un site.
+- **Effet sur ton prix de revient** : les rewards entrent à 0 €, ce que tu as payé se répartit sur plus de tokens.
+- **Restake automatique** : Orbit signale l'autorisation REStake active et sa date d'expiration.
+- **Staking liquide** : stETH, wstETH, rETH, stATOM, hATOM… avec la hausse de leur valeur.
+
+### 🏦 DeFi
+
+| Produit | Ce qu'Orbit suit |
+|---|---|
+| **Aave** | Dépôts, intérêts accumulés, emprunts déduits de ta valeur |
+| **Vaults Hydro** | Montant déposé, valeur des parts, gain dans le vault |
+| **Leases Nolus** | Ce que tu détiens, ce que tu dois, valeur nette, résultat, leases fermés |
+| **dYdX et Hyperliquid** | Valeur du compte et résultat jour par jour : positions, frais, financement |
+| **Futures sur exchange** | Gains et pertes quotidiens d'après les exports de résultats |
+
+Un gain ou une perte à effet de levier n'est jamais confondu avec un achat ou une vente de tokens. Chaque résultat est converti en euros au cours du jour.
+
+<a id="import"></a>
+
+### 📥 Import de relevés
+
+**Fichiers acceptés** : CSV, Excel (.xlsx), ODS et PDF contenant du texte. Tu peux les glisser sur Orbit depuis n'importe quelle page.
+
+| Source | Ce qui est reconnu |
+|---|---|
+| **Binance** | Relevé de compte complet : spot, conversions, carte, Earn, prêts, marge, futures, frais. Relevé PDF aussi |
+| **Kraken** | Export « Ledgers », ancien et nouveau format, avec contrôle des soldes |
+| **Coinbase** | Historique des transactions, ancien et nouveau format |
+| **SwissBorg** | Relevé de compte Excel |
+| **Bitvavo** | Historique CSV |
+| **Crypto.com, Bitpanda** | Historique de l'application. 🆕 Relevé PDF Bitpanda |
+| **Bybit, OKX, KuCoin, Bitget** | Historique d'ordres et résultats de futures. 🆕 Journal complet du compte |
+| **Gate, MEXC** | Historique d'ordres |
+| **Nexo, Revolut** 🆕 | Relevé crypto, Revolut en français ou en anglais |
+| **Ledger Live** | Export des opérations |
+| **CoinMarketCap** | Export du portfolio |
+| **Logiciels fiscaux** | Exports d'historique par adresse (stake.tax…) et CSV de type Koinly |
+| **Ton propre tableau** | Colonnes devinées, réglables et retenues pour la fois suivante |
+
+**Avant l'import**
+
+- Aperçu de chaque ligne, total des achats et des ventes, montants anormaux signalés.
+- Dates françaises, américaines ou ISO, virgule ou point décimal, fuseau horaire : détectés, ou demandés en cas de doute.
+- Prix en dollars convertis en euros au cours du jour.
+- 🆕 Nombre de lignes non reconnues, pour qu'aucune ne disparaisse en silence.
+
+**Après l'import**
+
+- Période couverte, trous dans l'historique et soldes comparés à ceux du fichier.
+- **Doublons** repérés dans le fichier, avec tes saisies et avec tes autres imports. 🆕 Une opération présente dans deux exports du même compte ne compte qu'une fois.
+- **Annulation** possible de chaque import.
+- Un fichier mal lu ? « Copier un rapport anonyme » décrit le problème sans montant ni adresse.
 
 <a id="fiscalite"></a>
 
-### Fiscalité française
-- **Plus-value de l'année** selon l'art. 150 VH bis (méthode du portefeuille global), flat tax ou barème, rewards à 0 € ou en revenus (case 5KU) — au choix.
-- **Déclarer pas à pas** sur impots.gouv.fr : les écrans dans l'ordre, et à chaque case la valeur à recopier avec un bouton « Copier ».
-- **3916-bis pré-rempli** : société, adresse et pays de chaque plateforme (registre européen) ; ce qui est incertain est marqué « à vérifier », jamais inventé.
-- **Exports calqués sur les formulaires** : annexe 2086 case par case (CSV et PDF), comptes à l'étranger, dossier complet avec la méthode de calcul à joindre en cas de contrôle.
-- **Corriger en un appui** les opérations à vérifier, et **simulateur** « et si je vendais aujourd'hui ? ».
+### 🇫🇷 Fiscalité française
+
+**Calcul**
+
+- Plus-values selon l'**article 150 VH bis**, avec la méthode du portefeuille global.
+- Les échanges entre cryptos, stablecoins compris, restent en sursis d'imposition.
+- Seuil d'exonération de 305 € de cessions par an, et taux propres à chaque année.
+- Comparaison entre **flat tax** et **barème**.
+- Rewards de staking comptés à 0 € ou en revenus : les deux méthodes sont chiffrées, tu choisis.
+
+**Déclaration**
+
+- **Pas à pas sur impots.gouv.fr** : les écrans dans l'ordre, et la valeur de chaque case avec un bouton « Copier ».
+- **Annexe 2086** case par case, puis report en 3AN ou 3BN.
+- **Comptes à l'étranger (3916-bis)** pré-remplis : société, adresse et pays. Ce qui est incertain est marqué « à vérifier ».
+- **Liste à faire** : les opérations douteuses se corrigent avec des réponses toutes prêtes.
+- **« Et si je vendais ? »** : simule la plus-value et l'impôt d'une vente, sans rien enregistrer.
+
+**Justificatifs**
+
+- **Rapport PDF** de l'année : montants à déclarer, cessions, comptes, soldes au 31 décembre, produits dérivés et méthode de calcul.
+- **Dossier complet** (.zip) : le rapport, les tableaux détaillés pour un comptable et tes relevés d'origine.
+- **Adresses masquées** par défaut, pour partager le dossier sans exposer tes wallets.
+
+Si une valeur manque pour une cession, Orbit nomme le token et la date, bloque l'export définitif et propose un document de travail marqué « à compléter ».
 
 <a id="calculs"></a>
 
-### Calculs justes
-- Décimal exact sur 18 chiffres ; **coût moyen pondéré** frais inclus, coût reporté dans les échanges.
-- **Rien d'inventé** : un coût manquant est signalé, un écart non expliqué est affiché, l'incertain est marqué « à vérifier » ou « estimé ».
-- Prix : CoinGecko, DefiLlama, Binance pour l'historique ancien ; cache local et fonctionnement hors ligne.
+### 🧮 Des calculs vérifiables
+
+- **Arithmétique décimale exacte**, sur 18 décimales.
+- **Une seule méthode** : le coût moyen pondéré, frais inclus, même payés dans un autre token.
+- **Coût reporté dans les échanges** : le token reçu reprend ce que t'avait coûté le token donné.
+- **Règle « payé avec mes rewards »**, activable token par token, pour utiliser d'abord les tokens reçus gratuitement.
+- **Un coût inconnu reste inconnu** : il est signalé et exclu du prix de revient, jamais compté comme gratuit.
+- **Contrôle par les soldes** : après chaque synchro, l'historique est comparé à ce que tes adresses contiennent. Un écart sans explication est affiché.
+- **Estimations étiquetées** : les anciens rewards introuvables sont plafonnés et marqués « estimés ».
+- **Même résultat quel que soit l'ordre** dans lequel tu importes tes fichiers.
+- **« Comment ça marche »** : une page explique chaque chiffre, avec la règle, un exemple et ses limites.
+
+**Prix** : CoinGecko, DefiLlama et Binance, avec une copie locale. Hors ligne, Orbit affiche les derniers prix connus et leur ancienneté.
 
 <a id="confort"></a>
 
-### Confort
-- **Synchronisation seulement quand tu la demandes** (bouton, ou tirer vers le bas sur téléphone) — rien ne se lance tout seul.
-- **Mode discret** : montants, quantités et adresses masqués d'un clic, pour montrer l'écran sans rien dévoiler.
-- Tokens de spam masqués, notifications dans la cloche, bloc-notes, thèmes clair et sombre.
-- **Téléphone** : gestes modernes (glisser depuis le bord pour le menu, vers le bas pour fermer, tirer pour synchroniser) et guide pas à pas au premier lancement.
+### 📱 Confort au quotidien
+
+- **Guide de démarrage** pas à pas : adresses, relevés, historique, synchro, vérification, sauvegarde.
+- **Mode discret** : montants, quantités et adresses masqués d'un geste.
+- **Verrouillage Android** : code, schéma ou empreinte du téléphone, après le délai de ton choix. Orbit est flouté dans les applis récentes.
+- **Gestes sur téléphone** : glisser pour ouvrir le menu, tirer pour synchroniser ou fermer une fenêtre.
+- **Notifications dans la cloche** : l'important seulement, avec un lien vers l'endroit où agir.
+- **Nouvelle version** : Orbit te prévient et indique le bon fichier. Cette vérification se désactive.
+- **Thème** sombre, clair ou avec ta propre image de fond.
+- **Bloc-notes** et page de **liens utiles** personnalisable.
 - **Français et anglais.**
 
 <a id="reseaux"></a>
@@ -116,20 +260,37 @@ Pas à pas détaillé : [GUIDE-INSTALLATION.md](GUIDE-INSTALLATION.md).
 
 | Famille | Réseaux |
 |---|---|
-| **Cosmos** | Cosmos Hub, Osmosis, Injective (historique complet via l'indexeur officiel, pont Peggy), Celestia, Stride, Neutron, dYdX, Stargaze, Nolus… — historique ancien lu sur des nœuds d'archive |
-| **EVM** | Ethereum, Arbitrum, Base et autres réseaux compatibles |
-| **Autres** | Bitcoin, Hyperliquid, Bittensor (saisie manuelle) |
-| **Exchanges** | relevés Binance, OKX, Coinbase, Kraken… importés en fichier |
+| **Cosmos** | Cosmos Hub, Osmosis, Injective, Celestia, dYdX, Neutron, Stride, Nolus, Akash, AtomOne, Juno, Noble, Axelar, Saga, Sommelier, Kujira, Sei, Regen, Archway, Migaloo, Quicksilver, Dymension, Canto, Terra, Secret, Kava, Cronos POS, Band, Agoric, Persistence |
+| **EVM** | Ethereum, Arbitrum, Base, Arc |
+| **Bitcoin** | Adresses et clés publiques de compte (xpub, ypub, zpub) |
+| **Solana** | SOL, tokens, staking et échanges |
+| **Autres** | Theta, Hyperliquid, Bittensor (opérations saisies ou importées) |
+
+La profondeur de l'historique dépend des serveurs publics de chaque réseau. Injective est lu depuis le lancement du réseau grâce à son indexeur officiel. Pour les chaînes Cosmos, tu peux ajouter ton propre nœud d'archive.
+
+<a id="limites"></a>
+
+## ⚠️ Limites à connaître
+
+- **Pas de connexion directe aux exchanges** : Orbit ne demande aucune clé API, il lit tes relevés.
+- **PDF scannés ou protégés** : ils ne peuvent pas être lus.
+- **Formats de relevés** : plusieurs ont été testés avec des fichiers inventés, faute d'exemples réels. Compare toujours tes soldes après un import.
+- **Solana** : le suivi est récent et testé avec des réponses simulées. Un achat par carte n'y apparaît que comme une réception : importe le relevé ou saisis le prix payé.
+- **Historique ancien** : il peut manquer si aucun serveur public ne l'a conservé.
+- **Produits dérivés et NFT** : leur régime fiscal est particulier, à valider avec un professionnel.
 
 <a id="confidentialite"></a>
 
 ## 🔒 Confidentialité et sécurité
 
 - **Lecture seule** : Orbit ne demande jamais de clé privée, de phrase secrète ni de signature. Il ne peut rien envoyer depuis tes wallets.
-- **Local** : pas de compte, pas de serveur Orbit. Tes données restent sur ton appareil ; Orbit ne contacte que les services publics de prix et de blockchains.
-- **Sauvegarde** : un fichier, chiffrable par mot de passe, restaurable sur PC comme sur téléphone.
-- **APK Android signé** avec une clé conservée hors du code : personne d'autre ne peut publier une « mise à jour » d'Orbit sur ton téléphone.
-- **Ce dépôt** ne contient aucune adresse, aucun hash de transaction ni aucun montant réel : les tests utilisent des données inventées.
+- **Local** : pas de compte et pas de serveur Orbit. Tes données restent sur ton appareil.
+- **Services contactés** : blockchains, prix, suivi des échanges entre réseaux et GitHub. Pour lire un wallet, Orbit envoie son **adresse publique** au serveur interrogé, qui voit aussi ton adresse IP.
+- **Accès à GitHub réglable** : la recherche de mises à jour et les logos de tokens se désactivent séparément.
+- **Sauvegarde chiffrée** par mot de passe (AES-256-GCM), ou en clair si tu préfères. Elle se restaure sur PC comme sur téléphone. Un mot de passe oublié ne peut pas être récupéré.
+- **Accès au disque limité** : l'application de bureau n'ouvre que ses dossiers et les fichiers que tu choisis.
+- **APK Android signé** avec une clé conservée hors du code, pour que les mises à jour viennent bien d'Orbit.
+- **Ce dépôt** ne contient aucune donnée d'utilisateur : les tests utilisent des exemples inventés.
 
 > Orbit est un outil de suivi personnel. **Ce n'est pas un conseil financier ni fiscal.**
 
@@ -155,7 +316,7 @@ Pas à pas détaillé : [GUIDE-INSTALLATION.md](GUIDE-INSTALLATION.md).
 npm install
 npx tsx --test tests/*.test.ts                 # tests (réseau simulé ; en deux moitiés si c'est long)
 npx tsc --noEmit -p tsconfig.json              # typage
-node scripts/build-single.mjs                  # dist-single/Orbit.html
+node scripts/build-single.mjs                  # dist-single/Orbit.html (tests seulement)
 node tests/e2e/home.mjs                        # parcours navigateur (après le build)
 npm run app:dev                                # application Tauri en développement
 ```
@@ -168,7 +329,7 @@ npm run app:dev                                # application Tauri en développe
 src/
   core/          moteur financier pur (décimal exact, coût moyen, fiscalité, dates de Paris)
   domain/        types métier
-  blockchain/    connecteurs Cosmos, EVM, Bitcoin, NFT
+  blockchain/    connecteurs Cosmos, EVM, Bitcoin, Solana, Theta, Hyperliquid, NFT
   prices/        prix (CoinGecko, DefiLlama, Binance, cache, limitation de débit)
   database/      stockage (navigateur / WebView), sauvegarde
   services/      application : synchro, import, rapprochements, portefeuille
