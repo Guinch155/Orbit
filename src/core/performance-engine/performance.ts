@@ -23,6 +23,8 @@ export interface HistoryPoint {
   unrealizedPnl: Dec;
   stakingValueAtReceipt: Dec;
   complete: boolean;
+  /** Actifs détenus sans prix à la date du point (diagnostic, pas de calcul supplémentaire). */
+  missingPrices?: string[];
 }
 
 export type HistoricalPriceFn = (asset: string, timestamp: string) => Dec | null;
@@ -72,6 +74,7 @@ export function computeHistory(
       unrealizedPnl: summary.unrealizedPnl,
       stakingValueAtReceipt: summary.staking.totalValueAtReceipt,
       complete: summary.complete,
+      ...(summary.missingPrices.length ? { missingPrices: summary.missingPrices } : {}),
     });
   }
   return out;

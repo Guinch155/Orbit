@@ -81,3 +81,7 @@ Invariant testé (`tests/import-invariants.test.ts`, relevé inventé couvrant s
 - Dette d'un prêt : calculée sur toutes les opérations importées (emprunté − remboursé), plus sur le seul relevé le plus récent. Avant → après (inventé) : prêt 300 USDT en 2024 puis relevé 2025 sans prêt : dette 0 → 300.
 - Remboursement d'un prêt : était reclassé « retrait vers un de tes wallets, toujours à toi » (tokens fantômes) → sortie réelle. Emprunt : était « coût manquant, 0 € » → coût au cours du jour.
 - Bitvavo (Codex, tolérances de Claude) : montant brut déduit du montant payé, contrôlé par quantité × cours à 0,2 % près. Format réel non vérifié sur un vrai relevé.
+## Relecture V1.35 — fiscalité incomplète
+- Pour une cession à valorisation inconnue, y compris une année précédente, les lignes dépendantes et le report 3AN/3BN restent inconnus dans le CSV de travail ; l'export final est bloqué. La case 212 doit être strictement positive.
+- Test inventé : vente de 3 ATOM dont la valeur globale manque en 2025, puis vente de 2 ATOM en 2026 ; la case 212 de 2026 est connue mais les cases 221/223/224 et le report restent à compléter jusqu'à correction de 2025.
+- Les points de valorisation sont associés à leur date et les tokens dépourvus de cours sont signalés. Snapshot de caractérisation inchangé, tests ciblés réussis.

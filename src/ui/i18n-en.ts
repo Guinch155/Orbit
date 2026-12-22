@@ -1,5 +1,11 @@
 /** Traductions anglaises (US) : texte français exact (clé) → anglais. Clé absente : le français s'affiche. */
 export const EN: Record<string, string> = {
+  "Dans Fiscalité, année {0}, renseigne la case 212 du tableau Annexe 2086. Les calculs et les exports définitifs restent en attente.": "Under Taxes, year {0}, fill in box 212 of the form 2086 table. Calculations and final exports are pending.",
+  "{0} — cours manquants : {1}": "{0} — missing prices: {1}",
+  "{0} — valeur inconnue, historique à vérifier.": "{0} — unknown value; check the transaction history.",
+  "Télécharger le CSV 2086 de travail (incomplet)": "Download the working 2086 CSV (incomplete)",
+  "Impossible de préparer le CSV de travail.": "The working CSV could not be prepared.",
+  "Indique une valeur du portefeuille strictement positive.": "Enter a strictly positive portfolio value.",
   "Vérifie que la source choisie couvre toute la période. Une liste partielle de versements peut surestimer le résultat.": "Check that the chosen source covers the full period. A partial list of contributions can overstate the result.",
   "Le détail par token explique le résultat calculé à partir des achats nets.": "The token breakdown explains the result based on net purchases.",
   "La base choisie dans Mes versements détermine le montant déduit. Avec tes versements, la valeur inclut aussi les espèces connues sur tes comptes actifs.": "The basis you select in My contributions determines the amount deducted. Using your contributions also includes known cash on active accounts in the value.",

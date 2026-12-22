@@ -141,3 +141,43 @@ describe("Dossier aux adresses masquées", () => {
     assert.match(pdf, /0,9 €/, "cours moyen du mois");
   });
 });
+
+test("2086 de travail : dates, tokens sans prix et cases dépendantes non inventées", async () => {
+  const app = new PortfolioApp({ repos: createRepositories(memoryDb()), fetchFn: async () => new Response("", { status: 503 }), priceProviders: () => [] });
+  const w = await app.addWallet({ name: "Compte démo", network: "manual", address: "" });
+  const b = tx("BUY", "atom", "20", { walletId: w.id, fiatValue: "100", timestamp: "2024-06-01T10:00:00Z" });
+  const first = tx("SELL", "atom", "3", { walletId: w.id, fiatValue: "18", timestamp: "2025-03-01T10:00:00Z" });
+  const later = tx("SELL", "atom", "2", { walletId: w.id, fiatValue: "16", timestamp: "2026-03-01T10:00:00Z" });
+  await app.repos.transactions.insertMany([later, b, first]);
+  await app.setTaxPortfolioValue(later.id, "90");
+  const report = await app.taxReport(2026);
+  assert.equal(report.complete, false);
+  assert.equal(report.firstMissingYear, 2025);
+  assert.deepEqual(report.missingValuations.map(v => [v.date.slice(0,10), v.assets.map(a=>a.toUpperCase())]), [["2025-03-01", ["ATOM"]]]);
+  const csv = await app.exportForm2086Csv(2026, { draft: true });
+  assert.match(csv, /DOCUMENT DE TRAVAIL — NE PAS DÉCLARER/);
+  assert.match(csv, /"Valeur 212 à compléter";"01\/03\/2025";"ATOM"/i);
+  assert.match(csv, /"212 Valeur globale[^"]*";"90"/);
+  for (const prefix of ["221 ", "223 ", "224 ", "Case 3AN", "Case 3BN"]) {
+    assert.ok(csv.split("\r\n").some(l => l.includes('"' + prefix) && l.endsWith(';"à compléter"')), prefix);
+  }
+  await assert.rejects(app.exportForm2086Csv(2026), /Calcul incomplet/);
+  await assert.rejects(buildTaxDossier(app, 2026), /Calcul incomplet/);
+  for (const invalid of ["0", "-2", "abc", "1e9", "0,00"]) {
+    await assert.rejects(app.setTaxPortfolioValue(first.id, invalid), /strictement positive/);
+  }
+  await app.setTaxPortfolioValue(first.id, "125,50");
+  assert.equal((await app.taxReport(2026)).complete, true);
+  assert.doesNotMatch(await app.exportForm2086Csv(2026), /DOCUMENT DE TRAVAIL|à compléter/);
+});
+
+test("case 212 : une vente sans acquisition et valorisation nulle reste à vérifier", async () => {
+  const app = new PortfolioApp({ repos: createRepositories(memoryDb()), fetchFn: async () => new Response("", { status: 503 }), priceProviders: () => [] });
+  const w = await app.addWallet({name:"Démo", network:"manual", address:""});
+  const sale = tx("SELL","atom","2",{walletId:w.id,fiatValue:"12",timestamp:"2025-03-01T10:00:00Z"});
+  await app.repos.transactions.insertMany([sale]);
+  const r = await app.taxReport(2025);
+  assert.equal(r.complete,false);
+  assert.equal(r.lines[0]?.l212,null);
+  assert.deepEqual(r.missingValuations[0]?.assets,[]);
+});
