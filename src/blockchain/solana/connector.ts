@@ -14,7 +14,7 @@ import { ConnectorError, type BlockchainConnector, type FetchFn, type OnChainBal
  * Les rewards de staking s'ajoutent aux comptes de stake sans transaction : Orbit les
  * déduit de la croissance du solde staké (comme le rebase du stETH).
  */
-export const SOLANA_RPC = ["https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com"];
+export const SOLANA_RPC = ["https://api.mainnet-beta.solana.com", "https://api.mainnet.solana.com", "https://solana-rpc.publicnode.com"];
 const STAKE_PROGRAM = "Stake11111111111111111111111111111111111111";
 const TOKEN_PROGRAMS = ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"];
 const LAMPORTS = Dec.from(1_000_000_000n);
@@ -107,6 +107,27 @@ export class SolanaConnector implements BlockchainConnector {
   private tokenCache = new Map<string, TokenInfo | null>();
   constructor(private fetchFn: FetchFn, private rpcs: string[] = SOLANA_RPC) {}
 
+  /**
+   * Débit des serveurs publics (mesuré le 22/12/2026) : 10 appels par méthode et par tranche de 10 s, puis « 429 » avec
+   * « retry-after: 10 ». Avant, Orbit lisait trois fois plus vite et abandonnait au deuxième refus : la plupart des
+   * transactions n'étaient jamais lues. Chaque appel attend maintenant son tour ; un refus repousse seulement ce tour.
+   */
+  private turns = new Map<string, number>();
+  private async turn(url: string, method: string): Promise<void> {
+    const key = `${url}|${method}`, at = Math.max(Date.now(), this.turns.get(key) ?? 0);
+    this.turns.set(key, at + (/\.solana\.com/.test(url) ? 1050 : 60));
+    if (at > Date.now()) await new Promise((r) => setTimeout(r, at - Date.now()));
+  }
+  private refused(url: string, method: string, r: Response) {
+    const s = Number(r.headers?.get?.("retry-after"));
+    const pause = Number.isFinite(s) && s > 0 ? Math.min(s, 60) * 1000 + 300 : /\.solana\.com/.test(url) ? 10_300 : 1500;
+    this.turns.set(`${url}|${method}`, Math.max(this.turns.get(`${url}|${method}`) ?? 0, Date.now() + pause));
+  }
+  /** Prochain serveur libre pour cette méthode. */
+  private ready(urls: string[], method: string): string[] {
+    return [...urls].sort((a, b) => Math.max(0, (this.turns.get(`${a}|${method}`) ?? 0) - Date.now()) - Math.max(0, (this.turns.get(`${b}|${method}`) ?? 0) - Date.now()));
+  }
+
   validateAddress(a: string): boolean {
     return isSolanaAddress(a);
   }
@@ -114,13 +135,15 @@ export class SolanaConnector implements BlockchainConnector {
   /** Appel JSON-RPC (ou lot d'appels), avec bascule de nœud et attente si le nœud limite le débit. */
   private async rpc<T>(body: unknown, only?: string[]): Promise<T> {
     let last: unknown = null;
+    const method = String((body as { method?: string }).method ?? "");
     for (let attempt = 0; attempt < 4; attempt++) {
-      for (const url of only ?? this.rpcs) {
+      for (const url of attempt ? this.ready(only ?? this.rpcs, method) : only ?? this.rpcs) {
         try {
+          await this.turn(url, method);
           const ctrl = new AbortController();
           const t = setTimeout(() => ctrl.abort(), 30_000);
           const r = await this.fetchFn(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: ctrl.signal } as never).finally(() => clearTimeout(t));
-          if (r.status === 429) { last = new Error("trop de requêtes"); continue; }
+          if (r.status === 429) { this.refused(url, method, r); last = new Error("trop de requêtes"); continue; }
           if (!r.ok) { last = new Error(`HTTP ${r.status}`); continue; }
           const j = (await r.json()) as T & { error?: { message?: string } };
           if (!Array.isArray(j) && j.error) { last = new Error(j.error.message ?? "erreur"); continue; }
@@ -295,6 +318,7 @@ export class SolanaConnector implements BlockchainConnector {
     const t0 = Date.now();
     for (let e = Math.max(first, (lastEpoch ?? first - 1) + 1); e < ep.epoch; e++) {
       if (Date.now() - t0 > budget) break;
+      if (ctx.signal?.aborted) throw new ConnectorError("lecture annulée", true);
       ctx.onProgress?.(`Rewards de staking Solana : époque ${e} (jusqu'à ${ep.epoch - 1})…`);
       const list = await this.call<({ epoch: number; effectiveSlot: number; amount: number } | null)[]>("getInflationReward", [keys, { epoch: e }]).catch(() => null);
       if (!Array.isArray(list) || list.length !== keys.length) break;
@@ -309,7 +333,6 @@ export class SolanaConnector implements BlockchainConnector {
         }
       }
       done = e;
-      await new Promise((r) => setTimeout(r, 200));
     }
     return { transactions: out, epoch: done };
   }
@@ -340,7 +363,6 @@ export class SolanaConnector implements BlockchainConnector {
     for (const a of (await worth(snap.tokenAccounts)).slice(0, MAX_TOKEN_ACCOUNTS)) {
       readAccounts.add(a.pubkey);
       await list(a.pubkey, ctx.cursor);
-      await new Promise((r) => setTimeout(r, 120));
     }
     const stakeKeys = new Set(snap.stakes.map((s) => s.pubkey));
     const closedStakes = new Map<string, number>();
@@ -352,36 +374,40 @@ export class SolanaConnector implements BlockchainConnector {
     let cursor = ctx.cursor;
     const t0 = Date.now(), budget = ctx.deepBudgetMs ?? 4 * 60_000;
     const opts = { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "finalized" };
-    // Nœud public : au plus ~40 lectures de transaction par 10 s (au-delà : « 429 »), et les lots
-    // comptent pour autant de lectures. Lecture une à une, cadencée juste sous la limite
-    // (≈ 3,5 / s : 2 000 transactions en une dizaine de minutes), pause et reprise au moindre 429.
-    const one = async (sig: string): Promise<ParsedTx | null | "limit"> => {
-      let limited = false;
-      for (const url of this.rpcs) {
+    // Serveurs qui rendent le détail d'une transaction (publicnode répond « vide » pour toutes) : lui en dernier recours.
+    const readers = this.rpcs.filter((u) => !/publicnode/.test(u)), spare = this.rpcs.filter((u) => /publicnode/.test(u));
+    const one = async (sig: string, until: number): Promise<ParsedTx | null | "limit"> => {
+      const empty = new Set<string>(), failed = new Map<string, number>();
+      for (;;) {
+        if (ctx.signal?.aborted) throw new ConnectorError("lecture annulée", true);
+        const left = [...this.ready(readers, "getTransaction"), ...spare].filter((u) => !empty.has(u) && (failed.get(u) ?? 0) < 3);
+        const url = left[0];
+        if (!url) return null;
+        if (Date.now() > until) return "limit";
+        await this.turn(url, "getTransaction");
         try {
           const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 30_000);
           const r = await this.fetchFn(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getTransaction", params: [sig, opts] }), signal: ctrl.signal } as never).finally(() => clearTimeout(t));
-          if (!r.ok) { limited ||= r.status === 429; continue; }
+          if (r.status === 429) { this.refused(url, "getTransaction", r); continue; }
+          if (!r.ok) { failed.set(url, (failed.get(url) ?? 0) + 1); continue; }
           const j = (await r.json()) as { result?: ParsedTx | null; error?: { code?: number } };
-          if (j.error) { limited ||= j.error.code === 429; continue; }
+          if (j.error?.code === 429) { this.refused(url, "getTransaction", r); continue; }
           const tx = j.result;
-          if (tx?.meta?.preBalances && tx.meta.postBalances && tx.transaction?.message?.accountKeys?.length && tx.blockTime) return tx;
-        } catch { /* autre nœud */ }
+          if (!j.error && tx?.meta?.preBalances && tx.meta.postBalances && tx.transaction?.message?.accountKeys?.length && tx.blockTime) return tx;
+          empty.add(url);
+        } catch { failed.set(url, (failed.get(url) ?? 0) + 1); }
       }
-      return limited ? "limit" : null;
     };
-    // fenêtres de 8 lectures lancées en parallèle, espacées de `pause` ms (le temps de réponse
-    // du nœud, ~1 s, ne s'additionne pas), puis rangées dans l'ordre
-    let i = 0, pause = 280, gap = false, limits = 0;
+    // petites fenêtres lancées ensemble (chaque lecture attend son tour), rangées ensuite dans l'ordre
+    let i = 0, gap = false;
+    const rate = Math.max(1, readers.length); // ≈ une lecture par seconde et par serveur
     while (i < chrono.length) {
       if (Date.now() - t0 > budget) break;
-      ctx.onProgress?.(`Historique Solana : ${i} / ${chrono.length} transactions lues…`);
-      const win = chrono.slice(i, i + 8);
-      const res = await Promise.all(win.map(async (x, k) => {
-        if (x.err) return "skip" as const; // échouée : rien n'a bougé pour toi
-        await new Promise((r) => setTimeout(r, k * pause));
-        return one(x.signature);
-      }));
+      const min = Math.ceil((chrono.length - i) / rate / 60);
+      ctx.onProgress?.(`Historique Solana : ${i} / ${chrono.length} transactions lues${chrono.length - i > 60 ? ` (encore ${min} min environ)` : ""}…`);
+      const win = chrono.slice(i, i + 4);
+      // échouée : rien n'a bougé pour toi
+      const res = await Promise.all(win.map((x) => (x.err ? "skip" as const : one(x.signature, t0 + budget))));
       // Une lacune bloque le curseur, jamais les autres opérations lisibles.
       // Les identifiants par signature permettent une relecture sans doublon.
       for (let k = 0; k < win.length; k++) {
@@ -399,12 +425,8 @@ export class SolanaConnector implements BlockchainConnector {
         const next = chrono[i + k + 1];
         if (!gap && (!next || next.slot == null || next.slot !== win[k]!.slot)) cursor = win[k]!.signature;
       }
+      if (res.includes("limit")) break; // temps écoulé : la suite à l'étape suivante
       i += win.length;
-      if (res.includes("limit")) {
-        pause = Math.min(1500, pause + 150);
-        if (++limits >= 2) break;
-        if (i < chrono.length) await new Promise(r => setTimeout(r, 3000));
-      } else { limits = 0; pause = Math.max(280, pause - 20); }
     }
     if (i < chrono.length) ctx.onProgress?.(`Historique Solana : ${chrono.length - i} transactions plus récentes restent à lire (suite à la prochaine synchro)`);
     // Comptes de tokens fermés depuis (revente totale) : retrouvés dans les transactions lues, leur historique propre
@@ -417,12 +439,10 @@ export class SolanaConnector implements BlockchainConnector {
         for (const b of [...(tx.meta?.preTokenBalances ?? []), ...(tx.meta?.postTokenBalances ?? [])]) if (b.owner === me && b.mint !== WSOL && keys[b.accountIndex] && !readAccounts.has(keys[b.accountIndex]!)) old.set(keys[b.accountIndex]!, b.mint);
       }
       const known = new Set(found.keys()), accs = (await worth([...old].map(([pubkey, mint]) => ({ pubkey, mint })))).slice(0, MAX_TOKEN_ACCOUNTS);
-      try { for (const a of accs) { await list(a.pubkey, null); await new Promise((r) => setTimeout(r, 120)); } } catch { extraMissing = true; }
+      try { for (const a of accs) { await list(a.pubkey, null); } } catch { extraMissing = true; }
       for (const x of [...found.values()].filter((y) => !known.has(y.signature) && !y.err)) {
-        let g = await one(x.signature);
-        for (let n = 1; g === "limit" && n <= 3; n++) { await new Promise((r) => setTimeout(r, 3000 * n)); g = await one(x.signature); }
+        const g = await one(x.signature, t0 + budget + 120_000);
         if (g && g !== "limit") parsed.push({ sig: x.signature, tx: g }); else extraMissing = true;
-        await new Promise((r) => setTimeout(r, pause));
         if (Date.now() - t0 > budget + 120_000) { extraMissing = true; break; }
       }
     }

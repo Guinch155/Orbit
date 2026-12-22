@@ -7,7 +7,7 @@ permissions:
 jobs:
   diag:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
         with:
@@ -17,5 +17,4 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --no-audit --no-fund
-      - run: git show origin/main:src/blockchain/solana/connector.ts > src/blockchain/solana/connector-old.ts
       - run: npx tsx scripts/diag-solana.mts
