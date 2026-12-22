@@ -14,9 +14,10 @@ await page.evaluate(async () => { const a = window.__portfoliox.app; await a.set
 await page.waitForTimeout(1500); await page.goto(url + "#/liens"); await page.waitForTimeout(1500);
 const names = async () => (await page.locator(".planet strong").allTextContents()).join(" · ");
 console.log("départ :", await names());
+await page.getByRole("button", { name: "+ Ajouter un lien" }).click();
 await page.locator(".link-add input").nth(0).fill("Hydro");
 await page.locator(".link-add input").nth(1).fill("app.hydro.markets");
-await page.locator(".link-add button").click(); await page.waitForTimeout(1200);
+await page.locator(".link-add button[type=submit]").click(); await page.waitForTimeout(1200);
 console.log("après ajout :", await names());
 // glisser Hydro (dernière) sur la première planète : elles échangent leur place
 const drag = async (fromName, toIndex) => {
@@ -26,7 +27,7 @@ const drag = async (fromName, toIndex) => {
   await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2); await page.mouse.down();
   for (let k = 1; k <= 12; k++) { await page.mouse.move(a.x + a.width / 2 + ((b.x + b.width / 2) - (a.x + a.width / 2)) * k / 12, a.y + a.height / 2 + ((b.y + b.height / 2) - (a.y + a.height / 2)) * k / 12); await page.waitForTimeout(16); }
   const target = await page.locator(".planet.drop-target strong").textContent().catch(() => null);
-  await page.screenshot({ path: "/tmp/claude-0/liens-drag.png" });
+  await page.screenshot({ path: "/tmp/orbit-e2e-liens-drag.png" });
   await page.mouse.up(); await page.waitForTimeout(900);
   return target;
 };
@@ -42,13 +43,13 @@ console.log("clic simple → ouvert :", opened);
 await page.locator("button:has-text('Modifier')").click(); await page.waitForTimeout(300);
 await page.locator(".planet", { hasText: "Hydro" }).locator(".planet-body").click(); await page.waitForTimeout(500);
 console.log("choix de taille :", (await page.locator(".size-pop .size-opt").allTextContents()).join(" / "));
-await page.screenshot({ path: "/tmp/claude-0/liens-taille.png" });
+await page.screenshot({ path: "/tmp/orbit-e2e-liens-taille.png" });
 await page.locator(".size-pop .size-opt", { hasText: "Grande" }).click(); await page.waitForTimeout(800);
 await page.locator(".planet", { hasText: "OKX" }).locator(".planet-body").click(); await page.waitForTimeout(500);
 await page.locator(".size-pop .size-del").click(); await page.waitForTimeout(900);
 console.log("OKX supprimé :", await names(), "· taille Hydro :", await page.locator(".planet", { hasText: "Hydro" }).getAttribute("class"));
 await page.locator("button:has-text('Terminé')").click(); await page.waitForTimeout(300);
-await page.screenshot({ path: "/tmp/claude-0/liens.png" });
+await page.screenshot({ path: "/tmp/orbit-e2e-liens.png" });
 await page.evaluate(() => window.__portfoliox?.flush?.()).catch(() => {}); await page.reload(); await page.waitForTimeout(2500);
 console.log("après rechargement :", await names());
 console.log(errs.length ? errs : "aucune erreur JS"); await ctx.close();

@@ -22,11 +22,11 @@ await page.evaluate(async () => {
 });
 await page.waitForTimeout(1500);
 await page.goto(url + "#/performance"); await page.evaluate(() => window.__portfoliox?.flush?.()).catch(() => {}); await page.reload(); await page.waitForTimeout(3500);
-await page.screenshot({ path: "/tmp/claude-0/send-dbg.png", fullPage: true }); await page.locator(".win-row", { hasText: "ATOM" }).first().click({ timeout: 5000 }); await page.waitForTimeout(1500);
+await page.screenshot({ path: "/tmp/orbit-e2e-send-dbg.png", fullPage: true }); await page.locator(".win-row", { hasText: "ATOM" }).first().click({ timeout: 5000 }); await page.waitForTimeout(1500);
 const box = page.locator(".ts-senders");
 console.log("résumé :", await box.locator("summary").textContent());
 await box.locator("summary").click();
 for (const t of await box.locator(".ts-sender").allTextContents()) console.log("•", t.replace(/\s+/g, " "));
 console.log("dépassement :", await page.evaluate(() => [...document.querySelectorAll(".ts-sender *")].some((e) => e.getBoundingClientRect().right > document.querySelector(".token-story").getBoundingClientRect().right + 1)));
-await page.locator(".token-story").screenshot({ path: "/tmp/claude-0/senders.png" });
+await page.locator(".token-story").screenshot({ path: "/tmp/orbit-e2e-senders.png" });
 console.log(errs.length ? errs : "aucune erreur JS"); await ctx.close();

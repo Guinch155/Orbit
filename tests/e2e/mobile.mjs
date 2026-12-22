@@ -22,15 +22,15 @@ for (const r of ["dashboard", "portfolio", "performance", "transactions", "taxes
   await page.goto(url + "#/" + r); await page.evaluate(() => window.__portfoliox?.flush?.()).catch(() => {}); await page.reload(); await page.waitForTimeout(2500);
   const w = await page.evaluate(() => ({ doc: document.documentElement.scrollWidth, vw: innerWidth }));
   if (w.doc > w.vw + 1) over.push(`${r} (${w.doc}px)`);
-  await page.screenshot({ path: `/tmp/claude-0/mob-${r}.png` });
+  await page.screenshot({ path: `/tmp/orbit-e2e-mob-${r}.png` });
 }
-// onglets du bas : « Plus » ouvre les autres pages
+// Menu latéral : remplace les anciens onglets du bas.
 await page.goto(url + "#/dashboard"); await page.evaluate(() => window.__portfoliox?.flush?.()).catch(() => {}); await page.reload(); await page.waitForTimeout(2500);
-await page.locator(".mtabs button", { hasText: "Plus" }).click(); await page.waitForTimeout(400);
-await page.screenshot({ path: "/tmp/claude-0/mob-plus.png" });
-await page.locator(".mtabs-sheet-item", { hasText: "Wallets" }).click(); await page.waitForTimeout(1500);
-console.log("Plus → Wallets :", page.url().split("#")[1]);
-await page.locator(".mtabs button", { hasText: "Portfolio" }).click(); await page.waitForTimeout(1500);
-console.log("onglet Portfolio :", page.url().split("#")[1]);
+await page.locator(".menu-btn").click(); await page.waitForTimeout(400);
+await page.screenshot({ path: "/tmp/orbit-e2e-mob-plus.png" });
+await page.locator(".drawer [data-nav=wallets]").click(); await page.waitForTimeout(1500);
+if (!page.url().endsWith("#/wallets") || await page.locator(".drawer.on").count()) throw new Error("navigation Wallets");
+await page.locator(".menu-btn").click(); await page.locator(".drawer [data-nav=dashboard]").click(); await page.waitForTimeout(1500);
+if (!page.url().endsWith("#/dashboard") || await page.locator(".drawer.on").count()) throw new Error("retour Dashboard");
 console.log("débordement horizontal :", over.length ? over.join(", ") : "aucun");
-console.log(errs.length ? errs : "aucune erreur JS"); await ctx.close();
+console.log(errs.length ? errs : "aucune erreur JS"); await ctx.close(); if (over.length || errs.length) process.exitCode = 1;

@@ -1,12 +1,14 @@
 // WALLET SANS NOM : partout un nom lisible (réseau + adresse abrégée), jamais une ligne vide
 import { chromium } from "playwright";
-import { cpSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
+import { seed } from "./_fixture.mjs";
 const fails = [];
 const check = (ok, msg) => { if (!ok) fails.push(msg); console.log((ok ? "✓ " : "✗ ") + msg); };
-const P = "/tmp/pxnoname"; rmSync(P, { recursive: true, force: true }); cpSync("/tmp/pxvs2", P, { recursive: true });
+const P = "/tmp/pxnoname"; rmSync(P, { recursive: true, force: true });
 const ctx = await chromium.launchPersistentContext(P, { viewport: { width: 1400, height: 900 }, locale: "fr-FR" });
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
 const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
+await seed(page, new URL("../../dist-single/Orbit-app-sim.html", import.meta.url).href, { onchain: true });
 await page.goto(new URL("../../", import.meta.url).href + "dist-single/Orbit-app-sim.html#/asset/atom"); await page.waitForTimeout(8000);
 const names = () => page.locator("section.panel", { hasText: "Où sont tes" }).evaluate((s) => [...s.querySelectorAll(".row .grow > div:first-child")].map((d) => d.textContent.trim()));
 const before = await names();

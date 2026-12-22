@@ -22,6 +22,8 @@
 - **Fiscalité, ventes rapprochées** : la valeur du portefeuille est calculée juste avant chaque vente, même à la même seconde.
 - **Fiscalité, montants** : une vente sans prix bloque l'export au lieu de compter 0 €. Les frais payés en crypto sont déduits, les dollars convertis en euros, et chaque point douteux est listé avec un lien pour le corriger.
 - **Fiscalité, staking** : l'estimation tient compte de l'abattement minimum de 305 €, et le texte rappelle que l'administration classe le staking en BNC. Orbit demande maintenant à chacun comment déclarer ses récompenses, au lieu de les compter à 0 € d'office. Un choix déjà fait est conservé.
+- **Verrouillage (Android)** : après un refus, la demande du téléphone pouvait se rouvrir toute seule et le message d'explication disparaître.
+- **Nouvelle version** : elle n'est annoncée que lorsque le fichier pour ton appareil est publié.
 - **Fenêtre d'une transaction sur téléphone** : les champs de droite ne dépassent plus de l'écran et l'heure est visible.
 - **Fiscalité, dates** : mois et années à l'heure de Paris dans tous les fichiers. La case 3CN n'est proposée qu'à partir des revenus 2023.
 - **Mes versements** : un versement saisi s'ajoute maintenant à « Tu as versé ». Avant, il remplaçait tout le montant calculé. La fenêtre, le tableau de bord et la courbe affichent le même total. Si ta liste contient tous tes virements, choisis « Liste complète » : elle remplace alors tes achats, pour ne pas compter deux fois le même argent.

@@ -1,15 +1,14 @@
 // Barres mensuelles (Performance) : période, survol avec total de l'année, zoom en glissant.
 import { chromium } from "playwright";
 import { rmSync } from "node:fs";
+import { seed } from "./_fixture.mjs";
 const URL0 = new URL("../../", import.meta.url).href + "dist-single/Orbit-app-sim.html";
 const dir = "/tmp/pxmb"; rmSync(dir, { recursive: true, force: true });
 const ctx = await chromium.launchPersistentContext(dir, { locale: "fr-FR",  viewport: { width: 1400, height: 900 } });
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
 const page = await ctx.newPage();
 const errs = []; page.on("pageerror", (e) => errs.push(e.message));
-await page.goto(URL0); await page.waitForTimeout(2500);
-await page.locator('input[type="file"]').first().setInputFiles(process.env.BACKUP ?? "/tmp/claude-0/bk2/data.json");
-await page.waitForSelector(".restored-banner", { timeout: 120000 }).catch(() => {});
+await seed(page, URL0);
 await page.evaluate(() => { try { sessionStorage.clear(); } catch {} });
 await page.goto(URL0 + "#/performance"); await page.evaluate(() => window.__portfoliox?.flush?.()).catch(() => {}); await page.reload();
 const plot = page.locator(".mbars-plot").first();
@@ -27,5 +26,5 @@ console.log("survol début:", (await page.locator(".mbar-tip").first().innerText
 await page.mouse.move(b.x + 4, b.y + b.height / 2); await page.mouse.down();
 await page.mouse.move(b.x + b.width * 0.25, b.y + b.height / 2, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(500);
 console.log("après zoom, barres:", await plot.locator(".mbar").count(), "| zoom×:", await page.locator(".mbars-head .period-chip", { hasText: "zoom" }).count());
-await plot.screenshot({ path: "/tmp/claude-0/mbars.png" });
+await plot.screenshot({ path: "/tmp/orbit-e2e-mbars.png" });
 console.log("erreurs JS", errs); await ctx.close();

@@ -15,7 +15,7 @@ await page.locator(".guide-next").click(); await page.waitForTimeout(1500);
 await state("étape 2 (adresses), à faire");
 // la tâche : ajouter un compte (sans adresse, rien à synchroniser)
 await page.locator("button:has-text('Ajouter un wallet')").first().click(); await page.waitForTimeout(400);
-await page.locator(".modal select").first().selectOption("manual");
+await page.getByRole("button", { name: "Compte d'exchange sans adresse…" }).click();
 await page.locator(".modal input.input").first().fill("OKX");
 await page.locator(".modal button:has-text('Ajouter')").last().click(); await page.waitForTimeout(2500);
 await state("étape 2, tâche faite");

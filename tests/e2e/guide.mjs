@@ -18,7 +18,7 @@ await next.click(); await page.waitForTimeout(1500);
 // 2. adresses : un compte d'exchange
 console.log("2.", where(), "· suivant actif :", await next.isEnabled());
 await page.locator("button:has-text('Ajouter un wallet')").first().click(); await page.waitForTimeout(400);
-await page.locator(".modal select").first().selectOption("manual");
+await page.getByRole("button", { name: "Compte d'exchange sans adresse…" }).click();
 await page.locator(".modal input.input").first().fill("OKX");
 await page.locator(".modal button:has-text('Ajouter')").last().click(); await page.waitForTimeout(2500);
 if (!(await next.isEnabled())) fail("étape 2 : suivant inactif après l'ajout d'un compte");

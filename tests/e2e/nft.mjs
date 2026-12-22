@@ -61,7 +61,7 @@ console.log("menu :", await page.locator('[data-nav="nft"]').first().textContent
 console.log("en-tête :", await page.locator(".page-sub").first().textContent());
 for (const t of await page.locator(".nft-row").allTextContents()) console.log("•", t.replace(/\s+/g, " "));
 console.log("collections :", (await page.locator(".panel-title").allTextContents()).join(" | "));
-await page.screenshot({ path: "/tmp/claude-0/nft.png" });
+await page.screenshot({ path: "/tmp/orbit-e2e-nft.png" });
 const n = await page.locator(".nft-row").count();
 if (n !== 3) { console.error("ÉCHEC : 3 NFT attendus, trouvé", n); process.exitCode = 1; }
 console.log(errs.length ? errs : "aucune erreur JS"); await ctx.close();

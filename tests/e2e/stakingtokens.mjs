@@ -18,7 +18,7 @@ await page.evaluate(async () => { const r = window.__portfoliox.repos; const now
 await page.waitForTimeout(800);
 await page.evaluate(async () => { const a = window.__portfoliox.app; await a.setSetting("onboarding_done", "1"); await a.setSetting("onboarding_active", ""); });
 await page.waitForTimeout(1200); await page.goto(url + "#/dashboard"); await page.evaluate(() => window.__portfoliox?.flush?.()).catch(() => {}); await page.reload(); await page.waitForTimeout(4000);
-const card = page.locator("section.panel", { hasText: "Revenus de staking" }).first();
+const card = page.locator("section.panel", { hasText: "Tokens gagnés par mois" }).first();
 console.log((await card.textContent()).replace(/\s+/g, " "));
-await card.screenshot({ path: "/tmp/claude-0/stk.png" });
+await card.screenshot({ path: "/tmp/orbit-e2e-stk.png" });
 console.log(errs.length ? errs : "aucune erreur JS"); await ctx.close();
