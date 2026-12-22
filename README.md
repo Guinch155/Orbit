@@ -7,7 +7,7 @@ Suivi personnel et local, en lecture seule — Windows · Android · Linux · Ma
 
 [![Dernière version](https://img.shields.io/github/v/release/Guinch155/Orbit?label=version&color=7c5cff)](https://github.com/Guinch155/Orbit/releases/latest)
 [![Licence](https://img.shields.io/badge/licence-PolyForm%20Noncommercial-2ea44f)](LICENSE.md)
-![Plateformes](https://img.shields.io/badge/plateformes-Windows%20%C2%B7%20Android%20%C2%B7%20Linux%20%C2%B7%20Mac%20%C2%B7%20HTML-555)
+![Plateformes](https://img.shields.io/badge/plateformes-Windows%20%C2%B7%20Android%20%C2%B7%20Linux%20%C2%B7%20Mac-555)
 ![Langues](https://img.shields.io/badge/langues-fran%C3%A7ais%20%C2%B7%20anglais-555)
 
 ### [⬇️ Télécharger la dernière version](https://github.com/Guinch155/Orbit/releases/latest)
@@ -29,7 +29,6 @@ Tu ajoutes tes wallets par leurs **adresses publiques** — lecture seule : jama
 - [Ce que fait Orbit](#fonctions) — [portefeuille](#portefeuille) · [staking et DeFi](#staking) · [fiscalité française](#fiscalite) · [calculs justes](#calculs) · [confort](#confort)
 - [Réseaux pris en charge](#reseaux)
 - [Confidentialité et sécurité](#confidentialite)
-- [Essayer sans rien installer (mode démo)](#demo)
 - [Questions fréquentes](#faq)
 - [Développement](#developpement) · [Structure](#structure) · [Licence](#licence)
 
