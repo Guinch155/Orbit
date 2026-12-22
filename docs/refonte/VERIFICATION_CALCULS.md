@@ -88,3 +88,9 @@ Invariant testé (`tests/import-invariants.test.ts`, relevé inventé couvrant s
 
 ## Imports parfaits, étape 3 — même opération dans deux fichiers (22/12/2026, Claude)
 - Avant → après (Bybit, inventé) : journal du compte + historique des trades → ATOM compté deux fois (19 au lieu de 12,5) → une seule fois, dans les deux ordres d'import et après réimport ; deux achats identiques à une minute d'écart restent deux achats.
+
+## V1.36 — versements ajoutés, Coinbase, SwissBorg, Kraken (22/12/2026, Claude)
+- « Mes versements » : réglage `contribution_base` (absent = ajout, "replace" = liste complète) ; l'ancien `contribution_mode` n'est plus lu. Avant → après (inventé) : 5 000 € d'achats nets + 100 € saisis → « Tu as versé » 100 € → 5 100 €. Supprimer le versement rend 5 000 €. Fiscalité, PRU et quantités inchangés.
+- Espèces des exchanges : entières avec une liste complète ; en ajout, au plus à hauteur des versements ajoutés (800 € connus, 100 € ajoutés → 100 € comptés).
+- Coinbase : frais comptés deux fois (51,49 € payés → 52,98 € avant, 51,49 € après) ; mise en staking = mouvement interne. SwissBorg : achat écrit avant la vente conservé. Kraken : montants en dollars convertis au cours du jour.
+- Import annulé puis refait : valeurs du nouveau passage (avant : anciennes valeurs ressuscitées).

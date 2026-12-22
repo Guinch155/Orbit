@@ -9,7 +9,7 @@ import { money, pct, tone, date, formatUnit, qty, qtyExact } from "../format";
 import { useUnitRates, cumulativeInUnit } from "../unit-series";
 import { HowLink } from "./Methode";
 import { VersedDetail } from "../versed-detail";
-import { ContributionsLink, ContributionsResult } from "../contributions";
+import { ContributionsLink } from "../contributions";
 import { tr } from "../i18n";
 
 
@@ -70,16 +70,16 @@ export function DashKpis() {
       </section>
       <section className="panel">
         <div className="muted tile-head">{tr("Tu as versé ")}<HowLink to="verse" label="?" /></div>
-        <div className="big-number" title={manual ? tr("Mes versements") : tr("Euros sortis de ta banque pour acheter des cryptos{0}", realOut.isPos() ? tr(", moins {0} récupérés", money(realOut, currency)) : "")}>{money(versed, currency)}</div>
-        {manual ? <div className="tile-help faint">{tr("Base de calcul · Mes versements")}</div> : <VersedDetail g={g} currency={currency} />}
+        <div className="big-number" title={manual?.replace ? tr("Mes versements") : tr("Euros sortis de ta banque pour acheter des cryptos{0}", realOut.isPos() ? tr(", moins {0} récupérés", money(realOut, currency)) : "")}>{money(versed, currency)}</div>
+        {manual?.replace ? <div className="tile-help faint">{tr("Base de calcul · Mes versements")}</div> : <VersedDetail g={g} currency={currency} />}
+        {manual && !manual.replace && <div className="tile-help faint">{tr("dont {0} saisis dans Mes versements", money(manual.added, currency))}{manual.added.mul("2").gt(manual.net) && manual.net.isPos() ? tr(" · déjà dans tes achats ? Vérifie ci-dessous") : ""}</div>}
         <ContributionsLink />
       </section>
       <section className="panel">
         <div className="muted tile-head">{tr("Ton résultat ")}<HowLink to="resultat" label="?" />{ratio && <span className={"chip kpi-chip " + tone(gain)}>{pct(ratio, { sign: true })}</span>}</div>
         <div className={"big-number " + tone(gain)} title={tr("{0} aujourd'hui − {1} versés", money(value, currency), money(versed, currency))}>{gain.isPos() ? "+" : ""}{money(gain, currency)}</div>
-        {manual && <div className="tile-help faint">{tr("Avec les achats nets · {0}", money(g.result, currency, { sign: true }))}</div>}
+        {manual && <div className="tile-help faint">{tr(manual.replace ? "Avec les achats nets · {0}" : "Sans tes versements saisis · {0}", money(g.result, currency, { sign: true }))}</div>}
         <ResultSplit gain={g.result} />
-        {!manual && <ContributionsResult />}
       </section>
       <StakingTile />
     </div>
@@ -105,7 +105,7 @@ export function DashEvolution() {
   const pts = allPts.slice(period.a, period.b + 1);
   const rateAt = useUnitRates(pts.map((p) => p.timestamp), currency);
   const labels = pts.map((p) => date(p.timestamp));
-  const investedLabel = hist.data?.manual ? tr("Mes versements cumulés") : tr("Argent versé");
+  const investedLabel = hist.data?.replace ? tr("Mes versements cumulés") : tr("Argent versé");
   return (
     <section className="panel dash-chart" aria-label={tr("Évolution")}>
       <div className="panel-title">

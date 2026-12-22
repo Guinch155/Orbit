@@ -833,16 +833,17 @@ function SaveAsContributions({ grid, mapping }: { grid: unknown[][]; mapping: Co
   const total = rows.reduce((a, r) => a.add(r.amount), Dec.ZERO);
   return (
     <div className="btn-row" style={{ marginTop: 8 }}>
-      <button className="btn btn-primary btn-sm" disabled={done} onClick={async () => {
+      {([false, true] as const).map((full) => <button key={String(full)} className={"btn btn-sm" + (full ? "" : " btn-primary")} disabled={done} onClick={async () => {
         const prev = await app.contributions();
         const key = (c: { date: string; amount: Dec | string }) => `${c.date}|${Dec.from(String(c.amount)).toString()}`;
         const known = new Set(prev.map(key));
         const fresh = rows.filter((r) => !known.has(key(r)));
         await app.setContributions([...prev, ...fresh]);
+        await app.setSetting("contribution_base", full ? "replace" : "add");
         setDone(true);
         toast(tr("{0} versement(s) enregistré(s) dans « Mes versements » (tableau de bord → Tu as versé)", fresh.length));
-      }}>{done ? tr("Enregistré ✓") : tr("Enregistrer comme mes versements ({0} · {1})", rows.length, money(total, "EUR"))}</button>
-      <span className="faint" style={{ fontSize: 12 }}>{tr("Rien n'est ajouté au portefeuille : ils servent à voir ton résultat réel.")}</span>
+      }}>{done ? tr("Enregistré ✓") : full ? tr("C'est ma liste complète : remplacer mes achats") : tr("Enregistrer comme mes versements ({0} · {1})", rows.length, money(total, "EUR"))}</button>)}
+      <span className="faint" style={{ fontSize: 12 }}>{tr("Par défaut, ils s'ajoutent à « Tu as versé ». Si ces virements ont payé tes achats déjà suivis, choisis la liste complète : sinon ils seraient comptés deux fois. Tes tokens ne changent pas.")}</span>
     </div>
   );
 }

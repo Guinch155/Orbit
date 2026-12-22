@@ -1,5 +1,29 @@
 # Changelog
 
+## V1.36.0 — Imports de plateformes et versements (22/12/2026)
+
+### Nouveautés
+
+- **Nouveaux relevés reconnus** : journaux de compte Bybit, OKX, KuCoin et Bitget, Nexo, Revolut (français et anglais) et PDF Bitpanda.
+- **Doublons entre fichiers** : une même opération présente dans deux exports du même compte n'est comptée qu'une fois.
+- **Lignes non reconnues** : elles sont comptées et affichées avant l'import.
+
+### Corrections
+
+- **Mes versements** : un versement saisi s'ajoute maintenant à « Tu as versé ». Avant, il remplaçait tout le montant calculé. La fenêtre, le tableau de bord et la courbe affichent le même total. Si ta liste contient tous tes virements, choisis « Liste complète » : elle remplace alors tes achats, pour ne pas compter deux fois le même argent.
+- **Coinbase** : les frais ne sont plus comptés deux fois et une mise en staking n'est plus prise pour une récompense.
+- **SwissBorg** : des achats écrits avant la vente correspondante ne disparaissent plus et les rendements sont reconnus.
+- **Kraken** : les montants en dollars ne sont plus lus comme des euros.
+- **Import annulé puis refait** : les valeurs du nouveau passage sont prises en compte.
+- **Première synchro d'une adresse Cosmos** : l'archive publique dispose de 30 minutes pour l'ancien historique, au lieu de 3.
+- **Synchros suivantes** : Orbit utilise un serveur ordinaire quand il remonte assez loin, et interroge l'archive plus lentement.
+
+### À savoir
+
+- Si tu avais saisi **tous** tes virements dans la V1.35, ouvre Mes versements et choisis « Liste complète ».
+- Pour corriger un relevé Coinbase, SwissBorg ou Kraken déjà importé : annule cet import, puis refais-le.
+- Les nouveaux formats ont été testés avec des fichiers inventés : compare tes soldes après l'import.
+
 ## V1.35.0 — Versements, suivi Solana et sauvegardes (22/12/2026)
 
 ### Nouveautés

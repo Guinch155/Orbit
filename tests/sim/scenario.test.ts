@@ -170,6 +170,7 @@ test("simulation complète : Orbit calcule, exporte ; tout est écrit pour l'exp
 
   // Mes versements : relevé bancaire factice
   await app.setContributions(gridToContributions(parseCsv(BANK)));
+  await app.setSetting("contribution_base", "replace"); // relevé bancaire complet
 
   // Binance (spot + futures), puis Bybit (futures)
   const bn = await app.importBinance("binance.csv", parseCsv(BINANCE));

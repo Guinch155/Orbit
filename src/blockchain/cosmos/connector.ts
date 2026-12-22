@@ -15,7 +15,7 @@ import {
 } from "../common/connector";
 import { isValidCosmosAddress } from "./bech32";
 import { readNolusLeases, leaseAssetId, debtAssetId, type NolusLease } from "./nolus";
-import { BASE_DENOMS, SOLANA_MINTS, COSMOS_CHAINS, HOME_CHAIN, parseCoins, type CosmosChain, type Coin } from "./chains";
+import { ARCHIVE_REST, BASE_DENOMS, SOLANA_MINTS, COSMOS_CHAINS, HOME_CHAIN, parseCoins, type CosmosChain, type Coin } from "./chains";
 import { parseCosmosTx, decodeEvents, type DenomInfo, type TxResponse } from "./tx-parser";
 import { readInjectiveHistory } from "./injective-explorer";
 import { readDydx, DYDX_INTERNAL_MSGS } from "./dydx-indexer";
@@ -596,7 +596,8 @@ export class CosmosConnector implements BlockchainConnector {
   private async readWindows(q: string, kind: string, floor0: number, byHash: Map<string, TxResponse>, ctx?: Pick<SyncContext, "signal" | "onProgress">, at = this.pinned, top: number | null = null, recentOnly = false): Promise<number | null> {
     const base = this.endpoints[at]!;
     // Limite de débit (HTTP 429) : on ATTEND puis on redemande la même tranche, en ralentissant
-    let pace = 250;
+    // (archive publique : 2 requêtes/s par recherche au plus — serveurs offerts par des bénévoles, vite saturés)
+    let pace = (ARCHIVE_REST[this.chain.network] ?? []).includes(base) ? 500 : 250;
     const one = async <T>(path: string, retries = 1): Promise<T> => {
       for (let wait = 0; ; wait++) {
         try { return await fetchJson<T>(this.fetchFn, [base], path, { signal: ctx?.signal, retries, timeoutMs: 25000, noBreaker: true }); }

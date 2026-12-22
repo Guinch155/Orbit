@@ -289,7 +289,7 @@ export class PortfolioApp {
    * calcul. Les enregistrer ne doit PAS vider les caches ni tout recalculer (c'était la cause des
    * petits gels après avoir déplacé un bloc ou changé de vue, surtout sur téléphone).
    */
-  private static UI_ONLY = /^(rewards_view|rewards_token|home_order|wallet_order|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all|wallet_sort|welcome_seen|lock_wanted|update_check|contribution_mode|contributions|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*|theme|wallpaper_custom|wallpaper_dim|wallpaper_tf)$/;
+  private static UI_ONLY = /^(rewards_view|rewards_token|home_order|wallet_order|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all|wallet_sort|welcome_seen|lock_wanted|update_check|contribution_mode|contribution_base|contributions|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*|theme|wallpaper_custom|wallpaper_dim|wallpaper_tf)$/;
   /** `silent` : l'écran qui enregistre affiche déjà la nouvelle valeur, inutile de prévenir les autres. */
   async setSetting(key: string, value: string, opts: { silent?: boolean } = {}) {
     await this.repos.settings.set(key, value);
@@ -2638,8 +2638,8 @@ export class PortfolioApp {
 
   /**
    * « Mes versements » : euros mis de ta poche (liquide, virements…), saisis ou importés par toi.
-   * N'AJOUTENT RIEN au portefeuille ni au calcul (« Tu as versé » vient de tes achats) : une seconde
-   * référence pour mesurer ton résultat réel, au total et à chaque fin d'année.
+   * N'AJOUTENT RIEN au portefeuille (ni achat, ni token, ni fiscalité) : seulement à « Tu as versé »
+   * et au résultat affichés (voir `dashboardContributions`).
    */
   async contributions(): Promise<{ id: string; date: string; amount: Dec; note: string }[]> {
     const s = await this.settings();
@@ -2656,36 +2656,48 @@ export class PortfolioApp {
     await this.setSetting("contributions", clean.length ? JSON.stringify(clean) : "");
   }
 
-  /** Référence d'affichage uniquement. Ne jamais comptabiliser un virement et les achats qu'il finance. */
+  /**
+   * Référence d'affichage uniquement (ni registre, ni fiscalité). Par défaut, les versements saisis S'AJOUTENT aux
+   * achats nets calculés : en saisir un ne remet jamais « Tu as versé » à zéro. Réglage `contribution_base` = "replace" :
+   * la liste est complète et remplace les achats nets (choix explicite). Sans versement : null.
+   * Espèces des exchanges : comptées avec une liste complète ; en ajout, au plus à hauteur des versements ajoutés
+   * (le reste vient d'achats/ventes déjà pris en compte dans les achats nets).
+   */
   async dashboardContributions() {
     const rows = await this.contributions();
-    if (!rows.length || (await this.settings()).contribution_mode === "auto") return null;
-    const total = Dec.sum(rows.map(c => c.amount));
+    if (!rows.length) return null;
+    const replace = (await this.settings()).contribution_base === "replace";
+    const added = Dec.sum(rows.map(c => c.amount));
+    const net = (await this.dashboard()).global.versed;
     const ex = await this.exchangeCash();
-    return { rows, total, cash: ex.total, cashAtYearEnd: ex.atYearEnd };
+    const cap = (cash: Dec, upTo: Dec) => (replace || cash.lt(upTo) ? cash : upTo);
+    return { rows, replace, added, net, total: replace ? added : net.add(added), cash: cap(ex.total, added), cashAccounts: ex.accounts,
+      cashAtYearEnd: (year: number, addedThen: Dec) => cap(ex.atYearEnd(year), addedThen) };
   }
 
   /** La référence manuelle n'affecte ni le registre des transactions, ni la fiscalité, ni le TWR. */
   async dashboardHistory() {
     const [h, basis] = await Promise.all([this.history("ALL"), this.dashboardContributions()]);
-    if (!basis) return { points: h.points, manual: false };
+    if (!basis) return { points: h.points, manual: false, replace: false };
     const calendar = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" });
     const byDay = new Map(h.points.map(p => [calendar.format(new Date(p.timestamp)), p]));
     const today = new Date(this.now()).toISOString();
     const dayNow = calendar.format(new Date(today));
     const dates = new Set([...byDay.keys(), ...basis.rows.map(c => c.date), dayNow]);
     const currentValue = (await this.dashboard()).global.value.add(basis.cash);
-    let index = 0, total = Dec.ZERO;
+    let index = 0, total = Dec.ZERO, net = Dec.ZERO;
     const points = [...dates].sort().map(day => {
       while (index < basis.rows.length && basis.rows[index]!.date <= day) total = total.add(basis.rows[index++]!.amount);
       const point = byDay.get(day);
       const current = day === dayNow;
+      // achats nets connus à cette date (gardés les jours ajoutés pour un versement)
+      if (!basis.replace) net = current ? basis.net : point?.netInvested ?? net;
       return {
         timestamp: point?.timestamp ?? (current ? today : day + "T12:00:00.000Z"),
         // espèces des comptes d'exchange : comptées à chaque date (solde de fin d'année d'après les
         // relevés), pas seulement aujourd'hui — sinon la courbe fait un saut au dernier point
-        value: current ? currentValue : point?.value != null ? point.value.add(basis.cashAtYearEnd(Number(day.slice(0, 4)))) : null,
-        netInvested: total,
+        value: current ? currentValue : point?.value != null ? point.value.add(basis.cashAtYearEnd(Number(day.slice(0, 4)), total)) : null,
+        netInvested: net.add(total),
       };
     });
     // Jour ajouté seulement pour la marche d'un versement : aucune valeur ce jour-là. Plutôt qu'une
@@ -2701,7 +2713,7 @@ export class PortfolioApp {
       const t = (Date.parse(p.timestamp) - Date.parse(a.timestamp)) / (Date.parse(b.timestamp) - Date.parse(a.timestamp));
       p.value = a.value!.add(b.value!.sub(a.value!).mul(Math.min(1, Math.max(0, t)).toFixed(6)));
     }
-    return { points, manual: true };
+    return { points, manual: true, replace: basis.replace };
   }
 
   /**
@@ -2739,29 +2751,27 @@ export class PortfolioApp {
     };
   }
 
-  async contributionReport(): Promise<{ total: Dec; value: Dec; cash: { name: string; amount: Dec }[]; result: Dec; pct: Dec | null; years: { year: number; versed: Dec; value: Dec | null; result: Dec | null }[] } | null> {
-    const list = await this.contributions();
-    if (!list.length) return null;
-    const d = await this.dashboard();
-    // ce que sont devenus les euros versés : les cryptos (dette déduite) ET les euros pas encore investis,
-    // restés en espèces sur un compte d'exchange (sinon le résultat oublierait cet argent)
-    const cash = await this.exchangeCash();
-    const value = d.global.value.add(cash.total);
-    const total = Dec.sum(list.map((c) => c.amount));
-    const result = value.sub(total);
-    const h = await this.history("ALL").catch(() => ({ points: [] as { timestamp: string; value: Dec }[] }));
-    const now = new Date(this.now());
-    const first = Number(list[0]!.date.slice(0, 4)), last = now.getFullYear();
+  /** Même base que le tableau de bord, au total et à chaque fin d'année. */
+  async contributionReport(): Promise<{ replace: boolean; net: Dec; added: Dec; total: Dec; value: Dec; cash: { name: string; amount: Dec }[]; cashTotal: Dec; result: Dec; pct: Dec | null; years: { year: number; versed: Dec; value: Dec | null; result: Dec | null }[] } | null> {
+    const b = await this.dashboardContributions();
+    if (!b) return null;
+    const value = (await this.dashboard()).global.value.add(b.cash);
+    const result = value.sub(b.total);
+    const h = await this.history("ALL").catch(() => ({ points: [] as { timestamp: string; value: Dec; netInvested: Dec }[] }));
+    const last = new Date(this.now()).getFullYear();
+    const firstPoint = b.replace ? undefined : h.points[0]?.timestamp.slice(0, 4);
+    const first = Math.min(Number(b.rows[0]!.date.slice(0, 4)), Number(firstPoint ?? last));
     const years: { year: number; versed: Dec; value: Dec | null; result: Dec | null }[] = [];
     for (let y = first; y <= last; y++) {
       const end = `${y}-12-31`;
-      const versed = Dec.sum(list.filter((c) => c.date <= end).map((c) => c.amount));
+      const added = Dec.sum(b.rows.filter((c) => c.date <= end).map((c) => c.amount));
       // valeur au 31 décembre (dernier point de l'année) ; année en cours : aujourd'hui
-      const pt = y === last ? { value } : [...h.points].reverse().find((p) => p.timestamp.slice(0, 10) <= end && p.timestamp.slice(0, 4) === String(y));
-      const v = pt ? (y === last ? pt.value : pt.value.add(cash.atYearEnd(y))) : null;
+      const pt = [...h.points].reverse().find((p) => p.timestamp.slice(0, 10) <= end);
+      const versed = y === last ? b.total : b.replace ? added : added.add(pt?.netInvested ?? Dec.ZERO);
+      const v = y === last ? value : pt && pt.timestamp.slice(0, 4) === String(y) ? pt.value.add(b.cashAtYearEnd(y, added)) : null;
       years.push({ year: y, versed, value: v, result: v ? v.sub(versed) : null });
     }
-    return { total, value, cash: cash.accounts, result, pct: total.isPos() ? result.div(total) : null, years };
+    return { replace: b.replace, net: b.net, added: b.added, total: b.total, value, cash: b.cash.isPos() ? b.cashAccounts : [], cashTotal: b.cash, result, pct: b.total.isPos() ? result.div(b.total) : null, years };
   }
 
   /**
@@ -3061,7 +3071,12 @@ export class PortfolioApp {
     // un test raté — c'est le seul moment où l'historique ancien est lu en entier
     const firstRead = !w.syncCursor || wipe;
     const archiveFirst = chain ? knownArchives.filter((b) => firstRead || (!deadNow[b] && !ranking?.probes.some((p) => p.base === b && !p.ok))) : [];
-    const endpoints = chain ? (archiveOnly && archives.length ? archives : [...new Set([...archiveFirst, ...(ranking?.endpoints.slice(0, 4) ?? []), ...chain.restEndpoints])]) : undefined;
+    // Synchro courante (rien d'ancien à lire) : ménager les archives publiques. Un serveur ordinaire passe devant
+    // seulement si le classement a VU qu'il remonte au-delà de la dernière synchro (9 jours de marge) ; sinon
+    // l'archive reste en tête : un serveur trop court répondrait « rien » et une opération serait perdue.
+    const pendingOld = !!Number((s[`deep_from:${w.id}`] ?? "").split("|")[0]) || !/^(\[\])?$/.test(s[`deep_gaps:${w.id}`] ?? "");
+    const everyday = chain && !firstRead && !archiveOnly && !pendingOld && w.lastSync ? everydayNodes(ranking?.probes ?? [], w.lastSync, new Set(knownArchives), this.now()) : [];
+    const endpoints = chain ? (archiveOnly && archives.length ? archives : [...new Set([...everyday, ...archiveFirst, ...(ranking?.endpoints.slice(0, 4) ?? []), ...chain.restEndpoints])]) : undefined;
     const c = createConnector(w.network, this.deps.fetchFn, store, endpoints);
     if (!c) throw new Error(`Réseau non supporté : ${w.network}`);
     const owned = await this.ownedAddresses();
@@ -3076,7 +3091,7 @@ export class PortfolioApp {
     const deepFrom = wipe ? undefined : Number((s[deepKey] ?? "").split("|")[0]) || undefined;
     const gapsKey = `deep_gaps:${w.id}`;
     const gaps = wipe ? [] : (() => { try { return JSON.parse(s[gapsKey] || "[]") as [number, number][]; } catch { return []; } })();
-    const res = await c.sync({ walletId: w.id, address: w.address, cursor: wipe ? null : w.syncCursor, ownedAddresses: owned, currency: s.currency as FiatCurrency, onProgress, signal, trackUnsolicited: s.track_unsolicited === "1", perpHistory, perpSince: w.network === "dydx" && !wipe ? (await this.repos.transactions.all()).filter((t) => t.walletId === w.id && t.source === "dydx:pnl").reduce<string | null>((m, t) => (!m || t.timestamp > m ? t.timestamp : m), null) : null, deepFrom, gaps, deepBudgetMs: archiveOnly ? 2 * 3600_000 : undefined, patientDeep: !!chain && (firstRead || archiveOnly) });
+    const res = await c.sync({ walletId: w.id, address: w.address, cursor: wipe ? null : w.syncCursor, ownedAddresses: owned, currency: s.currency as FiatCurrency, onProgress, signal, trackUnsolicited: s.track_unsolicited === "1", perpHistory, perpSince: w.network === "dydx" && !wipe ? (await this.repos.transactions.all()).filter((t) => t.walletId === w.id && t.source === "dydx:pnl").reduce<string | null>((m, t) => (!m || t.timestamp > m ? t.timestamp : m), null) : null, deepFrom, gaps, deepBudgetMs: archiveOnly ? 2 * 3600_000 : firstRead ? FIRST_READ_BUDGET_MS : undefined, patientDeep: !!chain && (firstRead || archiveOnly) });
     // arrêtée pendant la lecture : rien n'est enregistré (ni transactions ni curseur) — la synchro
     // suivante reprendra au même point
     if (signal?.aborted) throw new Error("Synchronisation arrêtée");
@@ -3520,10 +3535,12 @@ export class PortfolioApp {
         const onAbort = () => wc.abort();
         signal?.addEventListener("abort", onAbort, { once: true });
         // garde-fou : un wallet qui ne finit pas (serveur qui ne répond plus, appli mise en veille)
-        // ne bloque plus toute la synchro — arrêté après 6 min (2 h pour une relecture complète)
+        // ne bloque plus toute la synchro — arrêté après 6 min (2 h pour une relecture complète, 45 min pour la
+        // première lecture d'une adresse Cosmos : l'archive doit pouvoir donner tout l'historique d'un coup)
+        const limitMin = archiveOnly ? 120 : !w.syncCursor && COSMOS_CHAINS[w.network] ? 45 : 6;
         let tooLong = false;
-        const watchdog = setTimeout(() => { tooLong = true; wc.abort(); }, archiveOnly ? 2 * 3600_000 : 6 * 60_000);
-        const stopped = new Promise<never>((_, rej) => wc.signal.addEventListener("abort", () => rej(new Error(tooLong ? "Trop long (plus de 6 min) : arrêté, reprise au même point à la prochaine synchro" : signal?.aborted ? "Synchronisation arrêtée" : "Arrêté à ta demande")), { once: true }));
+        const watchdog = setTimeout(() => { tooLong = true; wc.abort(); }, limitMin * 60_000);
+        const stopped = new Promise<never>((_, rej) => wc.signal.addEventListener("abort", () => rej(new Error(tooLong ? `Trop long (plus de ${limitMin} min) : arrêté, reprise au même point à la prochaine synchro` : signal?.aborted ? "Synchronisation arrêtée" : "Arrêté à ta demande")), { once: true }));
         stopped.catch(() => undefined);
         // durée attendue = celle de sa dernière synchro (sinon 45 s) : la barre avance pendant la lecture
         const lastMs = Number((await this.repos.settings.all())[`sync_ms:${w.id}`] ?? "") || 45_000;
@@ -6815,6 +6832,19 @@ export interface NftCollection { v?: number; at: number; items: NftItem[]; error
   /** état de la lecture, chaîne par chaîne (affiché pendant et après la lecture) */
   status?: Record<string, string> }
 
+
+/**
+ * Serveurs ordinaires sûrs pour une synchro courante : ils répondent et gardent, preuve à l'appui, les blocs
+ * d'au moins 9 jours avant la dernière synchro (classement mémorisé 7 jours + 2 de marge). Au-delà de 14 jours sans synchro : aucun (l'archive lit).
+ */
+export function everydayNodes(probes: readonly { base: string; ok: boolean; oldest?: string | null }[], lastSync: string, archives: ReadonlySet<string>, now: number): string[] {
+  const last = Date.parse(lastSync);
+  if (!Number.isFinite(last) || now - last > 14 * 86400000) return [];
+  return probes.filter((p) => p.ok && !archives.has(p.base) && p.oldest && Date.parse(p.oldest) < last - 9 * 86400000).slice(0, 2).map((p) => p.base);
+}
+
+/** Première lecture d'une adresse Cosmos : temps laissé à l'archive pour l'ancien historique (ensuite, reprise à la synchro suivante). */
+const FIRST_READ_BUDGET_MS = 30 * 60_000;
 
 /** Réception sur un wallet de tips : revenu au cours du jour, aucun capital versé. */
 const TIP_TAG = "[tip]";

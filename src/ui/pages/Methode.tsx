@@ -16,7 +16,7 @@ const SECTIONS: { id: string; title: string; body: ReactNode }[] = [
         <p>{tr("Retrouve cette liste dans Transactions → Mes versements. Un versement ne crée aucun achat. Utilise la liste complète de tes versements ou les achats nets, sans les additionner.")}</p>
         <p>{tr("Achats nets calculés par Orbit")} · {tr("La somme des ")}<strong>{tr("euros sortis de ta banque")}</strong>{tr(" pour acheter des cryptos, frais compris : achats sur Binance, SwissBorg, par carte (MoonPay…). Les euros récupérés par une vente sont déduits.")}</p>
         <p className="ex">{tr("Exemple : 1 000 € versés sur Binance, dont 10 € de frais → 1 000 € versés.")}</p>
-        <p className="lim">{tr("Vérifie que la source choisie couvre toute la période. Une liste partielle de versements peut surestimer le résultat.")}</p>
+        <p className="lim">{tr("Les versements que tu saisis s'ajoutent à tes achats. Un virement qui a payé un achat déjà suivi serait compté deux fois : dans ce cas, choisis « Liste complète » dans Mes versements.")}</p>
       </>
     ),
   },
@@ -36,7 +36,7 @@ const SECTIONS: { id: string; title: string; body: ReactNode }[] = [
     title: tr("Ton résultat et d'où il vient"),
     body: (
       <>
-        <p><strong>{tr("Résultat = valeur de tes adresses − ce que tu as versé.")}</strong>{tr(" La base choisie dans Mes versements détermine le montant déduit. Avec tes versements, la valeur inclut aussi les espèces connues sur tes comptes actifs.")}</p>
+        <p><strong>{tr("Résultat = valeur de tes adresses − ce que tu as versé.")}</strong>{tr(" Les montants saisis dans Mes versements s'ajoutent à ce que tu as versé, ou le remplacent si tu as choisi « Liste complète ». La valeur inclut alors aussi les euros connus sur tes comptes actifs, au plus à hauteur des versements ajoutés.")}</p>
         <p>{tr("Le détail par token explique le résultat calculé à partir des achats nets.")}</p>
         <ul>
           <li><strong>{tr("Tokens détenus")}</strong>{tr(" : pour chaque token détenu, valeur − prix de revient.")}</li>

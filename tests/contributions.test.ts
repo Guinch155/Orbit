@@ -20,6 +20,14 @@ test("Mes versements : rien n'est ajouté au portefeuille ; résultat d'après l
   assert.equal(after.global.versed.toString(), before.global.versed.toString(), "« Tu as versé » inchangé");
   const list = await app.contributions();
   assert.equal(list.length, 2, "date invalide ignorée");
+  // par défaut : les versements S'AJOUTENT aux achats nets (150 € d'achats + 150 € saisis)
+  const add = (await app.contributionReport())!;
+  assert.deepEqual([add.net, add.added, add.total, add.result].map(String), ["150", "150", "300", "-100"]);
+  assert.deepEqual(add.years.map((y) => [y.year, y.versed.toString()]), [[2025, "250"], [2026, "300"]]);
+  const h = await app.dashboardHistory();
+  assert.equal(h.points.at(-1)!.netInvested.toString(), "300", "courbe = tableau de bord");
+  // liste complète (choix explicite) : elle remplace les achats
+  await app.setSetting("contribution_base", "replace");
   const r = (await app.contributionReport())!;
   assert.equal(r.total.toString(), "150");
   assert.equal(r.value.toString(), "200"); // 100 ATOM × 2 €
@@ -35,7 +43,7 @@ test("tableau de virements (CSV/Excel) → versements : colonnes devinées, form
   assert.deepEqual(r.map((x) => [x.date, x.amount, x.note]), [["2025-01-12", "1500", "Ma banque"], ["2025-02-03", "250", "Ma banque"]]);
 });
 
-test("Tableau de bord : une série de versements remplace la référence, reste modifiable et ne crée aucun achat", async () => {
+test("Tableau de bord : une série de versements reste modifiable et ne crée aucun achat", async () => {
   const app = new PortfolioApp({ repos: createRepositories(memoryDb()), fetchFn: async () => new Response("", { status: 503 }), priceProviders: () => [] });
   const a = { id: "demo-a", date: "2025-03-05", amount: "20" };
   const b = { id: "demo-b", date: "2025-03-06", amount: "10" };
@@ -46,10 +54,6 @@ test("Tableau de bord : une série de versements remplace la référence, reste 
   assert.equal(history.points.at(-1)?.netInvested.toString(), "40");
   await app.setContributions([{ ...a, amount: "25" }, b]);
   assert.equal((await app.dashboardHistory()).points.at(-1)?.netInvested.toString(), "35");
-  await app.setSetting("contribution_mode", "auto");
-  assert.equal((await app.dashboardHistory()).manual, false);
-  assert.equal((await app.contributions()).length, 2);
-  await app.setSetting("contribution_mode", "manual");
   await app.setContributions([]);
   assert.equal(await app.dashboardContributions(), null);
   assert.equal((await app.transactions()).length, 0);
@@ -75,4 +79,26 @@ test("Courbe des versements : un jour sans valeur (seulement un versement) ne co
   const mid = h.points.find((p) => p.timestamp.startsWith("2026-03-03"))!;
   assert.equal(mid.value?.toString(), "120", "valeur du segment tracé entre les deux points connus");
   assert.equal(mid.netInvested.toString(), "50");
+});
+
+test("Saisir un versement ne remet jamais « Tu as versé » à zéro, même avec l'ancien réglage ; le supprimer rend le chiffre d'avant", async () => {
+  const app = new PortfolioApp({ repos: createRepositories(memoryDb()), fetchFn: (async () => new Response("", { status: 503 })) as never, priceProviders: () => [prov], now: () => Date.parse("2026-06-01T12:00:00Z") });
+  const w = await app.addWallet({ name: "Compte", network: "manual", address: "" });
+  await app.setExchangeActive(w.id, true);
+  await app.repos.transactions.insertMany([{ id: "b1", type: "BUY", asset: "atom", quantity: "100", fiatValue: "5000", walletId: w.id, timestamp: "2025-03-01T10:00:00.000Z", currency: "EUR", status: "OK", source: "manual", externalId: "b1" }] as never);
+  (app as unknown as { changed(): void }).changed();
+  for (const old of ["", "auto", "manual"]) {
+    await app.setSetting("contribution_mode", old);
+    await app.setContributions([{ date: "2026-06-01", amount: "100" }]);
+    assert.equal((await app.dashboardContributions())!.total.toString(), "5100", `ancien réglage « ${old} »`);
+    await app.setContributions([]);
+    assert.equal(await app.dashboardContributions(), null);
+    assert.equal((await app.dashboard()).global.versed.toString(), "5000");
+  }
+  // espèces connues : au plus à hauteur du versement ajouté (pas de faux gain), entières avec une liste complète
+  (app as unknown as { exchangeCash: () => Promise<unknown> }).exchangeCash = async () => ({ total: Dec.from("800"), accounts: [{ name: "X", amount: Dec.from("800") }], atYearEnd: () => Dec.from("800") });
+  await app.setContributions([{ date: "2026-06-01", amount: "100" }]);
+  assert.equal((await app.dashboardContributions())!.cash.toString(), "100");
+  await app.setSetting("contribution_base", "replace");
+  assert.equal((await app.dashboardContributions())!.cash.toString(), "800");
 });

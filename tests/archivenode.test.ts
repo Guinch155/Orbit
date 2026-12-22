@@ -1,6 +1,6 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { PortfolioApp } from "../src/services/app";
+import { everydayNodes, PortfolioApp } from "../src/services/app";
 import { memoryDb } from "./sqlite-driver";
 import { createRepositories } from "../src/database/repositories";
 
@@ -81,5 +81,23 @@ describe("Toutes les chaînes Cosmos", () => {
     now += 2 * 86400000;
     const r3 = await app.nodeRanking("celestia", "celestia1qqqsyqcyq5rqwzqfpg9scrgwpugpzysn0s2x4g");
     assert.equal(new URL(r3.endpoints[0]!).host, DEEP);
+  });
+});
+
+describe("Synchro courante : ménager les archives publiques", () => {
+  const now = Date.parse("2026-12-22T12:00:00Z"), arch = new Set(["https://arch.example"]);
+  const probes = [
+    { base: "https://arch.example", ok: true, oldest: "2021-02-01T00:00:00Z" },
+    { base: "https://down.example", ok: false, oldest: "2026-01-01T00:00:00Z" },
+    { base: "https://short.example", ok: true, oldest: "2026-12-15T00:00:00Z" },
+    { base: "https://unknown.example", ok: true, oldest: null },
+    { base: "https://good.example", ok: true, oldest: "2026-09-01T00:00:00Z" },
+  ];
+  test("seulement un serveur ordinaire dont on a la preuve qu'il remonte assez loin", () => {
+    assert.deepEqual(everydayNodes(probes, "2026-12-20T12:00:00Z", arch, now), ["https://good.example"]);
+  });
+  test("pas de preuve, ou longtemps sans synchro : l'archive reste en tête", () => {
+    assert.deepEqual(everydayNodes(probes.slice(0, 4), "2026-12-20T12:00:00Z", arch, now), []);
+    assert.deepEqual(everydayNodes(probes, "2026-11-20T12:00:00Z", arch, now), []);
   });
 });

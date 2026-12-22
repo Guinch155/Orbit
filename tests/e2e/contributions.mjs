@@ -8,7 +8,7 @@ const ctx = await chromium.launchPersistentContext(dir, { locale: "fr-FR", viewp
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
 const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
 const fail = (m) => { console.log("ÉCHEC :", m); process.exitCode = 1; };
-const U = "file:///home/claude/portfoliox/dist-single/Orbit.html";
+const U = process.env.ORBIT_HTML ?? new URL("../../dist-single/Orbit.html", import.meta.url).href;
 await page.goto(U); await page.waitForTimeout(2500);
 await page.evaluate(async () => {
   const { app, repos } = window.__portfoliox;
@@ -24,17 +24,28 @@ await page.locator('input[type="file"]').first().setInputFiles("/tmp/contribtest
 const save = page.locator("button:has-text('Enregistrer comme mes versements')");
 if (!(await save.count())) fail("bouton « Enregistrer comme mes versements » absent");
 else { console.log("bouton :", await save.innerText()); await save.click(); await page.waitForTimeout(800); }
-// 2. tableau de bord → Mes versements
+// 2. tableau de bord : les versements s'AJOUTENT aux achats (700 + 750), rien n'est remis à zéro
+const flat = async (l) => (await l.innerText()).replace(/[\s\u202f\u00a0]/g, "");
+const tile = () => page.locator(".dash-kpis section").nth(1);
+const expectTile = async (v, what) => { const t = await flat(tile()); if (!t.includes(v + "€")) fail(`${what} : ${v} attendu, lu ${t}`); else console.log("ok :", what, v); };
 await page.goto(U + "#/dashboard"); await page.waitForTimeout(3000);
-console.log("tuile résultat :", await page.locator("text=D'après tes versements").first().innerText().catch(() => "ABSENT"));
+await expectTile("1450,00", "700 d'achats + 750 importés");
 await page.locator("button:has-text('Mes versements')").first().click(); await page.waitForTimeout(1200);
 const modal = page.locator(".modal").first();
 await modal.locator('input[aria-label="Montant en euros"]').fill("100");
 await modal.locator('input[aria-label="Date du versement"]').fill("2026-03-01");
 await modal.locator("button:has-text('Ajouter')").click(); await page.waitForTimeout(1200);
-const txt = await modal.innerText();
-console.log(txt.split("\n").slice(0, 16).join(" | "));
-if (!/850,00/.test(txt.replace(/\u202f|\u00a0/g, " ").replace(/ /g, ""))) console.log("(total attendu 850 € : 500 + 250 + 100)");
+await expectTile("1550,00", "après + 100");
+if (!(await flat(modal)).includes("1550,00€")) fail("la fenêtre n'affiche pas le même total que le tableau de bord");
 await modal.screenshot({ path: "/tmp/contrib.png" });
-console.log(errs.length ? "erreurs JS " + errs.join(" | ") : "aucune erreur JS");
+await modal.locator("select").selectOption("replace"); await page.waitForTimeout(1000);
+await expectTile("850,00", "liste complète");
+if (!(await flat(modal)).includes("850,00€")) fail("fenêtre : liste complète");
+await modal.locator("select").selectOption("add"); await page.waitForTimeout(1000);
+page.on("dialog", (d) => void d.accept());
+for (let n = 3; n > 0; n--) { await modal.locator("button:has-text('Supprimer')").first().click(); await page.waitForTimeout(700); }
+await expectTile("700,00", "tout supprimé : chiffre d'avant");
+await page.keyboard.press("Escape"); await page.waitForTimeout(500);
+await page.screenshot({ path: "/tmp/contrib2.png" });
+if (errs.length) fail("erreurs JS " + errs.join(" | ")); else console.log("aucune erreur JS");
 await ctx.close();
