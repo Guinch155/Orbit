@@ -5,6 +5,8 @@
 ### Nouveautés
 
 - **Nouveaux relevés reconnus** : journaux de compte Bybit, OKX, KuCoin et Bitget, Nexo, Revolut (français et anglais) et PDF Bitpanda.
+- **Fiscalité, comptes étrangers (3916-bis)** : tu indiques quels comptes sont à l'étranger, même sans mouvement ou clos dans l'année. Orbit propose la société et le pays, tu confirmes.
+- **Fiscalité, paiements et dons** : sur un envoi ou une réception, indique « Paiement en crypto », « Don fait » ou « Don reçu ». Un paiement compte comme une vente ; un don ajuste ton prix d'achat, sans plus-value.
 - **Trade Republic (CSV)** : achats et ventes de cryptos en euros, frais séparés. Actions, fonds et mouvements bancaires sont ignorés et comptés ; les autres lignes crypto (staking, transferts) sont à vérifier.
 - **Gate.io et MEXC** : échanges spot, dépôts et retraits, plus les intérêts de staking de Gate.io. L'export d'ordres et Earn de MEXC sont signalés ou à compléter à la main.
 - **Fuseau horaire des relevés** : lu aussi au-dessus du tableau, dans une feuille voisine ou dans le nom du fichier, heure d'été comprise (« Europe/Paris »). Deux fuseaux contradictoires sont refusés avec une explication.

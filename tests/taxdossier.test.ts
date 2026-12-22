@@ -60,10 +60,11 @@ describe("Dossier de justificatifs fiscaux", () => {
 });
 
 describe("Exports calqués sur les formulaires officiels", () => {
-  test("2086 case par case en euros entiers, 3916-bis pré-rempli, méthode dans le PDF", async () => {
+  test("2086 case par case en euros entiers, 3916-bis confirmé par l’utilisateur, méthode dans le PDF", async () => {
     const app = new PortfolioApp({ repos: createRepositories(memoryDb()), fetchFn: async () => new Response("", { status: 503 }), priceProviders: () => [] });
     const okx = await app.addWallet({ name: "OKX", network: "manual", address: "" });
     const bin = await app.addWallet({ name: "Binance", network: "manual", address: "" });
+    await app.setTaxAccount(okx.id, { status: "foreign", opened: "2024-05-01", closed: "2025-12-01" });
     // exemple inventé : 1 000 € d'achat, une vente de 400,40 € avec 1,60 € de frais
     await app.repos.transactions.insertMany([
       { ...tx("BUY", "atom", "100", { walletId: okx.id, fiatValue: "1000", timestamp: "2025-01-10T10:00:00.000Z" }), source: "import:okx", externalId: "1" },
@@ -83,7 +84,9 @@ describe("Exports calqués sur les formulaires officiels", () => {
     const z = unzip(d.zip);
     const c3916 = z.get("donnees-detaillees/06_comptes-3916-bis-2025.csv")!;
     assert.match(c3916, /"oui";"Compte d'actifs numériques";"Titulaire du compte";"OKX Europe Limited";"[^"]*Sliema[^"]*";"Malte"/);
-    assert.match(c3916, /"à vérifier \(voir note\)"[^\n]*Binance/, "Binance : à vérifier, jamais inventé");
+    assert.match(c3916, /"2024-05-01";"2025-12-01"/);
+    assert.match(c3916, /"à vérifier"[^\n]*Binance/, "Binance : à vérifier, jamais inventé");
+    assert.match(c3916, /proposés d'après le nom : à confirmer/);
     const pdf = new TextDecoder("latin1").decode(d.pdf);
     assert.match(pdf, /Annexe 2086 \xe0 recopier/);
     assert.match(pdf, /150 VH bis/);
@@ -184,4 +187,25 @@ test("case 212 : une vente sans acquisition et valorisation nulle reste à véri
   assert.equal(r.complete,false);
   assert.equal(r.lines[0]?.l212,null);
   assert.deepEqual(r.missingValuations[0]?.assets,[]);
+});
+
+test("dossier : paiement dans 2086, don hors 2086 et trésorerie inchangée", async () => {
+  const app = new PortfolioApp({ repos: createRepositories(memoryDb()), fetchFn: async () => new Response("", { status: 503 }), priceProviders: () => [] });
+  const w = await app.addWallet({ name: "Compte fictif", network: "manual", address: "" });
+  await app.addTransaction({ type: "BUY", asset: "atom", quantity: "100", fiatValue: "1000", currency: "EUR", walletId: w.id, timestamp: "2025-01-01T10:00:00Z" });
+  const gift = await app.addTransaction({ type: "TRANSFER_OUT", asset: "atom", quantity: "20", currency: "EUR", walletId: w.id, timestamp: "2025-02-01T10:00:00Z" });
+  const pay = await app.addTransaction({ type: "TRANSFER_OUT", asset: "atom", quantity: "20", currency: "EUR", walletId: w.id, timestamp: "2025-03-01T10:00:00Z" });
+  await app.setTaxOperation(gift.id, { kind: "gift_sent", valueEur: "400" });
+  await app.setTaxOperation(pay.id, { kind: "payment", valueEur: "400" });
+  await app.setTaxPortfolioValue(gift.id, "2000");
+  await app.setTaxPortfolioValue(pay.id, "1600");
+  const z = unzip((await buildTaxDossier(app, 2025)).zip);
+  assert.match(z.get("donnees-detaillees/02_annexe-2086-2025.csv")!, /"Nombre de cessions imposables";"1"/);
+  assert.match(z.get("donnees-detaillees/03_cessions-et-echanges-2025.csv")!, /"Paiement en crypto";"Oui"/);
+  assert.match(z.get("donnees-detaillees/03_cessions-et-echanges-2025.csv")!, /"Don fait";"Non \(don\)"/);
+  assert.match(z.get("donnees-detaillees/11_dons-2025.csv")!, /"Don fait"[^\n]*"400,00";"2000,00";"200,00"/);
+  assert.doesNotMatch(z.get("donnees-detaillees/05_versements-en-euros-jusqu-a-fin-2025.csv")!, /Vente \(euros récupérés\)/);
+  await app.setTaxOperation(pay.id, null);
+  const giftOnly = unzip((await buildTaxDossier(app, 2025)).zip);
+  assert.match(giftOnly.get("donnees-detaillees/01_recapitulatif-fiscal-2025.html")!, /Aucune cession à reporter/);
 });

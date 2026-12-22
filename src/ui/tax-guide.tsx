@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Dec } from "../core/decimal/decimal";
 import type { Form2086Line } from "../core/tax/france";
-import { platform3916, PLATFORMS_3916_CHECKED } from "../core/tax/platforms";
+import { type Platform3916, PLATFORMS_3916_CHECKED } from "../core/tax/platforms";
 import { useApp } from "./context";
 import { openExternal } from "./open-external";
 import { tr } from "./i18n";
@@ -23,7 +23,7 @@ export interface GuideData {
   incomeMode: "zero" | "income";
   incomeValue: Dec;
   incomeCount: number;
-  exchanges: { id: string; name: string; first: string | null; last: string | null }[];
+  exchanges: { id: string; name: string; opened: string; closed: string; platform: Platform3916 | null; firstOperation: string | null }[];
 }
 
 const euros = (x: Dec | null) => (x === null ? "" : String(Math.round(x.toNumber())));
@@ -60,7 +60,7 @@ export function DeclarationGuide({ g }: { g: GuideData }) {
   const toggle = (id: string) => { const v = !done(id); setSt((s) => ({ ...s, [key(id)]: v })); void app.setSetting(key(id), v ? "1" : "0"); };
 
   const taxable = g.lines.length > 0 && !g.exempt;
-  const accounts = g.exchanges.map((e) => ({ ...e, p: platform3916(e.name) })).filter((e) => e.p?.declare !== "no");
+  const accounts = g.exchanges;
   const steps: { id: string; title: string; path: string; body: React.ReactNode }[] = [];
 
   steps.push({
@@ -91,19 +91,18 @@ export function DeclarationGuide({ g }: { g: GuideData }) {
       {accounts.map((a) => (
         <div key={a.id} className="tg-card">
           <strong>{a.name}</strong>
-          {a.p?.declare === "doubt" && <p className="tg-warn">{tr(a.p.note ?? "")}</p>}
-          {a.p?.note && a.p.declare !== "doubt" && <p className="muted" style={{ fontSize: 13 }}>{tr(a.p.note)}</p>}
-          <Field label={tr("Organisme gestionnaire")} value={a.p?.entity ?? ""} display={a.p?.entity ?? tr("selon tes conditions générales")} />
-          <Field label={tr("Adresse")} value={a.p?.address ?? ""} display={a.p?.address ?? tr("voir les mentions légales du site")} />
-          <Field label={tr("Pays")} value={a.p?.country ?? ""} />
-          <Field label={tr("Site internet")} value={a.p?.url ?? ""} />
+          {a.platform?.note && <p className={a.platform.declare === "yes" ? "muted" : "tg-warn"} style={{ fontSize: 13 }}>{tr(a.platform.note)}</p>}
+          <Field label={tr("Organisme gestionnaire")} value={a.platform?.entity ?? ""} display={a.platform?.entity ?? tr("selon tes conditions générales")} />
+          <Field label={tr("Adresse")} value={a.platform?.address ?? ""} display={a.platform?.address ?? tr("voir les mentions légales du site")} />
+          <Field label={tr("Pays")} value={a.platform?.country ?? ""} />
+          <Field label={tr("Site internet")} value={a.platform?.url ?? ""} />
           <Field label={tr("Numéro de compte")} value="" display={tr("ton identifiant ou l'e-mail du compte (dans l'application de la plateforme)")} />
-          <Field label={tr("Première opération connue")} value={frDate(a.first)} />
-          <Field label={tr("Dernière opération connue")} value={frDate(a.last)} />
+          <Field label={tr("Date d’ouverture")} value={a.opened ? frDate(a.opened) : ""} display={a.opened ? frDate(a.opened) : a.firstOperation ? tr("à compléter (au plus tard le {0})", frDate(a.firstOperation)) : tr("à compléter")} />
+          {a.closed && <Field label={tr("Date de clôture")} value={frDate(a.closed)} />}
           <Field label={tr("Usage")} value="" display={tr("privé")} />
         </div>
       ))}
-      <p className="faint" style={{ fontSize: 12 }}>{tr("Sociétés et adresses : {0}. Ce qui compte est la société nommée dans TES conditions générales ; Ledger, Keplr et tes autres wallets en auto-garde ne se déclarent pas.", PLATFORMS_3916_CHECKED)}</p>
+      <p className="faint">{tr("Proposition d’après le nom du compte ({0}). Vérifie la société et le pays dans tes conditions générales.", PLATFORMS_3916_CHECKED)}</p>
     </>,
   });
 

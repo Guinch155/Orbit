@@ -2,6 +2,8 @@ import { yearOf, monthKey } from "../../core/dates";
 import { useState } from "react";
 import { IN_APP, lastSavedPath, saveFile } from "../save-file";
 import { Dec } from "../../core/decimal/decimal";
+import { type Platform3916 } from "../../core/tax/platforms";
+import { type TaxAccount } from "../../core/tax/operations";
 import { parseTaxPortfolioValue } from "../../core/tax/france";
 import { useApp, useData } from "../context";
 import { PageSkeleton, Spinner } from "../components";
@@ -57,7 +59,7 @@ export function Taxes() {
   const ph = phase(year);
   // récompenses reçues sans traitement choisi : la question passe avant tout document ou montant à recopier
   const ask = d.income.choiceNeeded, ready = d.complete && !ask;
-  const firstYear = Math.min(yearOf(new Date()), ...(txs.data ?? []).map((t) => yearOf(t.timestamp)));
+  const firstYear = Math.min(yearOf(new Date()), ...(txs.data ?? []).map((t) => yearOf(t.timestamp)), ...d.accountCandidates.filter(a => a.opened).map(a => Number(a.opened.slice(0,4))), year);
   const years = Array.from({ length: yearOf(new Date()) - firstYear + 1 }, (_, i) => yearOf(new Date()) - i);
   const ratePct = (x: Dec) => `${displayNumber(Number(x.mul(100).toFixed(1)))} %`;
   const isDone = (id: string) => s.data?.[`tax_todo:${year}:${id}`] === "1";
@@ -71,7 +73,7 @@ export function Taxes() {
     : ask
       ? { tone: "", title: tr("Une question avant de continuer"), text: tr("Tu as reçu des récompenses de staking ou des airdrops. Choisis ci-dessous comment les déclarer : le calcul, le guide et les documents suivent ton choix.") }
     : d.lines.length === 0
-      ? { tone: "gain", title: tr("Aucune vente contre des euros en {0}", year), text: tr("Aucune plus-value à déclarer et rien à payer sur tes cryptos. Tes swaps crypto → crypto ne sont pas imposables (sursis d'imposition).") }
+      ? { tone: "gain", title: tr("Aucune cession imposable en {0}", year), text: tr("Aucune plus-value à déclarer au titre des cessions suivies. Vérifie les dons et revenus séparément.") }
       : d.exempt
         ? { tone: "gain", title: tr("Exonéré : cessions sous le seuil de 305 €"), text: tr("Tu as cédé {0} au total en {1} : sous le seuil de 305 €, pas d'impôt sur ces plus-values.", money(d.totalCessions, currency), year) }
         : d.net.isPos()
@@ -81,6 +83,14 @@ export function Taxes() {
   // ── To-do intelligente, construite selon ta situation ────────────────
   type Todo = { id: string; title: string; why: string; when: "now" | "declaration" | "always"; actions?: { label: string; run: () => void | Promise<void> }[] };
   const todos: Todo[] = [];
+  if (d.unclassifiedAccounts.length) {
+    todos.push({
+      id: "3916-check",
+      title: tr("Dire quels comptes sont à l'étranger : {0} à vérifier", d.unclassifiedAccounts.length),
+      why: tr("Un compte ouvert chez une plateforme étrangère se déclare chaque année, même sans vente ni mouvement. Réponds dans « Comptes étrangers — 3916-bis » : {0}.", d.unclassifiedAccounts.map((a) => a.name).slice(0, 6).join(", ")),
+      when: "declaration",
+    });
+  }
   if (d.exchanges.length) {
     todos.push({
       id: "3916",
@@ -94,7 +104,7 @@ export function Taxes() {
     todos.push({
       id: "2086",
       title: tr("Remplir l'annexe 2086 : {0} cession{1} à reporter", d.lines.length, d.lines.length > 1 ? "s" : ""),
-      why: tr("Chaque vente contre des euros se déclare sur une colonne de l'annexe 2086 (en ligne : étape 3 de la déclaration). Les montants ligne par ligne sont calculés ci-dessous : il suffit de les recopier."),
+      why: tr("Chaque cession imposable (vente ou paiement en crypto) se déclare sur une colonne de l'annexe 2086. Vérifie les montants calculés ci-dessous."),
       when: "declaration",
       actions: [
         { label: tr("Télécharger les lignes 2086 (CSV)"), run: async () => download(`annexe-2086-${year}.csv`, await app.exportForm2086Csv(year), "text/csv") },
@@ -190,7 +200,8 @@ export function Taxes() {
         {!d.complete && (
           <div className="notice compact" style={{ marginTop: 12 }}>
             <ul>{d.inputIssues.slice(0, 8).map((i, n) => <li key={i.txId + n}>{fiscalDate(i.date)} — {i.asset.toUpperCase()} : {tr(i.reason)} <button className="linklike" onClick={() => navigate("transactions/edit/" + encodeURIComponent(i.txId))}>{tr("Corriger cette transaction")}</button></li>)}{d.inputIssues.length > 8 && <li>{tr("… et {0} autres opérations", d.inputIssues.length - 8)}</li>}{d.missingValuations.map(v => <li key={v.txId}>
-              {v.contradictory ? tr("Valeur du portefeuille inférieure au prix de vente : à vérifier") : v.assets.length ? tr("{0} — cours manquants : {1}", fiscalDate(v.date), v.assets.join(", ")) : tr("{0} — valeur inconnue, historique à vérifier.", fiscalDate(v.date))}
+              {v.contradictory ? tr("Valeur du portefeuille inférieure à la valeur cédée : à vérifier") : v.assets.length ? tr("{0} — cours manquants : {1}", fiscalDate(v.date), v.assets.join(", ")) : tr("{0} — valeur inconnue, historique à vérifier.", fiscalDate(v.date))}
+              <VgpInput txId={v.txId} />
             </li>)}</ul>
             <button type="button" className="btn btn-sm" disabled={busy} onClick={async () => {
               setBusy(true);
@@ -215,6 +226,21 @@ export function Taxes() {
       <ChecksPanel year={year} missingVgp={missing.length} unpricedRewards={d.income.unpriced} review={(txs.data ?? []).filter((t) => t.status === "NEEDS_REVIEW" && yearOf(t.timestamp) <= year).length} missingCost={missingCost.data?.size ?? 0} blocked={d.inputIssues.length > 0} />
 
       {(d.income.count > 0 || ask) && <RewardsChoice year={year} d={d} other={other.data} tmi={tmi} setTmi={setTmi} />}
+
+      <section className="panel" style={{ marginBottom: 16 }}>
+        <h2 className="panel-title">{tr("Comptes étrangers — 3916-bis")}</h2>
+        <p className="muted">{tr("Indique les comptes étrangers, y compris sans mouvement ou clos dans l’année. Pour un wallet personnel ou compte non concerné, choisis Non concerné.")}</p>
+        <button type="button" className="btn btn-sm no-print" style={{ marginBottom: 12 }} onClick={() => navigate("wallets")}>{tr("Ajouter un compte absent dans Wallets")}</button>
+        {!d.accountCandidates.length && <p className="faint">{tr("Aucun compte de plateforme dans Orbit.")}</p>}
+        {d.accountCandidates.map(a => <TaxAccountRow key={a.id + JSON.stringify(a)} a={a} />)}
+        {d.unclassifiedAccounts.length > 0 && <p className="notice">{tr("{0} compte(s) à vérifier avant de déclarer.", d.unclassifiedAccounts.length)}</p>}
+      </section>
+      {(d.giftsOut.length > 0 || d.giftsReceived.length > 0) && <section className="panel" style={{ marginBottom: 16 }}>
+        <h2 className="panel-title">{tr("Dons — hors plus-values")}</h2>
+        <p className="muted">{tr("Les droits de donation éventuels sont à vérifier séparément.")}</p>
+        {d.giftsReceived.map(g => <div key={g.txId} className="row"><span>{fiscalDate(g.date)} · {g.asset} · {tr("Don reçu")}</span><span>{g.value ? money(Dec.from(g.value), currency) : "—"}</span><button className="btn btn-sm" onClick={() => navigate("transactions/edit/" + encodeURIComponent(g.txId))}>{tr("Modifier")}</button></div>)}
+        {d.giftsOut.map(g => <div key={g.txId} className="row"><span>{fiscalDate(g.date)} · {g.asset} · {tr("Don fait")} : {money(g.price, currency)} · {tr("Fraction de capital retirée")} : {g.fraction ? money(g.fraction, currency) : "—"}</span><label className="field"><span>{tr("Valeur globale du portefeuille")}</span><VgpInput txId={g.txId} /></label></div>)}
+      </section>}
 
       {/* To-do */}
       <section className="panel" style={{ marginBottom: 16 }}>
@@ -246,10 +272,7 @@ export function Taxes() {
       {ready && <DeclarationGuide g={{
         year, totalCessions: d.totalCessions, lines: d.lines, exempt: d.exempt, net: d.net, pfu: d.pfu, bareme, tmi,
         incomeMode: d.income.mode === "income" ? "income" : "zero", incomeValue: d.income.value, incomeCount: d.income.count,
-        exchanges: d.exchanges.map((e) => {
-          const own = (txs.data ?? []).filter((t) => t.walletId === e.id || t.counterWalletId === e.id).map((t) => t.timestamp).sort();
-          return { ...e, first: own[0] ?? null, last: own[own.length - 1] ?? null };
-        }),
+        exchanges: d.exchanges,
       }} />}
 
       {/* Flat tax ou barème */}
@@ -280,7 +303,7 @@ export function Taxes() {
           <div className="table-wrap">
             <table>
               <thead>
-                <tr><th>{tr("Case")}</th>{d.lines.map((_, i) => <th key={i} className="right">{tr("Cession ")}{i + 1}</th>)}</tr>
+                <tr><th>{tr("Case")}</th>{d.lines.map((l, i) => <th key={i} className="right">{tr("Cession ")}{i + 1}{l.kind === "payment" && <div className="asset-sub">{tr("Paiement en crypto")}</div>}</th>)}</tr>
               </thead>
               <tbody>
                 {([
@@ -388,6 +411,25 @@ function ChecksPanel({ year, missingVgp, unpricedRewards, review, missingCost, b
   );
 }
 
+function TaxAccountRow({ a }: { a: TaxAccount & { id: string; name: string; platform: Platform3916 | null; selfCustody: boolean; firstOperation: string | null } }) {
+  const { app, toast } = useApp();
+  const [draft, setDraft] = useState<TaxAccount>({ status: a.status, opened: a.opened, closed: a.closed });
+  const hint = a.selfCustody ? tr("Wallet que tu contrôles : en général non concerné.")
+    : a.platform?.declare === "no" ? tr("Proposition : société française ({0}), donc en général non concerné.", a.platform.entity ?? a.platform.brand)
+    : a.platform?.country ? tr("Proposition : compte étranger ({0}, {1}).", a.platform.entity ?? a.platform.brand, a.platform.country)
+    : tr("Regarde le pays de la société dans tes conditions générales.");
+  return <div className="form-grid" style={{ padding: "12px 0", borderTop: "1px solid var(--line)" }}>
+    <div className="full"><strong>{a.name}</strong>{a.status === "unknown" && <span className="muted" style={{ display: "block", fontSize: 13 }}>{hint}</span>}
+      {draft.status === "foreign" && !draft.opened && a.firstOperation && <span className="muted" style={{ display: "block", fontSize: 13 }}>{tr("Première opération connue : {0}. Le compte a été ouvert ce jour-là ou avant.", fiscalDate(a.firstOperation))}</span>}</div>
+    <label className="field full"><span>{tr("Statut du compte")}</span><select className="input" value={draft.status} onChange={e => setDraft({ ...draft, status: e.target.value as TaxAccount["status"] })}>
+      <option value="unknown">{tr("À vérifier")}</option><option value="foreign">{tr("Compte étranger")}</option><option value="other">{tr("Non concerné")}</option>
+    </select></label>
+    {draft.status === "foreign" && <><label className="field"><span>{tr("Date d’ouverture")}</span><input type="date" className="input" value={draft.opened} onChange={e => setDraft({ ...draft, opened: e.target.value })} /></label>
+    <label className="field"><span>{tr("Date de clôture")}</span><input type="date" className="input" value={draft.closed} onChange={e => setDraft({ ...draft, closed: e.target.value })} /></label></>}
+    <button className="btn btn-sm full" disabled={JSON.stringify(draft) === JSON.stringify({ status: a.status, opened: a.opened, closed: a.closed })} onClick={async () => { try { await app.setTaxAccount(a.id, draft); toast(tr("Enregistré")); } catch (e) { toast(tr((e as Error).message), true); } }}>{tr("Enregistrer")}</button>
+  </div>;
+}
+
 /** Saisie de la valeur globale du portefeuille quand elle ne peut pas être calculée. */
 function VgpInput({ txId }: { txId: string }) {
   const { app } = useApp();
@@ -470,7 +512,8 @@ function DossierPanel({ year }: { year: number }) {
     [tr("Cessions et échanges"), tr("ventes en euros et swaps (y compris vers des stablecoins), marqués imposables ou non")],
     [tr("Journal des transactions"), tr("tous tes wallets, avec adresse, hash et lien explorateur")],
     [tr("Euros versés"), tr("achats payés en euros et ventes encaissées (suivi de trésorerie)")],
-    [tr("Comptes 3916-bis"), tr("plateformes utilisées, première et dernière opération")],
+    [tr("Détail des dons"), tr("dons reçus et faits, fractions de capital")],
+    [tr("Comptes 3916-bis"), tr("comptes étrangers confirmés, dates saisies et comptes à vérifier")],
     [tr("Wallets et adresses"), tr("auto-garde et plateformes, période d'activité")],
     [tr("Soldes au 31/12/{0}", year), tr("token par token, au prix de ce jour-là")],
     [tr("Produits dérivés"), tr("futures et perpétuels, jour par jour, en euros au cours du jour")],
@@ -496,7 +539,7 @@ function DossierPanel({ year }: { year: number }) {
         <strong>{tr("Rapport PDF")}</strong>{tr(" : ce que tu dois déclarer et les justificatifs, expliqués simplement — à lire, imprimer ou montrer.")}<strong>{tr(" Dossier complet")}</strong>{tr(" : le même PDF, plus les tableaux détaillés (pour un comptable ou si l'administration demande les données) et tes relevés d'origine.")}{masked
           ? <> <strong>{tr("Adresses masquées")}</strong>{tr(" : tes adresses deviennent « Adresse n°… », sans hash ni lien d'explorateur, et tes relevés d'origine ne sont pas joints. Idéal pour partager un document.")}</>
           : <> <strong>{tr("Adresses visibles")}</strong>{tr(" : version complète, avec tes adresses, les hashes et tes relevés d'origine. Ta meilleure preuve en cas de contrôle : garde-la pour toi.")}</>}
-        {" "}{tr("Tes wallets personnels (Keplr, Ledger, MetaMask…) n'ont pas à être déclarés : seuls tes comptes sur des plateformes le sont (3916-bis). Conserve ces documents au moins 3 ans. Pour que tes relevés y soient joints : Transactions → Importer un relevé → Tes imports → « Joindre le fichier d'origine ».")}</p>
+        {" "}{tr("Tes wallets personnels (Keplr, Ledger, MetaMask…) n'ont pas à être déclarés : les comptes étrangers concernés se déclarent (3916-bis). Conserve ces documents au moins 3 ans. Pour que tes relevés y soient joints : Transactions → Importer un relevé → Tes imports → « Joindre le fichier d'origine ».")}</p>
     </section>
   );
 }

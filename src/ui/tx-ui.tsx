@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { readTaxOperation, taxKinds, TAX_LABELS, type TaxKind } from "../core/tax/operations";
+import { parseTaxPortfolioValue } from "../core/tax/france";
 import { Dec } from "../core/decimal/decimal";
 import { TX_TYPES, FIAT_CURRENCIES, isFiat, type FiatCurrency, type Transaction, type TxType, type Wallet } from "../domain/types";
 import type { TxEffect } from "../core/portfolio-engine/ledger";
-import { useApp } from "./context";
+import { useApp, useData } from "./context";
 import { Modal } from "./components";
 import { TokenPicker } from "./token-picker";
 import { TYPE_LABELS, money, qty, date } from "./format";
@@ -98,6 +100,14 @@ export function TxForm({ initial, wallets, onClose }: { initial?: Transaction; w
     costBasis: initial?.costBasisOverride ?? "",
     notes: initial?.notes ?? "",
   }));
+  const settings = useData(() => app.settings());
+  const stored = readTaxOperation(initial ? settings.data?.[`tax_operation:${initial.id}`] : undefined);
+  const [kindEdit, setKindEdit] = useState<TaxKind | "" | null>(null);
+  const [valueEdit, setValueEdit] = useState<string | null>(null);
+  const kinds = taxKinds({ type: d.type, asset: d.asset, counterWalletId: d.counterWalletId || null, source: initial?.source ?? "manual" });
+  const selectedKind = kindEdit ?? stored?.kind ?? "";
+  const kind = selectedKind && kinds.includes(selectedKind) ? selectedKind : "";
+  const taxValue = valueEdit ?? stored?.valueEur ?? "";
   const [err, setErr] = useState<string | null>(null);
   const set = (k: keyof Draft) => (e: { target: { value: string } }) => setD({ ...d, [k]: e.target.value, ...(k === "fee" ? { feeValue: "" } : {}) });
 
@@ -109,6 +119,8 @@ export function TxForm({ initial, wallets, onClose }: { initial?: Transaction; w
 
   async function save() {
     setErr(null);
+    if (initial && !settings.data) return;
+    if (kind && taxValue.trim() && !parseTaxPortfolioValue(taxValue)) return setErr(tr("Valeur fiscale en euros manquante"));
     if (!d.asset.trim()) return setErr(tr("Indique l'actif (ex. ATOM)."));
     if (!q || !q.isPos()) return setErr(tr("La quantité doit être un nombre positif."));
     if (d.type === "SWAP" && (!d.counterAsset || !toNum(d.counterQuantity))) return setErr(tr("Un swap nécessite l'actif et la quantité reçus."));
@@ -140,9 +152,11 @@ export function TxForm({ initial, wallets, onClose }: { initial?: Transaction; w
     try {
       if (initial) {
         await app.updateTransaction({ ...initial, ...base, status: "OK", reviewReason: null });
+        if (kind || stored) await app.setTaxOperation(initial.id, kind ? { kind, valueEur: parseTaxPortfolioValue(taxValue)?.toString() ?? null } : null);
         toast(tr("Transaction mise à jour"));
       } else {
-        await app.addTransaction(base);
+        const tx = await app.addTransaction(base);
+        if (kind) await app.setTaxOperation(tx.id, { kind, valueEur: parseTaxPortfolioValue(taxValue)?.toString() ?? null });
         toast(tr("Transaction ajoutée"));
       }
       onClose();
@@ -161,7 +175,7 @@ export function TxForm({ initial, wallets, onClose }: { initial?: Transaction; w
             <button className="btn btn-ghost btn-danger" style={{ marginRight: "auto" }} onClick={async () => { if (!confirm(tr("Supprimer cette transaction ?\n\nElle sort de tes calculs."))) return; await app.deleteTransaction(initial.id); toast(tr("Transaction supprimée")); onClose(); }}>{tr("Supprimer")}</button>
           )}
           <button className="btn" onClick={onClose}>{tr("Annuler")}</button>
-          <button className="btn btn-primary" onClick={save}>{initial ? (initial.status === "NEEDS_REVIEW" ? tr("Valider la correction") : tr("Enregistrer")) : tr("Ajouter")}</button>
+          <button className="btn btn-primary" disabled={!!initial && !settings.data} onClick={save}>{initial ? (initial.status === "NEEDS_REVIEW" ? tr("Valider la correction") : tr("Enregistrer")) : tr("Ajouter")}</button>
         </>
       }
     >
@@ -252,6 +266,21 @@ export function TxForm({ initial, wallets, onClose }: { initial?: Transaction; w
           )}
         </label>
       </div>
+      {(kinds.length > 0 || stored) && <details className="notice compact" style={{ marginTop: 14 }} open={!!stored || undefined}>
+        <summary>{tr("Paiement ou don ? (fiscalité France)")}{kind ? ` : ${tr(TAX_LABELS[kind])}` : ""}</summary>
+        <label className="field"><span>{tr("Nature fiscale (France)")}</span>
+          <select className="input" value={kind} onChange={e => { setKindEdit(e.target.value as TaxKind | ""); setValueEdit(""); }}>
+            <option value="">{tr("Transfert non qualifié")}</option>
+            {kinds.map(k => <option key={k} value={k}>{tr(TAX_LABELS[k])}</option>)}
+          </select>
+        </label>
+        {kind && <label className="field"><span>{tr(kind === "payment" ? "Prix du bien ou service en euros" : kind === "gift_received" ? "Valeur d’acquisition du don en euros" : "Valeur du don au jour du transfert en euros")}</span>
+          <input className="input" inputMode="decimal" value={taxValue} onChange={e => setValueEdit(e.target.value)} />
+        </label>}
+        {kind === "gift_received" && <p className="muted">{tr("Indique la valeur retenue pour les droits de donation ou, à défaut, la valeur réelle à l’entrée du don.")}</p>}
+        <p className="muted">{tr("Qualification volontaire, sans modifier le mouvement ni les euros versés. Valeur inconnue : laisse vide, le calcul fiscal sera signalé incomplet.")}</p>
+        {stored && !kinds.includes(stored.kind) && <p>{tr("Cette qualification sera retirée si tu enregistres ce changement de type.")}</p>}
+      </details>}
       {income && <p className="muted" style={{ marginBottom: 0 }}>{tr("Un ")}{TYPE_LABELS[d.type].toLowerCase()}{tr(" augmente ta quantité sans rien te coûter (0 € de prix d'achat) : l'argent que tu as versé ne change pas. Sa valeur au moment de la réception est gardée à part.")}</p>}
       {err && <div className="notice error" style={{ marginTop: 14, marginBottom: 0 }}>{err}</div>}
     </Modal>
