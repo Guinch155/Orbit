@@ -31,6 +31,7 @@ const copyText = async (t: string) => { try { await navigator.clipboard.writeTex
 import { detectSwissborg, detectLedgerLive, detectChainExport, detectTaxSoftwareCsv } from "../../services/import/exchanges";
 import { detectKraken } from "../../services/import/kraken";
 import { adaptAccountHistory, adaptExport } from "../../services/import/adapters";
+import { frenchExport } from "../../services/import/french";
 import { detectDerivatives } from "../../services/import/derivatives";
 import { DerivativesNote } from "../derivatives-note";
 import { tr, locale } from "../i18n";
@@ -119,6 +120,7 @@ export function Import() {
   /** export d'une plateforme reconnu et réécrit dans le tableau standard (Coinbase, Crypto.com, Bybit…) */
   const [accountOriginal, setAccountOriginal] = useState<Loaded | null>(null);
   const [accountZone, setAccountZone] = useState("");
+  const [french, setFrench] = useState<{ platform: string; unknown: string[] } | null>(null);
   const [adapted, setAdapted] = useState<{ platform: string; skipped: number } | null>(null);
   const [walletId, setWalletId] = useState("");
   const [includeDup, setIncludeDup] = useState(false);
@@ -156,6 +158,11 @@ export function Import() {
   function choose(l: Loaded, name: string, zone = "") {
     setForceGeneric(false);
     setMappingOpen(false);
+    // relevé en français d'une plateforme connue : titres et opérations traduits, puis lu comme l'anglais
+    const fr = frenchExport(l.sheets[name]!, l.name);
+    if (fr) l = { ...l, sheets: { ...l.sheets, [name]: fr.grid } };
+    // changer de fuseau repasse par ici avec le fichier déjà traduit : l'avertissement reste
+    setFrench((old) => fr ?? (zone ? old : null));
     const raw = l.sheets[name]!;
     // formats lus par un import dédié : laissés tels quels ; sinon, export d'une plateforme connue
     // réécrit dans le tableau standard, que la lecture générique relit ensuite
@@ -477,6 +484,12 @@ export function Import() {
         </section>
       )}
 
+      {/* aussi après un import automatique : un mot inconnu ne doit jamais passer inaperçu */}
+      {french && (
+            <div className="notice info">
+              <span>{tr("Relevé {0} en français reconnu.", french.platform)}{french.unknown.length > 0 && <> {tr("Opérations non reconnues : {0}. Vérifie ces lignes, ou télécharge le relevé en anglais.", french.unknown.join(", "))}</>}</span>
+            </div>
+          )}
       {file && dydxExport ? (
         <section className="panel">
           <h2 className="panel-title">{tr("Export dYdX (")}{dydxExport}{tr(") : rien à importer ")}<small>{file.name}</small></h2>
@@ -579,6 +592,9 @@ export function Import() {
           ) : (<>
           <section className="panel">
             <h2 className="panel-title">{tr("Correspondance des colonnes ")}<small>{file.name}</small></h2>
+            {!adapted && !(preview && preview.rows.some((r) => !r.errors.length)) && (
+              <p className="gap-dup-note" style={{ marginTop: -4 }}>{tr("Format non reconnu. Si ce relevé vient d'une plateforme, télécharge-le en anglais (langue du site ou du compte), puis réessaie. Tu peux aussi indiquer les colonnes toi-même.")}</p>
+            )}
             {adapted && (
               <p className="import-adapted" style={{ marginTop: -4 }}>
                 {tr("Export {0} reconnu : achats, ventes, conversions, récompenses, dépôts et retraits sont lus automatiquement.", adapted.platform)}

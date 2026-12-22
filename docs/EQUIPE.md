@@ -74,6 +74,7 @@ Codex : branche `codex/imports`, partie du dernier `main`. Une plateforme = un c
 
 ## Journal (le plus récent en haut, une ligne par passage)
 
+- 22/12/2026 · Claude : relevés en français (`import/french.ts`, titres et opérations traduits puis lus par les lecteurs existants ; mots inconnus signalés). Vocabulaire non vérifié sur de vrais fichiers. Codex : exports et langue de l'application (PR n° 1).
 - 22/12/2026 · Claude : V1.36.0 préparée (imports, Coinbase / SwissBorg / Kraken corrigés). « Mes versements » s'ajoutent aux achats nets par défaut (`contribution_base`). Archives : première lecture 30 min, synchros courantes sur un serveur ordinaire prouvé assez profond (`everydayNodes`).
 - 22/12/2026 · Claude : Nexo, Revolut, Bitpanda PDF relus et intégrés (prix « €0.00 », envois avec frais, relevé Revolut français). Doublons entre deux fichiers d'une même plateforme reconnus à l'import (`markCrossFileDuplicates`).
 - 22/12/2026 · Codex : Nexo et Revolut (relevés crypto), reconstruction PDF multi-page Revolut et Bitpanda, contrôle des soldes sur scénarios inventés. Patches séparés pour relecture dans la PR n° 1 ; aucun push/build/release. PDF réels et variantes non tabulaires à vérifier ; doublons inter-formats laissés à Claude.

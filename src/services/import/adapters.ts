@@ -17,7 +17,7 @@ import { detectDecimalSeparator, headerUtcOffset, parseDate, parseNumber, type C
 export const STANDARD_HEADER = ["Date (UTC)", "Type", "Asset", "Quantity", "Price", "Total", "Fee", "Fee currency", "Received asset", "Received quantity", "Notes", "Tx hash"];
 type Row = { date: string; type: string; asset: string; qty: string; price?: string; total?: string; fee?: string; feeAsset?: string; toAsset?: string; toQty?: string; notes?: string; hash?: string };
 
-export interface AdaptedExport { platform: string; grid: Cell[][]; currency: "EUR" | "USD"; skipped: number }
+export interface AdaptedExport { platform: string; grid: Cell[][]; currency: "EUR" | "USD"; skipped: number; /** historique d'ordres par paire (format générique) */ pairs?: boolean }
 
 const FIAT = new Set(["EUR", "USD", "GBP", "CHF", "CAD", "AUD", "JPY"]);
 /** Monnaies de cotation des paires, de la plus longue à la plus courte (USDT avant USD). */
@@ -573,7 +573,7 @@ function pairTrades(grid: Cell[][]): AdaptedExport | null {
     else rows.push({ ...base, type: "Swap", asset: b, qty: abs(q.n)!, toAsset: quote, toQty: abs(value), price: undefined });
   }
   const platform = /^(spot pairs)$/.test(h[c.pair] ?? "") ? "Bybit" : /instrument/.test(h[c.pair] ?? "") ? "OKX" : "Échange par paires";
-  return out(platform, rows, currency, skipped);
+  return { ...out(platform, rows, currency, skipped), pairs: true };
 }
 
 // Nexo : export général avec les deux jambes explicites (pas l'historique futures).

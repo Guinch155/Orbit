@@ -1,0 +1,26 @@
+// Relevé français d'une plateforme (données inventées) : reconnu, annoncé, importé ; format inconnu : conseil « en anglais ».
+import { chromium } from "playwright";
+import { rmSync, mkdirSync, writeFileSync } from "node:fs";
+const dir = "/tmp/pxfrench"; rmSync(dir, { recursive: true, force: true }); mkdirSync("/tmp/frtest", { recursive: true });
+writeFileSync("/tmp/frtest/sb.csv", "Heure locale,Heure UTC,Type,Devise,Montant brut,Montant brut (EUR),Frais,Frais (EUR),Montant net,Montant net (EUR),Remarque\n2024-03-05 11:15:00,2024-03-05 10:15:00,Vente,EUR,80,80,0,0,80,80,\n2024-03-05 11:15:00,2024-03-05 10:15:00,Achat,ATOM,10,80,0.1,0.8,9.9,79.2,\n");
+writeFileSync("/tmp/frtest/bg.csv", "Date (UTC),Jeton,Type,Montant,Frais,Disponible\n2024-03-05 10:15:00,ATOM,Dépôt,10,0,10\n2024-03-06 10:15:00,ATOM,Bidule,1,0,11\n");
+writeFileSync("/tmp/frtest/xx.csv", "Zeitpunkt,Vorgang,Währung,Umsatz\nx,Kauf,ATOM,y\n");
+const ctx = await chromium.launchPersistentContext(dir, { locale: "fr-FR", viewport: { width: 1300, height: 950 } });
+await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
+const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
+const fail = (m) => { console.log("ÉCHEC :", m); process.exitCode = 1; };
+const U = new URL("../../dist-single/Orbit.html", import.meta.url).href;
+await page.goto(U); await page.waitForTimeout(2500);
+await page.evaluate(async () => { for (const [k, v] of [["onboarding_active", ""], ["onboarding_done", "1"], ["welcome_seen", "1"]]) await window.__portfoliox.app.setSetting(k, v); await window.__portfoliox.app.addWallet({ name: "Compte", network: "manual", address: "" }); await window.__portfoliox.flush?.(); }); await page.waitForTimeout(1000);
+const open = async (f) => { await page.goto(U + "#/import"); await page.reload(); await page.waitForTimeout(2000); await page.locator('input[type="file"]').first().setInputFiles("/tmp/frtest/" + f); await page.waitForTimeout(1500); return page.locator("body").innerText(); };
+let t = await open("sb.csv"); await page.screenshot({ path: "/tmp/fr1.png" });
+if (!t.includes("Relevé SwissBorg en français reconnu.")) fail("SwissBorg non annoncé : " + t.slice(-900)); else console.log("ok : SwissBorg en français");
+const txs = await page.evaluate(async () => (await window.__portfoliox.app.transactions()).map((x) => `${x.type} ${x.asset} ${x.quantity} ${x.fiatValue}`));
+if (txs.join() !== "BUY atom 9.9 80") fail("import : " + txs.join(" | ")); else console.log("ok : achat importé");
+t = await open("bg.csv");
+if (!t.includes("Opérations non reconnues : Bidule")) fail("mot inconnu non signalé"); else console.log("ok : mot inconnu signalé");
+await page.screenshot({ path: "/tmp/fr2.png" });
+t = await open("xx.csv");
+if (!t.includes("télécharge-le en anglais")) fail("conseil absent"); else console.log("ok : format inconnu, conseil affiché");
+if (errs.length) fail(errs.join(" | ")); else console.log("aucune erreur JS");
+await ctx.close();
