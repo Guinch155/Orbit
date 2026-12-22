@@ -1,4 +1,4 @@
-# Aucun portefeuille en entrée. Wallets publics pris au hasard ; ni adresse ni montant affichés.
+# Diagnostic Solana anonyme ; aucun portefeuille en entrée.
 name: Diagnostic historique
 on:
   workflow_dispatch:
@@ -6,15 +6,84 @@ permissions:
   contents: read
 jobs:
   diag:
+    if: github.ref == 'refs/heads/claude/diag-solana'
     runs-on: ubuntu-latest
     timeout-minutes: 75
+    outputs:
+      report: ${{ steps.report.outputs.report }}
+      status: ${{ steps.report.outputs.status }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm ci --no-audit --no-fund
-      - run: npx tsx scripts/diag-solana.mts
+      - run: npm ci --no-audit --no-fund --ignore-scripts
+      - name: Contrôle sur comptes publics aléatoires (sortie privée temporaire)
+        id: report
+        shell: bash
+        run: |
+          set -euo pipefail
+          raw=$(mktemp)
+          trap 'rm -f "$raw"' EXIT
+          rc=0
+          timeout 65m npx --no-install tsx scripts/diag-solana.mts >"$raw" 2>&1 || rc=$?
+          python3 - "$raw" "$rc" <<'PY'
+          import base64, os, re, sys
+          lines = ["Diagnostic Solana — comptes publics aléatoires, résultat anonymisé."]
+          for line in open(sys.argv[1], encoding="utf-8", errors="replace"):
+              s = line.strip()
+              m = re.fullmatch(r"serveur (\d+) · (getProgramAccounts|getTokenAccountsByOwner|getInflationReward) : (\d{3} (?:répond|refuse)|injoignable)", s)
+              if m:
+                  lines.append(m.group(0))
+                  continue
+              m = re.fullmatch(r"wallets candidats : (\d+)", s)
+              if m:
+                  lines.append(m.group(0))
+                  continue
+              m = re.match(r"wallet 0 récompenses serveur (\d+) : .* · (\d+) s$", s)
+              if m:
+                  lines.append(f"Récompenses serveur {m[1]} : durée {m[2]} s")
+                  continue
+              m = re.match(r"wallet (\d+) \((\d+) tx, (\d+) étape\(s\)\) : soldes expliqués (\d+)/(\d+)(?: \([^)]*\))? · reçus (\d+), envoyés (\d+), échanges (\d+), rewards (\d+).* · staké (oui|non) · (\d+) s$", s)
+              if m:
+                  lines.append(f"Échantillon {m[1]} : {m[2]} signatures, {m[3]} étape(s), soldes expliqués {m[4]}/{m[5]}, reçus {m[6]}, envoyés {m[7]}, échanges {m[8]}, rewards {m[9]}, staké {m[10]}, durée {m[11]} s")
+                  continue
+              m = re.match(r"wallet (\d+) : ERREUR\b", s)
+              if m:
+                  lines.append(f"Échantillon {m[1]} : erreur (détail omis)")
+                  continue
+              if re.fullmatch(r"BILAN : tous les soldes expliqués \d+/\d+", s):
+                  lines.append(s)
+          lines.append(f"Code de sortie : {int(sys.argv[2])}")
+          report = "\n".join(lines)+"\n"
+          print(report, end="")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print("report="+base64.b64encode(report.encode()).decode(), file=out)
+              print("status="+sys.argv[2], file=out)
+          PY
+  enregistrer:
+    needs: diag
+    if: github.ref == 'refs/heads/claude/diag-solana' && needs.diag.outputs.report != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Écrire uniquement resultat-solana.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPORT: ${{ needs.diag.outputs.report }}
+          STATUS: ${{ needs.diag.outputs.status }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/claude/diag-solana
+          path="repos/$GITHUB_REPOSITORY/contents/resultat-solana.txt"
+          branch=claude/diag-solana
+          old=$(gh api --method GET "$path" -f ref="$branch" --jq .sha 2>/dev/null || true)
+          args=(-f message="Diagnostic Solana anonymisé [skip ci]" -f branch="$branch" -f content="$REPORT")
+          if [[ -n "$old" ]]; then args+=(-f sha="$old"); fi
+          gh api --silent --method PUT "$path" "${args[@]}"
+          test "$STATUS" = 0
