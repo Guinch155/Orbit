@@ -75,6 +75,25 @@ type Sig = { signature: string; slot?: number; err: unknown; blockTime?: number 
 type TokBal = { accountIndex: number; mint: string; owner?: string; uiTokenAmount?: { amount?: string; decimals?: number } };
 type Instr = { programId?: string; program?: string; parsed?: { type?: string; info?: Record<string, unknown> } };
 
+/**
+ * Curseur : « <dernière signature>|A|E<dernière époque de récompenses>|X<compte:signature,…>|C<compte:époque,…> ».
+ *  A : lecture qui comprend les comptes de tokens et de stake (sans elle : tout est relu une fois) ;
+ *  X : anciens comptes encore à lire ; C : anciens stakings dont les récompenses restent à lire.
+ */
+type Cursor = { sig: string | null; epoch: number | null; pending: Map<string, string | null>; closed: Map<string, number> };
+export function readCursor(raw: string | null | undefined): Cursor {
+  const [first = "", ...rest] = (raw ?? "").split("|");
+  const part = (k: string) => rest.find((x) => x[0] === k)?.slice(1);
+  const pairs = (v: string | undefined) => (v ?? "").split(",").filter(Boolean).map((x) => x.split(":") as [string, string]);
+  const ok = part("A") !== undefined, e = part("E");
+  return { sig: ok ? first || null : null, epoch: e ? Number(e) : null,
+    pending: new Map(pairs(ok ? part("X") : "").map(([a, b]) => [a, b || null])), closed: new Map(pairs(ok ? part("C") : "").map(([a, b]) => [a, Number(b)])) };
+}
+export function writeCursor(c: Cursor): string | null {
+  if (!c.sig && c.epoch == null && !c.pending.size) return null;
+  return [c.sig ?? "", ...(c.sig || c.pending.size || c.closed.size ? ["A"] : []), ...(c.epoch != null ? [`E${c.epoch}`] : []),
+    ...(c.pending.size ? [`X${[...c.pending].map(([a, b]) => `${a}:${b ?? ""}`).join(",")}`] : []), ...(c.closed.size ? [`C${[...c.closed].map(([a, b]) => `${a}:${b}`).join(",")}`] : [])].join("|");
+}
 /** Programme qui distribue aux stakers les primes MEV de leur validateur. */
 const JITO_TIPS = "4R3gSG8BpU4t19KYj8CfnbtRpnT8gtk4dvTHxVRwc2r7";
 /** Slots par époque (fixe sur le réseau principal) : date une ancienne mise en staking sans autre requête. */
@@ -117,7 +136,8 @@ export class SolanaConnector implements BlockchainConnector {
   private turns = new Map<string, number>();
   private async turn(url: string, method: string): Promise<void> {
     const key = `${url}|${method}`, at = Math.max(Date.now(), this.turns.get(key) ?? 0);
-    this.turns.set(key, at + (/\.solana\.com/.test(url) ? 1050 : 60));
+    // récompenses : 5 appels par tranche de 10 s seulement, et un appel refusé compte aussi
+    this.turns.set(key, at + (/\.solana\.com/.test(url) ? (method === "getInflationReward" ? 2200 : 1050) : 60));
     if (at > Date.now()) await new Promise((r) => setTimeout(r, at - Date.now()));
   }
   private refused(url: string, method: string, r: Response) {
@@ -276,32 +296,31 @@ export class SolanaConnector implements BlockchainConnector {
     if (snap.tokensMissing) warnings.push("soldes des tokens incomplets");
     const balancesIncomplete = snap.stakeMissing || snap.tokensMissing;
     // « |A » : lecture qui comprend aussi les comptes de tokens (voir `signatures`) ; sans elle, tout est relu une fois
-    const m = /^(.*?)(\|A)?(?:\|E(\d+))?$/.exec(ctx.cursor ?? "") ?? [];
-    const sigCursor = m[2] ? m[1] || null : null, rewardEpoch = m[3] ? Number(m[3]) : null;
+    const { sig: sigCursor, epoch: rewardEpoch, pending, closed } = readCursor(ctx.cursor);
     const t0 = Date.now(), budget = ctx.deepBudgetMs ?? 4 * 60_000;
-    const join = (sig: string | null, ep: number | null) => (sig || ep != null ? `${sig ? `${sig}|A` : ""}${ep != null ? `|E${ep}` : ""}` : null);
-    const rewardsOf = async (closed: Map<string, number>, full: boolean) => {
+    const rewardsOf = async () => {
       let rw: { transactions: Transaction[]; epoch: number | null } = { transactions: [], epoch: rewardEpoch };
       if (snap.stakeMissing || !(snap.stakes.length || closed.size)) return rw;
       try {
-        rw = await this.rewards(ctx, rewardEpoch, Math.max(Math.round(budget / 3), budget - (Date.now() - t0)), snap, closed);
+        rw = await this.rewards(ctx, rewardEpoch, Math.max(20_000, budget - (Date.now() - t0)), snap, closed);
         if (!snap.ep || (rw.epoch ?? -1) < snap.ep.epoch - 1) warnings.push("récompenses à compléter");
-        // historique pas encore complet : d'autres anciens stakings peuvent apparaître, leurs époques seront relues
-        if (!full) rw = { ...rw, epoch: rewardEpoch };
-      } catch { warnings.push("récompenses indisponibles"); }
+        else closed.clear(); // anciens stakings : toutes leurs récompenses sont lues
+      } catch (e) { if (ctx.signal?.aborted) throw e; warnings.push("récompenses indisponibles"); }
       return rw;
     };
     let h: Awaited<ReturnType<SolanaConnector["history"]>>;
     try {
-      h = await this.history({ ...ctx, cursor: sigCursor, deepBudgetMs: Math.max(60_000, Math.round(budget * 2 / 3)) }, snap);
+      h = await this.history({ ...ctx, cursor: sigCursor, deepBudgetMs: budget }, snap, pending, closed);
     } catch (e) {
-      const rw = await rewardsOf(new Map(), false);
-      return { transactions: rw.transactions, balances, balancesIncomplete, cursor: ctx.cursor, unknownDenoms: [], historyError: `historique indisponible (${(e as Error).message})` };
+      if (ctx.signal?.aborted) throw e;
+      return { transactions: [], balances, balancesIncomplete, cursor: ctx.cursor, unknownDenoms: [], historyError: `historique indisponible (${(e as Error).message})` };
     }
     if (h.incomplete) warnings.push("transactions à relire");
-    const rw = await rewardsOf(h.closedStakes, !h.partial);
+    // historique pas encore complet : d'autres anciens stakings peuvent apparaître — récompenses à l'étape suivante
+    const rw = h.partial ? { transactions: [], epoch: rewardEpoch } : await rewardsOf();
+    if (h.partial && (snap.stakes.length || closed.size)) warnings.push("récompenses à compléter");
     return { transactions: [...rw.transactions, ...h.transactions], balances, balancesIncomplete,
-      ...(warnings.length ? { historyError: "Solana · " + warnings.join(", ") + ". Relance la synchronisation." } : {}), cursor: join(h.cursor, rw.epoch), unknownDenoms: [], tokens: h.tokens, ...(h.oldest ? { oldestSeen: h.oldest } : {}) };
+      ...(warnings.length ? { historyError: "Solana · " + warnings.join(", ") + ". Relance la synchronisation." } : {}), cursor: writeCursor({ sig: h.cursor, epoch: rw.epoch, pending, closed }), unknownDenoms: [], tokens: h.tokens, ...(h.oldest ? { oldestSeen: h.oldest } : {}) };
   }
 
   /**
@@ -339,18 +358,18 @@ export class SolanaConnector implements BlockchainConnector {
     return { transactions: out, epoch: done };
   }
 
-  private async history(ctx: SyncContext, snap: Snapshot): Promise<{ incomplete: boolean; /** il reste des transactions à découvrir */ partial: boolean; closedStakes: Map<string, number>; transactions: Transaction[]; cursor: string | null; oldest: string | null; tokens: NonNullable<SyncResult["tokens"]> }> {
+  private async history(ctx: SyncContext, snap: Snapshot, pending: Map<string, string | null>, closed: Map<string, number>): Promise<{ incomplete: boolean; /** il reste des transactions à découvrir */ partial: boolean; transactions: Transaction[]; cursor: string | null; oldest: string | null; tokens: NonNullable<SyncResult["tokens"]> }> {
     const me = ctx.address;
     // 1) signatures, du plus récent jusqu'à la dernière déjà lue (curseur). Un envoi de tokens vers un compte de
     //    tokens déjà ouvert (USDC retiré d'un exchange, ordre exécuté plus tard…) ne cite PAS l'adresse du wallet :
     //    il n'apparaît que dans l'historique du compte de tokens, lu lui aussi.
     const found = new Map<string, Sig>();
-    const list = async (address: string, until: string | null) => {
+    const list = async (address: string, until: string | null, into = found) => {
       let before: string | undefined;
       for (let page = 0; page < 100; page++) {
         ctx.onProgress?.(`Historique Solana : ${found.size} transactions trouvées…`);
         const part = await this.call<Sig[]>("getSignaturesForAddress", [address, { limit: 1000, ...(before ? { before } : {}), ...(until ? { until } : {}) }]);
-        for (const x of part) if (!found.has(x.signature)) found.set(x.signature, x);
+        for (const x of part) if (!into.has(x.signature)) into.set(x.signature, x);
         if (part.length < 1000) break;
         before = part[part.length - 1]!.signature;
       }
@@ -369,8 +388,7 @@ export class SolanaConnector implements BlockchainConnector {
     // comptes de stake : créés pour toi par quelqu'un d'autre, ou crédités par un validateur (primes MEV) — ces
     // transactions ne citent pas non plus le wallet
     for (const st of snap.stakes.slice(0, MAX_TOKEN_ACCOUNTS)) { readAccounts.add(st.pubkey); await list(st.pubkey, ctx.cursor); }
-    const stakeKeys = new Set(snap.stakes.map((s) => s.pubkey));
-    const closedStakes = new Map<string, number>();
+    const stakeKeys = new Set([...snap.stakes.map((s) => s.pubkey), ...closed.keys()]);
     // 2) détail de chaque transaction, DU PLUS ANCIEN AU PLUS RÉCENT : le curseur avance à
     //    chaque lot lu, si bien qu'une lecture interrompue (limite de débit des nœuds publics,
     //    temps imparti) reprend exactement là où elle s'est arrêtée à la synchro suivante.
@@ -405,6 +423,13 @@ export class SolanaConnector implements BlockchainConnector {
     };
     // petites fenêtres lancées ensemble (chaque lecture attend son tour), rangées ensuite dans l'ordre
     let i = 0, gap = false;
+    // retient les comptes de stake vus dans la transaction ; refuse un stake dont on ne sait pas s'il est à toi (liste
+    // indisponible) : il passerait pour une sortie de fonds
+    const keep = (g: ParsedTx): boolean => {
+      const own = stakeKeysOf(g, me);
+      for (const key of own) if (!stakeKeys.has(key)) { stakeKeys.add(key); closed.set(key, Math.floor((g.slot ?? 0) / SLOTS_PER_EPOCH)); pending.set(key, null); }
+      return !(snap.stakeMissing && !own.length && instructionsOf(g).some(isStake));
+    };
     const rate = Math.max(1, readers.length); // ≈ une lecture par seconde et par serveur
     while (i < chrono.length) {
       if (Date.now() - t0 > budget) break;
@@ -419,11 +444,7 @@ export class SolanaConnector implements BlockchainConnector {
         const g = res[k];
         if (!g || g === "limit") { gap = true; continue; }
         if (g !== "skip") {
-          const own = stakeKeysOf(g, me);
-          for (const key of own) if (!stakeKeys.has(key)) { stakeKeys.add(key); closedStakes.set(key, Math.floor((g.slot ?? 0) / SLOTS_PER_EPOCH)); }
-          if (snap.stakeMissing && !own.length && instructionsOf(g).some(isStake)) {
-            gap = true; continue; // éviter de transformer un stake en sortie de fonds
-          }
+          if (!keep(g)) { gap = true; continue; }
           parsed.push({ sig: win[k]!.signature, tx: g });
         }
         // même bloc que la suivante : ordre inconnu entre les deux, le curseur attend la dernière du bloc
@@ -434,21 +455,34 @@ export class SolanaConnector implements BlockchainConnector {
       i += win.length;
     }
     if (i < chrono.length) ctx.onProgress?.(`Historique Solana : ${chrono.length - i} transactions plus récentes restent à lire (suite à la prochaine synchro)`);
-    // Comptes de tokens fermés depuis (revente totale) : retrouvés dans les transactions lues, leur historique propre
-    // contient les réceptions qui ne citent pas le wallet.
-    let extraMissing = false;
+    // Comptes fermés depuis (token revendu en entier, staking retiré) : retrouvés dans les transactions lues, leur
+    // historique propre contient les mouvements qui ne citent pas le wallet. Lus un par un ; ce qui reste (`pending` :
+    // compte → dernière transaction lue) est retenu dans le curseur et continue à l'étape suivante.
     {
       const old = new Map<string, string>();
       for (const { tx } of parsed) {
         const keys = (tx.transaction?.message?.accountKeys ?? []).map((k) => (typeof k === "string" ? k : k.pubkey));
         for (const b of [...(tx.meta?.preTokenBalances ?? []), ...(tx.meta?.postTokenBalances ?? [])]) if (b.owner === me && b.mint !== WSOL && keys[b.accountIndex] && !readAccounts.has(keys[b.accountIndex]!)) old.set(keys[b.accountIndex]!, b.mint);
       }
-      const known = new Set(found.keys()), accs = (await worth([...old].map(([pubkey, mint]) => ({ pubkey, mint })))).slice(0, MAX_TOKEN_ACCOUNTS);
-      try { for (const k of [...accs.map((a) => a.pubkey), ...[...closedStakes.keys()].filter((k) => !readAccounts.has(k)).slice(0, MAX_TOKEN_ACCOUNTS)]) await list(k, null); } catch { extraMissing = true; }
-      for (const x of [...found.values()].filter((y) => !known.has(y.signature) && !y.err)) {
-        const g = await one(x.signature, t0 + budget + 120_000);
-        if (g && g !== "limit") parsed.push({ sig: x.signature, tx: g }); else extraMissing = true;
-        if (Date.now() - t0 > budget + 120_000) { extraMissing = true; break; }
+      // synchro courante : le compte a pu être déjà lu en entier — seulement depuis le curseur
+      for (const a of await worth([...old].map(([pubkey, mint]) => ({ pubkey, mint })))) if (!pending.has(a.pubkey)) pending.set(a.pubkey, ctx.cursor);
+      const done = new Set(parsed.map((p) => p.sig));
+      for (const [address, from] of [...pending]) {
+        if (Date.now() - t0 > budget) break;
+        const own = new Map<string, Sig>();
+        try { await list(address, from, own); } catch (e) { if (ctx.signal?.aborted) throw e; continue; }
+        const todo = [...own.values()].reverse();
+        ctx.onProgress?.(`Historique Solana : ancien compte (${todo.length} transactions, encore ${pending.size})…`);
+        let k = 0;
+        for (; k < todo.length; k += 4) {
+          const win = todo.slice(k, k + 4);
+          const res = await Promise.all(win.map((x) => (x.err || done.has(x.signature) ? "skip" as const : one(x.signature, t0 + budget))));
+          if (res.includes("limit")) break;
+          // illisible partout : signalé par `gap`, sans bloquer la suite de ce compte
+          res.forEach((g, n) => { if (!g || (typeof g === "object" && !keep(g))) gap = true; else if (g !== "skip" && g !== "limit") { parsed.push({ sig: win[n]!.signature, tx: g }); done.add(win[n]!.signature); } });
+          pending.set(address, win[win.length - 1]!.signature);
+        }
+        if (k >= todo.length) pending.delete(address);
       }
     }
     // 3) ce qui a bougé pour toi dans chaque transaction
@@ -527,7 +561,7 @@ export class SolanaConnector implements BlockchainConnector {
       const symbol = known?.symbol ?? t?.symbol ?? "SPL";
       tokens.push({ assetId: splAssetId(mint, symbol), symbol, name: t?.name ?? symbol, decimals: t?.decimals ?? 0, contract: mint });
     }
-    // une réception d'un compte fermé n'a pas pu être lue : cette partie est relue à la prochaine synchro (sans doublon)
-    return { transactions: out, cursor: extraMissing ? ctx.cursor : cursor, oldest, tokens, closedStakes, partial: extraMissing || i < chrono.length, incomplete: gap || extraMissing || i < chrono.length };
+    const partial = i < chrono.length || pending.size > 0;
+    return { transactions: out, cursor, oldest, tokens, partial, incomplete: gap || partial };
   }
 }

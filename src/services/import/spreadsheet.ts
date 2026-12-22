@@ -97,7 +97,7 @@ function parseOds(xml: string): Record<string, Cell[][]> {
         const type = attr(a, "office:value-type");
         let val: Cell = null;
         if (type === "float" || type === "currency" || type === "percentage") val = Number(attr(a, "office:value"));
-        else if (type === "date") val = new Date(attr(a, "office:date-value")!.length <= 10 ? attr(a, "office:date-value") + "T12:00:00Z" : attr(a, "office:date-value") + "Z");
+        else if (type === "date") val = attr(a, "office:date-value") ?? "";
         else if (type === "boolean") val = attr(a, "office:boolean-value") === "true";
         else if (c[2]) val = odsText(c[2].replace(/<office:annotation[\s\S]*?<\/office:annotation>/g, "")) || null;
         for (let k = 0; k < rep && row.length < MAX_COLS; k++) row.push(val);

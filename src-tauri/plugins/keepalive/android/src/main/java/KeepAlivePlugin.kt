@@ -31,6 +31,7 @@ class CopyArgs {
 
 @InvokeArg
 class FinishArgs {
+  var lang: String? = null
   var title: String = ""
   var text: String = ""
   var ok: Boolean = true
@@ -40,6 +41,7 @@ class FinishArgs {
 
 @InvokeArg
 class StartArgs {
+  var lang: String? = null
   var title: String? = null
   var text: String? = null
   var done: Int = 0
@@ -128,14 +130,16 @@ class KeepAlivePlugin(private val activity: Activity) : Plugin(activity) {
         askedNotif = true
         ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4711)
       }
-      val text = args.text ?: "Synchronisation en cours…"
+      val language = KeepAliveService.language(activity, args.lang)
+      val text = args.text ?: if (language == "en") "Synchronizing…" else "Synchronisation en cours…"
       // déjà lancé : seule la notification change (Android interdit de relancer un service depuis l'arrière-plan)
-      val title = args.title ?: "Orbit synchronise"
+      val title = args.title ?: if (language == "en") "Orbit is syncing" else "Orbit synchronise"
       holding = true
-      if (KeepAliveService.running) KeepAliveService.update(activity, title, text, args.done, args.total)
+      if (KeepAliveService.running) KeepAliveService.update(activity, title, text, args.done, args.total, language)
       else {
         pagePriority(true)
         ContextCompat.startForegroundService(activity, Intent(activity, KeepAliveService::class.java)
+          .putExtra(KeepAliveService.EXTRA_LANG, language)
           .putExtra(KeepAliveService.EXTRA_TITLE, title)
           .putExtra(KeepAliveService.EXTRA_TEXT, text)
           .putExtra(KeepAliveService.EXTRA_DONE, args.done)
@@ -226,7 +230,7 @@ class KeepAlivePlugin(private val activity: Activity) : Plugin(activity) {
   fun finish(invoke: Invoke) {
     try {
       val args = invoke.parseArgs(FinishArgs::class.java)
-      KeepAliveService.done(activity, args.title, args.text, args.ok)
+      KeepAliveService.done(activity, args.title, args.text, args.ok, KeepAliveService.language(activity, args.lang))
       if (!args.keep) stopService()
       invoke.resolve()
     } catch (e: Exception) {

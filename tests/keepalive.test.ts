@@ -53,7 +53,7 @@ describe("Sauvegarde suivie dans la notification Android", () => {
     await job.done("Sauvegarde terminée ✓", "Orbit-donnees-x.json (2,4 Mo) enregistrée.");
     job.progress("tardif", 1, 2);
     assert.deepEqual(calls.map(([c, a]) => `${c}:${a?.done ?? ""}/${a?.total ?? ""}`), ["start:2/100", "start:15/100", "stop:/", "start:20/100", "start:60/100", "start:100/100", "finish:/"]);
-    assert.deepEqual(calls.at(-1)![1], { title: "Sauvegarde terminée ✓", text: "Orbit-donnees-x.json (2,4 Mo) enregistrée.", ok: true, keep: false });
+    assert.deepEqual(calls.at(-1)![1], { title: "Sauvegarde terminée ✓", text: "Orbit-donnees-x.json (2,4 Mo) enregistrée.", ok: true, keep: false, lang: "fr" });
   });
 
   test("fenêtre fermée sans choix : la pause suffit, rien ne reste affiché ; ouverture d'Orbit : service resté d'avant effacé", async () => {
@@ -76,7 +76,7 @@ describe("Sauvegarde suivie dans la notification Android", () => {
     const a = backgroundTask("Orbit sauvegarde");
     a.step("…", 2);
     await a.fail("Sauvegarde non terminée", "espace insuffisant");
-    assert.deepEqual(calls.at(-1), ["finish", { title: "Sauvegarde non terminée", text: "espace insuffisant", ok: false, keep: false }]);
+    assert.deepEqual(calls.at(-1), ["finish", { title: "Sauvegarde non terminée", text: "espace insuffisant", ok: false, keep: false, lang: "fr" }]);
     const b = backgroundTask("Orbit sauvegarde");
     b.step("…", 2);
     await b.cancel();
@@ -92,7 +92,7 @@ describe("Sauvegarde suivie dans la notification Android", () => {
     job.step("…", 2);
     await job.done("Sauvegarde terminée ✓", "ok");
     assert.equal(calls.at(-2)![1]!.keep, true);
-    assert.deepEqual(calls.at(-1), ["start", { title: "Orbit synchronise", text: "2/5 wallets", done: 2, total: 5 }]);
+    assert.deepEqual(calls.at(-1), ["start", { title: "Orbit synchronise", text: "2/5 wallets", done: 2, total: 5, lang: "fr" }]);
   });
 });
 

@@ -4,7 +4,7 @@ import { browserRepos, backupStamp } from "./backup";
 import { encryptBackup } from "./backup-crypto";
 import { ORBIT_BUILD } from "./backup-guard";
 import { orRecord } from "../services/errors";
-import { tr } from "./i18n";
+import { tr, displayNumber } from "./i18n";
 import { isDiskFull } from "../services/disk";
 export { isDiskFull };
 
@@ -174,7 +174,7 @@ export async function runAutoBackup(app: PortfolioApp): Promise<string> {
   const { exportBackup } = await import("../database/browser-store");
   const json = await exportBackup(repos, ORBIT_BUILD);
   const stamp = backupStamp();
-  const mo = (new Blob([json]).size / 1048576).toFixed(1).replace(".", ",");
+  const mo = displayNumber(new Blob([json]).size / 1048576, 1, 1);
   const done: string[] = [];
   const failed: string[] = [];
   // chaque copie est indépendante : si l'une échoue (disque plein…), l'autre est quand même faite
@@ -227,7 +227,7 @@ export async function phoneBackup(app: PortfolioApp): Promise<string | null> {
     if (pw) { setBusy({ text: tr("Chiffrement de la sauvegarde…") }); job.step(tr("Chiffrement de la sauvegarde…"), 15); }
     const blob = pw ? new Blob([await encryptBackup(json, pw)], { type: "application/octet-stream" }) : new Blob([json], { type: "application/json" });
     const name = pw ? `Orbit-sauvegarde-${stamp}.orbit` : `Orbit-donnees-${stamp}.json`;
-    const mo = (blob.size / 1048576).toFixed(1).replace(".", ",");
+    const mo = displayNumber(blob.size / 1048576, 1, 1);
     setBusy(null); // le sélecteur du téléphone s'ouvre : choix de l'emplacement
     await job.pause(); // fenêtre du système : service en pause, repris dès le fichier choisi
     const ok = await saveFile(blob, name, (done, total) => {
@@ -280,7 +280,7 @@ export function startAutoBackup(app: PortfolioApp) {
       try {
         await saveNow(app);
       } catch (e) {
-        const quit = await ask(tr("La sauvegarde a échoué : {0}\n\nQuitter quand même ?", (e as Error).message), { title: "Orbit", kind: "warning", okLabel: tr("Quitter"), cancelLabel: tr("Rester dans Orbit") }).catch(() => true);
+        const quit = await ask(tr("La sauvegarde a échoué : {0}\n\nQuitter quand même ?", tr((e as Error).message)), { title: "Orbit", kind: "warning", okLabel: tr("Quitter"), cancelLabel: tr("Rester dans Orbit") }).catch(() => true);
         if (!quit) event.preventDefault();
       }
     });

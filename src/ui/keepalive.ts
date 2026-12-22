@@ -1,4 +1,4 @@
-import { tr } from "./i18n";
+import { tr, lang } from "./i18n";
 import type { PortfolioApp } from "../services/app";
 
 /**
@@ -15,13 +15,14 @@ const tauriInvoke: Invoke = (cmd, args) => import("@tauri-apps/api/core").then((
 /** Tâches en cours qui gardent Orbit éveillé (la plus récente donne le texte de la notification). */
 const holders = new Map<string, Held>();
 let svcInvoke: Invoke = tauriInvoke;
-const svc = (cmd: "start" | "stop", args?: Held | Record<string, unknown>) => svcInvoke(`plugin:keepalive|${cmd}`, args).catch(() => undefined); // sans service : tâche normale
+const svc = (cmd: "start" | "stop", args?: Held | Record<string, unknown>) => svcInvoke(`plugin:keepalive|${cmd}`, cmd === "start" && args ? { ...args, lang: lang() } : args).catch(() => undefined); // sans service : tâche normale
 
 /** Tient le service (ou met à jour sa notification) pour la tâche `id`. */
 export function hold(id: string, note: Held): void {
   holders.delete(id);
-  holders.set(id, note);
-  void svc("start", note);
+  const displayed = { ...note, title: tr(note.title), text: tr(note.text) };
+  holders.set(id, displayed);
+  void svc("start", displayed);
 }
 
 /** Libère la tâche `id` : arrêt du service s'il n'en reste aucune, sinon la notification montre la suivante. */
@@ -53,7 +54,7 @@ export async function keepAwakeDuring<T>(title: string, text: string, task: () =
 export async function finishTask(id: string, end: { title: string; text: string; ok: boolean }): Promise<void> {
   holders.delete(id); // même en pause (déjà retirée) : la fin est annoncée
   const next = [...holders.values()].pop();
-  await svcInvoke("plugin:keepalive|finish", { ...end, keep: !!next }).catch(() => (next ? undefined : svc("stop")));
+  await svcInvoke("plugin:keepalive|finish", { ...end, title: tr(end.title), text: tr(end.text), keep: !!next, lang: lang() }).catch(() => (next ? undefined : svc("stop")));
   if (next) await svc("start", next);
 }
 
@@ -85,7 +86,7 @@ export function backgroundTask(title: string, now = () => Date.now()) {
      */
     async pause() { if (over) return; paused = true; await release(id); },
     async done(endTitle: string, text: string) { over = true; await finishTask(id, { title: endTitle, text, ok: true }); },
-    async fail(endTitle: string, text: string) { over = true; if (paused) await svcInvoke("plugin:keepalive|finish", { title: endTitle, text, ok: false, keep: holders.size > 0 }).catch(() => undefined); else await finishTask(id, { title: endTitle, text, ok: false }); },
+    async fail(endTitle: string, text: string) { over = true; if (paused) await svcInvoke("plugin:keepalive|finish", { title: tr(endTitle), text: tr(text), ok: false, keep: holders.size > 0, lang: lang() }).catch(() => undefined); else await finishTask(id, { title: endTitle, text, ok: false }); },
     async cancel() { over = true; await release(id); },
   };
 }

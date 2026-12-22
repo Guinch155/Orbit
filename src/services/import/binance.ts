@@ -1,7 +1,7 @@
 import { Dec } from "../../core/decimal/decimal";
 import { isFiat, type FiatCurrency, type Transaction, type TxType } from "../../domain/types";
 import type { Cell } from "./importer";
-import { detectUsDates, parseDate } from "./importer";
+import { detectDecimalSeparator, detectUsDates, parseDate, parseNumber, headerUtcOffset, shiftImportDate } from "./importer";
 import { tradingResults, type TradingSummary } from "./derivatives";
 
 /**
@@ -105,14 +105,27 @@ export function parseBinance(
   const col = (n: string) => head.indexOf(n);
   const [cT, cA, cO, cC, cV, cR] = ["utc_time", "account", "operation", "coin", "change", "remark"].map(col) as [number, number, number, number, number, number];
   const rows: BinanceRow[] = [];
+  const unread = new Set<string>();
+  const sep = detectDecimalSeparator(grid.slice(1).map(r => r[cV]));
   const usDates = detectUsDates(grid.slice(1).map((r) => r[cT]));
   grid.slice(1).forEach((r, i) => {
     const raw = r[cT];
     // « 2022-05-14 10:00:00 » est en UTC ; autre écriture (réenregistré par Excel : « 14/05/2022 10:00:00 ») lue telle quelle
     let time = parseDate(raw instanceof Date || typeof raw === "number" ? raw : /^\d{4}-\d\d-\d\d[ T]\d/.test(String(raw ?? "").trim()) && !/[zZ]|[+-]\d\d:?\d\d$/.test(String(raw).trim()) ? String(raw).trim().replace(" ", "T") + "Z" : String(raw ?? "").trim(), usDates);
-    if (time && opts.tzOffsetHours) time = new Date(Date.parse(time) - opts.tzOffsetHours * 3600_000).toISOString();
-    const change = Dec.tryFrom(String(r[cV] ?? "").replace(",", "."));
-    if (!time || !change || change.isZero()) return;
+    time = shiftImportDate(time, raw, (opts.tzOffsetHours ?? 0)*60);
+    if (r.every(c => c == null || String(c).trim() === "")) return;
+    const rawAmount = String(r[cV] ?? "").trim();
+    const change = parseNumber(r[cV], /^[+-]?\d+,\d+$/.test(rawAmount) ? "," : sep);
+    if (!time || !change || !String(r[cC] ?? "").trim() || !String(r[cO] ?? "").trim()) {
+      unread.add("Ligne " + (i + 2) + " : date, montant, token ou opération illisible");
+      return;
+    }
+    if (change.isZero()) return;
+    const account = String(r[cA] ?? "").trim();
+    if (account && !/^(spot|earn|funding|isolated margin|cross margin|pool|savings|card|options|margin|wallet)\b/i.test(account) && !DERIV_ACCOUNT.test(account)) {
+      // signalé, mais compté : ignorer la ligne laisserait des tokens déjà partis (ou en perdrait)
+      unread.add("Ligne " + (i + 2) + " : type de compte non reconnu");
+    }
     rows.push({ time, account: String(r[cA] ?? ""), operation: String(r[cO] ?? ""), coin: String(r[cC] ?? ""), change, remark: cR >= 0 ? String(r[cR] ?? "") : "", line: i + 2 });
   });
 
@@ -155,7 +168,7 @@ export function parseBinance(
 
   const batch = opts.batchId ?? "binance";
   const out: Transaction[] = [];
-  const unknown = new Set<string>();
+  const unknown = new Set<string>(unread);
   const fiat = { deposited: Dec.ZERO, withdrawn: Dec.ZERO, spentOnCrypto: Dec.ZERO, receivedFromSales: Dec.ZERO, cardPayments: Dec.ZERO, byLabel: [] as BinanceImport["fiat"]["byLabel"] };
   const labels = new Map<string, { total: Dec; count: number; first: string; last: string }>();
   const stats = { rows: rows.length, groups: groups.size, buys: 0, sells: 0, swaps: 0, rewards: 0, deposits: 0, withdrawals: 0, review: 0 };
@@ -322,62 +335,37 @@ export function parseBinance(
  *
  * Binance traduit les en-têtes (« Opération », « Jeton », « Modification »,
  * « Heure »…) mais pas les opérations (« Deposit », « Transaction Buy »…).
- * On identifie donc chaque colonne d'après ses valeurs, puis on reconstruit
+ * On reconnaît une signature d'en-tête explicite, puis on reconstruit
  * un relevé au format standard. Le décalage horaire est lu dans l'en-tête
  * (« UTC+2 ») s'il y figure.
  */
-const KNOWN_OPS = /^(deposit|withdraw|fiat deposit|fiat withdraw|transaction (buy|spend|fee|sold|revenue|related)|buy|sell|fee|binance convert|simple earn|staking|eth 2\.0|distribution|airdrop|small assets|inter-wallet|transfer between|isolated margin|cross margin|buy crypto|launchpool|commission|cashback|savings|asset recovery|large otc|pos savings|liquid swap|referral)/i;
-// comptes du relevé : « USDT-Futures », « Coin-Futures », « USDⓈ-M Futures »… (sans eux, la colonne n'était
-// plus reconnue dès qu'un relevé contenait des futures : tout passait en « Spot », futures inconnus)
-const ACCOUNTS = /^(spot|earn|funding|isolated margin|cross margin|pool|savings|card|options|margin|wallet|[a-z0-9Ⓢⓢ $-]*futures)/i;
 const STD = ["User_ID", "UTC_Time", "Account", "Operation", "Coin", "Change", "Remark"];
-
-function toIsoLike(v: Cell): string | null {
-  if (v instanceof Date) return v.toISOString().replace("T", " ").slice(0, 19);
-  const s = String(v ?? "").trim();
-  let m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/.exec(s);
-  if (m) return `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}:${m[6] ?? "00"}`;
-  m = /^(\d{2})\/(\d{2})\/(\d{2,4})[ T](\d{2}):(\d{2})(?::(\d{2}))?/.exec(s); // format français JJ/MM/AAAA
-  if (m) return `${m[3]!.length === 2 ? "20" + m[3] : m[3]}-${m[2]}-${m[1]} ${m[4]}:${m[5]}:${m[6] ?? "00"}`;
-  return null;
-}
-const num = (v: Cell) => (typeof v === "number" ? v : Number(String(v ?? "").trim().replace(/\s/g, "").replace(",", ".")));
+const heading = (v: Cell) => String(v ?? "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/’/g, "'").replace(/_/g, " ").replace(/\s*\([^)]*\)$/, "").trim();
+// Uniquement les titres déjà employés par le lecteur français et ses tests.
+// Au-delà de ces signatures, demander un autre export plutôt que deviner par les valeurs.
+const ALIASES = [
+  ["user id", "id utilisateur", "identifiant utilisateur", "id de l'utilisateur"],
+  ["utc time", "time", "heure utc", "temps utc", "heure", "temps", "date", "date et heure", "horodatage"],
+  ["account", "compte"],
+  ["operation", "type d'operation"],
+  ["coin", "jeton", "token", "crypto", "piece", "monnaie", "actif", "cryptomonnaie"],
+  ["change", "changement", "variation", "modifier", "modification", "montant", "evolution"],
+  ["remark", "remarque", "remarques", "note", "commentaire"],
+];
 
 export function normalizeBinanceStatement(grid: Cell[][]): { grid: Cell[][]; tzOffsetHours: number } | null {
   if (grid.length < 2) return null;
-  const head = grid[0]!;
-  const sample = grid.slice(1, 400).filter((r) => r.some((c) => String(c ?? "").trim()));
-  if (sample.length === 0) return null;
-  const n = Math.max(...grid.slice(0, 50).map((r) => r.length));
-  const share = (i: number, ok: (v: Cell) => boolean) => sample.filter((r) => ok(r[i])).length / sample.length;
-  const cols = Array.from({ length: n }, (_, i) => i);
-  const pick = (ok: (v: Cell) => boolean, min: number, exclude: number[] = []) => {
-    let best = -1, score = min;
-    for (const i of cols) if (!exclude.includes(i)) { const sc = share(i, ok); if (sc >= score) (best = i), (score = sc); }
-    return best;
-  };
-  const op = pick((v) => KNOWN_OPS.test(String(v ?? "").trim()), 0.6);
-  if (op < 0) return null;
-  const time = pick((v) => toIsoLike(v) !== null, 0.9, [op]);
-  const change = pick((v) => String(v ?? "").trim() !== "" && Number.isFinite(num(v)), 0.95, [op, time]);
-  if (time < 0 || change < 0 || !sample.some((r) => num(r[change]) < 0)) return null; // un relevé contient des sorties
-  const coin = pick((v) => /^[A-Z0-9]{2,12}$/.test(String(v ?? "").trim()), 0.9, [op, time, change]);
-  if (coin < 0) return null;
-  const account = pick((v) => ACCOUNTS.test(String(v ?? "").trim()), 0.8, [op, time, change, coin]);
-  // Remarque : la colonne restante la plus remplie (hors identifiant utilisateur, purement numérique)
-  const rest = cols.filter((i) => ![op, time, change, coin, account].includes(i) && share(i, (v) => /^\d{5,}$/.test(String(v ?? "").trim())) < 0.9);
-  // colonne nommée « Remark » / « Remarque » : prise telle quelle (jamais l'identifiant utilisateur)
-  const named = rest.find((i) => /remar|note|comment/i.test(String(head[i] ?? "")));
-  const remark = named ?? rest.filter((i) => !/user|uid|id$/i.test(String(head[i] ?? ""))).sort((a, b) => share(b, (v) => String(v ?? "").trim() !== "") - share(a, (v) => String(v ?? "").trim() !== ""))[0] ?? -1;
-  // Fuseau horaire indiqué dans l'en-tête (« Heure (UTC+2) », « UTC_Time »…)
-  const h = String(head[time] ?? "");
-  const tz = /utc\s*([+-])\s*(\d{1,2})/i.exec(h);
-  const tzOffsetHours = tz ? (tz[1] === "-" ? -1 : 1) * Number(tz[2]) : 0;
-  const rows: Cell[][] = [STD];
-  for (const r of grid.slice(1)) {
-    const t = toIsoLike(r[time]);
-    if (!t || String(r[change] ?? "").trim() === "") continue;
-    rows.push(["", t, account >= 0 ? String(r[account] ?? "") : "Spot", String(r[op] ?? "").trim(), String(r[coin] ?? "").trim(), String(num(r[change])), remark >= 0 ? String(r[remark] ?? "") : ""]);
-  }
+  const head = grid[0]!, h = head.map(heading);
+  const hits = ALIASES.map(names => h.flatMap((v, i) => names.includes(v) ? [i] : []));
+  if (hits.some(x => x.length > 1)) return null;
+  const [user, time, account, op, coin, change, remark] = hits.map(x => x[0] ?? -1) as [number,number,number,number,number,number,number];
+  if ([time,op,coin,change].some(i => i < 0)) return null;
+  // Un journal personnel Date/Opération/Actif/Montant n'est pas un relevé Binance.
+  if (user < 0 && account < 0 && h[time] !== "utc time") return null;
+  const tzOffsetHours = (headerUtcOffset(head[time]) ?? 0)/60;
+  // Garder les montants sous forme décimale et les lignes mal formées : le lecteur les signalera.
+  // Pas de Number(), et pas d'inférence de colonne à partir d'une simple variation négative.
+  const rows: Cell[][] = [STD, ...grid.slice(1).map(r => r.every(c => c == null || String(c).trim() === "") ? [] :
+    ["", r[time], account >= 0 ? r[account] : "Spot", r[op], r[coin], r[change], remark >= 0 ? r[remark] : ""])];
   return { grid: rows, tzOffsetHours };
 }

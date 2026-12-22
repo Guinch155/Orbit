@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useApp } from "./context";
 import { AUTO_BACKUP_AVAILABLE, autoBackupConfig, setAutoBackupConfig, pickFolder, defaultLocalDir, savedBackupPassword, setBackupKeep, backupUsage, pruneBackups, MAX_KEEP } from "./auto-backup";
 import { IN_APP } from "./save-file";
-import { tr, locale } from "./i18n";
+import { tr, locale, displayNumber } from "./i18n";
 
 /**
  * Mot de passe des sauvegardes : tapé, puis VALIDÉ (bouton ou Entrée) — l'état est toujours
@@ -49,7 +49,7 @@ function BackupPassword({ compact, onSaved }: { compact?: boolean; onSaved: () =
  *  - PC : copie chiffrée dans Google Drive + copie en clair sur le PC, à la fermeture et chaque jour.
  *  - Téléphone : envoyer une sauvegarde chiffrée vers Drive (le PC la reprend par « Restaurer »).
  */
-const mo = (b: number) => (b >= 1073741824 ? (b / 1073741824).toFixed(1) + " Go" : Math.max(0.1, b / 1048576).toFixed(1) + " Mo").replace(".", ",");
+const mo = (b: number) => b >= 1073741824 ? displayNumber(b / 1073741824, 1, 1) + " " + tr("Go") : displayNumber(Math.max(0.1, b / 1048576), 1, 1) + " " + tr("Mo");
 
 export function AutoBackupPanel({ onDone }: { onDone?: () => void }) {
   const [c, setC] = useState(autoBackupConfig());

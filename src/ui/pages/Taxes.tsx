@@ -7,7 +7,7 @@ import { PageSkeleton, Spinner } from "../components";
 import { HowLink } from "./Methode";
 import { money, date, qty } from "../format";
 import { openExternal } from "../open-external";
-import { tr } from "../i18n";
+import { tr, lang, displayNumber } from "../i18n";
 import { DeclarationGuide } from "../tax-guide";
 import { ReviewWizard } from "../tax-fixes";
 import { SaleSimulator } from "../tax-sim";
@@ -55,7 +55,7 @@ export function Taxes() {
   const ph = phase(year);
   const firstYear = Math.min(new Date().getFullYear(), ...(txs.data ?? []).map((t) => Number(t.timestamp.slice(0, 4))));
   const years = Array.from({ length: new Date().getFullYear() - firstYear + 1 }, (_, i) => new Date().getFullYear() - i);
-  const ratePct = (x: Dec) => `${x.mul(100).toFixed(1).replace(".", ",").replace(",0", "")} %`;
+  const ratePct = (x: Dec) => `${displayNumber(Number(x.mul(100).toFixed(1)))} %`;
   const isDone = (id: string) => s.data?.[`tax_todo:${year}:${id}`] === "1";
   const toggle = (id: string) => app.setSetting(`tax_todo:${year}:${id}`, isDone(id) ? "0" : "1");
   const bareme = d.bareme(tmi);
@@ -144,7 +144,7 @@ export function Taxes() {
     title: tr("Garder tes justificatifs"),
     why: tr("Conserve tes relevés d'exchange (ex. CSV Binance), et un export de Orbit, au moins jusqu'à la fin de la période où l'administration peut contrôler (en général 3 ans, davantage en cas de compte étranger non déclaré). Depuis 2026, les plateformes européennes transmettent tes opérations au fisc (directive DAC8) : tes chiffres doivent concorder."),
     when: "always",
-    actions: [{ label: tr("Exporter mes transactions (CSV)"), run: async () => download(tr("portfoliox-transactions-{0}.csv", new Date().toISOString().slice(0, 10)), await app.exportCsv(), "text/csv") }],
+    actions: [{ label: tr("Exporter mes transactions (CSV)"), run: async () => download(tr("portfoliox-transactions-{0}.csv", new Date().toISOString().slice(0, 10)), await app.exportCsv(undefined, lang()), "text/csv") }],
   });
 
   const missing = d.lines.filter((l) => l.l212 === null);
@@ -316,7 +316,7 @@ function RewardsChoice({ year, d, other, tmi, setTmi }: { year: number; d: Repor
       <button type="button" className={"tax-choice" + (on ? " on" : "")} aria-pressed={on} onClick={() => { if (!on) void app.setSetting("tax_rewards_mode", mode); }}>
         <span className="tax-choice-head"><span className="radio" aria-hidden="true" />{mode === "zero" ? tr("À 0 € — imposés seulement quand tu vends") : tr("En revenus — imposés à la réception")}</span>
         <span className="muted tax-choice-why">{mode === "zero"
-          ? tr("Le plus simple, et le plus courant pour un particulier : rien à déclarer à la réception. Les rewards entrent à 0 € dans ton prix d'acquisition, donc ils sont taxés (à {0}) le jour où tu vends contre des euros.", `${d.rates.total.mul(100).toFixed(1).replace(".", ",").replace(",0", "")} %`)
+          ? tr("Le plus simple, et le plus courant pour un particulier : rien à déclarer à la réception. Les rewards entrent à 0 € dans ton prix d'acquisition, donc ils sont taxés (à {0}) le jour où tu vends contre des euros.", `${displayNumber(Number(d.rates.total.mul(100).toFixed(1)))} %`)
           : tr("Revenus non commerciaux (BNC), case 5KU : déclarés chaque année pour leur valeur le jour de la réception, avec 34 % d'abattement. En échange, cette valeur s'ajoute à ton prix d'acquisition : tes ventes futures sont moins taxées.")}</span>
         {r && !r.complete ? <span className="muted">{tr("Calcul fiscal incomplet")}</span> : r ? (
           <span className="tax-choice-nums">
@@ -382,7 +382,7 @@ function VgpInput({ txId }: { txId: string }) {
 }
 
 function download(name: string, content: string, type: string) {
-  void saveFile(new Blob(["\ufeff" + content], { type: `${type};charset=utf-8` }), name);
+  void saveFile(new Blob([content.startsWith("\ufeff") ? content : "\ufeff" + content], { type: `${type};charset=utf-8` }), name);
 }
 
 /**
@@ -415,7 +415,7 @@ function PrintSummary({ year }: { year: number }) {
       } catch { /* pas de lecteur PDF : message ci-dessous */ }
       toast(tr("Récapitulatif {0} enregistré : ouvre-le pour l'imprimer", year));
     } catch (e) {
-      toast(tr("Impossible de préparer le document : {0}", (e as Error).message), true);
+      toast(tr("Impossible de préparer le document : {0}", tr((e as Error).message)), true);
     } finally {
       setBusy(false);
     }
@@ -438,7 +438,7 @@ function DossierPanel({ year }: { year: number }) {
       if (!saved) return;
       toast(kind === "pdf" ? tr("Rapport {0} téléchargé", year) : tr("Dossier {0} téléchargé ({1} fichiers)", year, r.files.length));
     } catch (e) {
-      toast(tr("Impossible de préparer le document : {0}", (e as Error).message), true);
+      toast(tr("Impossible de préparer le document : {0}", tr((e as Error).message)), true);
     } finally {
       setBusy(null);
     }

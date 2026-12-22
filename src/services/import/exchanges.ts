@@ -1,6 +1,6 @@
 import { Dec } from "../../core/decimal/decimal";
 import type { FiatCurrency, Transaction } from "../../domain/types";
-import { fileReaders, type Cell } from "./importer";
+import { detectDecimalSeparator, fileReaders, parseNumber, type Cell } from "./importer";
 import { binanceAsset } from "./binance";
 
 const norm = (s: unknown) => String(s ?? "").trim().toLowerCase();
@@ -119,23 +119,35 @@ export function parseLedgerLive(
   type Row = { t: string; tk: string; ty: string; amt: Dec; fee: Dec; hash: string; acc: string; xpub: string; eur: Dec | null; line: number };
   const rows: Row[] = [];
   const { num: dec, date: isoUtc } = fileReaders(grid.slice(1), C.t);
+  const sep = detectDecimalSeparator(grid.slice(1).flatMap(r => [r[C.amt], r[C.fee], r[C.cv]]));
   let skipped = 0;
+  const unread: number[] = [];
   for (let i = 1; i < grid.length; i++) {
     const r = grid[i] ?? [];
     const t = isoUtc(r[C.t]);
-    if (!t) continue;
-    if (norm(r[C.st]) && norm(r[C.st]) !== "confirmed") continue;
-    const amt = dec(r[C.amt]);
+    if (r.every(c => c == null || String(c).trim() === "")) continue;
+    if (!t) { unread.push(i + 1); continue; }
+    const status = norm(r[C.st]);
+    if (status && status !== "confirmed") {
+      if (/^(pending|failed|cancelled|canceled)$/.test(status)) skipped++;
+      else unread.push(i + 1);
+      continue;
+    }
+    const amt = parseNumber(r[C.amt], sep);
+    const fee = String(r[C.fee] ?? "").trim() ? parseNumber(r[C.fee], sep) : Dec.ZERO;
+    if (!amt || !fee) { unread.push(i + 1); continue; }
     const ty = String(r[C.ty] ?? "").trim().toUpperCase();
+    if (!["IN", "OUT", "REWARD", "FEES"].includes(ty)) { unread.push(i + 1); continue; }
     const tk = String(r[C.tk] ?? "").trim();
     const xpub = String(r[C.xpub] ?? "").trim();
     if (!amt.isPos() && ty !== "FEES") continue; // transferts de 0 : empoisonnement d'adresse
     const hh = String(r[C.hash] ?? "");
+    if (!hh.trim() || !tk || !xpub) { unread.push(i + 1); continue; }
     if (opts.skipAccount(xpub, tk) || opts.knownHashes.has(hh) || opts.knownHashes.has(hh.toUpperCase()) || opts.knownHashes.has(hh.toLowerCase())) { skipped++; continue; }
     const eur = norm(r[C.cvT]) === opts.currency.toLowerCase() && String(r[C.cv] ?? "").trim() !== "" ? dec(r[C.cv]) : null;
     // micro-réceptions publicitaires (spam : 0,000001 ATOM avec un message) : valeur < 1 centime
     if (ty === "IN" && eur && eur.lt("0.01") && amt.lt("0.001")) { skipped++; continue; }
-    rows.push({ t, tk, ty, amt, fee: dec(r[C.fee]), hash: String(r[C.hash] ?? ""), acc: String(r[C.acc] ?? ""), xpub, eur, line: i + 1 });
+    rows.push({ t, tk, ty, amt, fee, hash: String(r[C.hash] ?? ""), acc: String(r[C.acc] ?? ""), xpub, eur, line: i + 1 });
   }
   const txs: Transaction[] = [];
   const byHash = new Map<string, Row[]>();
@@ -145,7 +157,7 @@ export function parseLedgerLive(
     const ins = group.filter((r) => r.ty === "IN" || r.ty === "REWARD");
     const fees = group.filter((r) => r.ty === "FEES");
     const walletId = opts.walletFor(group[0]!.acc, group[0]!.xpub, group[0]!.tk);
-    if (!walletId) continue;
+    if (!walletId) { unread.push(...group.map(r => r.line)); continue; }
     const base = (r: Row, k: string) => ({ walletId, timestamp: r.t, currency: opts.currency, source: "import:ledger", status: "OK" as const, importBatchId: opts.batchId, externalId: `ledger:${hash}:${k}`, txHash: hash, id: `ll:${opts.batchId}:${r.line}` });
     const feeRow = fees[0] ?? outs.find((o) => o.fee.isPos() && o.tk === "ETH");
     const fee = feeRow ? { feeAsset: binanceAsset(feeRow.tk === "ETH" || fees.length ? "ETH" : feeRow.tk), feeAmount: (fees[0]?.amt ?? feeRow.fee).toString() } : {};
@@ -158,7 +170,7 @@ export function parseLedgerLive(
     for (const i of ins) txs.push({ ...base(i, `in:${i.tk}`), type: i.ty === "REWARD" ? "STAKING_REWARD" : "TRANSFER_IN", asset: binanceAsset(i.tk), quantity: i.amt.toString(), fiatValue: i.eur?.toString() ?? null, notes: `Ledger (${i.acc}) : réception` });
     if (!outs.length && !ins.length && fees.length) txs.push({ ...base(fees[0]!, "fee"), type: "FEE", asset: binanceAsset(fees[0]!.tk), quantity: fees[0]!.amt.toString(), notes: "Ledger : frais de réseau" });
   }
-  return { transactions: txs, skipped, accounts: [...new Set(rows.map((r) => `${r.acc}|${r.xpub}`))] };
+  return { transactions: txs, skipped, unread, accounts: [...new Set(rows.map((r) => `${r.acc}|${r.xpub}`))] };
 }
 
 // ──────────────── Export « fiscal » d'une adresse (type stake.tax) ────────────────

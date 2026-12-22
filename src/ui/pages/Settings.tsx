@@ -14,7 +14,7 @@ import { useApp, useData } from "../context";
 import { Segmented, Spinner } from "../components";
 import { DustToggle } from "../dust";
 import { relative } from "../format";
-import { tr, locale, applyLang } from "../i18n";
+import { tr, locale, applyLang, lang } from "../i18n";
 import { applyTheme, dimOf, imageToDataUrl, tfOf, type ThemeSettings } from "../theme";
 import { WallEditor } from "../wall-editor";
 import { LockSettings } from "../app-lock";
@@ -187,8 +187,8 @@ export function Settings({ focus }: { focus?: string } = {}) {
         <details className="data-more">
           <summary>{tr("Autres exports")}</summary>
           <div className="data-action">
-            <button className="btn btn-sm" onClick={async () => download(`Orbit-transactions-${stamp}.csv`, await app.exportCsv(), "text/csv")}>{tr("Transactions (CSV)")}</button>
-            <span className="muted">{tr("Toutes tes transactions, à ouvrir dans Excel.")}</span>
+            <button className="btn btn-sm" onClick={async () => download(`Orbit-transactions-${stamp}.csv`, await app.exportCsv(undefined, lang()), "text/csv")}>{tr("Transactions (CSV)")}</button>
+            <span className="muted">{tr("Toutes tes transactions, à ouvrir dans Excel. Pour réimporter sans perte, conserve le CSV original ; pour transférer les wallets et réglages, utilise la sauvegarde.")}</span>
           </div>
           {browserRepos() && !IN_APP && (
             <div className="data-action">

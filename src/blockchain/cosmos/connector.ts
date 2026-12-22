@@ -1,4 +1,4 @@
-import { WINDOW_START, WINDOW_MAX, WINDOW_MIN } from "./node-scout";
+import { latestHeight, WINDOW_START, WINDOW_MAX, WINDOW_MIN } from "./node-scout";
 import { orRecord } from "../../services/errors";
 import { Dec } from "../../core/decimal/decimal";
 import type { Transaction } from "../../domain/types";
@@ -27,10 +27,22 @@ export interface DenomStore {
 }
 
 /** Chaînes dont les nœuds ne prennent pas en charge la recherche par hauteur (Cosmos SDK < 0.50). */
-const HEIGHT_QUERY_UNSUPPORTED = new Set<string>();
+
 /** Tranche de blocs la plus fine essayée avant de déclarer un serveur en panne. */
 const WINDOW_TINY = 2_000;
 /** Blocs « récents » (≈ 4 semaines) : tous les serveurs les ont, n'importe lequel peut les lire. */
+/**
+ * Lignes d'une réponse de recherche. Une réponse sans aucun champ de résultat n'est pas « rien trouvé » : la prendre
+ * pour vide ferait avancer le curseur sur des blocs jamais lus. (`null` avec un total ou une liste = vide, selon les serveurs.)
+ */
+function rowsOf(res: { tx_responses?: TxResponse[] | null; txs?: unknown; total?: unknown; pagination?: unknown }): TxResponse[] {
+  if (Array.isArray(res?.tx_responses)) return res.tx_responses;
+  if (res && res.tx_responses == null && (Array.isArray(res.txs) || res.total != null || "pagination" in res)) return [];
+  throw new ConnectorError("index de transactions : réponse incomplète", false);
+}
+
+/** Écart de tête toléré entre deux serveurs (≈ 10 minutes à 6 s par bloc). */
+const HEAD_LAG = 100;
 const RECENT_BLOCKS = 400_000; // ≈ 4 semaines à 6 s par bloc (ajusté par chaîne : `recentBlocks`)
 /** Temps consacré à l'historique ancien par synchro : le reste est lu aux synchros suivantes. */
 const DEEP_BUDGET_MS = 180_000;
@@ -51,6 +63,7 @@ const OLD_IBC_TRACES = new Set<string>();
 
 export class CosmosConnector implements BlockchainConnector {
   readonly network: string;
+  private heightQueryUnsupported = false;
   private denomCache: Map<string, DenomInfo | null> | null = null;
 
   constructor(
@@ -64,34 +77,16 @@ export class CosmosConnector implements BlockchainConnector {
     this.network = chain.network;
   }
 
+  /** Sources historiques séparées des appels d'état courant. */
+  archiveEndpoints?: ReadonlySet<string>;
+  ordinaryEndpoints?: string[];
+
   validateAddress(address: string): boolean {
     return isValidCosmosAddress(address, this.chain.prefix);
   }
 
   private get<T>(path: string, signal?: AbortSignal, retries?: number) {
-    return fetchJson<T>(this.fetchFn, this.endpoints, path, { signal, retries });
-  }
-
-  /**
-   * Lecture de l'historique : on RESTE sur le même serveur du début à la fin. Avant,
-   * un « trop de requêtes » sur le nœud d'archive faisait passer à un serveur élagué,
-   * qui répondait « plus rien » : la lecture s'arrêtait en route (vers 2024).
-   * On ne change de serveur que si celui-ci échoue vraiment (après plusieurs essais).
-   */
-  private pinned = 0;
-  private async getPinned<T>(path: string, signal?: AbortSignal): Promise<T> {
-    let last: unknown;
-    for (let i = this.pinned; i < this.endpoints.length; i++) {
-      try {
-        const r = await fetchJson<T>(this.fetchFn, [this.endpoints[i]!], path, { signal, retries: 4 });
-        this.pinned = i;
-        return r;
-      } catch (e) {
-        if (signal?.aborted) throw e;
-        last = e;
-      }
-    }
-    throw last ?? new ConnectorError("aucun serveur n'a répondu", true);
+    return fetchJson<T>(this.fetchFn, this.ordinaryEndpoints ?? this.endpoints, path, { signal, retries });
   }
 
   // ─────────────────────────── Dénominations ─────────────────────────────
@@ -207,7 +202,7 @@ export class CosmosConnector implements BlockchainConnector {
     // par leur adresse officielle (CANONICAL_IBC) même quand la vérification échoue.
     const unverified = (why: string): DenomInfo => ({ ...fake(why), assetId: `unverified:${known.assetId}:${(channels.join("-") || "x").replace(/channel-/g, "c")}`, unverified: true });
     if (channels.length === 0) return unverified("origine non vérifiable pour l'instant (chemin IBC non fourni)");
-    let endpoints: readonly string[] = this.endpoints;
+    let endpoints: readonly string[] = this.ordinaryEndpoints ?? this.endpoints;
     let origin: string | null = null;
     for (let i = 0; i < channels.length; i++) {
       origin = await this.counterpartyOn(endpoints, channels[i]!);
@@ -393,19 +388,34 @@ export class CosmosConnector implements BlockchainConnector {
     const byHash = new Map<string, TxResponse>();
     this.deepStop = null;
     this.readTop = new Map();
+    this.lastLatest = new Map();
+    this.readAll = new Set();
     this.gaps = [];
     this.undecodable = [];
     this.deadline = Date.now() + (ctx?.deepBudgetMs ?? DEEP_BUDGET_MS);
     // première lecture (curseur à 0) ou lecture « patiente » : pas de limite sur les nouveautés
     this.recentDeadline = this.patient || !sinceHeight ? Number.POSITIVE_INFINITY : Date.now() + this.recentBudgetMs;
     this.budgetCut = false;
+    // Un serveur en retard ne peut pas faire passer une réponse vide pour la tête de chaîne.
+    // Les deux recherches visent au moins la même hauteur observée sur les nœuds ordinaires.
+    this.targetHead = Math.max(sinceHeight, ...await Promise.all((this.ordinaryEndpoints ?? []).filter(b => !this.archiveEndpoints?.has(b)).slice(0, 2).map(async b => (await latestHeight(this.fetchFn, b)) ?? 0)));
     // les deux recherches (envoyées, reçues) sont indépendantes : menées en parallèle
-    await Promise.all(queries.map((q) => this.readQuery(q, address, sinceHeight, byHash, ctx, deepFrom)));
+    const reads = await Promise.allSettled(queries.map((q) => this.readQuery(q, address, sinceHeight, byHash, ctx, deepFrom)));
+    const failed = reads.find(r => r.status === "rejected");
+    if (failed?.status === "rejected") throw failed.reason;
+    if (ctx?.signal?.aborted) throw new ConnectorError("lecture annulée", true);
     // tranches sautées lors des lectures précédentes : nouvel essai sur l'archive
     for (const [lo, hi] of gaps) {
       for (const q of queries) {
-        try { const stop = await this.readWindows(q, "anciennes", lo, byHash, ctx, 0, hi); if (stop !== null) { this.addGap(lo, stop); break; } }
-        catch (e) { if (ctx?.signal?.aborted) throw e; this.addGap(lo, hi); break; }
+        let recovered = false;
+        for (const [i, base] of this.endpoints.entries()) {
+          if (i > 0 && !this.archiveEndpoints?.has(base)) continue;
+          try {
+            const stop = await this.readWindows(q, "anciennes", lo, byHash, ctx, i, hi);
+            if (stop === null) { recovered = true; break; }
+          } catch (e) { if (ctx?.signal?.aborted) throw e; }
+        }
+        if (!recovered) this.addGap(lo, hi);
       }
     }
     return [...byHash.values()].sort((a, b) => Number(a.height) - Number(b.height));
@@ -427,6 +437,9 @@ export class CosmosConnector implements BlockchainConnector {
    * tout passe par le compte de trading) gardait le curseur à 0 et relisait TOUTE la chaîne à
    * chaque synchro (5 à 6 minutes).
    */
+  /** Recherches lues en entier sur un serveur dont la tête est illisible. */
+  private readAll = new Set<string>();
+  private targetHead = 0;
   private readTop = new Map<string, number>();
   private lastLatest = new Map<string, number>();
   /** Blocs contenant une transaction que l'archive ne sait plus décoder (sautés). */
@@ -448,11 +461,10 @@ export class CosmosConnector implements BlockchainConnector {
     void address;
     {
       const kind = q.startsWith("message") ? "envoyées" : "reçues";
-      let ok = false;
       // 1) PAR TRANCHES DE BLOCS (« les transactions entre les blocs A et B ») : chaque requête ne
       // charge que sa tranche. Sans borne basse, le nœud charge TOUT l'historique de l'adresse avant
       // de trier : sur un nœud d'archive, ça dépasse son délai (erreur 500).
-      if (!HEIGHT_QUERY_UNSUPPORTED.has(this.chain.network)) {
+      if (!this.heightQueryUnsupported) {
         try {
           // les nouveautés (au-dessus du curseur), puis l'historique ancien resté à lire
           await this.readSegment(q, kind, null, sinceHeight + 1, byHash, ctx);
@@ -465,7 +477,7 @@ export class CosmosConnector implements BlockchainConnector {
           if (ctx?.signal?.aborted || (e instanceof ConnectorError && e.message.includes("annulée"))) throw e;
           // requête refusée comme mal formée (HTTP 400/501) : nœud trop ancien pour la recherche par
           // hauteur. Un 403 / 404 / 429 ne dit rien de tel (serveur fermé, limite de débit…).
-          if (e instanceof ConnectorError && !e.retryable && /HTTP (400|501)/.test(e.message)) HEIGHT_QUERY_UNSUPPORTED.add(this.chain.network);
+          if (e instanceof ConnectorError && !e.retryable && /HTTP (400|501)/.test(e.message)) this.heightQueryUnsupported = true;
           // le nœud sait chercher par hauteur, mais aucun serveur n'a répondu : la lecture « par pages »
           // n'y arriverait pas mieux (sur le Cosmos Hub elle finit toujours en erreur 500) — échec
           // franc, rien n'est remplacé, nouvel essai à la prochaine synchro
@@ -473,45 +485,45 @@ export class CosmosConnector implements BlockchainConnector {
           else if (!(e instanceof ConnectorError) || e.retryable) throw e;
         }
       }
-      if (!HEIGHT_QUERY_UNSUPPORTED.has(this.chain.network)) try {
-        let maxH = Number.POSITIVE_INFINITY;
-        for (let i = 0; i < this.maxPages; i++) {
-          ctx?.onProgress?.(`${this.chain.displayName} : transactions ${kind}${Number.isFinite(maxH) ? ` avant le bloc ${maxH.toLocaleString("fr-FR")}` : ""}`);
-          const query = Number.isFinite(maxH) ? `${q} AND tx.height<=${maxH}` : q;
-          const res = await this.getPinned<{ tx_responses?: TxResponse[] }>(`/cosmos/tx/v1beta1/txs?query=${encodeURIComponent(query)}&order_by=ORDER_BY_DESC&page=1&limit=${this.pageSize}`, ctx?.signal);
-          const txs = res.tx_responses ?? [];
-          let added = 0, minH = Number.POSITIVE_INFINITY, reachedKnown = false;
-          for (const t of txs) {
-            const h = Number(t.height);
-            minH = Math.min(minH, h);
-            if (h <= sinceHeight) { reachedKnown = true; continue; }
-            if (!byHash.has(t.txhash)) { byHash.set(t.txhash, t); added++; }
+      // Hauteur du dernier bloc illisible, ou SDK ancien : du plus récent au plus ancien, sans bornes. Chaque lecture
+      // reste sur UN serveur (pages cohérentes) ; s'il échoue, le suivant recommence. Sans tête vérifiable ni fin
+      // atteinte, le curseur reste inchangé.
+      let last: unknown = null;
+      for (const base of this.endpoints.slice(0, 4)) {
+        try {
+          const legacyHead = await latestHeight(this.fetchFn, base);
+          let complete = false, lossy = false, below = Number.POSITIVE_INFINITY;
+          const seen = new Set<string>();
+          for (let page = 1; page <= this.maxPages; page++) {
+            ctx?.onProgress?.(`${this.chain.displayName} : transactions ${kind}, page ${page}`);
+            const byHeight = !this.heightQueryUnsupported;
+            const query = byHeight && Number.isFinite(below) ? `${q} AND tx.height<=${below}` : q;
+            const txs = rowsOf(await this.searchTxs(base, query, byHeight ? 1 : page, ctx?.signal));
+            let reachedKnown = false, added = 0, minH = Number.POSITIVE_INFINITY;
+            for (const t of txs) {
+              const h = Number(t.height);
+              if (!t.txhash || !Number.isSafeInteger(h)) throw new ConnectorError("index de transactions : réponse incohérente", false);
+              minH = Math.min(minH, h);
+              if (seen.has(t.txhash)) continue;
+              seen.add(t.txhash); added++;
+              if (!deepFrom && !this.gaps.length && h <= sinceHeight) { reachedKnown = true; continue; }
+              byHash.set(t.txhash, t);
+            }
+            if (reachedKnown || txs.length < this.pageSize) { complete = !lossy; break; }
+            // page pleine sans rien de neuf : bloc de plus de 100 transactions, ou serveur qui ignore le filtre
+            if (!added) { lossy = true; if (!byHeight || minH > below) break; }
+            const next = added ? minH : minH - 1;
+            if (byHeight && next >= below) break;
+            below = next;
+            await sleep(byHeight ? 250 : 60);
           }
-          if (!txs.length || reachedKnown) break;
-          const next = added > 0 ? minH : minH - 1;
-          if (next >= maxH || next <= sinceHeight || next < 1) break;
-          maxH = next;
-          await sleep(250);
-        }
-        ok = true;
-      } catch (e) {
-        if (e instanceof ConnectorError && e.message.includes("annulée")) throw e;
-        if (e instanceof ConnectorError && !e.retryable && /HTTP (400|501)/.test(e.message)) HEIGHT_QUERY_UNSUPPORTED.add(this.chain.network);
+          if (complete && legacyHead && legacyHead >= this.targetHead - HEAD_LAG) this.readTop.set(q, legacyHead);
+          else if (complete && !legacyHead) this.readAll.add(q); // tout est lu, mais jusqu'où ? le curseur ne bouge pas
+          else if (deepFrom) this.deepStop = Math.max(this.deepStop ?? 0, deepFrom);
+          return;
+        } catch (e) { if (ctx?.signal?.aborted) throw e; last = e; }
       }
-      if (ok) return;
-      // Nœud ancien (Cosmos SDK < 0.50, recherche par hauteur non prise en charge) : par pages
-      for (let page = 1; page <= this.maxPages; page++) {
-        ctx?.onProgress?.(`${this.chain.displayName} : transactions ${kind}, page ${page}`);
-        const res = await this.searchTxs(q, page, ctx?.signal);
-        const txs = res.tx_responses ?? [];
-        let reachedKnown = false;
-        for (const t of txs) {
-          if (Number(t.height) <= sinceHeight) { reachedKnown = true; continue; }
-          byHash.set(t.txhash, t);
-        }
-        if (reachedKnown || !txs.length) break;
-        await sleep(60);
-      }
+      throw last ?? new ConnectorError("aucun serveur n'a répondu", true);
     }
   }
 
@@ -526,26 +538,31 @@ export class CosmosConnector implements BlockchainConnector {
    */
   private async readSegment(q: string, kind: string, top: number | null, floor: number, byHash: Map<string, TxResponse>, ctx?: Pick<SyncContext, "signal" | "onProgress">): Promise<void> {
     // le serveur le plus profond (classement) d'abord ; les suivants ne lisent que les blocs récents
-    const order = this.endpoints.map((_, i) => i).slice(0, 4);
+    const order = this.endpoints.map((_, i) => i).filter(i => i < 4 || this.archiveEndpoints?.has(this.endpoints[i]!));
+    // étape terminée (temps imparti) : ce n'est pas une panne de l'archive — ni attente ni autre serveur, on enregistre
+    const timeUp = () => Date.now() > this.deadline;
     const stopAt = (h: number) => {
       this.deepStop = Math.max(this.deepStop ?? 0, h);
-      ctx?.onProgress?.(`${this.chain.displayName} : le serveur d'archive ne répond plus vers le bloc ${h.toLocaleString("fr-FR")} — la suite de l'historique sera lue à la prochaine synchro`);
+      ctx?.onProgress?.(timeUp() ? `${this.chain.displayName} : historique lu jusqu'au bloc ${h.toLocaleString("fr-FR")}, enregistrement…` : `${this.chain.displayName} : le serveur d'archive ne répond plus vers le bloc ${h.toLocaleString("fr-FR")} — la suite de l'historique sera lue à la prochaine synchro`);
     };
     let hi = top, last: unknown, refused = 0, useless = 0;
     for (const [k, i] of order.entries()) {
       try {
         // un serveur précédent qui a refusé ou échoué d'emblée (rien lu) ne compte pas : le suivant devient
         // le principal et lit tout l'historique (avant : il ne lisait que les blocs récents)
-        const recentOnly = k > useless;
+        // archives connues : aucun serveur ordinaire ne lit l'ancien historique, même en tête (archive écartée après une
+        // panne) — il répondrait « rien » et l'historique passerait pour complet
+        const recentOnly = this.archiveEndpoints?.size ? !this.archiveEndpoints.has(this.endpoints[i]!) : k > useless;
         let stop = await this.readWindows(q, kind, floor, byHash, ctx, i, hi, recentOnly);
         // première lecture : l'archive a calé dans l'ancien historique → on insiste (4 essais, pauses de 15 s à 1 min).
         // Jamais sur un serveur de secours (qui ne lit que les blocs récents) : relancé sur l'ancien historique,
         // il répondait « rien » faute d'avoir ces blocs, et l'historique passait pour complet (archives en panne).
-        for (let n = 1; stop !== null && this.patient && !recentOnly && n <= 4 && !ctx?.signal?.aborted; n++) {
+        for (let n = 1; stop !== null && !timeUp() && this.patient && !recentOnly && n <= 4 && !ctx?.signal?.aborted; n++) {
           ctx?.onProgress?.(`${this.chain.displayName} : le serveur d'archive peine vers le bloc ${stop.toLocaleString("fr-FR")}, nouvel essai dans ${Math.round(this.patienceMs * n / 1000)} s (${n}/4)…`);
           await sleep(this.patienceMs * n);
           try { stop = await this.readWindows(q, kind, floor, byHash, ctx, i, stop, false); } catch (e2) { if (ctx?.signal?.aborted) throw e2; if (!(e2 instanceof WindowError)) break; stop = e2.reached; }
         }
+        if (stop !== null && !timeUp() && order.slice(k + 1).some(j => this.archiveEndpoints?.has(this.endpoints[j]!))) { hi = stop; continue; }
         if (stop !== null) stopAt(stop);
         // nouveautés lues jusqu'au dernier bloc (l'ancien historique éventuellement resté à lire est
         // repris plus tard depuis `deepStop`)
@@ -563,8 +580,9 @@ export class CosmosConnector implements BlockchainConnector {
           // historique ancien : seule l'archive l'a — première lecture : on insiste ; sinon on s'arrête là,
           // reprise à la prochaine synchro
           if (e.latest - e.reached > this.recentBlocks) {
+            if (order.slice(k + 1).some(j => this.archiveEndpoints?.has(this.endpoints[j]!))) continue;
             let reached = e.reached;
-            for (let n = 1; this.patient && k === 0 && n <= 4 && !ctx?.signal?.aborted; n++) {
+            for (let n = 1; !timeUp() && this.patient && k === 0 && n <= 4 && !ctx?.signal?.aborted; n++) {
               ctx?.onProgress?.(`${this.chain.displayName} : le serveur d'archive ne répond plus vers le bloc ${reached.toLocaleString("fr-FR")}, nouvel essai dans ${Math.round(this.patienceMs * n / 1000)} s (${n}/4)…`);
               await sleep(this.patienceMs * n);
               try {
@@ -574,6 +592,7 @@ export class CosmosConnector implements BlockchainConnector {
               } catch (e2) { if (ctx?.signal?.aborted) throw e2; if (e2 instanceof WindowError) reached = e2.reached; }
             }
             stopAt(reached);
+            if (top === null && this.lastLatest.has(q)) this.readTop.set(q, this.lastLatest.get(q)!);
             return;
           }
         } else if (e instanceof ConnectorError && !e.retryable && /HTTP (400|501)/.test(e.message)) { refused++; useless++; }
@@ -593,11 +612,11 @@ export class CosmosConnector implements BlockchainConnector {
    * on continue dans la même tranche sous le bloc le plus bas vu. En cas d'échec définitif :
    * `WindowError` avec le bloc atteint.
    */
-  private async readWindows(q: string, kind: string, floor0: number, byHash: Map<string, TxResponse>, ctx?: Pick<SyncContext, "signal" | "onProgress">, at = this.pinned, top: number | null = null, recentOnly = false): Promise<number | null> {
+  private async readWindows(q: string, kind: string, floor0: number, byHash: Map<string, TxResponse>, ctx?: Pick<SyncContext, "signal" | "onProgress">, at = 0, top: number | null = null, recentOnly = false): Promise<number | null> {
     const base = this.endpoints[at]!;
     // Limite de débit (HTTP 429) : on ATTEND puis on redemande la même tranche, en ralentissant
     // (archive publique : 2 requêtes/s par recherche au plus — serveurs offerts par des bénévoles, vite saturés)
-    let pace = (ARCHIVE_REST[this.chain.network] ?? []).includes(base) ? 500 : 250;
+    let pace = (this.archiveEndpoints?.has(base) || (ARCHIVE_REST[this.chain.network] ?? []).includes(base)) ? 500 : 250;
     const one = async <T>(path: string, retries = 1): Promise<T> => {
       for (let wait = 0; ; wait++) {
         try { return await fetchJson<T>(this.fetchFn, [base], path, { signal: ctx?.signal, retries, timeoutMs: 25000, noBreaker: true }); }
@@ -611,7 +630,16 @@ export class CosmosConnector implements BlockchainConnector {
     };
     const latest = Number((await one<{ block?: { header?: { height?: string } } }>("/cosmos/base/tendermint/v1beta1/blocks/latest", 2)).block?.header?.height);
     if (!(latest > 0)) throw new ConnectorError("hauteur du dernier bloc illisible", false);
-    if (top === null) this.lastLatest.set(q, latest);
+    // quelques blocs d'écart entre serveurs sont normaux (le curseur ne dépasse jamais la tête de CE serveur) ;
+    // un serveur arrêté depuis longtemps, lui, ferait passer « rien de neuf » pour vrai
+    if (top === null && latest < this.targetHead - HEAD_LAG) throw new ConnectorError("serveur en retard sur la tête observée", true);
+    if (top !== null && latest < top) {
+      if (top - latest > HEAD_LAG) throw new ConnectorError("serveur en retard sur la plage demandée", true);
+      this.addGap(latest + 1, top);
+    }
+    if (top === null) {
+      this.lastLatest.set(q, latest);
+    }
     // serveur de secours (pas le plus profond) : seulement les blocs récents, qu'il a forcément ;
     // plus bas, il répondrait « rien » faute de les avoir — la suite reste à lire sur l'archive
     const floor = recentOnly ? Math.max(1, floor0, latest - this.recentBlocks) : Math.max(1, floor0);
@@ -620,6 +648,7 @@ export class CosmosConnector implements BlockchainConnector {
     let w = floor > 1 ? Math.max(WINDOW_MIN, Math.min(WINDOW_START, hi - floor + 1)) : WINDOW_START;
     let failures = 0;
     let skipped = 0, inARow = 0;
+    const mine: [number, number][] = [];
     for (let n = 0; n < 6000 && hi >= floor; n++) {
       // historique ancien : temps limité par synchro, la suite à la prochaine (rien n'est perdu)
       if (latest - hi > this.recentBlocks && Date.now() > this.deadline) return hi;
@@ -635,7 +664,9 @@ export class CosmosConnector implements BlockchainConnector {
       const query = `${q} AND tx.height>=${lo} AND tx.height<=${hi}`;
       let txs: TxResponse[];
       try {
-        txs = (await one<{ tx_responses?: TxResponse[] }>(`/cosmos/tx/v1beta1/txs?query=${encodeURIComponent(query)}&order_by=ORDER_BY_DESC&page=1&limit=${this.pageSize}`)).tx_responses ?? [];
+        const response = await one<{ tx_responses?: TxResponse[] }>(`/cosmos/tx/v1beta1/txs?query=${encodeURIComponent(query)}&order_by=ORDER_BY_DESC&page=1&limit=${this.pageSize}`);
+        txs = rowsOf(response);
+        if (txs.some(t => !t.txhash || !Number.isSafeInteger(Number(t.height)) || Number(t.height) < lo || Number(t.height) > hi)) throw new ConnectorError("index de transactions : plage incohérente", false);
         failures = 0; inARow = 0;
         if (w < WINDOW_MIN) w = Math.min(WINDOW_MIN, w * 4); // après une tranche fine réussie : on réélargit
       } catch (e) {
@@ -660,11 +691,16 @@ export class CosmosConnector implements BlockchainConnector {
           // trois tranches illisibles d'affilée : ce n'est plus un endroit abîmé, l'archive est en panne —
           // arrêt (la reprise se fera depuis la première d'entre elles)
           if (inARow >= 2) {
-            const [g] = this.gaps.splice(this.gaps.length - 2, 2);
-            throw new WindowError((e as Error).message, g ? g[1] : hi, latest);
+            // on reprendra depuis la première de ces tranches : elles ne comptent plus comme trous (seulement les
+            // nôtres : la liste est partagée avec l'autre recherche, menée en parallèle)
+            const row = mine.slice(-inARow);
+            this.gaps = this.gaps.filter((g) => !row.includes(g));
+            throw new WindowError((e as Error).message, row[0]?.[1] ?? hi, latest);
           }
           if (latest - hi > this.recentBlocks && w <= WINDOW_TINY && skipped < MAX_GAPS) {
-            this.addGap(lo, hi);
+            const gap: [number, number] = [lo, hi];
+            if (!this.gaps.some(([a, b]) => a <= lo && b >= hi)) this.gaps.push(gap);
+            mine.push(gap);
             inARow++;
             skipped++;
             ctx?.onProgress?.(`${this.chain.displayName} : blocs ${lo.toLocaleString("fr-FR")} → ${hi.toLocaleString("fr-FR")} illisibles pour l'instant, réessayés plus tard`);
@@ -677,37 +713,53 @@ export class CosmosConnector implements BlockchainConnector {
         await sleep((this.patienceMs < 1000 ? 2 : 2500) * failures);
         continue;
       }
-      let added = 0, minH = Number.POSITIVE_INFINITY;
+      let minH = Number.POSITIVE_INFINITY;
       for (const t of txs) {
         const h = Number(t.height);
         minH = Math.min(minH, h);
         if (h < floor) continue;
-        if (!byHash.has(t.txhash)) { byHash.set(t.txhash, t); added++; }
+        if (!byHash.has(t.txhash)) byHash.set(t.txhash, t);
       }
       if (txs.length >= this.pageSize) {
         // tranche pleine : la suite est sous le bloc le plus bas vu, dans la même tranche
-        const next = added > 0 ? minH : minH - 1;
-        if (!(next < hi)) throw new ConnectorError("le serveur ignore le filtre par hauteur", false);
-        hi = next;
+        // Un bloc peut contenir plus d'une page ; le hash déjà vu par l'autre recherche
+        // ne prouve pas que cette recherche a fini le bloc.
+        if (minH === hi) {
+          const seen = new Set(txs.map(t => t.txhash));
+          let finished = false;
+          try {
+            for (let page = 2; page <= this.maxPages; page++) {
+              await sleep(pace);
+              const single = `${q} AND tx.height>=${hi} AND tx.height<=${hi}`;
+              const r = await one<{ tx_responses?: TxResponse[] }>(`/cosmos/tx/v1beta1/txs?query=${encodeURIComponent(single)}&order_by=ORDER_BY_DESC&page=${page}&limit=${this.pageSize}`);
+              if (!Array.isArray(r.tx_responses) || r.tx_responses.some(t => !t.txhash || Number(t.height) !== hi || seen.has(t.txhash))) break;
+              for (const t of r.tx_responses) { seen.add(t.txhash); byHash.set(t.txhash, t); }
+              if (r.tx_responses.length < this.pageSize) { finished = true; break; }
+            }
+          } catch (e) { if (ctx?.signal?.aborted) throw e; }
+          if (!finished) this.addGap(hi, hi);
+          hi--;
+        } else hi = minH;
       } else {
         hi = lo - 1;
         if (!txs.length) w = Math.min(WINDOW_MAX, w * 2);
       }
       await sleep(pace); // 4 requêtes/s au plus (moins si le serveur a demandé de ralentir)
     }
+    if (hi >= floor) return hi; // limite de fenêtres atteinte, jamais « complet »
     return recentOnly && floor > Math.max(1, floor0) ? Math.min(hiStart, floor - 1) : null;
   }
 
-  private async searchTxs(query: string, page: number, signal?: AbortSignal): Promise<{ tx_responses?: TxResponse[] }> {
+  private async searchTxs(base: string, query: string, page: number, signal?: AbortSignal): Promise<{ tx_responses?: TxResponse[] }> {
     const q = encodeURIComponent(query);
     const common = `order_by=ORDER_BY_DESC&page=${page}&limit=${this.pageSize}`;
     try {
       // Cosmos SDK ≥ 0.50
-      return await this.get(`/cosmos/tx/v1beta1/txs?query=${q}&${common}`, signal);
+      return await fetchJson(this.fetchFn, [base], `/cosmos/tx/v1beta1/txs?query=${q}&${common}`, { signal, retries: 4 });
     } catch (e) {
       if (e instanceof ConnectorError && e.message.includes("annulée")) throw e;
       // Cosmos SDK < 0.50
-      return await this.get(`/cosmos/tx/v1beta1/txs?events=${q}&${common}`, signal);
+      return await fetchJson(this.fetchFn, [base], `/cosmos/tx/v1beta1/txs?events=${q}&${common}`, { signal });
     }
   }
 
@@ -746,6 +798,7 @@ export class CosmosConnector implements BlockchainConnector {
         fullHistory = true;
       } else raw = await this.fetchTxs(ctx.address, since, ctx, since ? ctx.deepFrom : undefined, since ? ctx.gaps : []);
     } catch (e) {
+      if (ctx.signal?.aborted) throw e;
       historyError = (e as Error).message;
       ctx.onProgress?.(`${this.chain.displayName} : historique indisponible, lecture des soldes…`);
     }
@@ -840,7 +893,7 @@ export class CosmosConnector implements BlockchainConnector {
     let nolusLeases: NolusLease[] | undefined;
     if (this.chain.network === "nolus") {
       try {
-        nolusLeases = await readNolusLeases(this.fetchFn, ctx.address, this.endpoints, ctx.signal);
+        nolusLeases = await readNolusLeases(this.fetchFn, ctx.address, this.ordinaryEndpoints ?? this.endpoints, ctx.signal);
         const sum = new Map<string, Dec>();
         for (const l of nolusLeases) {
           if (l.status !== "open" || !l.live) continue;
@@ -863,7 +916,9 @@ export class CosmosConnector implements BlockchainConnector {
     // par LES DEUX recherches (envoyées et reçues)
     const tops = [...this.readTop.values()];
     const readUpTo = this.readTop.size === 2 ? Math.min(...tops) : 0;
-    const cursorHeight = Math.max(maxHeight, readUpTo);
+    // Une transaction trouvée dans une seule recherche ne prouve rien sur l'autre.
+    const cursorHeight = fullHistory ? Math.max(since, maxHeight) : Math.max(since, readUpTo);
+    if (!historyError && !fullHistory && !readUpTo && !this.readAll.size) historyError = "Couverture de l'index non vérifiée : curseur conservé.";
     return { transactions, balances, cursor: historyError ? ctx.cursor : String(cursorHeight), unknownDenoms: [...unknown], historyError, partialError, oldestSeen, deepFrom, gaps, nolusLeases, ...(fullHistory ? { fullHistory } : {}) };
   }
 }

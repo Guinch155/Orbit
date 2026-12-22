@@ -1,10 +1,9 @@
-import { allowResource } from "./github-access";
 import { baseHistoryState } from "./swipe-drawer";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Dec } from "../core/decimal/decimal";
 import { assetColor, money, tone } from "./format";
-import { tr, locale } from "./i18n";
+import { tr, locale, displayNumber } from "./i18n";
 
 // ─────────────────────────── Icônes (SVG inline, sans dépendance) ───────────
 
@@ -99,7 +98,7 @@ export function AssetBadge({ id, symbol, size = 30 }: { id: string; symbol: stri
   const [, rerender] = useState(0);
   const logo = TOKEN_INFO[id]?.logo;
   const under = TOKEN_INFO[id]?.under;
-  if (logo && allowResource(logo) && !BROKEN.has(logo)) {
+  if (logo && !BROKEN.has(logo)) {
     const img = (
       <img
         src={logo}
@@ -114,7 +113,7 @@ export function AssetBadge({ id, symbol, size = 30 }: { id: string; symbol: stri
       />
     );
     // produit Hydro : logo Hydro + petit médaillon du token sous-jacent (ATOM, USDC…)
-    if (!under || !allowResource(under) || BROKEN.has(under)) return img;
+    if (!under || BROKEN.has(under)) return img;
     const m = Math.round(size * 0.46);
     return (
       <span style={{ position: "relative", width: size, height: size, flex: "none", display: "inline-block" }}>
@@ -529,7 +528,7 @@ export function Donut({ parts, size = 200, center, active, onHover }: {
                   </g>
                 );
               })()}
-              {s.label && <title>{tr(s.label)}{` · ${(s.share * 100).toFixed(1).replace(".", ",")} %`}</title>}
+              {s.label && <title>{tr(s.label)}{` · ${displayNumber(s.share * 100, 1, 1)} %`}</title>}
             </g>
           );
         })}

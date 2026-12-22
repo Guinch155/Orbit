@@ -15,7 +15,7 @@ import { explorerName, explorerTxUrl, explorerAddressUrl, txNetwork } from "../.
 import { openExternal } from "../open-external";
 import { AddressPill } from "../address";
 import { AccountOperation } from "./Wallets";
-import { tr, locale } from "../i18n";
+import { tr, locale, lang } from "../i18n";
 
 
 type Group = "all" | "in" | "out" | "swap" | "staking" | "trade" | "manual";
@@ -25,7 +25,7 @@ const GROUPS: { id: Group; label: string; types?: TxType[]; sources?: string[] }
   { id: "out", label: "Envoyés", types: ["TRANSFER_OUT", "WITHDRAWAL", "INTERNAL_TRANSFER"] },
   { id: "swap", label: "Swaps", types: ["SWAP"] },
   { id: "staking", label: "Staking", types: ["STAKING_REWARD", "AIRDROP"] },
-  { id: "trade", label: tr("Achats / ventes"), types: ["BUY", "SELL"] },
+  { id: "trade", label: "Achats / ventes", types: ["BUY", "SELL"] },
   { id: "manual", label: "Saisies", sources: ["manual"] },
 ];
 const ALL = "__all__";
@@ -192,7 +192,7 @@ export function Transactions({ reviewOnly }: { reviewOnly?: boolean }) {
                 </div>
                 <div className="explorer-count"><strong>{total.toLocaleString(locale())}</strong>{tr(" transaction")}{total > 1 ? "s" : ""}
                   <button className="btn btn-sm btn-ghost" style={{ marginLeft: 10 }} title={wallet.id === ALL ? tr("Toutes tes transactions en CSV") : tr("Les transactions de « {0} » seulement, en CSV", wallet.name)}
-                    onClick={async () => { const csv = await app.exportCsv(wallet.id === ALL || wallet.id === NO_WALLET ? undefined : wallet.id); const ok = await saveFile(new Blob([csv], { type: "text/csv" }), tr("Orbit-{0}-{1}.csv", (wallet.id === ALL ? "transactions" : wallet.name).replace(/[^\p{L}\p{N}_-]+/gu, "-"), new Date().toISOString().slice(0, 10))); if (ok) toast(tr("Export CSV enregistré")); }}>
+                    onClick={async () => { const csv = await app.exportCsv(wallet.id === ALL ? undefined : wallet.id === NO_WALLET ? null : wallet.id, lang()); const ok = await saveFile(new Blob([csv], { type: "text/csv" }), tr("Orbit-{0}-{1}.csv", (wallet.id === ALL ? "transactions" : wallet.name).replace(/[^\p{L}\p{N}_-]+/gu, "-"), new Date().toISOString().slice(0, 10))); if (ok) toast(tr("Export CSV enregistré")); }}>
                     <Icon name="download" size={14} />{tr(" CSV")}</button>
                 </div>
               </div>
@@ -316,7 +316,7 @@ function WalletEmpty({ walletId }: { walletId: string }) {
           : !w.data.lastSync
             ? tr("Ce wallet n'a pas encore été synchronisé.")
             : status.data && !status.data.ok
-              ? tr("Dernière synchro en échec : {0}", status.data.message)
+              ? tr("Dernière synchro en échec : {0}", tr(status.data.message))
               : tr("La synchro n'a trouvé aucune transaction : soit l'adresse n'en a pas, soit le serveur public ne garde pas un historique aussi ancien.")}
       </p>
       <div className="btn-row" style={{ justifyContent: "center" }}>

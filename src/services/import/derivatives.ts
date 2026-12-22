@@ -1,6 +1,6 @@
 import { Dec } from "../../core/decimal/decimal";
 import type { FiatCurrency, Transaction } from "../../domain/types";
-import { fileReaders, headerUtcOffset, type Cell } from "./importer";
+import { fileReaders, headerUtcOffset, shiftImportDate, type Cell } from "./importer";
 
 /**
  * PRODUITS DÉRIVÉS (futures, perpétuels, options) importés depuis un exchange.
@@ -143,7 +143,7 @@ export function parseDerivatives(grid: Cell[][], opts: { walletId: string; curre
   const num = (c: Cell) => reader.num(typeof c === "string" ? c.replace(/\s*[A-Za-z]{2,10}\s*$/, "").trim() : c);
   const at = (r: Cell[]) => {
     const iso = date(r[cDate]);
-    return iso && tz ? new Date(Date.parse(iso) - tz * 60000).toISOString() : iso;
+    return shiftImportDate(iso,r[cDate],tz);
   };
   const coinOf = (r: Cell[]): string | null => {
     const c = cCoin >= 0 ? String(r[cCoin] ?? "").trim().toUpperCase() : "";

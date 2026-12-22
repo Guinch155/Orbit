@@ -10,6 +10,7 @@
  * (ToUnicode, y compris CID sur 2 octets), polices simples (WinAnsi), formulaires (XObject).
  * Non pris en charge : PDF scannés (images) et PDF chiffrés — signalés par une erreur claire.
  */
+import { prepareStatementGrid } from "./statement-zones";
 import type { Cell } from "./importer";
 
 export class PdfError extends Error {}
@@ -550,6 +551,14 @@ export function linesToGrid(lines: ReturnType<typeof itemsToLines>, isHeader: (c
 }
 
 /** Un relevé PDF → tableau prêt pour l'import (même chemin qu'un CSV). */
-export async function readPdfTable(buf: ArrayBuffer | Uint8Array, isHeader: (cells: string[]) => number): Promise<Cell[][]> {
-  return linesToGrid(itemsToLines(await readPdfItems(buf)), isHeader);
+export async function readPdfTable(buf: ArrayBuffer | Uint8Array, isHeader: (cells: string[]) => number, filename = ""): Promise<Cell[][]> {
+  const lines = itemsToLines(await readPdfItems(buf));
+  let hi = -1, best = 1;
+  lines.forEach((l,k) => { const score = isHeader(l.cells.map(c=>c.str)); if(score>best) (best=score),(hi=k); });
+  return withStatedZone(linesToGrid(lines,isHeader), lines.slice(0,Math.max(hi,0)).map(l=>l.cells.map(c=>c.str).join(" ")), filename);
+}
+
+/** Les annonces de fuseau provenant du préambule PDF suivent le même chemin que les CSV et classeurs. */
+export function withStatedZone(grid: Cell[][], preamble: string[], filename = ""): Cell[][] {
+  return prepareStatementGrid(grid,preamble,filename);
 }

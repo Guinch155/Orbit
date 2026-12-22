@@ -121,6 +121,10 @@ const norm = (s: string) =>
  * faisait tout lire comme une seule colonne).
  */
 function detectDelimiter(t: string): string {
+  // En-tête Orbit versionné : le séparateur est non ambigu, même avec des notes multilignes.
+  const first = t.split(/\r?\n/, 1)[0]!;
+  if (/;(?:"Orbit JSON v1"|Orbit JSON v1)$/.test(first)) return ";";
+  if (/,(?:"Orbit JSON v1"|Orbit JSON v1)$/.test(first)) return ",";
   const lines = t.split(/\r?\n/).filter((l) => l.trim()).slice(0, 30);
   const count = (l: string, d: string) => { let n = 0, q = false; for (const c of l) { if (c === '"') q = !q; else if (!q && c === d) n++; } return n; };
   let best = ",", bestScore = -1;
@@ -281,6 +285,17 @@ export function headerUtcOffset(h: Cell): number | null {
   if (!m) return null;
   const min = Number(m[2]) * 60 + Number(m[3] ?? 0);
   return min ? (m[1] === "-" ? -min : min) : null;
+}
+
+/** Dates déjà absolues : ne jamais les décaler une seconde fois. */
+export function absoluteImportDate(v: Cell): boolean {
+  if(v instanceof Date) return true;
+  if(typeof v === "number") return v > 1.2e9;
+  const raw=String(v??"").trim();
+  return /^\d{10}(?:\.\d+)?$|^\d{13}$/.test(raw) || /\d:\d{2}/.test(raw) && /(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw);
+}
+export function shiftImportDate(iso: string|null, raw: Cell, offset: number|null): string|null {
+  return iso && offset && !absoluteImportDate(raw) ? new Date(Date.parse(iso)-offset*60000).toISOString() : iso;
 }
 
 /** « 4 janv. 2024, 15:37 », « 12 août 2025 » → mois anglais abrégé, lu ensuite comme les autres dates. */
@@ -456,7 +471,7 @@ export function buildPreview(
     const empty = (c: Cell) => c === undefined || c === null || /^(|-{1,3}|—|n\/?a|none|null)$/i.test(String(c).trim());
     let timestamp = parseDate(rawDate, usDates);
     // heure locale annoncée par l'en-tête (export CoinMarketCap : « Date (UTC+1:00) ») → ramenée en UTC
-    if (timestamp && tzOffset && typeof rawDate === "string" && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(rawDate.trim())) timestamp = new Date(Date.parse(timestamp) - tzOffset * 60000).toISOString();
+    timestamp = shiftImportDate(timestamp, rawDate, tzOffset);
     if (empty(rawAsset) && (empty(rawDate) || !timestamp)) {
       rows.push({ line, tx: null, errors, warnings: ["Ligne sans actif ignorée (total, sous-titre, ligne vide…)"], duplicate: false, skipped: true });
       return;

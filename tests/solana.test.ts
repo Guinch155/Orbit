@@ -165,3 +165,12 @@ test("Solana · échange entre deux tokens avec un pourboire en SOL : un seul é
   assert.equal(r.transactions.length, 1);
   assert.deepEqual([r.transactions[0]!.type, r.transactions[0]!.asset, r.transactions[0]!.counterAsset, r.transactions[0]!.feeAmount], ["SWAP", "usdc", "jup", "0.005005"]);
 });
+
+test("Solana · temps écoulé : chaque étape avance (anciens comptes et récompenses gardés dans le curseur)", async () => {
+  const { readCursor, writeCursor } = await import("../src/blockchain/solana/connector");
+  const c = { sig: "S", epoch: 9, pending: new Map([["K1", null], ["K2", "S2"]]), closed: new Map([["K1", 3]]) };
+  assert.equal(writeCursor(c), "S|A|E9|XK1:,K2:S2|CK1:3");
+  assert.deepEqual(readCursor(writeCursor(c)), c);
+  assert.deepEqual(readCursor("S|E9"), { sig: null, epoch: 9, pending: new Map(), closed: new Map() }, "ancien curseur : relecture");
+  assert.equal(writeCursor(readCursor(null)), null);
+});

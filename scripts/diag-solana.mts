@@ -25,21 +25,7 @@ for (const v of votes) {
   await wait(3000);
 }
 console.log("wallets candidats :", pool.size);
-// Récompenses : à quel rythme les serveurs répondent-ils vraiment ?
-{
-  const w = [...pool][0]!; const st = (await rpc("getProgramAccounts", ["Stake11111111111111111111111111111111111111", { encoding: "jsonParsed", filters: [{ memcmp: { offset: 44, bytes: w } }] }])) ?? [];
-  const keys = st.slice(0, 3).map((x: any) => x.pubkey);
-  await Promise.all(SOLANA_RPC.map(async (u, ui) => {
-    const seen: string[] = []; const t0 = Date.now();
-    for (let k = 0; k < 150; k++) {
-      let c = "";
-      try { const r = await fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getInflationReward", params: [keys, { epoch: epoch - 1 - k }] }), signal: AbortSignal.timeout(20000) }); const j: any = r.ok ? await r.json() : null; c = !r.ok ? `HTTP ${r.status}(${r.headers.get("retry-after") ?? "?"}s, reste ${r.headers.get("x-ratelimit-method-remaining") ?? "?"}/${r.headers.get("x-ratelimit-method-limit") ?? "?"})` : j.error ? `erreur ${j.error.code} ${String(j.error.message).slice(0, 80)}` : "ok"; } catch (e) { c = (e as Error).name; }
-      if (seen.at(-1)?.replace(/^\d+× /, "") === c) seen[seen.length - 1] = `${Number(seen.at(-1)!.split("×")[0]) + 1}× ${c}`; else seen.push(`1× ${c}`);
-      await wait(1050);
-    }
-    console.log(`wallet 0 récompenses serveur ${ui + 1} : ${seen.slice(0, 25).join(", ")} · ${Math.round((Date.now() - t0) / 1000)} s`);
-  }));
-}
+await wait(15000); // laisser les serveurs oublier la préparation
 let done = 0, good = 0;
 const check = (r: any) => {
   const sum = new Map<string, Dec>(); const add = (a: string, q: Dec) => sum.set(a, (sum.get(a) ?? Dec.ZERO).add(q));
@@ -59,7 +45,7 @@ const check = (r: any) => {
     if (!ok) { bad++; det.push(`${b.assetId === "sol" ? "SOL" : "token"} ${gap.isPos() ? "manque" : "en trop"} ${pct > 100 ? ">100" : pct.toFixed(0)} %`); }
   }
   const c = (k: string) => r.transactions.filter((t: any) => t.type === k).length;
-  return { bad, line: `soldes expliqués ${n - bad}/${n}${det.length ? ` (${det.slice(0, 4).join(", ")})` : ""} · reçus ${c("TRANSFER_IN")}, envoyés ${c("TRANSFER_OUT")}, échanges ${c("SWAP")}, rewards ${c("STAKING_REWARD")}${r.historyError ? ` · ${r.historyError}` : ""}` };
+  return { bad, line: `soldes expliqués ${n - bad}/${n}${det.length ? ` (${det.slice(0, 4).join(", ")})` : ""} · reçus ${c("TRANSFER_IN")}, envoyés ${c("TRANSFER_OUT")}, échanges ${c("SWAP")}, rewards ${c("STAKING_REWARD")}${r.historyError ? " · incomplet" : ""}` };
 };
 for (const a of pool) {
   if (done >= 5) break;

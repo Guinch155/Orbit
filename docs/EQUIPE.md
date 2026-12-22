@@ -36,6 +36,7 @@ Les relectures et les questions passent par la **demande d'intégration (pull re
 | Sujet | Responsable | Branche | État | À vérifier ensuite |
 | --- | --- | --- | --- | --- |
 | V1.35.0 : versements, fiscalité, imports Binance et Bitvavo | Codex + Claude | `main` | Intégrée, builds lancés | — |
+| Français / anglais — exports, lecture FR, interface | Codex | `codex/fr-en-exports` depuis `565cd5c` | Point 2 — à relire ; points 1 et 3 en cours | Réimport CSV exact, Excel FR/EN, documents fiscaux en français |
 | Imports parfaits (formats) | Codex | partir de `claude/imports` | 8 plateformes intégrées (Bitvavo, Bybit, OKX, KuCoin, Bitget, Nexo, Revolut, Bitpanda PDF) | Coinhouse, Trade Republic, Gate.io, MEXC (voir PR n° 1) |
 | Imports parfaits (moteur, maths, invariants) | Claude | `claude/imports` | Étapes 1 à 3 faites (doublons entre fichiers) | Kraken, Coinbase, SwissBorg : mêmes invariants |
 | Solana : swaps multi-hop, achats par carte, DeFi (Kamino…) | Codex | `codex/orbit-fiabilite` | En pause (après les imports) | Tests simulés + compte de démonstration |
@@ -74,6 +75,15 @@ Codex : branche `codex/imports`, partie du dernier `main`. Une plateforme = un c
 
 ## Journal (le plus récent en haut, une ligne par passage)
 
+- 22/12/2026 · Claude : fuseaux et Trade Republic de Codex relus et intégrés. Corrigés : « _UTC_2_ » dans un nom de fichier pris pour UTC (relevé Binance refusé), fichier entier refusé pour une ligne sans date, fuseaux nommés gérés (été/hiver), mouvements bancaires Trade Republic non documentés comptés comme ignorés. 584 tests et 4 parcours réussis, sans build.
+- 22/12/2026 · Codex : fuseaux de relevés (préambule CSV/PDF, nom de fichier, feuille de métadonnées, dates absolues et décalages fractionnaires), patch PR n° 1 à relire sur base `1b2cb9c`. Tests synthétiques ; zones régionales annoncées hors tableau refusées, pas de build ni push.
+- 22/12/2026 · Codex : Trade Republic CSV (achats/ventes crypto EUR, frais séparés, refus des autres lignes crypto non prouvées) à relire dans PR n° 1. Coinhouse documenté mais bloqué faute d’en-têtes CSV exacts et de convention des frais ; aucune supposition. Pas de push, build ni release.
+- 22/12/2026 · Codex : exports FR/EN sur la base de Claude `565cd5c` ; CSV exact versionné, réimport idempotent et test fiscal en anglais. Patch PR n° 1, sans build ni push. E2E et Excel à vérifier en relecture.
+- 22/12/2026 · Codex : relecture imports FR (point 1), correction de la reconnaissance Binance, opérations bilingues, Ledger/Nexo et en-têtes PDF. 74 tests ciblés réussis, patch PR n° 1 à relire ; pas de build ni push.
+- 22/12/2026 · Codex : français/anglais, point 3 à relire (PR n° 1) : messages dynamiques, remarques d’import, affichage des nombres/dates et notifications Android. Tests ciblés sur données fictives ; compilation native et revue écran par écran laissées à Claude. Aucun push/build/release.
+
+- 22/12/2026 · Claude : relecture du patch archives de Codex (7951695325). Pris : curseur commun, réponses incomplètes refusées, bloc de plus de 100 transactions, relais entre archives, serveurs ordinaires pour l'état présent, créneau libre dans la file, progression notée après les transactions. Refait : première lecture par étapes enregistrées (à la place du tampon brut). Refusé : archive obligatoire pour toutes les synchros (plus rien n'était lu si elle tombait), avertissement permanent sur les versements.
+- 22/12/2026 · Claude : Solana (comptes de tokens, stakings clôturés), notifications vers l'endroit précis, wallets rangés par lot.
 - 22/12/2026 · Claude : relevés en français (`import/french.ts`, titres et opérations traduits puis lus par les lecteurs existants ; mots inconnus signalés). Vocabulaire non vérifié sur de vrais fichiers. Codex : exports et langue de l'application (PR n° 1).
 - 22/12/2026 · Claude : V1.36.0 préparée (imports, Coinbase / SwissBorg / Kraken corrigés). « Mes versements » s'ajoutent aux achats nets par défaut (`contribution_base`). Archives : première lecture 30 min, synchros courantes sur un serveur ordinaire prouvé assez profond (`everydayNodes`).
 - 22/12/2026 · Claude : Nexo, Revolut, Bitpanda PDF relus et intégrés (prix « €0.00 », envois avec frais, relevé Revolut français). Doublons entre deux fichiers d'une même plateforme reconnus à l'import (`markCrossFileDuplicates`).

@@ -1,4 +1,5 @@
 import { EN } from "./i18n-en";
+import { translateGenerated } from "./i18n-dynamic";
 
 /**
  * Langue de l'interface : français (texte source) ou anglais (US).
@@ -26,6 +27,11 @@ function readStored(): string | null {
 export const lang = (): Lang => current;
 /** Locale des nombres et des dates. */
 export const locale = (): string => (current === "en" ? "en-US" : "fr-FR");
+/** Decimal field: display without grouping or loss of stored precision. */
+export const decimalInput = (value: string): string => current === "en" ? value : value.replace(".", ",");
+/** Display-only formatting (never used when persisting a quantity). */
+export const displayNumber = (value: number, digits = 1, min = 0): string =>
+  value.toLocaleString(locale(), { maximumFractionDigits: digits, minimumFractionDigits: min });
 
 const listeners = new Set<() => void>();
 export function onLangChange(f: () => void) { listeners.add(f); return () => { listeners.delete(f); }; }
@@ -43,6 +49,9 @@ export function applyLang(setting: string | undefined | null) {
  * les valeurs `{0}`… ; on en traduit les morceaux connus une fois le texte assemblé.
  */
 const FRAGMENTS: [RegExp, string][] = [
+  [/CSV Orbit invalide : ligne (\d+)/g, "Invalid Orbit CSV: row $1"],
+  [/Ligne (\d+) : date, montant, token ou opération illisible/g, "Row $1: unreadable date, amount, token or operation"],
+  [/Ligne (\d+) : type de compte non reconnu/g, "Row $1: unrecognized account type"],
   [/Montant très élevé \(([^)]*)\) : vérifie le séparateur décimal et l'unité de cette ligne/g, "Very high amount ($1): check the decimal separator and unit of this line"],
   [/cette adresse n'a jamais reçu de bitcoins\. Si c'est l'adresse « Recevoir » de Ledger Live \(ou d'un autre wallet\), c'est normal : il en donne une nouvelle à chaque réception et tes bitcoins sont sur les autres\. Ajoute plutôt la clé publique du compte \(xpub\) : Ledger Live → ton compte Bitcoin → ⋯ → Modifier le compte → Avancé → copie la clé « xpub » ; Orbit retrouvera toutes les adresses du compte\./g, "this address has never received any bitcoin. If it's the \"Receive\" address from Ledger Live (or another wallet), that's normal: it gives a new one for every payment and your bitcoin is on the others. Add the account's public key (xpub) instead: Ledger Live → your Bitcoin account → ⋯ → Edit account → Advanced → copy the \"xpub\" key; Orbit will find every address of the account."],
   [/Connexion impossible : pas d'internet, ou le navigateur bloque l'accès à ce service depuis un fichier ouvert sur le PC\./g, "Can't connect: no internet, or the browser is blocking this service from a file opened on the PC."],
@@ -112,6 +121,14 @@ export function tr(fr: string | null | undefined, ...vals: unknown[]): string {
   const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(fr)!;
   const en = EN[m[2]!];
   if (en !== undefined && !vals.length) return m[1] + en + m[3];
+  if (en === undefined && !vals.length) {
+    const generated = translateGenerated(m[2]!);
+    if (generated !== undefined) return m[1] + generated + m[3];
+    // Résultat de synchro composé dans app.ts : erreur ou compteurs, puis durée.
+    // Ne pas découper arbitrairement les noms et notes libres.
+    const timed = /^(.*) · (< 1 s|\d+ s|\d+ min \d+ s)$/.exec(m[2]!);
+    if (timed) return m[1] + tr(timed[1]) + " · " + timed[2] + m[3];
+  }
   if (en === undefined && /[A-Za-zÀ-ÿ]{2}/.test(m[2]!) && !(enValues ??= new Set(Object.values(EN))).has(m[2]!)) missing.add(m[2]!);
   const out = en !== undefined ? m[1] + en + m[3] : fr;
   return translateFragments(vals.length ? fill(out, vals) : out);

@@ -6,6 +6,7 @@ import { PortfolioApp } from "../src/services/app";
 import { memoryDb } from "./sqlite-driver";
 import { createRepositories } from "../src/database/repositories";
 import { tx } from "./helpers";
+import { applyLang } from "../src/ui/i18n";
 
 /** Lecture minimale d'un ZIP « stocké » : noms et contenus. */
 function unzip(b: Uint8Array) {
@@ -71,7 +72,9 @@ describe("Exports calqués sur les formulaires officiels", () => {
     ]);
     const sell = (await app.transactions()).find((t) => t.type === "SELL")!;
     await app.setSetting(`tax_vgp:${sell.id}`, "2000");
+    applyLang("en");
     const f2086 = await app.exportForm2086Csv(2025);
+    assert.match(await app.exportRewardsCsv(2025), /Totaux par mois/);
     assert.match(f2086, /"Nombre de cessions imposables";"1"/);
     assert.match(f2086, /"213 Prix de cession";"400"/, "euros entiers");
     assert.match(f2086, /"216 Soulte reçue ou versée lors de la cession";"0"/);
@@ -85,6 +88,7 @@ describe("Exports calqués sur les formulaires officiels", () => {
     assert.match(pdf, /Annexe 2086 \xe0 recopier/);
     assert.match(pdf, /150 VH bis/);
     assert.match(pdf, /OKX Europe Limited/);
+    applyLang("fr");
   });
 });
 

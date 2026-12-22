@@ -1,4 +1,3 @@
-import { allowResource } from "./github-access";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp, useData } from "./context";
 import { AssetBadge } from "./components";
@@ -106,7 +105,7 @@ export function TokenPicker({ value, onChange, fiat = false, placeholder = tr("C
             {topShown.length > 0 && <div className="tp-group">{tr("Top cryptos")}</div>}
             {topShown.map((c) => (
               <button type="button" key={c.id} className="tp-item" disabled={busy} onClick={() => void adopt(c)}>
-                {c.thumb && allowResource(c.thumb) ? <img src={c.thumb} alt="" width={20} height={20} style={{ borderRadius: "50%" }} loading="lazy" decoding="async" /> : <span className="tp-fiat">?</span>}
+                {c.thumb ? <img src={c.thumb} alt="" width={20} height={20} style={{ borderRadius: "50%" }} loading="lazy" decoding="async" /> : <span className="tp-fiat">?</span>}
                 <strong>{c.symbol.toUpperCase()}</strong><span className="faint">{c.name}</span>
                 {c.rank && <span className="tp-tag">n° {c.rank}</span>}
               </button>
@@ -119,7 +118,7 @@ export function TokenPicker({ value, onChange, fiat = false, placeholder = tr("C
                 {remote && !remote.error && !remoteNew.length && <div className="tp-note faint">{remote.hits.length ? tr("Déjà dans la liste ci-dessus.") : tr("Aucun token trouvé.")}</div>}
                 {remoteNew.map((c) => (
                   <button type="button" key={c.id} className="tp-item" disabled={busy} onClick={() => void adopt(c)}>
-                    {c.thumb && allowResource(c.thumb) ? <img src={c.thumb} alt="" width={20} height={20} style={{ borderRadius: "50%" }} /> : <span className="tp-fiat">?</span>}
+                    {c.thumb ? <img src={c.thumb} alt="" width={20} height={20} style={{ borderRadius: "50%" }} /> : <span className="tp-fiat">?</span>}
                     <strong>{c.symbol.toUpperCase()}</strong><span className="faint">{c.name}</span>
                     {c.rank && <span className="tp-tag">n° {c.rank}</span>}
                   </button>

@@ -20,6 +20,7 @@ import androidx.core.app.NotificationCompat
  */
 class KeepAliveService : Service() {
   companion object {
+    const val EXTRA_LANG = "lang"
     const val EXTRA_TITLE = "title"
     const val EXTRA_TEXT = "text"
     const val EXTRA_DONE = "done"
@@ -31,9 +32,30 @@ class KeepAliveService : Service() {
     var running = false
       private set
 
+    /** Le réglage Orbit prime sur la langue du système. */
+    fun language(context: Context, requested: String?): String =
+      if (requested == "fr" || requested == "en") requested
+      else if (context.resources.configuration.locales[0].language == "fr") "fr" else "en"
+
+    /** Change le libellé, sans supprimer un canal ni ses réglages utilisateur. */
+    private fun channel(nm: NotificationManager, id: String, name: String, importance: Int, silent: Boolean = false) {
+      if (Build.VERSION.SDK_INT < 26) return
+      val old = nm.getNotificationChannel(id)
+      if (old != null) {
+        if (old.name.toString() != name) {
+          old.name = name
+          nm.createNotificationChannel(old)
+        }
+      } else {
+        nm.createNotificationChannel(NotificationChannel(id, name, importance).apply {
+          if (silent) setSound(null, null)
+        })
+      }
+    }
+
     /** Nouveau texte et progression de la notification (service déjà lancé : pas de redémarrage). */
-    fun update(context: Context, title: String, text: String, done: Int, total: Int) {
-      context.getSystemService(NotificationManager::class.java).notify(ID, notification(context, title, text, done, total))
+    fun update(context: Context, title: String, text: String, done: Int, total: Int, lang: String) {
+      context.getSystemService(NotificationManager::class.java).notify(ID, notification(context, title, text, done, total, lang))
     }
 
     private const val CHANNEL_DONE = "orbit_done"
@@ -48,11 +70,9 @@ class KeepAliveService : Service() {
      * Notification de fin (sauvegarde, restauration) : reste dans la barre de notifications jusqu'à ce
      * qu'on la touche (ouvre Orbit) ou qu'on la balaie. Sans son.
      */
-    fun done(context: Context, title: String, text: String, ok: Boolean) {
+    fun done(context: Context, title: String, text: String, ok: Boolean, lang: String) {
       val nm = context.getSystemService(NotificationManager::class.java)
-      if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL_DONE) == null) {
-        nm.createNotificationChannel(NotificationChannel(CHANNEL_DONE, "Sauvegarde terminée", NotificationManager.IMPORTANCE_DEFAULT).apply { setSound(null, null) })
-      }
+      channel(nm, CHANNEL_DONE, if (lang == "en") "Backup and restore results" else "Résultats de sauvegarde et restauration", NotificationManager.IMPORTANCE_DEFAULT, true)
       val n = NotificationCompat.Builder(context, CHANNEL_DONE)
         .setContentTitle(title)
         .setContentText(text)
@@ -66,11 +86,9 @@ class KeepAliveService : Service() {
     }
 
     /** total = 0 : barre animée (étape finale, durée inconnue). */
-    private fun notification(context: Context, title: String, text: String, done: Int, total: Int): Notification {
+    private fun notification(context: Context, title: String, text: String, done: Int, total: Int, lang: String): Notification {
       val nm = context.getSystemService(NotificationManager::class.java)
-      if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Synchronisation et sauvegarde", NotificationManager.IMPORTANCE_LOW))
-      }
+      channel(nm, CHANNEL, if (lang == "en") "Sync and backup" else "Synchronisation et sauvegarde", NotificationManager.IMPORTANCE_LOW)
       val open = openOrbit(context)
       return NotificationCompat.Builder(context, CHANNEL)
         .setContentTitle(title)
@@ -90,7 +108,10 @@ class KeepAliveService : Service() {
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    val n = notification(this, intent?.getStringExtra(EXTRA_TITLE) ?: "Orbit synchronise", intent?.getStringExtra(EXTRA_TEXT) ?: "Synchronisation en cours…", intent?.getIntExtra(EXTRA_DONE, 0) ?: 0, intent?.getIntExtra(EXTRA_TOTAL, 0) ?: 0)
+    val lang = language(this, intent?.getStringExtra(EXTRA_LANG))
+    val title = intent?.getStringExtra(EXTRA_TITLE) ?: if (lang == "en") "Orbit is syncing" else "Orbit synchronise"
+    val text = intent?.getStringExtra(EXTRA_TEXT) ?: if (lang == "en") "Synchronizing…" else "Synchronisation en cours…"
+    val n = notification(this, title, text, intent?.getIntExtra(EXTRA_DONE, 0) ?: 0, intent?.getIntExtra(EXTRA_TOTAL, 0) ?: 0, lang)
     if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
     else startForeground(ID, n)
     running = true

@@ -7,7 +7,8 @@ import { bech32Encode } from "../src/blockchain/cosmos/bech32";
 
 // Serveurs qui ne répondent jamais (comme dYdX bloqué) : seule l'annulation libère la requête
 const hang = (_url: string, init?: RequestInit) => new Promise<Response>((_, rej) => {
-  init?.signal?.addEventListener("abort", () => rej(new DOMException("annulé", "AbortError")), { once: true });
+  if (init?.signal?.aborted) rej(new DOMException("annulé", "AbortError"));
+  else init?.signal?.addEventListener("abort", () => rej(new DOMException("annulé", "AbortError")), { once: true });
 });
 const addr = (n: number, p = "cosmos") => bech32Encode(p, Uint8Array.from({ length: 20 }, (_, i) => (i * 7 + n) % 256));
 const tick = (ms = 30) => new Promise((r) => setTimeout(r, ms));
@@ -42,7 +43,7 @@ describe("Synchro : arrêt global, arrêt d'un wallet, wallet par wallet pendant
     const run = app.syncAll();
     await tick();
     const pending = app.progress.wallets.filter((w) => w.status === "pending");
-    assert.equal(pending.length, 2, "5 en cours, 2 en attente");
+    assert.equal(pending.length, 3, "4 premières lectures au plus, un créneau pour les mises à jour");
     const last = pending.at(-1)!;
     assert.equal(await app.syncOne(last.id), "queued");
     assert.equal(app.progress.wallets.find((w) => w.id === last.id)?.step, "En tête de file");

@@ -7,7 +7,7 @@ import { Dec } from "../core/decimal/decimal";
 import { useApp, useData } from "./context";
 import { Modal } from "./components";
 import { money, pct, tone, date } from "./format";
-import { tr } from "./i18n";
+import { tr, decimalInput } from "./i18n";
 import { detectDecimalSeparator, detectUsDates, parseDate, parseNumber, type Cell, type ColumnMapping } from "../services/import/importer";
 
 /** Tableau (CSV, Excel…) de versements → liste { date, montant } ; colonnes devinées si besoin. */
@@ -123,7 +123,7 @@ export function ContributionsModal({ onClose }: { onClose: () => void }) {
                 <td className="muted">{c.note}</td>
                 <td className="right"><div className="btn-row" style={{ flexWrap: "wrap" }}>
                   <button className="btn btn-sm" disabled={busy} onClick={() => {
-                    setEditing(c.id); setD(c.date); setAmount(c.amount.toString().replace(".", ",")); setNote(c.note);
+                    setEditing(c.id); setD(c.date); setAmount(decimalInput(c.amount.toString())); setNote(c.note);
                     field.current?.focus(); field.current?.select();
                   }}>{tr("Modifier")}</button>
                   <button className="btn btn-sm btn-danger" disabled={busy} onClick={() => void save(true, c.id)}>{tr("Supprimer")}</button>

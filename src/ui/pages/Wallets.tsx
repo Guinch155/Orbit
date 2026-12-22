@@ -15,7 +15,7 @@ import { COSMOS_CHAINS, CHAIN_DEFS } from "../../blockchain/cosmos/chains";
 import { AddressPill } from "../address";
 import { money, qty, relative, date, TYPE_LABELS } from "../format";
 import { reveal } from "../reveal";
-import { tr, locale } from "../i18n";
+import { tr, locale, decimalInput } from "../i18n";
 
 /** focus : wallet à ouvrir et à montrer (notification) ; focusAsset : écart de ce token à expliquer ; addAddress : fenêtre d'ajout préremplie */
 export function Wallets({ diagnostic, focus, focusAsset, addAddress }: { diagnostic?: boolean; focus?: string; focusAsset?: string; addAddress?: string }) {
@@ -754,6 +754,23 @@ function WalletList(props: {
   const total = (ws: Wallet[]) => ws.reduce((acc, w) => acc.add(props.values.get(w.id) ?? Dec.ZERO), Dec.ZERO);
   const label = (n: string) => app.networks().find((x) => x.id === n)?.label ?? (n === "manual" ? tr("compte") : n);
   const reload = () => { groups.reload(); st.reload(); };
+  // cocher plusieurs wallets, puis les ranger d'un coup dans un groupe (existant, nouveau, ou aucun)
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [dest, setDest] = useState("");
+  const [destName, setDestName] = useState("");
+  const flip = (ids: string[], on?: boolean) => setPicked((p) => { const n = new Set(p); for (const id of ids) if (on ?? !n.has(id)) n.add(id); else n.delete(id); return n; });
+  const stopPicking = () => { setPicking(false); setPicked(new Set()); setDest(""); setDestName(""); };
+  const effDest = dest || (gs.length ? "" : "new"); // aucun groupe encore : on propose d'en créer un
+  const canFile = picked.size > 0 && !!effDest && (effDest !== "new" || !!destName.trim());
+  const fileThem = async () => {
+    if (!canFile) return;
+    const n = picked.size, name = effDest === "new" ? destName.trim() : gs.find((g) => g.id === effDest)?.name;
+    await app.setWalletsGroup([...picked], effDest === "new" ? { name: destName } : effDest === "none" ? null : { id: effDest });
+    // la sélection se vide mais le mode reste : on peut ranger les suivants dans un autre groupe
+    setPicked(new Set()); setDest(""); setDestName(""); reload();
+    toast(name ? tr("{0} wallet(s) rangé(s) dans « {1} »", n, name) : tr("{0} wallet(s) retiré(s) de leur groupe", n));
+  };
   return (
     <section className="panel wl" aria-label={tr("Tes wallets")}>
       <div className="wl-toolbar">
@@ -761,12 +778,28 @@ function WalletList(props: {
         <span className="seg" role="group" aria-label={tr("Tri des wallets")}>
           {([["manual", "mon ordre"], ["value", "valeur"], ["name", "nom"]] as const).map(([k, l]) => <button key={k} className={sort === k ? "on" : ""} onClick={async () => { await app.setSetting("wallet_sort", k); st.reload(); }}>{tr(l)}</button>)}
         </span>
+        {!picking && props.wallets.length > 1 && <button className="btn btn-sm" onClick={() => setPicking(true)}>{tr("Ranger en groupes")}</button>}
         <span className="faint wl-hint">{sort === "manual" ? tr("Appui long sur un wallet pour le déplacer") : tr("Tri « mon ordre » pour déplacer les wallets")}</span>
       </div>
+      {picking && (
+        <form className="wl-pick" onSubmit={(e) => { e.preventDefault(); void fileThem(); }}>
+          <strong>{picked.size ? tr("{0} coché(s)", picked.size) : tr("Coche des wallets")}</strong>
+          <select className="input" value={effDest} onChange={(e) => setDest(e.target.value)} aria-label={tr("Groupe de destination")}>
+            {gs.length > 0 && <option value="">{tr("Ranger dans…")}</option>}
+            {gs.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+            <option value="new">{tr("Nouveau groupe…")}</option>
+            {gs.length > 0 && <option value="none">{tr("Sans groupe")}</option>}
+          </select>
+          {effDest === "new" && <input className="input" value={destName} onChange={(e) => setDestName(e.target.value)} placeholder={tr("Nom du groupe")} aria-label={tr("Nom du nouveau groupe")} />}
+          <button className="btn btn-sm btn-primary" type="submit" disabled={!canFile}>{tr("Ranger")}</button>
+          <button className="btn btn-sm" type="button" onClick={stopPicking}>{tr("Terminer")}</button>
+        </form>
+      )}
       {sections.map((sec) => (
       <div key={sec.id} className={"wl-group" + (sec.kind === "closed" ? " closed" : "")} data-reorder>
         {sec.ws.length > 0 && (
           <div className="wl-group-head">
+            {picking && sec.kind !== "closed" && (() => { const n = sec.ws.filter((w) => picked.has(w.id)).length; return <input type="checkbox" className="wl-check" aria-label={tr("Cocher tout : {0}", sec.name || tr("Tes wallets"))} checked={n === sec.ws.length} ref={(el) => { if (el) el.indeterminate = n > 0 && n < sec.ws.length; }} onChange={() => flip(sec.ws.map((w) => w.id), n < sec.ws.length)} />; })()}
             {sec.kind === "group" && renaming === sec.id ? (
               <form className="btn-row" style={{ gap: 6 }} onSubmit={async (e) => { e.preventDefault(); await app.renameWalletGroup(sec.id, gname); setRenaming(null); reload(); }}>
                 <input className="input" style={{ maxWidth: 220, padding: "2px 8px" }} value={gname} onChange={(e) => setGname(e.target.value)} autoFocus aria-label={tr("Nom du groupe")} />
@@ -792,10 +825,11 @@ function WalletList(props: {
         const isOpen = open.has(w.id);
         const v = props.values.get(w.id);
         return (
-          <div key={w.id} data-wallet={w.id} className={"wl-item" + (isOpen ? " open" : "") + (ro.dragId === w.id ? " dragging" : "")} {...ro.item(w.id, sort === "manual" && sec.ws.length > 1)}>
+          <div key={w.id} data-wallet={w.id} className={"wl-item" + (isOpen ? " open" : "") + (ro.dragId === w.id ? " dragging" : "")} {...ro.item(w.id, !picking && sort === "manual" && sec.ws.length > 1)}>
             <div className="wl-row">
-              {sort === "manual" && sec.ws.length > 1 && <span className="wl-grip" aria-hidden="true" title={tr("Glisser pour déplacer")} {...ro.grip(w.id)}>⠿</span>}
-              <button className="wl-main" onClick={() => { if (ro.justMoved() || ro.dragId) return; setOpen((o) => { const n = new Set(o); if (n.has(w.id)) n.delete(w.id); else n.add(w.id); return n; }); }} aria-expanded={isOpen}>
+              {picking && sec.kind !== "closed" && <input type="checkbox" className="wl-check" checked={picked.has(w.id)} onChange={() => flip([w.id])} aria-label={tr("Cocher {0}", w.name)} />}
+              {!picking && sort === "manual" && sec.ws.length > 1 && <span className="wl-grip" aria-hidden="true" title={tr("Glisser pour déplacer")} {...ro.grip(w.id)}>⠿</span>}
+              <button className="wl-main" onClick={() => { if (ro.justMoved() || ro.dragId) return; if (picking) { if (sec.kind !== "closed") flip([w.id]); return; } setOpen((o) => { const n = new Set(o); if (n.has(w.id)) n.delete(w.id); else n.add(w.id); return n; }); }} aria-expanded={isOpen}>
                 <span className="wl-id">
                   <span className="wl-name"><strong>{w.name}</strong> <RestakeChip walletId={w.id} />{closedAt(w.id) && <span className="closed-chip" title={tr("Compte clôturé : plus synchronisé, son historique reste")}>{tr("clôturé le ")}{new Date(closedAt(w.id)).toLocaleDateString(locale())}</span>}</span>
                   <span className="wl-sub">
@@ -907,7 +941,7 @@ function ExchangeAccount({ walletId, explainAsset }: { walletId: string; explain
                   <td className="right">{qty(r.quantity)}</td>
                   <td className="right">{r.value ? money(r.value, currency) : <span className="faint">{tr("prix manquant")}</span>}</td>
                   {showCheck && <><td className="right">
-                    <input className="input" style={{ width: 130, textAlign: "right", padding: "4px 8px" }} inputMode="decimal" placeholder={tr("à contrôler")} defaultValue={r.declared ? r.declared.toString().replace(".", ",") : ""} aria-label={tr("Solde {0} affiché par l'exchange", r.symbol)}
+                    <input className="input" style={{ width: 130, textAlign: "right", padding: "4px 8px" }} inputMode="decimal" placeholder={tr("à contrôler")} defaultValue={r.declared ? decimalInput(r.declared.toString()) : ""} aria-label={tr("Solde {0} affiché par l'exchange", r.symbol)}
                       onBlur={async (e) => { try { await app.setDeclaredBalance(walletId, r.asset, e.target.value || null); } catch { toast(tr("Nombre invalide"), true); } }} />
                   </td>
                   <td className="right">{r.gap === null ? <span className="faint">—</span> : r.gap.abs().lt("0.000001") ? <span className="gain">{tr("conforme")}</span> : <span className="loss" title={tr("Différence entre le calcul d'Orbit et le solde que tu as relevé : un mouvement manque ou est en trop (achat, retrait, frais…)")}>{r.gap.isPos() ? "+" : "−"}{qty(r.gap.abs())}</span>}

@@ -5,25 +5,36 @@
 ### Nouveautés
 
 - **Nouveaux relevés reconnus** : journaux de compte Bybit, OKX, KuCoin et Bitget, Nexo, Revolut (français et anglais) et PDF Bitpanda.
+- **Trade Republic (CSV)** : achats et ventes de cryptos en euros, frais séparés. Actions, fonds et mouvements bancaires sont ignorés et comptés ; les autres lignes crypto (staking, transferts) sont à vérifier.
+- **Fuseau horaire des relevés** : lu aussi au-dessus du tableau, dans une feuille voisine ou dans le nom du fichier, heure d'été comprise (« Europe/Paris »). Deux fuseaux contradictoires sont refusés avec une explication.
 - **Doublons entre fichiers** : une même opération présente dans deux exports du même compte n'est comptée qu'une fois.
 - **Lignes non reconnues** : elles sont comptées et affichées avant l'import.
+- **Export CSV des transactions** : il suit la langue d'Orbit, s'ouvre correctement dans Excel et se réimporte dans Orbit sans perte ni doublon. Les documents fiscaux restent en français.
+- **Ranger ses wallets** (Wallets → « Ranger en groupes ») : coche plusieurs wallets, ou toute une section, et range-les d'un coup dans un groupe existant ou nouveau.
 - **Relevés en français** : les titres et les opérations en français sont traduits avant la lecture pour Binance, Kraken, Coinbase, SwissBorg, Bitvavo, Bitpanda, Crypto.com, Ledger Live, Bybit, OKX, KuCoin, Bitget, Nexo et les exports de futures. Un mot inconnu est signalé, jamais deviné. Si le format n'est pas reconnu, Orbit conseille de télécharger le relevé en anglais.
 
 ### Corrections
 
 - **Mes versements** : un versement saisi s'ajoute maintenant à « Tu as versé ». Avant, il remplaçait tout le montant calculé. La fenêtre, le tableau de bord et la courbe affichent le même total. Si ta liste contient tous tes virements, choisis « Liste complète » : elle remplace alors tes achats, pour ne pas compter deux fois le même argent.
 - **Notifications** : un appui mène à l'endroit précis du problème (le wallet ouvert à l'écran, la fiche du token, l'écart expliqué, la fenêtre d'ajout déjà remplie), et non plus à une page générale.
+- **Relevé Binance en PDF** : le fuseau horaire annoncé en haut du document est maintenant lu. Avant, toutes les heures pouvaient être décalées (2 h en été), ce qui gênait le rapprochement avec tes wallets.
 - **Coinbase** : les frais ne sont plus comptés deux fois et une mise en staking n'est plus prise pour une récompense.
 - **SwissBorg** : des achats écrits avant la vente correspondante ne disparaissent plus et les rendements sont reconnus.
 - **Kraken** : les montants en dollars ne sont plus lus comme des euros.
+- **Logos, noms de tokens et serveurs de secours** : la V1.35 ne les chargeait plus par défaut. Ils le sont de nouveau pour tout le monde, et l'option disparaît des Réglages.
 - **Import annulé puis refait** : les valeurs du nouveau passage sont prises en compte.
-- **Première synchro d'une adresse Cosmos** : l'archive publique dispose de 30 minutes pour l'ancien historique, au lieu de 3.
-- **Synchros suivantes** : Orbit utilise un serveur ordinaire quand il remonte assez loin, et interroge l'archive plus lentement.
+- **Solana, lecture complète** : le serveur public limite maintenant à une lecture par seconde environ. Orbit allait trop vite et abandonnait, donc la plupart des transactions manquaient. Il respecte ce rythme et va jusqu'au bout. La première lecture est plus longue : compte 1 à 2 minutes pour 100 transactions, davantage avec un long historique de staking.
+- **Solana** : les tokens reçus sur un compte déjà ouvert (retrait d'un exchange, ordre exécuté plus tard) n'apparaissaient pas. Un ancien staking terminé passait pour un envoi puis une réception. Le petit supplément en SOL d'un échange compte maintenant comme des frais. Tes adresses Solana sont relues en entier une fois, à la prochaine synchro.
+- **Première synchro d'une adresse Cosmos** : l'archive publique dispose de 30 minutes pour l'ancien historique, au lieu de 3. La lecture est enregistrée par étapes : si Orbit se ferme, il reprend à la dernière étape.
+- **Archive en panne** : à la synchro suivante, un serveur ordinaire pouvait faire croire l'ancien historique complet. Il reste maintenant « à lire » jusqu'au retour de l'archive.
+- **Synchros suivantes** : Orbit utilise un serveur ordinaire quand il remonte assez loin, et interroge l'archive plus lentement. Les soldes et le staking ne passent plus par elle.
+- **Aucune transaction sautée** : si deux serveurs n'ont pas la même avance, Orbit repart du bloc lu par les deux recherches.
+- **File de synchro** : une longue première lecture ne bloque plus la mise à jour des autres wallets.
 
 ### À savoir
 
 - Si tu avais saisi **tous** tes virements dans la V1.35, ouvre Mes versements et choisis « Liste complète ».
-- Pour corriger un relevé Coinbase, SwissBorg ou Kraken déjà importé : annule cet import, puis refais-le.
+- Pour corriger un relevé Binance PDF, Coinbase, SwissBorg ou Kraken déjà importé : annule cet import, puis refais-le.
 - Les nouveaux formats ont été testés avec des fichiers inventés : compare tes soldes après l'import.
 
 ## V1.35.0 — Versements, suivi Solana et sauvegardes (22/12/2026)

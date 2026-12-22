@@ -101,7 +101,7 @@ export function RestoreButton({ label = "Restaurer", className = "btn", confirmF
       await restore(f);
     } catch (err) {
       setBusy(null);
-      toast(tr("Impossible de lire le fichier choisi : {0}", (err as Error).message || String(err)), true);
+      toast(tr("Impossible de lire le fichier choisi : {0}", tr((err as Error).message || String(err))), true);
     }
   };
 
