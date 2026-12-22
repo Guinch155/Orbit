@@ -14,7 +14,7 @@ for (const p of ["dashboard", "dashboard/tokens", "portfolio", "transactions", "
   for (const b of await page.locator("details:not([open]) > summary, button[aria-expanded=false]").all()) await b.click({ timeout: 500 }).catch(() => {});
   await page.waitForTimeout(800);
   const text = await page.locator("#main, main, .page").first().innerText().catch(() => "");
-  const found = [...new Set([...text.matchAll(AMOUNT)].map((m) => m[0]))].filter((x) => !/^0[,.]00/.test(x));
+  const found = [...new Set([...text.matchAll(AMOUNT)].map((m) => m[0]))].filter((x) => !/^0[,.]00/.test(x) && !/^305\D/.test(x)); // 305 € : seuil légal, pas un montant de l'utilisateur
   console.log(p.padEnd(18), found.length ? "FUITE : " + found.slice(0, 6).join(" | ") : "ok");
   leaks += found.length;
 }

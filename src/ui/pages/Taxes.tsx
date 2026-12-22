@@ -185,7 +185,7 @@ export function Taxes() {
         )}
         {!d.complete && (
           <div className="notice compact" style={{ marginTop: 12 }}>
-            <ul>{d.inputIssues.slice(0, 8).map((i, n) => <li key={i.txId + n}>{fiscalDate(i.date)} — {i.asset} : {tr(i.reason)} <button className="linklike" onClick={() => navigate("transactions/edit/" + encodeURIComponent(i.txId))}>{tr("Corriger cette transaction")}</button></li>)}{d.inputIssues.length > 8 && <li>{tr("… et {0} autres opérations", d.inputIssues.length - 8)}</li>}{d.missingValuations.map(v => <li key={v.txId}>
+            <ul>{d.inputIssues.slice(0, 8).map((i, n) => <li key={i.txId + n}>{fiscalDate(i.date)} — {i.asset.toUpperCase()} : {tr(i.reason)} <button className="linklike" onClick={() => navigate("transactions/edit/" + encodeURIComponent(i.txId))}>{tr("Corriger cette transaction")}</button></li>)}{d.inputIssues.length > 8 && <li>{tr("… et {0} autres opérations", d.inputIssues.length - 8)}</li>}{d.missingValuations.map(v => <li key={v.txId}>
               {v.contradictory ? tr("Valeur du portefeuille inférieure au prix de vente : à vérifier") : v.assets.length ? tr("{0} — cours manquants : {1}", fiscalDate(v.date), v.assets.join(", ")) : tr("{0} — valeur inconnue, historique à vérifier.", fiscalDate(v.date))}
             </li>)}</ul>
             <button type="button" className="btn btn-sm" disabled={busy} onClick={async () => {
@@ -200,7 +200,7 @@ export function Taxes() {
           <details className="notice compact" style={{ marginTop: 12 }}>
             <summary>{tr("{0} point(s) à vérifier, sans bloquer le calcul", d.inputWarnings.length + d.nearbyPrices.length)}</summary>
             <ul>
-              {d.inputWarnings.slice(0, 8).map((i, n) => <li key={i.txId + n}>{fiscalDate(i.date)} — {i.asset} : {tr(i.reason)} <button className="linklike" onClick={() => navigate("transactions/edit/" + encodeURIComponent(i.txId))}>{tr("Corriger cette transaction")}</button></li>)}
+              {d.inputWarnings.slice(0, 8).map((i, n) => <li key={i.txId + n}>{fiscalDate(i.date)} — {i.asset.toUpperCase()} : {tr(i.reason)} <button className="linklike" onClick={() => navigate("transactions/edit/" + encodeURIComponent(i.txId))}>{tr("Corriger cette transaction")}</button></li>)}
               {d.inputWarnings.length > 8 && <li>{tr("… et {0} autres opérations", d.inputWarnings.length - 8)}</li>}
               {d.nearbyPrices.length > 0 && <li>{tr("{0} cours pris au dernier jour connu (3 jours avant au plus) : {1}", d.nearbyPrices.length, [...new Set(d.nearbyPrices.map((n) => n.asset))].slice(0, 6).join(", "))}</li>}
             </ul>
@@ -208,7 +208,7 @@ export function Taxes() {
         )}
       </section>
 
-      <ChecksPanel year={year} missingVgp={missing.length} unpricedRewards={d.income.unpriced} review={(txs.data ?? []).filter((t) => t.status === "NEEDS_REVIEW" && yearOf(t.timestamp) <= year).length} missingCost={missingCost.data?.size ?? 0} />
+      <ChecksPanel year={year} missingVgp={missing.length} unpricedRewards={d.income.unpriced} review={(txs.data ?? []).filter((t) => t.status === "NEEDS_REVIEW" && yearOf(t.timestamp) <= year).length} missingCost={missingCost.data?.size ?? 0} blocked={d.inputIssues.length > 0} />
 
       {d.income.count > 0 && <RewardsChoice year={year} d={d} other={other.data} tmi={tmi} setTmi={setTmi} />}
 
@@ -356,7 +356,7 @@ function RewardsChoice({ year, d, other, tmi, setTmi }: { year: number; d: Repor
 }
 
 /** Ce qui peut fausser le calcul, avec où le corriger : à vérifier avant de déclarer. */
-function ChecksPanel({ year, missingVgp, unpricedRewards, review, missingCost }: { year: number; missingVgp: number; unpricedRewards: number; review: number; missingCost: number }) {
+function ChecksPanel({ year, missingVgp, unpricedRewards, review, missingCost, blocked }: { blocked: boolean; year: number; missingVgp: number; unpricedRewards: number; review: number; missingCost: number }) {
   const { navigate, app, toast } = useApp();
   const fetchRewardPrices = async () => {
     const need = (await app.activeTransactions()).filter((t) => (t.type === "STAKING_REWARD" || t.type === "AIRDROP") && !t.fiatValue && yearOf(t.timestamp) === year);
@@ -369,6 +369,8 @@ function ChecksPanel({ year, missingVgp, unpricedRewards, review, missingCost }:
     missingVgp > 0 && { text: tr("{0} vente(s) sans valeur de portefeuille calculée : indique-la dans le tableau 2086 plus bas.", missingVgp), go: null, label: "" },
     unpricedRewards > 0 && { text: tr("{0} reward(s) de {1} sans cours connu : leur valeur n'est pas comptée (Orbit réessaie tout seul régulièrement).", unpricedRewards, year), go: () => void fetchRewardPrices(), label: tr("Chercher les cours maintenant") },
   ].filter(Boolean) as { text: string; go: (() => void) | null; label: string }[];
+  // déjà listé juste au-dessus : pas de « rien à corriger » à côté
+  if (!items.length && blocked) return null;
   if (!items.length) return (
     <section className="panel tax-checks ok" style={{ marginBottom: 16 }}><span className="gain">✓</span> {tr("Rien à corriger : toutes les opérations jusqu'à fin {0} sont identifiées et valorisées.", year)}</section>
   );
