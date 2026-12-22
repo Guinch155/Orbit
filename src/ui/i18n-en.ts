@@ -1,5 +1,8 @@
 /** Traductions anglaises (US) : texte français exact (clé) → anglais. Clé absente : le français s'affiche. */
 export const EN: Record<string, string> = {
+  "À toi de choisir : Orbit ne décide pas à ta place. Tu pourras changer d'avis à tout moment.": "It's your choice: Orbit doesn't decide for you. You can change your mind at any time.",
+  "Tu as reçu des récompenses de staking ou des airdrops. Choisis ci-dessous comment les déclarer : le calcul, le guide et les documents suivent ton choix.": "You received staking rewards or airdrops. Choose below how to report them: the calculation, guide and documents follow your choice.",
+  "Une question avant de continuer": "One question before continuing",
   "{0} cours pris au dernier jour connu (3 jours avant au plus) : {1}": "{0} price(s) taken from the last known day (at most 3 days before): {1}",
   "{0} point(s) à vérifier, sans bloquer le calcul": "{0} item(s) to check, without blocking the calculation",
   "… et {0} autres opérations": "\u2026 and {0} more transactions",
@@ -2609,7 +2612,6 @@ export const EN: Record<string, string> = {
   "51 · Total des cessions nettes": "51 · Total net disposals",
   "{0} rewards de staking/airdrops reçus en {1} : mode 0 € choisi": "{0} staking rewards/airdrops received in {1}: €0 mode selected",
   "Mode 0 € choisi. L’administration classe le staking en BNC à sa mise à disposition ; ce choix s’en écarte. Valeur connue à réception : {0}.": "€0 mode selected. The tax authority treats staking as BNC upon availability; this choice departs from that treatment. Known value at receipt: {0}.",
-  "À 0 € — choix distinct du traitement BNC": "At €0 — choice differs from BNC treatment",
   "L’administration classe le staking en BNC à sa mise à disposition ; ce choix s’en écarte. Le mode 0 € ne garantit pas une absence d’impôt à réception.": "The tax authority treats staking as BNC upon availability; this choice departs from that treatment. €0 mode does not guarantee no tax at receipt.",
   "Le réglage s’applique à tout l’historique. Le staking relève des BNC selon l’administration. Estimation micro-BNC : base après abattement de 34 % (minimum 305 €) × (tranche + prélèvements sociaux).": "The setting applies to the entire history. The tax authority treats staking as BNC. Micro-BNC estimate: taxable base after the 34% allowance (minimum €305) × (marginal rate + social contributions).",
   "Une colonne par cession, dans l’ordre ; vérifie les montants calculés par le site.": "One column per disposal, in order; check the amounts calculated by the website.",

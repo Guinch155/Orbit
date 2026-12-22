@@ -76,6 +76,7 @@ Codex : branche `codex/imports`, partie du dernier `main`. Une plateforme = un c
 
 ## Journal (le plus récent en haut, une ligne par passage)
 
+- 22/12/2026 · Claude : staking, plus de choix par défaut (décision du propriétaire) : la page Fiscalité pose la question (`income.choiceNeeded`) avant tout document ; choix existants conservés. Test `tests/e2e/taxchoice.mjs`.
 - 22/12/2026 · Claude : lot fiscal 1 de Codex relu et intégré. Blocages ramenés à ce qui change le calcul (achats et ventes), frais et récompenses sans cours signalés, dernier cours connu à 3 jours au plus, dollar au cours de l'USDC. Lot 2 et choix par défaut du staking en attente.
 - 22/12/2026 · Claude : audit fiscal de Codex relu, lot 1 de corrections confié à Codex (PR n° 1) ; choix par défaut du staking en attente du propriétaire. Solana : récompenses lues en parallèle, serveur rapide contrôlé. Pas encore mesuré sur le vrai réseau.
 - 22/12/2026 · Codex : lot fiscal 1 préparé sur dcba478, patch transmis pour relecture PR n° 1 ; aucun build ni publication.

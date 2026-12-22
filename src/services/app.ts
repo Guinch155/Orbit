@@ -5404,7 +5404,8 @@ export class PortfolioApp {
    */
   /**
    * Traitement fiscal des rewards de staking et airdrops (réglage `tax_rewards_mode`) :
-   *  - "zero" (par défaut) : acquis à titre gratuit, prix d'acquisition 0 € ; imposés seulement
+   * Aucun choix par défaut : la page Fiscalité le demande (`income.choiceNeeded`) avant tout document ; calcul à 0 € en attendant.
+   *  - "zero" : acquis à titre gratuit, prix d'acquisition 0 € ; imposés seulement
    *    lors d'une vente en euros (via l'annexe 2086) ;
    *  - "income" : revenus imposables à la réception (BNC non professionnels, 2042-C-PRO case 5KU,
    *    micro-BNC : abattement de 34 %) ; leur valeur à la réception entre dans le prix total
@@ -5562,6 +5563,8 @@ export class PortfolioApp {
     const taxableBase = Dec.max(rewardsValue.sub(Dec.max(rewardsValue.mul(MICRO_BNC_ABATTEMENT), Dec.from(305))), Dec.ZERO).round(2);
     const income = {
       mode: rewardsMode,
+      /** récompenses reçues mais aucun choix fait : l'utilisateur décide, Orbit ne tranche pas à sa place (calcul à 0 € en attendant) */
+      choiceNeeded: !s.tax_rewards_mode && txs.some((t) => isReward(t) && !isTip(t) && yearOf(t.timestamp) <= year),
       count: rewardRows.length,
       value: rewardsValue.round(2),
       unpriced: rewardRows.filter((r) => !r.value).length,

@@ -116,6 +116,7 @@ export async function createDemoApp(nowMs = Date.now()): Promise<PortfolioApp> {
   add({ walletId: hub.id, timestamp: at(12), type: "TRANSFER_IN", asset: "atom", quantity: "25", status: "NEEDS_REVIEW", reviewReason: "Réception depuis cosmos1q9…8kx : achat sur exchange, dépôt, airdrop ? Indique le coût d'acquisition.", txHash: "DEMOIN" });
 
   await repos.transactions.insertMany(txs);
+  await repos.settings.set("tax_rewards_mode", "income"); // démo : question déjà répondue (page Fiscalité)
   // soldes « lus sur la chaîne », déduits des opérations fictives : un wallet synchronisé sans solde perdrait ses tokens
   const held = new Map<string, Dec>();
   const move = (w: string | null | undefined, a: string | null | undefined, q: string | null | undefined, sign: 1 | -1) => {
