@@ -8,11 +8,11 @@ serveur 2 · getInflationReward : 200 répond
 serveur 3 · getProgramAccounts : 403 refuse
 serveur 3 · getTokenAccountsByOwner : 403 refuse
 serveur 3 · getInflationReward : 200 répond
-wallets candidats : 60
-Échantillon 1 : 9 signatures, 1 étape(s), soldes expliqués 2/2, reçus 3, envoyés 1, échanges 2, rewards 108, staké oui, durée 216 s
-Échantillon 2 : 80 signatures, 7 étape(s), soldes expliqués 0/2, reçus 41, envoyés 10, échanges 11, rewards 156, staké oui, durée 1550 s, lecture incomplète
-  écart SOL : manque 5 %
-  écart token : en trop >100 %
-Échantillon 3 : 20 signatures, 7 étape(s), soldes expliqués 0/1, reçus 13, envoyés 0, échanges 0, rewards 887, staké oui, durée 1571 s, lecture incomplète
-  écart SOL : manque 2 %
+wallets candidats : 22
+Échantillon 1 : 51 signatures, 7 étape(s), soldes expliqués 2/2, reçus 12, envoyés 6, échanges 0, rewards 646, staké oui, durée 1577 s, lecture incomplète
+Échantillon 2 : 45 signatures, 1 étape(s), soldes expliqués 4/4, reçus 17, envoyés 2, échanges 18, rewards 0, staké oui, durée 77 s
+Échantillon 3 : 82 signatures, 7 étape(s), soldes expliqués 3/5, reçus 13, envoyés 3, échanges 1, rewards 797, staké oui, durée 1556 s, lecture incomplète
+  écart SOL : manque 19 %
+  écart token : manque 3 %
+Échantillon 4 : 17 signatures, 1 étape(s), soldes expliqués 1/1, reçus 7, envoyés 2, échanges 0, rewards 41, staké oui, durée 110 s
 Code de sortie : 124
