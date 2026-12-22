@@ -1,0 +1,21 @@
+Diagnostic Solana — comptes publics aléatoires, résultat anonymisé.
+serveur 1 · getProgramAccounts : 200 répond
+serveur 1 · getTokenAccountsByOwner : 200 répond
+serveur 1 · getInflationReward : 200 répond
+serveur 2 · getProgramAccounts : 200 répond
+serveur 2 · getTokenAccountsByOwner : 200 répond
+serveur 2 · getInflationReward : 200 répond
+serveur 3 · getProgramAccounts : 403 refuse
+serveur 3 · getTokenAccountsByOwner : 403 refuse
+serveur 3 · getInflationReward : 200 répond
+wallets candidats : 41
+Récompenses serveur 3 : durée 168 s
+Récompenses serveur 2 : durée 194 s
+Récompenses serveur 1 : durée 197 s
+Échantillon 1 : 24 signatures, 1 étape(s), soldes expliqués 1/2, reçus 28, envoyés 7, échanges 2, rewards 10, staké oui, durée 413 s
+Échantillon 2 : 128 signatures, 1 étape(s), soldes expliqués 0/2, reçus 15, envoyés 8, échanges 12, rewards 2, staké oui, durée 394 s
+Échantillon 3 : 10 signatures, 1 étape(s), soldes expliqués 1/2, reçus 22, envoyés 19, échanges 2, rewards 56, staké oui, durée 389 s
+Échantillon 4 : 75 signatures, 1 étape(s), soldes expliqués 0/1, reçus 6, envoyés 0, échanges 0, rewards 183, staké oui, durée 384 s
+Échantillon 5 : 41 signatures, 1 étape(s), soldes expliqués 2/3, reçus 14, envoyés 16, échanges 1, rewards 45, staké oui, durée 404 s
+BILAN : tous les soldes expliqués 0/5
+Code de sortie : 0
