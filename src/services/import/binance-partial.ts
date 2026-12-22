@@ -1,6 +1,6 @@
 import { Dec } from "../../core/decimal/decimal";
 import type { FiatCurrency, Transaction } from "../../domain/types";
-import { parseDate, type Cell } from "./importer";
+import { parseDate, headerUtcOffset, shiftImportDate, detectUsDates, type Cell } from "./importer";
 import { binanceAsset } from "./binance";
 
 /**
@@ -30,11 +30,13 @@ export function parseBinanceTransfers(grid: Cell[][]): PartialRow[] {
   const cFee = col("transactionfee", "transaction fee", "fee", "frais");
   if (cDate < 0 || cCoin < 0 || cAmt < 0) return [];
   const out: PartialRow[] = [];
+  const us = detectUsDates(grid.slice(1).map(r=>r[cDate]));
+  const offset = headerUtcOffset(grid[0]?.[cDate]);
   for (const r of grid.slice(1)) {
     const st = cStatus >= 0 ? norm(r[cStatus]) : "";
     if (st && !/complet|termin|reussi|success|done|valid/.test(st)) continue; // en attente, échoué…
     const raw = r[cDate];
-    const time = parseDate(raw instanceof Date ? raw : String(raw ?? "").replace(" ", "T") + (/[zZ]|[+-]\d\d:?\d\d$/.test(String(raw ?? "")) ? "" : "Z"));
+    const time = shiftImportDate(parseDate(raw,us),raw,offset);
     const amount = Dec.tryFrom(String(r[cAmt] ?? "").replace(/\s/g, "").replace(",", "."));
     if (!time || !amount || !amount.isPos()) continue;
     out.push({

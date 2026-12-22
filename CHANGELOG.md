@@ -5,6 +5,8 @@
 ### Nouveautés
 
 - **Nouveaux relevés reconnus** : journaux de compte Bybit, OKX, KuCoin et Bitget, Nexo, Revolut (français et anglais) et PDF Bitpanda.
+- **Trade Republic (CSV)** : achats et ventes de cryptos en euros, frais séparés. Actions, fonds et mouvements bancaires sont ignorés et comptés ; les autres lignes crypto (staking, transferts) sont à vérifier.
+- **Fuseau horaire des relevés** : lu aussi au-dessus du tableau, dans une feuille voisine ou dans le nom du fichier, heure d'été comprise (« Europe/Paris »). Deux fuseaux contradictoires sont refusés avec une explication.
 - **Doublons entre fichiers** : une même opération présente dans deux exports du même compte n'est comptée qu'une fois.
 - **Lignes non reconnues** : elles sont comptées et affichées avant l'import.
 - **Export CSV des transactions** : il suit la langue d'Orbit, s'ouvre correctement dans Excel et se réimporte dans Orbit sans perte ni doublon. Les documents fiscaux restent en français.

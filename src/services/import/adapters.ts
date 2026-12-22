@@ -11,7 +11,7 @@
  *     de Binance… (BTCUSDT, BTC-USDT, BTC/USDT ; achat / vente ; montants « 726.54USDT »)
  */
 import { Dec } from "../../core/decimal/decimal";
-import { detectDecimalSeparator, headerUtcOffset, parseDate, parseNumber, type Cell, type DecimalSep } from "./importer";
+import { detectDecimalSeparator, headerUtcOffset, absoluteImportDate, shiftImportDate, parseDate, parseNumber, type Cell, type DecimalSep } from "./importer";
 
 /** En-tête standard compris par l'import générique (voir SYNONYMS d'importer.ts). */
 export const STANDARD_HEADER = ["Date (UTC)", "Type", "Asset", "Quantity", "Price", "Total", "Fee", "Fee currency", "Received asset", "Received quantity", "Notes", "Tx hash"];
@@ -263,7 +263,7 @@ function accountDate(v: Cell, header: Cell, requireZone = false, chosenZone = ""
   // Les archives API peuvent fournir des millisecondes en texte.
   if (/^\d{13}$/.test(raw)) return new Date(Number(raw)).toISOString();
   const annotated = /(?:UTC|GMT)/i.test(str(header));
-  const explicit = typeof v === "string" && /(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw);
+  const explicit = absoluteImportDate(v);
   if (requireZone && !annotated && !explicit && !chosenZone) return "";
   const iso = parseDate(v);
   if (!iso) return "";
@@ -564,7 +564,7 @@ function pairTrades(grid: Cell[][]): AdaptedExport | null {
     if (!buy && !sell) { skipped++; continue; }
     const feeAsset = (str(cell(r, c.feeAsset)) || f.unit).toUpperCase() || undefined;
     const iso = parseDate(cell(r, c.date));
-    const date = iso && tz ? new Date(Date.parse(iso) - tz * 60000).toISOString() : str(cell(r, c.date));
+    const date = shiftImportDate(iso,cell(r,c.date),tz) ?? str(cell(r,c.date));
     const base = { date, fee: f.n && !f.n.isZero() ? abs(f.n) : undefined, feeAsset: f.n && !f.n.isZero() ? feeAsset : undefined, hash: str(cell(r, c.id)) || undefined, price: abs(p.n) };
     if (quote === "USD") currency = "USD";
     if (FIAT.has(quote)) rows.push({ ...base, type: buy ? "Buy" : "Sell", asset: b, qty: abs(q.n)!, total: abs(value) });
@@ -684,9 +684,61 @@ function revolutHistory(source: Cell[][], zone: string): AdaptedExport | null {
   return out("Revolut",rows,currency,skipped);
 }
 
+/**
+ * Export CSV officiel Trade Republic (structure documentée par des lecteurs publics,
+ * récapitulatif des sources dans docs/imports-coinhouse-trade-republic.md).
+ * Périmètre strict : achats/ventes crypto, compte EUR, frais distincts.
+ * Aucun titre boursier, mouvement bancaire, impôt ou récompense non documentée
+ * n'est transformé en opération crypto.
+ */
+function tradeRepublicHistory(grid: Cell[][]): AdaptedExport | null {
+  const keys = ["datetime","date","account_type","category","type","asset_class","name","symbol","shares","price","amount","fee","tax","currency","transaction_id"] as const;
+  const hr = findRow(grid,h=>keys.every(k=>h.filter(v=>v===k).length===1));
+  if(hr<0) return null;
+  const h=grid[hr]!.map(norm);
+  const c=Object.fromEntries(keys.map(k=>[k,col(h,k)])) as Record<typeof keys[number],number>;
+  const rows: Row[]=[];
+  let skipped=0;
+  // Le CSV natif est décimal à point ; accepter aussi les cellules numériques du classeur,
+  // mais ne pas deviner une virgule ou un séparateur de milliers dans un fichier modifié.
+  const number=(v:Cell):Dec|null=>{
+    const raw=str(v);
+    return /^[-+]?\d+(?:\.\d+)?$/.test(raw)?Dec.tryFrom(raw):null;
+  };
+  const zeroOrNumber=(v:Cell)=>str(v)===""?Dec.ZERO:number(v);
+  for(const r of grid.slice(hr+1)){
+    if(!r.some(v=>str(v))) continue;
+    const cls=str(r[c.asset_class]).toUpperCase(), category=str(r[c.category]).toUpperCase(), type=str(r[c.type]).toUpperCase();
+    if(["STOCK","FUND","BOND","DERIVATIVE"].includes(cls) ||
+      // Compte bancaire (virement, carte, intérêts, frais de carte…) : ni classe d'actif, ni symbole, ni quantité.
+      (!cls && category==="CASH" && !str(r[c.symbol]) && (!str(r[c.shares]) || number(r[c.shares])?.isZero()))){
+      skipped++; continue;
+    }
+    const asset=str(r[c.symbol]).toUpperCase(), id=str(r[c.transaction_id]);
+    const q=number(r[c.shares]), amount=number(r[c.amount]), price=number(r[c.price]), fee=zeroOrNumber(r[c.fee]), tax=zeroOrNumber(r[c.tax]);
+    const rawDate=str(r[c.datetime]);
+    // La colonne datetime est documentée UTC. Ne jamais substituer la date de valeur.
+    const date=/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})$/i.test(rawDate)?parseDate(rawDate)??"":"";
+    const base:Row={date,type:"NEEDS_REVIEW",asset:asset||"INCONNU",qty:abs(q)??"",notes:"Trade Republic : "+(type||"type absent"),hash:id||undefined};
+    if(cls!=="CRYPTO"||category!=="TRADING"||!["BUY","SELL"].includes(type)||!date||!id||
+      !/^[A-Z0-9][A-Z0-9._-]{0,19}$/.test(asset)||FIAT.has(asset)||/^[A-Z]{2}[A-Z0-9]{10}$/.test(asset)||
+      str(r[c.currency]).toUpperCase()!=="EUR"||!q||!amount||!price||!price.isPos()||!fee||fee.isPos()||!tax||!tax.isZero()||
+      (type==="BUY"?(!q.isPos()||!amount.isNeg()):(!q.isNeg()||!amount.isPos()))){
+      rows.push(base);continue;
+    }
+    // amount est brut hors frais et impôts. Vérification du prix avec marge d'arrondi.
+    const gross=amount.abs(), expected=q.abs().mul(price);
+    const decimals=/\.(\d+)$/.exec(str(r[c.price]))?.[1]?.length??0;
+    const rounding=q.abs().mul(Dec.from("0.5").div(Dec.from("1"+"0".repeat(decimals))));
+    if(gross.sub(expected).abs().gt(rounding.add("0.02"))){rows.push(base);continue;}
+    rows.push({...base,type,price:price.toString(),total:gross.toString(),fee:fee.isZero()?undefined:fee.abs().toString(),feeAsset:fee.isZero()?undefined:"EUR"});
+  }
+  return out("Trade Republic",rows,"EUR",skipped);
+}
+
 /** Format de plateforme reconnu → tableau standard ; null si le fichier n'est d'aucune de ces familles. */
 export function adaptAccountHistory(grid: Cell[][], chosenZone = ""): AdaptedExport | null {
-  return bybitHistory(grid) ?? okxHistory(grid, chosenZone) ?? kucoinHistory(grid, chosenZone) ?? bitgetHistory(grid, chosenZone) ?? nexoHistory(grid, chosenZone) ?? revolutHistory(grid, chosenZone) ?? bitpanda(grid, chosenZone);
+  return tradeRepublicHistory(grid) ?? bybitHistory(grid) ?? okxHistory(grid, chosenZone) ?? kucoinHistory(grid, chosenZone) ?? bitgetHistory(grid, chosenZone) ?? nexoHistory(grid, chosenZone) ?? revolutHistory(grid, chosenZone) ?? bitpanda(grid, chosenZone);
 }
 
 export function adaptExport(grid: Cell[][]): AdaptedExport | null {

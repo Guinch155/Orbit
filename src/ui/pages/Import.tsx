@@ -22,6 +22,7 @@ import {
   type ColumnMapping,
   type ImportField,
 } from "../../services/import/importer";
+import { prepareImportSheets } from "../../services/import/statement-zones";
 import { readSpreadsheet } from "../../services/import/spreadsheet";
 import { isBinanceStatement, normalizeBinanceStatement } from "../../services/import/binance";
 import { detectBinancePartialExport, anonymousImportReport, type ImportPreview } from "../../services/import/importer";
@@ -46,16 +47,16 @@ async function readFile(file: File): Promise<Loaded> {
   if (/\.pdf$/i.test(file.name)) {
     // relevé PDF : le texte aligné devient un tableau, traité ensuite comme un CSV (colonnes devinées, aperçu)
     const { readPdfTable } = await import("../../services/import/pdf");
-    const grid = await readPdfTable(await file.arrayBuffer(), cells => Math.max(headerScore(cells), frenchHeaderScore(cells)));
+    const grid = await readPdfTable(await file.arrayBuffer(), cells => Math.max(headerScore(cells), frenchHeaderScore(cells)), file.name);
     if (grid.length < 2) throw new Error(tr("Aucun tableau reconnu dans ce PDF."));
     return { name: file.name, sheets: { [file.name]: grid } };
   }
   if (/\.(csv|txt|tsv)$/i.test(file.name)) {
-    return { name: file.name, sheets: { [file.name]: parseCsv(await file.text()) } };
+    return { name: file.name, sheets: prepareImportSheets({ [file.name]: parseCsv(await file.text()) }, file.name) };
   }
   // .xlsx / .ods : lecteur intégré, sans dépendance
   if (/\.xls$/i.test(file.name)) throw new Error(tr("Ancien format .xls : ouvre-le et enregistre-le en .xlsx ou .ods"));
-  return { name: file.name, sheets: await readSpreadsheet(await file.arrayBuffer(), file.name) };
+  return { name: file.name, sheets: prepareImportSheets(await readSpreadsheet(await file.arrayBuffer(), file.name), file.name) };
 }
 
 /** Signature d'un format de fichier : ses noms de colonnes (une plateforme qui change son export = nouveau format). */
@@ -606,7 +607,7 @@ export function Import() {
             )}
             {adapted && (
               <p className="import-adapted" style={{ marginTop: -4 }}>
-                {tr("Export {0} reconnu : achats, ventes, conversions, récompenses, dépôts et retraits sont lus automatiquement.", adapted.platform)}
+                {adapted.platform === "Trade Republic" ? tr("Export Trade Republic reconnu : achats et ventes crypto en euros uniquement. Les titres boursiers et les mouvements d’espèces sont ignorés ; les autres lignes crypto sont à vérifier.") : tr("Export {0} reconnu : achats, ventes, conversions, récompenses, dépôts et retraits sont lus automatiquement.", adapted.platform)}
                 {adapted.skipped === 1 && " " + tr("1 ligne ignorée (mouvement interne, fiat, annulation ou donnée non exploitable).")}
                 {adapted.skipped > 1 && " " + tr("{0} lignes ignorées (mouvements internes, fiat, annulations ou données non exploitables).", adapted.skipped)}
               </p>

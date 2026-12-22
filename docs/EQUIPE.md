@@ -75,6 +75,9 @@ Codex : branche `codex/imports`, partie du dernier `main`. Une plateforme = un c
 
 ## Journal (le plus récent en haut, une ligne par passage)
 
+- 22/12/2026 · Claude : fuseaux et Trade Republic de Codex relus et intégrés. Corrigés : « _UTC_2_ » dans un nom de fichier pris pour UTC (relevé Binance refusé), fichier entier refusé pour une ligne sans date, fuseaux nommés gérés (été/hiver), mouvements bancaires Trade Republic non documentés comptés comme ignorés. 584 tests et 4 parcours réussis, sans build.
+- 22/12/2026 · Codex : fuseaux de relevés (préambule CSV/PDF, nom de fichier, feuille de métadonnées, dates absolues et décalages fractionnaires), patch PR n° 1 à relire sur base `1b2cb9c`. Tests synthétiques ; zones régionales annoncées hors tableau refusées, pas de build ni push.
+- 22/12/2026 · Codex : Trade Republic CSV (achats/ventes crypto EUR, frais séparés, refus des autres lignes crypto non prouvées) à relire dans PR n° 1. Coinhouse documenté mais bloqué faute d’en-têtes CSV exacts et de convention des frais ; aucune supposition. Pas de push, build ni release.
 - 22/12/2026 · Codex : exports FR/EN sur la base de Claude `565cd5c` ; CSV exact versionné, réimport idempotent et test fiscal en anglais. Patch PR n° 1, sans build ni push. E2E et Excel à vérifier en relecture.
 - 22/12/2026 · Codex : relecture imports FR (point 1), correction de la reconnaissance Binance, opérations bilingues, Ledger/Nexo et en-têtes PDF. 74 tests ciblés réussis, patch PR n° 1 à relire ; pas de build ni push.
 - 22/12/2026 · Codex : français/anglais, point 3 à relire (PR n° 1) : messages dynamiques, remarques d’import, affichage des nombres/dates et notifications Android. Tests ciblés sur données fictives ; compilation native et revue écran par écran laissées à Claude. Aucun push/build/release.

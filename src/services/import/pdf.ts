@@ -10,6 +10,7 @@
  * (ToUnicode, y compris CID sur 2 octets), polices simples (WinAnsi), formulaires (XObject).
  * Non pris en charge : PDF scannés (images) et PDF chiffrés — signalés par une erreur claire.
  */
+import { prepareStatementGrid } from "./statement-zones";
 import type { Cell } from "./importer";
 
 export class PdfError extends Error {}
@@ -550,18 +551,14 @@ export function linesToGrid(lines: ReturnType<typeof itemsToLines>, isHeader: (c
 }
 
 /** Un relevé PDF → tableau prêt pour l'import (même chemin qu'un CSV). */
-export async function readPdfTable(buf: ArrayBuffer | Uint8Array, isHeader: (cells: string[]) => number): Promise<Cell[][]> {
+export async function readPdfTable(buf: ArrayBuffer | Uint8Array, isHeader: (cells: string[]) => number, filename = ""): Promise<Cell[][]> {
   const lines = itemsToLines(await readPdfItems(buf));
-  return withStatedZone(linesToGrid(lines, isHeader), lines.slice(0, 60).map((l) => l.cells.map((c) => c.str).join(" ")));
+  let hi = -1, best = 1;
+  lines.forEach((l,k) => { const score = isHeader(l.cells.map(c=>c.str)); if(score>best) (best=score),(hi=k); });
+  return withStatedZone(linesToGrid(lines,isHeader), lines.slice(0,Math.max(hi,0)).map(l=>l.cells.map(c=>c.str).join(" ")), filename);
 }
 
-/**
- * Fuseau annoncé AU-DESSUS du tableau (Binance : « Period(UTC+2): … ») : reporté dans le titre de la colonne d'heure,
- * où les lecteurs le cherchent. Sans lui, tout le relevé était lu avec ce décalage (retraits partis après leur arrivée).
- */
-export function withStatedZone(grid: Cell[][], preamble: string[]): Cell[][] {
-  const zone = preamble.map((l) => /(?:period|p[ée]riode|time ?zone|fuseau)[^()]*\(?\s*(UTC\s*[+-]\s*\d{1,2}(?::\d{2})?)/i.exec(l)?.[1]).find(Boolean)?.replace(/\s/g, "");
-  const i = zone && grid[0] ? grid[0].findIndex((c) => /^(time|date|heure|date et heure|date & time)$/i.test(String(c ?? "").trim())) : -1;
-  if (i < 0) return grid;
-  return [grid[0]!.map((c, k) => (k === i ? `${String(c).trim()} (${zone})` : c)), ...grid.slice(1)];
+/** Les annonces de fuseau provenant du préambule PDF suivent le même chemin que les CSV et classeurs. */
+export function withStatedZone(grid: Cell[][], preamble: string[], filename = ""): Cell[][] {
+  return prepareStatementGrid(grid,preamble,filename);
 }

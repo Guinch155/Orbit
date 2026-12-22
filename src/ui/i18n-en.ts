@@ -1,5 +1,8 @@
 /** Traductions anglaises (US) : texte français exact (clé) → anglais. Clé absente : le français s'affiche. */
 export const EN: Record<string, string> = {
+  "Fuseaux horaires incompatibles dans le relevé. Vérifie le fuseau du fichier avant de l'importer.": "Conflicting time zones in this statement. Check the file's time zone before importing.",
+  "Fuseau horaire du relevé illisible ou non pris en charge.": "Unreadable or unsupported statement time zone.",
+  "Export Trade Republic reconnu : achats et ventes crypto en euros uniquement. Les titres boursiers et les mouvements d’espèces sont ignorés ; les autres lignes crypto sont à vérifier.": "Trade Republic export recognized: euro-denominated crypto buys and sells only. Securities and cash movements are excluded; other crypto entries need review.",
   "Toutes tes transactions, à ouvrir dans Excel. Pour réimporter sans perte, conserve le CSV original ; pour transférer les wallets et réglages, utilise la sauvegarde.": "All your transactions, for Excel. Keep the original CSV for lossless reimport; use a backup to transfer wallets and settings.",
   "CSV Orbit importé": "Orbit CSV imported",
   "Déjà connues (ignorées)": "Already known (skipped)",

@@ -287,6 +287,17 @@ export function headerUtcOffset(h: Cell): number | null {
   return min ? (m[1] === "-" ? -min : min) : null;
 }
 
+/** Dates déjà absolues : ne jamais les décaler une seconde fois. */
+export function absoluteImportDate(v: Cell): boolean {
+  if(v instanceof Date) return true;
+  if(typeof v === "number") return v > 1.2e9;
+  const raw=String(v??"").trim();
+  return /^\d{10}(?:\.\d+)?$|^\d{13}$/.test(raw) || /\d:\d{2}/.test(raw) && /(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw);
+}
+export function shiftImportDate(iso: string|null, raw: Cell, offset: number|null): string|null {
+  return iso && offset && !absoluteImportDate(raw) ? new Date(Date.parse(iso)-offset*60000).toISOString() : iso;
+}
+
 /** « 4 janv. 2024, 15:37 », « 12 août 2025 » → mois anglais abrégé, lu ensuite comme les autres dates. */
 const FR_MONTHS: [RegExp, string][] = [["janv(?:ier)?", "Jan"], ["f[ée]vr(?:ier)?", "Feb"], ["mars", "Mar"], ["avr(?:il)?", "Apr"], ["mai", "May"], ["juin", "Jun"], ["juil(?:let)?", "Jul"], ["ao[ûu]t", "Aug"], ["sept(?:embre)?", "Sep"], ["oct(?:obre)?", "Oct"], ["nov(?:embre)?", "Nov"], ["d[ée]c(?:embre)?", "Dec"]].map(([r, e]) => [new RegExp(`^(\\d{1,2})(?:er)? ${r}\\.? (?=\\d{4})`, "i"), `$1 ${e} `]);
 function englishMonth(s: string): string {
@@ -460,7 +471,7 @@ export function buildPreview(
     const empty = (c: Cell) => c === undefined || c === null || /^(|-{1,3}|—|n\/?a|none|null)$/i.test(String(c).trim());
     let timestamp = parseDate(rawDate, usDates);
     // heure locale annoncée par l'en-tête (export CoinMarketCap : « Date (UTC+1:00) ») → ramenée en UTC
-    if (timestamp && tzOffset && typeof rawDate === "string" && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(rawDate.trim())) timestamp = new Date(Date.parse(timestamp) - tzOffset * 60000).toISOString();
+    timestamp = shiftImportDate(timestamp, rawDate, tzOffset);
     if (empty(rawAsset) && (empty(rawDate) || !timestamp)) {
       rows.push({ line, tx: null, errors, warnings: ["Ligne sans actif ignorée (total, sous-titre, ligne vide…)"], duplicate: false, skipped: true });
       return;

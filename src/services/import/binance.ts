@@ -1,7 +1,7 @@
 import { Dec } from "../../core/decimal/decimal";
 import { isFiat, type FiatCurrency, type Transaction, type TxType } from "../../domain/types";
 import type { Cell } from "./importer";
-import { detectDecimalSeparator, detectUsDates, parseDate, parseNumber } from "./importer";
+import { detectDecimalSeparator, detectUsDates, parseDate, parseNumber, headerUtcOffset, shiftImportDate } from "./importer";
 import { tradingResults, type TradingSummary } from "./derivatives";
 
 /**
@@ -112,7 +112,7 @@ export function parseBinance(
     const raw = r[cT];
     // « 2022-05-14 10:00:00 » est en UTC ; autre écriture (réenregistré par Excel : « 14/05/2022 10:00:00 ») lue telle quelle
     let time = parseDate(raw instanceof Date || typeof raw === "number" ? raw : /^\d{4}-\d\d-\d\d[ T]\d/.test(String(raw ?? "").trim()) && !/[zZ]|[+-]\d\d:?\d\d$/.test(String(raw).trim()) ? String(raw).trim().replace(" ", "T") + "Z" : String(raw ?? "").trim(), usDates);
-    if (time && opts.tzOffsetHours && !(typeof raw === "string" && /[zZ]|[+-]\d\d:?\d\d$/.test(raw.trim()))) time = new Date(Date.parse(time) - opts.tzOffsetHours * 3600_000).toISOString();
+    time = shiftImportDate(time, raw, (opts.tzOffsetHours ?? 0)*60);
     if (r.every(c => c == null || String(c).trim() === "")) return;
     const rawAmount = String(r[cV] ?? "").trim();
     const change = parseNumber(r[cV], /^[+-]?\d+,\d+$/.test(rawAmount) ? "," : sep);
@@ -362,8 +362,7 @@ export function normalizeBinanceStatement(grid: Cell[][]): { grid: Cell[][]; tzO
   if ([time,op,coin,change].some(i => i < 0)) return null;
   // Un journal personnel Date/Opération/Actif/Montant n'est pas un relevé Binance.
   if (user < 0 && account < 0 && h[time] !== "utc time") return null;
-  const tz = /utc\s*([+-])\s*(\d{1,2})/i.exec(String(head[time] ?? ""));
-  const tzOffsetHours = tz ? (tz[1] === "-" ? -1 : 1) * Number(tz[2]) : 0;
+  const tzOffsetHours = (headerUtcOffset(head[time]) ?? 0)/60;
   // Garder les montants sous forme décimale et les lignes mal formées : le lecteur les signalera.
   // Pas de Number(), et pas d'inférence de colonne à partir d'une simple variation négative.
   const rows: Cell[][] = [STD, ...grid.slice(1).map(r => r.every(c => c == null || String(c).trim() === "") ? [] :
