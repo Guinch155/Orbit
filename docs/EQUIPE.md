@@ -75,6 +75,7 @@ Codex : branche `codex/imports`, partie du dernier `main`. Une plateforme = un c
 
 ## Journal (le plus récent en haut, une ligne par passage)
 
+- 22/12/2026 · Claude : audit fiscal de Codex relu, lot 1 de corrections confié à Codex (PR n° 1) ; choix par défaut du staking en attente du propriétaire. Solana : récompenses lues en parallèle, serveur rapide contrôlé. Pas encore mesuré sur le vrai réseau.
 - 22/12/2026 · Claude : Gate.io et MEXC de Codex relus et intégrés. Corrigés : totaux arrondis refusés, exécutions identiques refusées (et perdues par l'import commun : `ImportOptions.executions`), retraits du journal Gate comptés, dépôts MEXC sans TxID acceptés.
 - 22/12/2026 · Codex : Gate.io puis MEXC sur `02d262d`, patch PR n° 1 à relire : spot, journal Gate dépôts/intérêts, dépôts/retraits MEXC, PnL net conditionnel ; sources et limites dans docs/imports-gate-mexc.md. Réimport et conservation synthétiques. Retraits Gate, Earn MEXC et schémas futures complets encore non prouvés. Aucun push, build, release ni modification Solana.
 

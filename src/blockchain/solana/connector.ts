@@ -159,7 +159,7 @@ export class SolanaConnector implements BlockchainConnector {
     let last: unknown = null;
     const method = String((body as { method?: string }).method ?? "");
     for (let attempt = 0; attempt < 4; attempt++) {
-      for (const url of attempt ? this.ready(only ?? this.rpcs, method) : only ?? this.rpcs) {
+      for (const url of attempt || only ? this.ready(only ?? this.rpcs, method) : this.rpcs) {
         try {
           await this.turn(url, method);
           const ctrl = new AbortController();
@@ -337,23 +337,69 @@ export class SolanaConnector implements BlockchainConnector {
     const out: Transaction[] = [];
     let done = lastEpoch;
     const t0 = Date.now();
-    for (let e = Math.max(first, (lastEpoch ?? first - 1) + 1); e < ep.epoch; e++) {
+    type Reward = { epoch: number; effectiveSlot: number; amount: number } | null;
+    // Serveurs officiels : 5 appels par 10 s chacun. publicnode va bien plus vite mais peut avoir oublié d'anciennes
+    // époques et répondre « rien » : il n'est cru qu'après une réponse identique à celle d'un serveur officiel sur une
+    // époque plus ancienne où il y a eu une récompense, et reste contrôlé une fois par fenêtre.
+    const main = this.rpcs.filter((u) => !/publicnode/.test(u)), fast = this.rpcs.filter((u) => /publicnode/.test(u));
+    const sure = main.length ? main : fast;
+    let useFast = main.length > 0 && fast.length > 0, proven = false;
+    let back: { epoch: number; count: number; done: number | null } | null = null;
+    const full = (l: unknown): Reward[] | null => (Array.isArray(l) && l.length === keys.length ? (l as Reward[]) : null);
+    const ask = (e: number) => this.call<Reward[]>("getInflationReward", [keys, { epoch: e }], sure).then(full, () => null);
+    const quick = async (e: number): Promise<Reward[] | null> => {
+      const url = fast[0]!;
+      try {
+        await this.turn(url, "getInflationReward");
+        const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 20_000);
+        const res = await this.fetchFn(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getInflationReward", params: [keys, { epoch: e }] }), signal: ctrl.signal } as never).finally(() => clearTimeout(t));
+        if (res.status === 429) this.refused(url, "getInflationReward", res);
+        return res.ok ? full(((await res.json()) as { result?: unknown }).result) : null;
+      } catch { return null; }
+    };
+    const same = (a: Reward[], b: Reward[]) => a.every((x, i) => (x?.amount ?? 0) === (b[i]?.amount ?? 0) && (!x?.amount || x.effectiveSlot === b[i]?.effectiveSlot));
+    let e = Math.max(first, (lastEpoch ?? first - 1) + 1);
+    while (e < ep.epoch) {
       if (Date.now() - t0 > budget) break;
       if (ctx.signal?.aborted) throw new ConnectorError("lecture annulée", true);
       ctx.onProgress?.(`Rewards de staking Solana : époque ${e} (jusqu'à ${ep.epoch - 1})…`);
-      const list = await this.call<({ epoch: number; effectiveSlot: number; amount: number } | null)[]>("getInflationReward", [keys, { epoch: e }]).catch(() => null);
-      if (!Array.isArray(list) || list.length !== keys.length) break;
-      const got = list.map((r, i) => (r && r.amount > 0 ? { r, key: keys[i]! } : null)).filter((x): x is { r: { epoch: number; effectiveSlot: number; amount: number }; key: string } => !!x);
-      if (got.length) {
-        const time = await this.call<number | null>("getBlockTime", [got[0]!.r.effectiveSlot]).catch(() => null);
-        if (!time) break;
-        const ts = new Date(time * 1000).toISOString();
+      const win = Array.from({ length: Math.min(useFast && proven ? 10 : 2 * sure.length, ep.epoch - e) }, (_, k) => e + k);
+      let lists: (Reward[] | null)[] = win.map(() => null);
+      if (useFast) {
+        const [ref, ...quicks] = await Promise.all([ask(win[0]!), ...win.map(quick)]);
+        const q0 = quicks[0] ?? null;
+        if (ref && q0 && !same(ref, q0)) {
+          // déjà cru, puis contredit : sa dernière fenêtre est relue sur les serveurs officiels
+          if (proven && back) { out.length = back.count; e = back.epoch; done = back.done; }
+          // « rien » alors qu'une récompense existe : époque trop ancienne pour lui, il pourra servir plus loin
+          if (proven || q0.some((x) => x && x.amount > 0)) { useFast = false; proven = false; }
+          if (!useFast && back) { back = null; continue; }
+        }
+        else if (ref && q0 && ref.some((x) => x && x.amount > 0)) proven = true;
+        if (proven && useFast) back = { epoch: e, count: out.length, done };
+        // contrôle impossible cette fois (l'un des deux muet) : cette fenêtre passe par les serveurs officiels
+        lists = win.map((_, k) => (k === 0 ? ref ?? null : useFast && proven && ref && q0 ? quicks[k] ?? null : null));
+      }
+      lists = await Promise.all(lists.map((l, k) => l ?? ask(win[k]!)));
+      const times = await Promise.all(lists.map((l) => {
+        const slot = l?.find((x) => x && x.amount > 0)?.effectiveSlot;
+        return slot == null ? null : this.call<number | null>("getBlockTime", [slot], this.rpcs).catch(() => null);
+      }));
+      let stop = false;
+      for (let k = 0; k < win.length; k++) {
+        const epoch = win[k]!;
+        const got = (lists[k] ?? []).map((r, i) => (r && r.amount > 0 ? { r, key: keys[i]! } : null)).filter((x): x is { r: NonNullable<Reward>; key: string } => !!x);
+        // époque illisible : arrêt avant elle, la suite reprendra ici
+        if (!lists[k] || (got.length && !times[k])) { stop = true; break; }
+        const ts = got.length ? new Date(times[k]! * 1000).toISOString() : "";
         for (const { r, key } of got) {
           const voter = stakes.find((s) => s.pubkey === key)?.voter;
-          out.push({ id: `sol:reward:${e}:${key}`, walletId: ctx.walletId, timestamp: ts, currency: ctx.currency, source: "sync:solana", externalId: `reward:${e}:${key}`, txHash: null, status: "OK", type: "STAKING_REWARD", asset: "sol", quantity: Dec.from(BigInt(r.amount)).div(LAMPORTS).toString(), notes: `Rewards de staking Solana (époque ${e}${voter ? `, validateur ${voter.slice(0, 6)}…${voter.slice(-4)}` : ""})` });
+          out.push({ id: `sol:reward:${epoch}:${key}`, walletId: ctx.walletId, timestamp: ts, currency: ctx.currency, source: "sync:solana", externalId: `reward:${epoch}:${key}`, txHash: null, status: "OK", type: "STAKING_REWARD", asset: "sol", quantity: Dec.from(BigInt(r.amount)).div(LAMPORTS).toString(), notes: `Rewards de staking Solana (époque ${epoch}${voter ? `, validateur ${voter.slice(0, 6)}…${voter.slice(-4)}` : ""})` });
         }
+        done = epoch;
       }
-      done = e;
+      if (stop) break;
+      e = win[win.length - 1]! + 1;
     }
     return { transactions: out, epoch: done };
   }
