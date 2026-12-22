@@ -61,6 +61,7 @@ describe("Rapport fiscal dans l'app", () => {
   test("vente contre des euros : valeur du portefeuille calculée depuis l'historique ; swaps ignorés ; Binance à déclarer", async () => {
     const app = new PortfolioApp({ repos: createRepositories(memoryDb()), fetchFn: async () => new Response("", { status: 503 }), priceProviders: () => [] });
     const bnb = await app.binanceWallet();
+    await app.setTaxAccount(bnb, { status: "foreign", opened: "2024-01-01", closed: "" });
     await app.repos.prices.save([
       { asset_id: "atom", timestamp: "2026-03-01T00:00:00.000Z", price: "8", currency: "EUR", source: "test" },
       { asset_id: "osmo", timestamp: "2026-03-01T00:00:00.000Z", price: "1", currency: "EUR", source: "test" },
@@ -79,6 +80,7 @@ describe("Rapport fiscal dans l'app", () => {
   test("ton cas : aucune vente contre des euros → rien à déclarer en plus-value", async () => {
     const app = new PortfolioApp({ repos: createRepositories(memoryDb()), fetchFn: async () => new Response("", { status: 503 }), priceProviders: () => [] });
     const bnb = await app.binanceWallet();
+    await app.setTaxAccount(bnb, { status: "foreign", opened: "2024-01-01", closed: "" });
     await app.addTransaction({ walletId: bnb, timestamp: "2026-03-18T00:00:00.000Z", type: "BUY", asset: "atom", quantity: "100", fiatValue: "500", currency: "EUR" });
     const r = await app.taxReport(2026);
     assert.equal(r.lines.length, 0);

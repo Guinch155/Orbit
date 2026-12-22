@@ -149,3 +149,12 @@ test("dollar : converti au cours de l'USDC du jour, comme à l'import",async()=>
   await app.repos.prices.save([{asset_id:"usdc",timestamp:B,price:"0.9",currency:"EUR",source:"fictif"}]);
   const r=await app.taxReport(2025);assert.equal(r.complete,true);eqDec(r.lines[0]!.l220,90);
 });
+
+test("staking : le choix est demandé, jamais fait d'office ; un choix déjà fait est respecté",async()=>{
+  const {app}=await setup([tx("STAKING_REWARD","atom","1",{timestamp:B,fiatValue:"100"})]);
+  assert.equal((await app.taxReport(2025)).income.choiceNeeded,true);
+  assert.equal((await app.taxReport(2026)).income.choiceNeeded,true); // l'historique compte aussi
+  assert.equal((await app.taxReport(2024)).income.choiceNeeded,false);
+  for(const m of ["zero","income"]){await app.setSetting("tax_rewards_mode",m);const r=await app.taxReport(2025);assert.equal(r.income.choiceNeeded,false);assert.equal(r.income.mode,m);}
+  const b=await setup([buy()]);assert.equal((await b.app.taxReport(2025)).income.choiceNeeded,false);
+});

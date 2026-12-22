@@ -5,6 +5,8 @@
 ### Nouveautés
 
 - **Nouveaux relevés reconnus** : journaux de compte Bybit, OKX, KuCoin et Bitget, Nexo, Revolut (français et anglais) et PDF Bitpanda.
+- **Fiscalité, comptes étrangers (3916-bis)** : tu indiques quels comptes sont à l'étranger, même sans mouvement ou clos dans l'année. Orbit propose la société et le pays, tu confirmes.
+- **Fiscalité, paiements et dons** : sur un envoi ou une réception, indique « Paiement en crypto », « Don fait » ou « Don reçu ». Un paiement compte comme une vente ; un don ajuste ton prix d'achat, sans plus-value.
 - **Trade Republic (CSV)** : achats et ventes de cryptos en euros, frais séparés. Actions, fonds et mouvements bancaires sont ignorés et comptés ; les autres lignes crypto (staking, transferts) sont à vérifier.
 - **Gate.io et MEXC** : échanges spot, dépôts et retraits, plus les intérêts de staking de Gate.io. L'export d'ordres et Earn de MEXC sont signalés ou à compléter à la main.
 - **Fuseau horaire des relevés** : lu aussi au-dessus du tableau, dans une feuille voisine ou dans le nom du fichier, heure d'été comprise (« Europe/Paris »). Deux fuseaux contradictoires sont refusés avec une explication.
@@ -19,7 +21,9 @@
 - **Fiscalité, seuil de 305 €** : il est comparé au prix net de frais, comme la ligne 51 du formulaire 2086. Sous le seuil, Orbit demande seulement les lignes 213 à 218 et 51, sans report.
 - **Fiscalité, ventes rapprochées** : la valeur du portefeuille est calculée juste avant chaque vente, même à la même seconde.
 - **Fiscalité, montants** : une vente sans prix bloque l'export au lieu de compter 0 €. Les frais payés en crypto sont déduits, les dollars convertis en euros, et chaque point douteux est listé avec un lien pour le corriger.
-- **Fiscalité, staking** : l'estimation tient compte de l'abattement minimum de 305 €, et le texte rappelle que l'administration classe le staking en BNC. Ton choix n'est pas modifié.
+- **Fiscalité, staking** : l'estimation tient compte de l'abattement minimum de 305 €, et le texte rappelle que l'administration classe le staking en BNC. Orbit demande maintenant à chacun comment déclarer ses récompenses, au lieu de les compter à 0 € d'office. Un choix déjà fait est conservé.
+- **Verrouillage (Android)** : après un refus, la demande du téléphone pouvait se rouvrir toute seule et le message d'explication disparaître.
+- **Nouvelle version** : elle n'est annoncée que lorsque le fichier pour ton appareil est publié.
 - **Fenêtre d'une transaction sur téléphone** : les champs de droite ne dépassent plus de l'écran et l'heure est visible.
 - **Fiscalité, dates** : mois et années à l'heure de Paris dans tous les fichiers. La case 3CN n'est proposée qu'à partir des revenus 2023.
 - **Mes versements** : un versement saisi s'ajoute maintenant à « Tu as versé ». Avant, il remplaçait tout le montant calculé. La fenêtre, le tableau de bord et la courbe affichent le même total. Si ta liste contient tous tes virements, choisis « Liste complète » : elle remplace alors tes achats, pour ne pas compter deux fois le même argent.

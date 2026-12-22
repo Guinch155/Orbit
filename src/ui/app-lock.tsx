@@ -67,6 +67,8 @@ export function AppLock() {
   const cfg = useLockConfig();
   const [locked, setLocked] = useState(() => lockedAtStart(readLock()));
   const lock = useCallback(() => { if (readLock()) setLocked(true); }, []);
+  // stable : une fonction recréée à chaque rendu rouvrait la demande du téléphone et effaçait le message
+  const unlock = useCallback(() => setLocked(false), []);
 
   // pendant le verrouillage : rien d'autre n'est atteignable (clavier, lecteur d'écran, dépôt de fichier)
   useEffect(() => {
@@ -115,7 +117,7 @@ export function AppLock() {
 
   if (!lockSupported()) return null;
   if (!cfg) return <LockSuggest />;
-  return locked ? createPortal(<LockScreen onUnlock={() => setLocked(false)} />, document.body) : null;
+  return locked ? createPortal(<LockScreen onUnlock={unlock} />, document.body) : null;
 }
 
 /** Après la restauration d'une sauvegarde venant d'un téléphone protégé : proposer le verrouillage ici (une fois). */

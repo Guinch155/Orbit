@@ -15,7 +15,7 @@ await page.evaluate(async () => { const r = window.__portfoliox.repos; const now
 /* guide terminé */ await page.goto(url + "#/wallets"); await page.waitForTimeout(1200); await page.evaluate(() => window.__portfoliox?.flush?.()).catch(() => {}); await page.reload(); await page.waitForTimeout(2500);
 // 1) création du compte par l'interface
 await page.locator("button:has-text('Ajouter un wallet')").first().click(); await page.waitForTimeout(400);
-await page.locator(".modal select").first().selectOption("manual"); await page.waitForTimeout(200);
+await page.getByRole("button", { name: "Compte d'exchange sans adresse…" }).click(); await page.waitForTimeout(200);
 console.log("champ adresse masqué :", (await page.locator(".modal input.mono").count()) === 0);
 await page.locator(".modal input.input").first().fill("OKX");
 await page.locator(".modal button:has-text('Ajouter')").last().click(); await page.waitForTimeout(1200);

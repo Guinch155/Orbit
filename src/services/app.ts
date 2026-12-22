@@ -30,6 +30,8 @@ import { earnedByMonth, stakingTokensByMonth, appendPendingLog, type PendingLog,
 import { datedHistoryInputs } from "../core/history-inputs";
 import { computeCostOrigins } from "../core/cost-origins";
 import { readNetworkApy, type NetworkApy } from "../blockchain/cosmos/staking-apy";
+import { readTaxOperation, readTaxAccount, taxAccountInYear, taxKinds, validTaxAccount, type TaxAccount, type TaxOperation } from "../core/tax/operations";
+import { platform3916 } from "../core/tax/platforms";
 import { computeFrenchTax, requireCompleteTax, ratesFor, parseTaxPortfolioValue, type TaxCessionInput } from "../core/tax/france";
 import { BinanceKlinesProvider } from "../prices/binance-klines";
 import { DefiLlamaProvider } from "../prices/defillama";
@@ -5404,7 +5406,8 @@ export class PortfolioApp {
    */
   /**
    * Traitement fiscal des rewards de staking et airdrops (réglage `tax_rewards_mode`) :
-   *  - "zero" (par défaut) : acquis à titre gratuit, prix d'acquisition 0 € ; imposés seulement
+   * Aucun choix par défaut : la page Fiscalité le demande (`income.choiceNeeded`) avant tout document ; calcul à 0 € en attendant.
+   *  - "zero" : acquis à titre gratuit, prix d'acquisition 0 € ; imposés seulement
    *    lors d'une vente en euros (via l'annexe 2086) ;
    *  - "income" : revenus imposables à la réception (BNC non professionnels, 2042-C-PRO case 5KU,
    *    micro-BNC : abattement de 34 %) ; leur valeur à la réception entre dans le prix total
@@ -5453,7 +5456,8 @@ export class PortfolioApp {
     const rewardsMode = opts.rewardsMode ?? PortfolioApp.rewardsMode(s);
     const isReward = (t: Transaction) => t.type === "STAKING_REWARD" || t.type === "AIRDROP";
     const relevant = sortTransactions(txs.filter(t => yearOf(t.timestamp) <= year));
-    const sells = relevant.filter(t => t.type === "SELL" && !isPerpPnl(t));
+    const operations = new Map(relevant.flatMap(t => { const o = readTaxOperation(s[`tax_operation:${t.id}`]); return o ? [[t.id, o] as const] : []; }));
+    const sells = relevant.filter(t => !isPerpPnl(t) && (t.type === "SELL" || operations.get(t.id)?.kind === "payment" || operations.get(t.id)?.kind === "gift_sent"));
     const leaseAdj = sells.length ? [...(await this.dashboard()).adjustments.filter(t => isNolusLease(t.asset)), ...(await this.closedLeaseEntries())] : [];
     const held = sortTransactions([...relevant, ...leaseAdj]);
     const actual = new Set(relevant.map(t => t.id));
@@ -5492,6 +5496,15 @@ export class PortfolioApp {
     /** Signalé sans bloquer : l'oubli ne peut qu'augmenter légèrement la plus-value, ou est déjà écrit à côté du total. */
     const inputWarnings: typeof inputIssues = [];
     const warn = (t: Transaction, reason: string) => inputWarnings.push({ txId: t.id, date: t.timestamp, asset: t.asset, reason });
+    // Une qualification explicite sur un mouvement masqué / hors calcul ne doit pas disparaître
+    // silencieusement. Pas de double compte : l'utilisateur doit lever cette contradiction.
+    if (Object.keys(s).some(k => k.startsWith("tax_operation:") && s[k])) {
+      for (const t of await this.allTransactions()) {
+        if (yearOf(t.timestamp) <= year && !actual.has(t.id) && readTaxOperation(s[`tax_operation:${t.id}`])) {
+          issue(t, "Mouvement fiscal qualifié mais hors calcul");
+        }
+      }
+    }
     const acquisitions: { date: string; amount: Dec }[] = [];
     const cessions: TaxCessionInput[] = [];
     const eo = this.engineOpts(s);
@@ -5500,8 +5513,14 @@ export class PortfolioApp {
     for (const t of held) {
       if (yearOf(t.timestamp) > year) break;
       // une réception ou un envoi à vérifier ne change ni un prix d'achat ni un prix de vente : compté ailleurs, sans bloquer
-      if (actual.has(t.id) && t.status === "NEEDS_REVIEW" && (t.type === "BUY" || t.type === "SELL") && !isPerpPnl(t)) issue(t, "Opération à vérifier");
-      if (actual.has(t.id) && !isPerpPnl(t) && (t.type === "BUY" || t.type === "DEPOSIT" && (t.investedOverride || t.costBasisOverride) || isTip(t) || rewardsMode === "income" && isReward(t))) {
+      const op = actual.has(t.id) ? operations.get(t.id) : undefined;
+      const validOp = op && taxKinds(t).includes(op.kind);
+      const opValue = op?.valueEur ? parseTaxPortfolioValue(op.valueEur) : null;
+      if (op && !validOp) issue(t, "Qualification fiscale incompatible avec le mouvement");
+      else if (op && !opValue) issue(t, "Valeur fiscale en euros manquante");
+      if (validOp && op.kind === "gift_received" && opValue) acquisitions.push({ date: t.timestamp, amount: opValue });
+      if (actual.has(t.id) && t.status === "NEEDS_REVIEW" && (t.type === "BUY" || t.type === "SELL" || op) && !isPerpPnl(t)) issue(t, "Opération à vérifier");
+      if (actual.has(t.id) && !op && !isPerpPnl(t) && (t.type === "BUY" || t.type === "DEPOSIT" && (t.investedOverride || t.costBasisOverride) || isTip(t) || rewardsMode === "income" && isReward(t))) {
         const reward = isReward(t) && !isTip(t);
         const amount = eur(t, t.type === "DEPOSIT" && !isTip(t) ? t.investedOverride ?? t.costBasisOverride : t.fiatValue);
         const fee = t.type === "BUY" ? taxFee(t, price) : Dec.ZERO;
@@ -5509,8 +5528,8 @@ export class PortfolioApp {
         else if (fee === null) warn(t, "Frais sans cours en euros, non comptés");
         if (amount !== null) acquisitions.push({ date: t.timestamp, amount: amount.add(fee ?? Dec.ZERO) });
       }
-      if (actual.has(t.id) && t.type === "SELL" && !isPerpPnl(t)) {
-        const gross = eur(t), known = taxFee(t, price), fee = known ?? Dec.ZERO;
+      if (actual.has(t.id) && !isPerpPnl(t) && (!op && t.type === "SELL" || validOp && op.kind !== "gift_received" && opValue)) {
+        const gross = op ? opValue : eur(t), known = op?.kind === "gift_sent" ? Dec.ZERO : taxFee(t, price), fee = known ?? Dec.ZERO;
         if (!known && gross?.isPos()) warn(t, "Frais sans cours en euros, non comptés");
         if (!gross?.isPos() || fee.isNeg() || fee.gt(gross)) issue(t, "Prix de vente ou frais en euros manquants ou incohérents");
         else {
@@ -5518,7 +5537,7 @@ export class PortfolioApp {
           const prices = new Map([...ledger.assets.keys()].map(a => [a, price(a, t.timestamp)]));
           const { summary } = valuate(ledger, prices);
           const auto = summary.complete && summary.currentValue.isPos() ? summary.currentValue : null;
-          cessions.push({ txId: t.id, date: t.timestamp, asset: t.asset, quantity: Dec.from(t.quantity),
+          cessions.push({ kind: op?.kind === "payment" || op?.kind === "gift_sent" ? op.kind : undefined, txId: t.id, date: t.timestamp, asset: t.asset, quantity: Dec.from(t.quantity),
             price: gross, fees: fee, portfolioValue: manual ?? auto,
             portfolioValueSource: manual ? "saisie" : auto ? "calculée" : "inconnue",
             missingPrices: manual ? [] : summary.missingPrices });
@@ -5531,7 +5550,9 @@ export class PortfolioApp {
       cessions.push({ txId: "__simulation__", date: x.date, asset: "", quantity: Dec.ZERO, price: x.price, fees: x.fees, portfolioValue: x.portfolioValue, portfolioValueSource: "calculée" });
     }
     // sans aucune vente, un achat incomplet n'empêche rien : il n'y a pas de plus-value à calculer
-    const invalidFrom = sells.length || opts.extraCession ? inputIssues.map(i => i.date).sort()[0] : undefined;
+    const blocking = sells.length || opts.extraCession ? inputIssues
+      : inputIssues.filter(i => operations.has(i.txId) || i.reason === "Mouvement fiscal qualifié mais hors calcul");
+    const invalidFrom = blocking.map(i => i.date).sort()[0];
     const result = computeFrenchTax(acquisitions, cessions, year, invalidFrom);
     const symbols = new Map((await this.repos.assets.all()).map(a => [a.id, a.symbol]));
     const missingValuations = cessions.filter(c => (!c.portfolioValue?.isPos() || c.portfolioValue.lt(c.price)) && yearOf(c.date) <= year)
@@ -5562,6 +5583,8 @@ export class PortfolioApp {
     const taxableBase = Dec.max(rewardsValue.sub(Dec.max(rewardsValue.mul(MICRO_BNC_ABATTEMENT), Dec.from(305))), Dec.ZERO).round(2);
     const income = {
       mode: rewardsMode,
+      /** récompenses reçues mais aucun choix fait : l'utilisateur décide, Orbit ne tranche pas à sa place (calcul à 0 € en attendant) */
+      choiceNeeded: !s.tax_rewards_mode && txs.some((t) => isReward(t) && !isTip(t) && yearOf(t.timestamp) <= year),
       count: rewardRows.length,
       value: rewardsValue.round(2),
       unpriced: rewardRows.filter((r) => !r.value).length,
@@ -5574,11 +5597,18 @@ export class PortfolioApp {
       /** estimation : base × (tranche marginale + prélèvements sociaux) */
       estimate: (tmi: number) => (rewardsMode === "income" ? taxableBase.mul(Dec.from(tmi).div(100).add(ratesFor(year).ps)).round(2) : Dec.ZERO),
     };
-    // Comptes ouverts chez un exchange (3916-bis) : wallets « manuels » d'exchange et relevés importés
-    const wallets = await this.repos.wallets.all();
-    const used = new Set(txs.filter((t) => yearOf(t.timestamp) <= year).flatMap((t) => [t.walletId, t.counterWalletId]).filter(Boolean) as string[]);
-    // comptes chez une PLATEFORME (exchange) : un Ledger ou un wallet que tu contrôles n'est pas à déclarer
-    const exchanges = wallets.filter((w) => w.network === "manual" && used.has(w.id) && !/^ledger\b/i.test(w.name)).map((w) => ({ id: w.id, name: w.name }));
+    // Qualification explicite, jamais déduite du nom ni de la première opération.
+    const wallets = [...await this.repos.wallets.all(), ...await this.repos.wallets.archived()];
+    // Le nom ne sert qu'à PROPOSER une fiche du catalogue et la première opération qu'à aider à retrouver la date : l'utilisateur décide.
+    const firstOf = new Map<string, string>();
+    for (const t of txs) for (const id of [t.walletId, t.counterWalletId]) if (id && !(firstOf.get(id)! <= t.timestamp)) firstOf.set(id, t.timestamp);
+    const accountCandidates = wallets.filter(w => w.network === "manual" && !w.address).map(w => ({
+      id: w.id, name: w.name, ...readTaxAccount(s[`tax_account:${w.id}`]),
+      platform: platform3916(w.name), selfCustody: /^(ledger|trezor|keplr|metamask|phantom)\b/i.test(w.name), firstOperation: firstOf.get(w.id) ?? null,
+    }));
+    const exchanges = accountCandidates.filter(a => a.status === "foreign" && taxAccountInYear(a, year)).map(a => ({ ...a, closed: a.closed <= `${year}-12-31` ? a.closed : "" }));
+    const unclassifiedAccounts = accountCandidates.filter(a => a.status === "unknown" && taxAccountInYear(a, year));
+    const giftsReceived = relevant.filter(t => inYear(t) && operations.get(t.id)?.kind === "gift_received").map(t => ({ txId: t.id, date: t.timestamp, asset: t.asset, value: readTaxOperation(s[`tax_operation:${t.id}`])?.valueEur ?? null }));
     const selfCustody = wallets.filter((w) => w.address).length;
     return {
       ...result,
@@ -5587,15 +5617,30 @@ export class PortfolioApp {
       inputWarnings,
       /** cours pris un autre jour que l'opération (au plus 3 jours avant) */
       nearbyPrices: [...nearby.values()].map(n => ({ ...n, asset: symbols.get(n.asset) || n.asset })),
-      euroValues: new Map(relevant.map(t => [t.id, { value: eur(t), fee: taxFee(t, price) }])),
+      euroValues: new Map(relevant.map(t => [t.id, { value: operations.has(t.id) ? parseTaxPortfolioValue(operations.get(t.id)?.valueEur ?? "") : eur(t), fee: taxFee(t, price) }])),
       rewards: { count: rewards.length, value: rewardsValue },
       income,
       // Futures et perpétuels : résultat de l'année par plateforme et monnaie, et sa valeur en € au cours de chaque jour
       derivatives: await this.derivativesOfYear(txs.filter((t) => inYear(t) && isPerpPnl(t)), "EUR"),
       exchanges,
+      accountCandidates, unclassifiedAccounts, operations, giftsReceived,
       selfCustody,
       hasHistory: txs.some((t) => yearOf(t.timestamp) <= year),
     };
+  }
+
+  async setTaxAccount(id: string, account: TaxAccount) {
+    if (!validTaxAccount(account)) throw new Error("Dates du compte invalides : indique l’ouverture et une clôture éventuelle postérieure.");
+    await this.setSetting(`tax_account:${id}`, JSON.stringify(account));
+  }
+
+  async setTaxOperation(id: string, op: TaxOperation | null) {
+    if (op) {
+      const t = (await this.allTransactions()).find(t => t.id === id);
+      if (!t || !taxKinds(t).includes(op.kind)) throw new Error("Qualification fiscale incompatible avec le mouvement");
+      if (op.valueEur !== null && !parseTaxPortfolioValue(op.valueEur)) throw new Error("Valeur fiscale en euros manquante");
+    }
+    await this.setSetting(`tax_operation:${id}`, op ? JSON.stringify(op) : "");
   }
 
   /** Valeur globale du portefeuille saisie à la main pour une cession (ou effacée). */
@@ -5677,6 +5722,7 @@ export class PortfolioApp {
       [],
       ["Détail exact (centimes)", ...L.map((_, i) => `Cession ${i + 1}`)],
       ["Token cédé", ...L.map((l) => `${l.quantity.toString().replace(".", ",")} ${l.asset.toUpperCase()}`)],
+      ["Nature", ...L.map(l => l.kind === "payment" ? "Paiement en crypto" : "Vente")],
       ["212 exacte", ...L.map((l) => exact(l.l212))], ["213 exacte", ...L.map((l) => exact(l.l213))], ["214 exacte", ...L.map((l) => exact(l.l214))],
       ["223 exacte", ...L.map((l) => exact(l.l224 === null ? null : l.l223))], ["224 exacte", ...L.map((l) => exact(l.l224))],
       ["Origine de la valeur 212", ...L.map((l) => l.portfolioValueSource)]] : []),

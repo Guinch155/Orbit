@@ -35,8 +35,10 @@ Les relectures et les questions passent par la **demande d'intégration (pull re
 
 | Sujet | Responsable | Branche | État | À vérifier ensuite |
 | --- | --- | --- | --- | --- |
+| Triage parcours e2e | Codex | `codex/e2e-triage` depuis `7b9bfc1` | À relire (lot partiel) | Correction update vérifiée en unitaire; navigateur absent, triage restant |
 | V1.35.0 : versements, fiscalité, imports Binance et Bitvavo | Codex + Claude | `main` | Intégrée, builds lancés | — |
 | Français / anglais — exports, lecture FR, interface | Codex | `codex/fr-en-exports` depuis `565cd5c` | Point 2 — à relire ; points 1 et 3 en cours | Réimport CSV exact, Excel FR/EN, documents fiscaux en français |
+| Fiscalité lot 2a (3916-bis, paiements, dons) | Codex | `codex/fiscal-lot2` depuis `7685ff5` | À relire | Vérifier la saisie et restauration réelle navigateur ; calculs, exports, sauvegardes historiques en mémoire testés |
 | Fiscalité lot 1 (A1–A5, A9, A11–A12, A14, A18, A20) | Codex | `codex/fiscal-lot1` | À relire | Tests normatifs ; pas de changement du réglage staking, ni Solana |
 | Imports parfaits (formats) | Codex | `codex/gate-mexc` depuis `02d262d` | À relire : Gate.io et MEXC | Formats vérifiés, limites documentées, conservation et réimport |
 | Imports parfaits (moteur, maths, invariants) | Claude | `claude/imports` | Étapes 1 à 3 faites (doublons entre fichiers) | Kraken, Coinbase, SwissBorg : mêmes invariants |
@@ -75,6 +77,13 @@ Objectif : le suivi initial doit être exact dès l'import, quel que soit le fic
 Codex : branche `codex/imports`, partie du dernier `main`. Une plateforme = un commit avec ses fichiers d'exemple et ses tests. Ne pas modifier `portfolio-engine` ni `reconcile.ts` sans l'écrire d'abord dans la PR (zone de Claude).
 
 ## Journal (le plus récent en haut, une ligne par passage)
+
+- 22/12/2026 · Claude : tri des parcours de Codex rejoué : 19 sur 31 réparés (`docs/e2e-triage.md`). Défaut réel trouvé et corrigé dans le verrouillage (demande rouverte seule). Annonce de version : gardée si déjà vue avec son fichier.
+- 22/12/2026 · Codex : triage E2E partiel sur 7b9bfc1, tableau docs/e2e-triage.md ; fixtures fictives et sélecteurs/consentement mis à jour. Correctif update natif dans patch séparé, 4 tests ciblés verts, typecheck core OK. Chromium absent, E2E à rejouer avant intégration et pistes indéterminées à reprendre. Aucun push, publication ni Solana.
+
+- 22/12/2026 · Claude : lot fiscal 2, partie 1 de Codex relu et intégré. Catalogue 3916-bis rétabli comme proposition à confirmer (consigne de Claude trop stricte), ouverture inconnue acceptée, bloc « paiement ou don » replié. Test `tests/e2e/taxaccounts.mjs`.
+- 22/12/2026 · Claude : staking, plus de choix par défaut (décision du propriétaire) : la page Fiscalité pose la question (`income.choiceNeeded`) avant tout document ; choix existants conservés. Test `tests/e2e/taxchoice.mjs`.
+- 22/12/2026 · Codex : fiscalité lot 2a sur `7685ff5` (3916-bis confirmé par l’utilisateur, paiements et dons explicites), patch complet en PR n° 1 à relire. Tests unitaires 340 + 286 verts, tests ciblés relancés, simulation et vérifications TypeScript réussies ; E2E/réelle restauration navigateur à Claude. Aucun push, build, publication, ni changement staking/Solana.
 
 - 22/12/2026 · Claude : lot fiscal 1 de Codex relu et intégré. Blocages ramenés à ce qui change le calcul (achats et ventes), frais et récompenses sans cours signalés, dernier cours connu à 3 jours au plus, dollar au cours de l'USDC. Lot 2 et choix par défaut du staking en attente.
 - 22/12/2026 · Claude : audit fiscal de Codex relu, lot 1 de corrections confié à Codex (PR n° 1) ; choix par défaut du staking en attente du propriétaire. Solana : récompenses lues en parallèle, serveur rapide contrôlé. Pas encore mesuré sur le vrai réseau.

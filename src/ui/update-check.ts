@@ -64,7 +64,7 @@ async function getFetch(): Promise<Fetch> {
 }
 
 /** Interroge GitHub. `force` : même si la dernière vérification est toute récente. */
-export async function checkForUpdate(force = false, fetchFn?: Fetch): Promise<UpdateInfo> {
+export async function checkForUpdate(force = false, fetchFn?: Fetch, platform = { tauri: TAURI, ua: typeof navigator === "undefined" ? "" : navigator.userAgent }): Promise<UpdateInfo> {
   const prev = storedUpdate();
   if (!force && prev && Date.now() - prev.checked < (prev.error ? RETRY_GAP : MIN_GAP)) return prev;
   const f = fetchFn ?? await getFetch();
@@ -78,7 +78,7 @@ export async function checkForUpdate(force = false, fetchFn?: Fetch): Promise<Up
       const j = await r.json() as { tag_name?: string; html_url?: string; assets?: { name: string }[] };
       if (!j.tag_name || !parseVersion(j.tag_name)) throw new Error("réponse inattendue");
       latest = j.tag_name.replace(/^v/, ""); url = j.html_url || RELEASES_PAGE;
-      file = fileFor((j.assets ?? []).map((a) => a.name), { tauri: TAURI, ua: navigator.userAgent });
+      file = fileFor((j.assets ?? []).map((a) => a.name), platform);
       known = true;
     } catch (apiErr) {
       // secours : la page « dernière version » redirige vers …/releases/tag/vX.Y.Z (sans limite de l'API)
@@ -89,7 +89,13 @@ export async function checkForUpdate(force = false, fetchFn?: Fetch): Promise<Up
     }
     // application : une version n'est annoncée que si son fichier pour CET appareil est déjà publié
     // (les builds Android, Windows… arrivent l'un après l'autre)
-    if (TAURI && known && !file && prev?.latest && latest !== prev.latest) latest = prev.latest;
+    if (platform.tauri && (!known || !file)) {
+      // Une redirection ne prouve pas la présence du fichier ; ne jamais mélanger
+      // la version précédente et l’URL d’une nouvelle release sans installateur.
+      // Interface de GitHub momentanément indisponible : une version déjà vue avec son fichier reste annoncée.
+      if (!known && prev?.latest && prev.file && prev.latest === latest) file = prev.file;
+      else { latest = null; file = null; }
+    }
     const info: UpdateInfo = { checked: Date.now(), latest, url, file };
     store(info);
     return info;

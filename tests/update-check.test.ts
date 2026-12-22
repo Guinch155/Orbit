@@ -40,3 +40,41 @@ test("vérification : en-tête User-Agent envoyé, et secours par la page « der
   assert.equal(u.error, undefined);
   assert.ok(seen.every((h) => h["User-Agent"]), "User-Agent toujours donné");
 });
+
+test("mise à jour native : pas d'annonce avant la disponibilité du fichier de l'appareil", async () => {
+  const store = new Map<string, string>();
+  (globalThis as { localStorage?: unknown }).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+  (globalThis as { window?: unknown }).window = { dispatchEvent: () => true };
+  const { checkForUpdate } = await import("../src/ui/update-check");
+  const android = { tauri: true, ua: "Mozilla/5.0 (Linux; Android 14)" };
+  const response = (tag: string, names: string[]) => async () => new Response(JSON.stringify({
+    tag_name: tag, html_url: "https://github.com/Guinch155/Orbit/releases/tag/" + tag,
+    assets: names.map(name => ({ name })),
+  }));
+  const initial = await checkForUpdate(true, response("v9.9.9", ["Orbit_9.9.9_x64-setup.exe"]), android);
+  assert.equal(initial.latest, null);
+  const available = await checkForUpdate(true, response("v9.9.9", ["Orbit_9.9.9_android.apk"]), android);
+  assert.equal(available.latest, "9.9.9");
+  assert.equal(available.file, "Orbit_9.9.9_android.apk");
+  const pending = await checkForUpdate(true, response("v9.9.10", ["Orbit_9.9.10_x64-setup.exe"]), android);
+  assert.equal(pending.latest, null);
+  assert.equal(pending.file, null);
+  const redirect = await checkForUpdate(true, async url => {
+    if (url.includes("api.github.com")) return new Response("", { status: 403 });
+    const r = new Response("", { status: 200 });
+    Object.defineProperty(r, "url", { value: "https://github.com/Guinch155/Orbit/releases/tag/v9.9.10" });
+    return r;
+  }, android);
+  assert.equal(redirect.latest, null);
+  const published = await checkForUpdate(true, response("v9.9.10", ["Orbit_9.9.10_android.apk"]), android);
+  assert.equal(published.latest, "9.9.10");
+  assert.equal(published.file, "Orbit_9.9.10_android.apk");
+  const kept = await checkForUpdate(true, async url => {
+    if (url.includes("api.github.com")) return new Response("", { status: 403 });
+    const r = new Response("", { status: 200 });
+    Object.defineProperty(r, "url", { value: "https://github.com/Guinch155/Orbit/releases/tag/v9.9.10" });
+    return r;
+  }, android);
+  assert.equal(kept.latest, "9.9.10", "déjà vue avec son fichier : l'annonce reste");
+  assert.equal(kept.file, "Orbit_9.9.10_android.apk");
+});

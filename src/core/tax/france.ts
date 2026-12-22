@@ -24,6 +24,7 @@ export interface TaxAcquisition {
 }
 
 export interface TaxCessionInput {
+  kind?: "payment" | "gift_sent";
   txId: string;
   date: string;
   asset: string;
@@ -61,6 +62,7 @@ export interface TaxYearResult {
   acquisitionUsed: Dec;
   acquisitionRemaining: Dec;
   lines: Form2086Line[];
+  giftsOut: (TaxCessionInput & { fraction: Dec | null })[];
   totalCessions: Dec;
   exempt: boolean; // ≤ 305 €
   gains: Dec;
@@ -103,6 +105,7 @@ export function computeFrenchTax(acquisitions: readonly TaxAcquisition[], cessio
   let used = Dec.ZERO; // ligne 221 (fractions déjà imputées)
   let firstMissingYear: number | null = null;
   const lines: Form2086Line[] = [];
+  const giftsOut: TaxYearResult["giftsOut"] = [];
   // état à la fin de l'année : prix total d'acquisition et fractions déjà imputées (reste pour la suite)
   let ptaEnd = Dec.ZERO, usedEnd = Dec.ZERO;
   for (const e of evs) {
@@ -120,16 +123,18 @@ export function computeFrenchTax(acquisitions: readonly TaxAcquisition[], cessio
     // La valeur du portefeuille ne peut pas être inférieure au prix de cession
     const vgp = c.portfolioValue?.isPos() ? (c.portfolioValue.gte(c.price) ? c.portfolioValue : null) : null;
     let pv: Dec | null = null;
+    let fraction: Dec | null = null;
     // Une fraction manquante rend toutes les fractions suivantes indéterminées.
     if (!vgp) firstMissingYear ??= yearOf(c.date);
     if (vgp && firstMissingYear === null) {
-      const fraction = l223.mul(c.price).div(vgp);
+      fraction = l223.mul(c.price).div(vgp);
       pv = l215.sub(fraction);
       used = used.add(fraction);
     }
     if (yearOf(c.date) <= year) { ptaEnd = pta; usedEnd = used; }
     if (yearOf(c.date) === year) {
-      lines.push({
+      if (c.kind === "gift_sent") giftsOut.push({ ...c, portfolioValue: vgp, fraction });
+      else lines.push({
         ...c,
         l211: c.date,
         l212: vgp,
@@ -163,6 +168,7 @@ export function computeFrenchTax(acquisitions: readonly TaxAcquisition[], cessio
     acquisitionUsed: usedEnd,
     acquisitionRemaining: Dec.max(ptaEnd.sub(usedEnd), Dec.ZERO),
     lines: yearLines,
+    giftsOut,
     totalCessions,
     exempt,
     gains,

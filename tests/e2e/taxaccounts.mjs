@@ -1,0 +1,31 @@
+// Fiscalité : comptes étrangers (proposition, jamais décidée d'office) et paiement en crypto qualifié sur un envoi. Données INVENTÉES, format téléphone.
+import { chromium } from "playwright";
+const b = await chromium.launch(); const c = await b.newContext({ locale: "fr-FR", viewport: { width: 390, height: 844 } }); await c.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
+const p = await c.newPage(), errs = []; p.on("pageerror", (e) => errs.push(e.message)); let ok = true;
+const check = (l, v) => { console.log(v ? "✓" : "✗", l); if (!v) ok = false; };
+const fits = () => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+await p.goto(new URL("../../dist-single/Orbit.html", import.meta.url).href); await p.waitForTimeout(2000);
+await p.evaluate(async () => {
+  const a = window.__portfoliox.app, y = new Date().getFullYear();
+  for (const [k, v] of [["onboarding_active", ""], ["onboarding_done", "1"], ["welcome_seen", "1"]]) await a.setSetting(k, v);
+  const walletId = (await a.addWallet({ name: "OKX", network: "manual", address: "" })).id; await a.addWallet({ name: "Ledger", network: "manual", address: "" });
+  const t = (id, type, day, quantity, fiatValue) => ({ id, walletId, counterWalletId: null, timestamp: `${y}-02-0${day}T10:00:00.000Z`, type, asset: "atom", quantity, priceAtTransaction: null, fiatValue, currency: "EUR", counterAsset: null, counterQuantity: null, feeAsset: null, feeAmount: null, txHash: null, source: "manual", externalId: id, status: "OK", notes: null });
+  await a.repos.transactions.insertMany([t("inv-1", "BUY", 1, "100", "800"), t("inv-2", "TRANSFER_OUT", 2, "50", null)]); await window.__portfoliox.flush?.();
+});
+await p.reload(); await p.waitForTimeout(2500);
+const taxes = async () => { await p.evaluate(() => { location.hash = "#/taxes"; }); await p.waitForTimeout(3500); const y = String(new Date().getFullYear()), s = p.locator("select").first(); if ((await s.inputValue()) !== y) { await s.selectOption(y); await p.waitForTimeout(2500); } };
+await taxes();
+const panel = p.locator("section.panel", { hasText: "Comptes étrangers — 3916-bis" }).first();
+check("proposition d'après le nom, statut « À vérifier »", /Proposition : compte étranger \(OKX/.test(await panel.innerText()) && (await panel.locator("select").first().inputValue()) === "unknown");
+check("pas de débordement", await fits());
+await panel.locator("select").first().selectOption("foreign"); await p.waitForTimeout(300); await panel.scrollIntoViewIfNeeded(); await p.screenshot({ path: "/tmp/ta1.png" });
+await panel.getByRole("button", { name: "Enregistrer" }).first().click(); await p.waitForTimeout(2500);
+check("compte retenu sans date connue", await p.getByText(/Déclarer ton compte OKX/).count() === 1);
+await p.evaluate(() => { location.hash = "#/transactions/edit/inv-2"; }); await p.waitForTimeout(2500);
+const m = p.locator(".modal"), f = m.locator("details", { hasText: "Paiement ou don" });
+check("bloc fiscal replié pour un simple envoi", !(await f.evaluate((e) => e.open))); await f.locator("summary").click(); await f.locator("select").selectOption("payment"); await f.locator("input").fill("600"); await p.waitForTimeout(300);
+await f.scrollIntoViewIfNeeded(); check("fenêtre dans l'écran", await m.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)); await p.screenshot({ path: "/tmp/ta2.png" });
+await m.getByRole("button", { name: /^(Enregistrer|Valider)/ }).click(); await p.waitForTimeout(1500);
+const r = await p.evaluate(async () => { const a = window.__portfoliox.app; await a.setTaxPortfolioValue("inv-2", "1200"); const x = await a.taxReport(new Date().getFullYear()); return [x.complete, x.lines.length, x.lines[0]?.kind, x.net.toString()]; });
+check("paiement compté comme une cession : 600 − 800 × 600/1200 = 200 → " + r.join(" "), JSON.stringify(r) === JSON.stringify([true, 1, "payment", "200"]));
+check("aucune erreur JavaScript", !errs.length); await b.close(); if (!ok) process.exitCode = 1;
