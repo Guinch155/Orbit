@@ -75,6 +75,8 @@ type Sig = { signature: string; slot?: number; err: unknown; blockTime?: number 
 type TokBal = { accountIndex: number; mint: string; owner?: string; uiTokenAmount?: { amount?: string; decimals?: number } };
 type Instr = { programId?: string; program?: string; parsed?: { type?: string; info?: Record<string, unknown> } };
 
+/** Programme qui distribue aux stakers les primes MEV de leur validateur. */
+const JITO_TIPS = "4R3gSG8BpU4t19KYj8CfnbtRpnT8gtk4dvTHxVRwc2r7";
 /** Slots par époque (fixe sur le réseau principal) : date une ancienne mise en staking sans autre requête. */
 const SLOTS_PER_EPOCH = 432_000;
 /** Comptes de tokens relus un par un à chaque synchro, au plus. */
@@ -364,6 +366,9 @@ export class SolanaConnector implements BlockchainConnector {
       readAccounts.add(a.pubkey);
       await list(a.pubkey, ctx.cursor);
     }
+    // comptes de stake : créés pour toi par quelqu'un d'autre, ou crédités par un validateur (primes MEV) — ces
+    // transactions ne citent pas non plus le wallet
+    for (const st of snap.stakes.slice(0, MAX_TOKEN_ACCOUNTS)) { readAccounts.add(st.pubkey); await list(st.pubkey, ctx.cursor); }
     const stakeKeys = new Set(snap.stakes.map((s) => s.pubkey));
     const closedStakes = new Map<string, number>();
     // 2) détail de chaque transaction, DU PLUS ANCIEN AU PLUS RÉCENT : le curseur avance à
@@ -439,7 +444,7 @@ export class SolanaConnector implements BlockchainConnector {
         for (const b of [...(tx.meta?.preTokenBalances ?? []), ...(tx.meta?.postTokenBalances ?? [])]) if (b.owner === me && b.mint !== WSOL && keys[b.accountIndex] && !readAccounts.has(keys[b.accountIndex]!)) old.set(keys[b.accountIndex]!, b.mint);
       }
       const known = new Set(found.keys()), accs = (await worth([...old].map(([pubkey, mint]) => ({ pubkey, mint })))).slice(0, MAX_TOKEN_ACCOUNTS);
-      try { for (const a of accs) { await list(a.pubkey, null); } } catch { extraMissing = true; }
+      try { for (const k of [...accs.map((a) => a.pubkey), ...[...closedStakes.keys()].filter((k) => !readAccounts.has(k)).slice(0, MAX_TOKEN_ACCOUNTS)]) await list(k, null); } catch { extraMissing = true; }
       for (const x of [...found.values()].filter((y) => !known.has(y.signature) && !y.err)) {
         const g = await one(x.signature, t0 + budget + 120_000);
         if (g && g !== "limit") parsed.push({ sig: x.signature, tx: g }); else extraMissing = true;
@@ -495,6 +500,9 @@ export class SolanaConnector implements BlockchainConnector {
       const ins = moves.filter((x) => x.qty.isPos());
       const solSmall = (x: { asset: string; qty: Dec }) => x.asset === "sol" && x.qty.lt("0.0025");
       let outs2 = outs.length > 1 ? outs.filter((x) => !solSmall(x)) : outs;
+      // prime MEV (Jito) versée par le validateur sur ton compte de stake : un revenu de staking, pas une réception
+      const mev = fee === 0n && moves.length === 1 && moves[0]!.asset === "sol" && moves[0]!.qty.isPos() && keys.some((k, i) => stakeKeys.has(k) && BigInt(m.postBalances?.[i] ?? 0) > BigInt(m.preBalances?.[i] ?? 0)) && instructionsOf(tx).some((x) => x.programId === JITO_TIPS);
+      if (mev) { out.push({ id: `sol:${sig}:mev`, walletId: ctx.walletId, timestamp: ts, currency: ctx.currency, source: "sync:solana", externalId: `${sig}:mev`, txHash: sig, status: "OK", type: "STAKING_REWARD", asset: "sol", quantity: moves[0]!.qty.toString(), notes: "Prime MEV (Jito) versée avec le staking" }); continue; }
       const ins2 = ins.length > 1 ? ins.filter((x) => !solSmall(x)) : ins;
       const base = (k: string) => ({ id: `sol:${sig}:${k}`, walletId: ctx.walletId, timestamp: ts, currency: ctx.currency, source: "sync:solana", externalId: `${sig}:${k}`, txHash: sig, status: "OK" as const });
       // échange de token à token avec un petit supplément en SOL (priorité, pourboire du validateur) : ce sont des frais
