@@ -142,6 +142,24 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 /** Fenêtres ouvertes en ce moment (entrées d'historique encore utiles). */
 const openModals = new Set<string>();
 
+/**
+ * Retire l'entrée d'historique d'une fenêtre. Le retour du navigateur n'est pas immédiat : si une page est demandée
+ * entre-temps (appui rapide juste après la fermeture), il l'annulerait — elle est alors redemandée.
+ */
+function backKeepingPage() {
+  const from = location.hash;
+  let wanted: string | null = null;
+  const stop = () => window.removeEventListener("hashchange", on);
+  const on = (e: HashChangeEvent) => {
+    const to = new URL(e.newURL).hash;
+    if (to !== from) wanted = to;
+    else if (wanted && location.hash === from) { stop(); location.hash = wanted; }
+  };
+  window.addEventListener("hashchange", on);
+  setTimeout(stop, 600);
+  history.back();
+}
+
 export function Modal({ title, onClose, children, foot }: { title: string; onClose: () => void; children: ReactNode; foot?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   // la fonction de fermeture la plus récente, sans relancer les effets à chaque affichage
@@ -245,7 +263,7 @@ export function Modal({ title, onClose, children, foot }: { title: string; onClo
       openModals.delete(id);
       // juste après cet affichage : une fenêtre suivante a repris l'entrée ; pas plus tard, sinon un changement de page
       // demandé aussitôt serait annulé
-      if (!closedByBack) queueMicrotask(() => { if ((history.state as { orbitModal?: string } | null)?.orbitModal === id && !openModals.has(id)) history.back(); });
+      if (!closedByBack) queueMicrotask(() => { if ((history.state as { orbitModal?: string } | null)?.orbitModal === id && !openModals.has(id)) backKeepingPage(); });
     };
   }, []);
   // rendue directement dans <body> : une fenêtre ouverte depuis la barre latérale (♥, notifications…)

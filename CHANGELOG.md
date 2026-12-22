@@ -26,6 +26,7 @@
 - **« Formulaire détaillé »** (Ajouter une transaction) : le lien fermait la fenêtre sans rien ouvrir.
 - **Courbe « Évolution »** : après un zoom, l'infobulle pouvait afficher « NaN € ».
 - **Liens utiles sur téléphone** : le défilement est plus fluide, l'animation des planètes demande moins de travail.
+- **Navigation** : une page demandée juste après la fermeture d'une fenêtre pouvait être annulée. Elle s'ouvre maintenant toujours.
 - **Verrouillage (Android)** : après un refus, la demande du téléphone pouvait se rouvrir toute seule et le message d'explication disparaître.
 - **Nouvelle version** : elle n'est annoncée que lorsque le fichier pour ton appareil est publié.
 - **Fenêtre d'une transaction sur téléphone** : les champs de droite ne dépassent plus de l'écran et l'heure est visible.

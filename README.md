@@ -71,8 +71,6 @@ Pas à pas détaillé : [GUIDE-INSTALLATION.md](GUIDE-INSTALLATION.md).
 
 ## ✨ Ce que fait Orbit, en détail
 
-> Les fonctions marquées 🆕 arrivent avec la **V1.36**, en préparation. Tout le reste est dans la version publiée.
-
 **En bref**
 
 | | |
@@ -90,7 +88,7 @@ Pas à pas détaillé : [GUIDE-INSTALLATION.md](GUIDE-INSTALLATION.md).
 
 - **Valeur aujourd'hui** : tokens disponibles, stakés et en cours de déstaking, plus les comptes d'exchange actifs. Les emprunts sont déduits. La variation porte sur les dernières 24 heures.
 - **Tu as versé** : les euros sortis de ta poche, frais compris, moins ceux que tu as récupérés, avec le détail par source.
-- **Mes versements** : note tes apports en liquide ou par virement, ou importe un tableau. Tu peux modifier ou supprimer chaque ligne. 🆕 Ils s'ajoutent à tes achats, ou les remplacent si tu indiques que ta liste est complète.
+- **Mes versements** : note tes apports en liquide ou par virement, ou importe un tableau. Tu peux modifier ou supprimer chaque ligne. Ils s'ajoutent à tes achats, ou les remplacent si tu indiques que ta liste est complète.
 - **Ton résultat** : décomposé entre tokens détenus, contrats perpétuels, ventes et frais, puis token par token.
 - **Évolution** : courbe de la valeur et de l'argent versé depuis ta première opération. Choisis 1 mois, 6 mois, 1 an ou tout, ou glisse sur le graphique pour zoomer.
 - **Répartition** de tes tokens et **gains de staking** du mois.
@@ -118,8 +116,8 @@ Pas à pas détaillé : [GUIDE-INSTALLATION.md](GUIDE-INSTALLATION.md).
 ### 🔄 Synchronisation
 
 - **Seulement quand tu la demandes**, avec la progression de chaque wallet et un bouton pour arrêter.
-- **Première lecture sur l'archive** : sur Cosmos, Orbit interroge d'abord les serveurs d'archive connus, qui gardent les anciennes transactions. 🆕 Cette première lecture dispose de 30 minutes pour l'ancien historique.
-- **Ensuite, seules les nouveautés** sont lues. 🆕 Un serveur ordinaire s'en charge quand il remonte assez loin.
+- **Première lecture sur l'archive** : sur Cosmos, Orbit interroge d'abord les serveurs d'archive connus, qui gardent les anciennes transactions. Cette première lecture dispose de 30 minutes pour l'ancien historique.
+- **Ensuite, seules les nouveautés** sont lues. Un serveur ordinaire s'en charge quand il remonte assez loin.
 - **Relecture manuelle** : un bouton relit tout l'historique d'une adresse Cosmos sur l'archive, quand tu veux.
 - **Panne ou serveur lent** : Orbit note ce qui reste à lire et reprend à la synchro suivante. Un historique incomplet n'est pas présenté comme complet.
 - **Historique conservé** : une transaction déjà lue reste chez toi, même si les serveurs publics l'effacent.
@@ -173,10 +171,11 @@ Un gain ou une perte à effet de levier n'est jamais confondu avec un achat ou u
 | **Coinbase** | Historique des transactions, ancien et nouveau format |
 | **SwissBorg** | Relevé de compte Excel |
 | **Bitvavo** | Historique CSV |
-| **Crypto.com, Bitpanda** | Historique de l'application. 🆕 Relevé PDF Bitpanda |
-| **Bybit, OKX, KuCoin, Bitget** | Historique d'ordres et résultats de futures. 🆕 Journal complet du compte |
-| **Gate, MEXC** | Historique d'ordres |
-| **Nexo, Revolut** 🆕 | Relevé crypto, Revolut en français ou en anglais |
+| **Crypto.com, Bitpanda** | Historique de l'application. Relevé PDF Bitpanda |
+| **Bybit, OKX, KuCoin, Bitget** | Historique d'ordres et résultats de futures. Journal complet du compte |
+| **Gate.io, MEXC** | Échanges spot, dépôts et retraits, intérêts de staking de Gate.io, résultats de futures |
+| **Trade Republic** | Achats et ventes de cryptos en euros (CSV) |
+| **Nexo, Revolut** | Relevé crypto, Revolut en français ou en anglais |
 | **Ledger Live** | Export des opérations |
 | **CoinMarketCap** | Export du portfolio |
 | **Logiciels fiscaux** | Exports d'historique par adresse (stake.tax…) et CSV de type Koinly |
@@ -187,12 +186,12 @@ Un gain ou une perte à effet de levier n'est jamais confondu avec un achat ou u
 - Aperçu de chaque ligne, total des achats et des ventes, montants anormaux signalés.
 - Dates françaises, américaines ou ISO, virgule ou point décimal, fuseau horaire : détectés, ou demandés en cas de doute.
 - Prix en dollars convertis en euros au cours du jour.
-- 🆕 Nombre de lignes non reconnues, pour qu'aucune ne disparaisse en silence.
+- Nombre de lignes non reconnues, pour qu'aucune ne disparaisse en silence.
 
 **Après l'import**
 
 - Période couverte, trous dans l'historique et soldes comparés à ceux du fichier.
-- **Doublons** repérés dans le fichier, avec tes saisies et avec tes autres imports. 🆕 Une opération présente dans deux exports du même compte ne compte qu'une fois.
+- **Doublons** repérés dans le fichier, avec tes saisies et avec tes autres imports. Une opération présente dans deux exports du même compte ne compte qu'une fois.
 - **Annulation** possible de chaque import.
 - Un fichier mal lu ? « Copier un rapport anonyme » décrit le problème sans montant ni adresse.
 
@@ -204,15 +203,16 @@ Un gain ou une perte à effet de levier n'est jamais confondu avec un achat ou u
 
 - Plus-values selon l'**article 150 VH bis**, avec la méthode du portefeuille global.
 - Les échanges entre cryptos, stablecoins compris, restent en sursis d'imposition.
-- Seuil d'exonération de 305 € de cessions par an, et taux propres à chaque année.
+- Seuil d'exonération de 305 € par an sur les cessions nettes de frais, et taux propres à chaque année.
+- **Paiements en crypto et dons** : tu les indiques sur l'envoi ou la réception, Orbit applique la règle.
 - Comparaison entre **flat tax** et **barème**.
-- Rewards de staking comptés à 0 € ou en revenus : les deux méthodes sont chiffrées, tu choisis.
+- Rewards de staking en revenus ou à 0 € : les deux méthodes sont chiffrées, Orbit te demande de choisir.
 
 **Déclaration**
 
 - **Pas à pas sur impots.gouv.fr** : les écrans dans l'ordre, et la valeur de chaque case avec un bouton « Copier ».
 - **Annexe 2086** case par case, puis report en 3AN ou 3BN.
-- **Comptes à l'étranger (3916-bis)** pré-remplis : société, adresse et pays. Ce qui est incertain est marqué « à vérifier ».
+- **Comptes à l'étranger (3916-bis)** : tu dis lesquels sont concernés, Orbit propose la société, l'adresse et le pays, à confirmer.
 - **Liste à faire** : les opérations douteuses se corrigent avec des réponses toutes prêtes.
 - **« Et si je vendais ? »** : simule la plus-value et l'impôt d'une vente, sans rien enregistrer.
 

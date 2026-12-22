@@ -14,7 +14,7 @@ const ctx = await chromium.launchPersistentContext(P, { viewport: { width: 1300,
 await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
 const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
 await page.goto("file://" + process.cwd() + "/dist-single/Orbit-app-sim.html#/settings");
-await page.waitForTimeout(3000);
+await page.waitForFunction(() => !!window.__portfoliox?.app, null, { timeout: 30000 }); await page.waitForTimeout(3000);
 await page.evaluate(async () => { const a = window.__portfoliox.app; await a.setSetting("onboarding_active", ""); await a.setSetting("onboarding_done", "1"); location.hash = "#/dashboard"; });
 await page.waitForTimeout(800); await page.evaluate(() => { location.hash = "#/settings"; }); await page.waitForSelector("text=Thème", { timeout: 60000 });
 if (process.env.DBG) await page.screenshot({ path: "/tmp/ct-dbg.png" });
@@ -45,7 +45,7 @@ await page.click(".wall-edit-panel button:has-text('Terminé')"); await page.wai
 const saved = await page.evaluate(async () => { const s = await window.__portfoliox.app.settings(); return { tf: s.wallpaper_tf, dim: s.wallpaper_dim }; });
 ok(JSON.parse(saved.tf).r === -90 && saved.dim === "70", "« Terminé » enregistre le cadrage " + JSON.stringify(saved));
 if (process.env.SHOT) { await page.goto(page.url().replace("#/settings", "#/dashboard")); await page.waitForTimeout(3000); await page.screenshot({ path: process.env.SHOT }); await page.goto(page.url().replace("#/dashboard", "#/settings")); }
-await page.waitForTimeout(3500); await page.reload(); // enregistrements regroupés (3 s) juste après le démarrage await page.waitForSelector("text=Thème", { timeout: 60000 }); await page.waitForFunction(() => document.documentElement.dataset.theme === "custom", null, { timeout: 8000 }).catch(() => {});
+await page.waitForTimeout(3500); await page.reload(); await page.waitForFunction(() => !!window.__portfoliox?.app, null, { timeout: 30000 }); // enregistrements regroupés (3 s) juste après le démarrage await page.waitForSelector("text=Thème", { timeout: 60000 }); await page.waitForFunction(() => document.documentElement.dataset.theme === "custom", null, { timeout: 8000 }).catch(() => {});
 const after = await page.evaluate(async () => ({ th: document.documentElement.dataset.theme, s: (await window.__portfoliox.app.settings()).theme, w: ((await window.__portfoliox.app.settings()).wallpaper_custom || "").length, url: location.hash, prop: document.documentElement.style.getPropertyValue("--wallpaper-custom").length }));
 ok(after.th === "custom" && await page.evaluate(() => document.documentElement.style.getPropertyValue("--wr")) === "-90deg", "retrouvé après rechargement, avec son cadrage " + JSON.stringify(after));
 await page.click(".wall-ctl button:has-text('Retirer')"); await page.waitForTimeout(200);
