@@ -1,0 +1,7 @@
+Time (UTC),Type,Symbol,Amount,Fee,Before Balance,After Balance,Status
+2025-04-01 10:00:00,Deposit,SOL,3.4567,0,1.00,4.4567,Completed
+2025-04-02 10:00:00,Withdrawal,SOL,1.2345,0.0123,4.4567,3.2099,Completed
+2025-04-03 10:00:00,Transfer,SOL,2.1234,0,3.2099,1.0865,Completed
+2025-04-04 10:00:00,Interest,SOL,0.0123,0,1.0865,1.0988,Completed
+2025-04-05 10:00:00,P2P Buy,SOL,0.4567,0,1.0988,1.5555,Completed
+2025-04-06 10:00:00,Withdrawal,SOL,0.1234,0.0123,1.5555,1.45,Completed

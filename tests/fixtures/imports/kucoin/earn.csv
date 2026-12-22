@@ -1,0 +1,3 @@
+UID,Account Type,Order ID,Time(UTC),Staked Coin,Earnings Coin,Earnings Type,Remarks,Amount
+DEMO,MAIN,demo-earn-1,2025-03-05 02:00:00,ATOM,ATOM,Interest,Demo,0.012345
+DEMO,MAIN,demo-earn-2,2025-03-06 02:00:00,ATOM,ATOM,Redemption,Demo,2.345678

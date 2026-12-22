@@ -242,6 +242,278 @@ function bitvavo(grid: Cell[][]): AdaptedExport | null {
   return out("Bitvavo", rows, "EUR", skipped);
 }
 
+// ────────────────── Journaux de solde des exchanges ─────────────────────
+// Le journal est lu comme des mouvements signés, jamais comme une liste d'ordres.
+// Les frais sont positifs dans la représentation interne ; les montants bruts
+// excluent les frais. Un groupe incomplet n'est jamais transformé en achat/vente.
+type AccountLeg = { date: string; asset: string; amount: Dec | null; fee: Dec | null; type: string; note: string; id?: string; group?: string; pair?: [string, string] | null; invalid?: boolean };
+function accountDate(v: Cell, header: Cell, requireZone = false, chosenZone = ""): string {
+  const raw = str(v);
+  // Les archives API peuvent fournir des millisecondes en texte.
+  if (/^\d{13}$/.test(raw)) return new Date(Number(raw)).toISOString();
+  const annotated = /(?:UTC|GMT)/i.test(str(header));
+  const explicit = typeof v === "string" && /(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw);
+  if (requireZone && !annotated && !explicit && !chosenZone) return "";
+  const iso = parseDate(v);
+  if (!iso) return "";
+  if (explicit) return iso;
+  if (annotated) {
+    const tz = headerUtcOffset(header);
+    return tz ? new Date(Date.parse(iso) - tz * 60000).toISOString() : iso;
+  }
+  if (chosenZone === "Europe/Paris") {
+    const offset = zoneOffset(chosenZone, iso);
+    if (offset === null) return "";
+    const ms = Date.parse(iso) - offset * 60000;
+    // Refuser une heure locale inexistante ou répétée lors du changement d'heure.
+    const options: Intl.DateTimeFormatOptions = {year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"};
+    const utc = new Intl.DateTimeFormat("en-GB",{...options,timeZone:"UTC"}).format(Date.parse(iso));
+    const local = new Intl.DateTimeFormat("en-GB",{...options,timeZone:chosenZone});
+    if (local.format(ms) !== utc || local.format(ms-3600000) === utc || local.format(ms+3600000) === utc) return "";
+    return new Date(ms).toISOString();
+  }
+  if (chosenZone && chosenZone !== "UTC" && !/^UTC[+-](?:0[0-9]|1[0-4]):[0-5][0-9]$/.test(chosenZone)) return "";
+  const tz = headerUtcOffset(chosenZone);
+  return tz ? new Date(Date.parse(iso) - tz * 60000).toISOString() : iso;
+}
+/** Égalité à l'arrondi du fichier près (dernières décimales) : 0,0001 % au plus, jamais un écart réel. */
+const sameAmount = (a: Dec, b: Dec) => a.sub(b).abs().lte(Dec.max(a.abs(), b.abs()).mul("0.000001"));
+const keyType = (v: Cell) => norm(v).replace(/[_-]+/g, " ").trim();
+const accountNum = (v: Cell, sep: DecimalSep) => numUnit(v, sep).n;
+function accountFee(v: Cell, sep: DecimalSep, sign: 1 | -1 = 1): Dec | null {
+  return str(v) === "" || str(v) === "-" ? Dec.ZERO : accountNum(v, sep)?.mul(sign) ?? null;
+}
+function accountRows(platform: string, legs: AccountLeg[]): AdaptedExport {
+  const rows: Row[] = [];
+  let skipped = 0;
+  const base = (l: AccountLeg): Row => ({ date: l.date, type: l.type, asset: l.asset || "INCONNU", qty: l.amount?.abs().toString() ?? "", notes: platform + " : " + l.note, hash: l.id || undefined });
+  const review = (l: AccountLeg, why: string) => rows.push({ ...base(l), type: "NEEDS_REVIEW", notes: platform + " : " + l.note + " — " + why });
+  const invalid = (l: AccountLeg) => l.invalid || !l.date || !l.asset || !l.amount || !l.fee || l.fee.isNeg() || (FIAT.has(l.asset) && l.asset !== "EUR");
+  const groups = new Map<string, AccountLeg[]>();
+  for (const l of legs) {
+    if (l.type === "TRADE") {
+      if (!l.group) review(l, "contrepartie non identifiable");
+      else (groups.get(l.group) ?? groups.set(l.group, []).get(l.group)!).push(l);
+      continue;
+    }
+    if (invalid(l)) { review(l, "date, montant ou frais à vérifier"); continue; }
+    const a = l.amount!, f = l.fee!;
+    if (l.type === "INTERNAL") {
+      // Même portefeuille d'exchange : ne jamais créer de nouvelle acquisition.
+      if (f.isPos()) review(l, "frais sur transfert interne à vérifier");
+      else skipped++;
+      continue;
+    }
+    if (l.type === "DEPOSIT" || l.type === "WITHDRAWAL") {
+      if (FIAT.has(l.asset)) { skipped++; continue; }
+      if (l.type === "DEPOSIT" ? !a.isPos() : !a.isNeg()) { review(l, "sens du mouvement incohérent"); continue; }
+    } else if (l.type === "STAKING_REWARD" || l.type === "AIRDROP") {
+      if (!a.isPos() || FIAT.has(l.asset)) { review(l, "récompense ambiguë"); continue; }
+    } else if (l.type === "FEE") {
+      if (FIAT.has(l.asset) || !a.isNeg() || !f.isZero()) { review(l, "frais isolés ambigus"); continue; }
+    } else { review(l, "opération non prise en charge"); continue; }
+    rows.push({ ...base(l), fee: f.isPos() ? f.toString() : undefined, feeAsset: f.isPos() ? l.asset : undefined });
+  }
+  for (const raw of groups.values()) {
+    // Ordre exécuté en plusieurs fois à la même seconde : une jambe par monnaie (montants et frais additionnés),
+    // seulement si toutes les lignes sont lisibles et de même sens pour chaque monnaie.
+    const byAsset = new Map<string, AccountLeg[]>();
+    for (const l of raw) (byAsset.get(l.asset) ?? byAsset.set(l.asset, []).get(l.asset)!).push(l);
+    const mergeable = raw.length > 2 && !raw.some(invalid) && [...byAsset.values()].every(ls => ls.every(l => l.amount!.isNeg()) || ls.every(l => l.amount!.isPos()));
+    const group = !mergeable ? raw : [...byAsset.values()].map(ls => ({ ...ls[0]!, amount: Dec.sum(ls.map(l => l.amount!)), fee: Dec.sum(ls.map(l => l.fee!)) }));
+    const outs = group.filter(l => l.amount?.isNeg()), ins = group.filter(l => l.amount?.isPos());
+    const o = outs[0], i = ins[0];
+    const fail = (why: string) => raw.forEach(l => review(l, why));
+    if (group.length !== 2 || !o || !i || o.asset === i.asset || group.some(invalid) || o.date !== i.date || group.some(l => l.pair && !(l.pair.includes(o.asset) && l.pair.includes(i.asset)))) { fail("échange incomplet ou ambigu"); continue; }
+    const withFee = group.filter(l => l.fee!.isPos());
+    // L'import générique ne sait porter qu'un token de frais ; pas de perte de frais.
+    if (withFee.length > 1 || (FIAT.has(o.asset) && FIAT.has(i.asset)) || (o.group?.startsWith("fiat|") && o.asset !== "EUR" && i.asset !== "EUR")) { fail("deux frais ou deux monnaies fiat"); continue; }
+    const f = withFee[0];
+    const common = { date: o.date, notes: platform + " : échange", hash: o.id && i.id ? [o.id, i.id].sort().join(":") : undefined, fee: f?.fee?.toString(), feeAsset: f?.asset };
+    if (o.asset === "EUR") rows.push({ ...common, type: "BUY", asset: i.asset, qty: i.amount!.toString(), total: o.amount!.abs().toString() });
+    else if (i.asset === "EUR") rows.push({ ...common, type: "SELL", asset: o.asset, qty: o.amount!.abs().toString(), total: i.amount!.toString() });
+    else rows.push({ ...common, type: "SWAP", asset: o.asset, qty: o.amount!.abs().toString(), toAsset: i.asset, toQty: i.amount!.toString() });
+  }
+  return out(platform, rows, "EUR", skipped);
+}
+
+// Bybit Account Change Details (UTA, Funding, Spot).
+// https://support.rikyu.io/rikyu/help/bybit-csv-export/
+// https://bybit-exchange.github.io/docs/v5/account/transaction-log
+function bybitHistory(grid: Cell[][]): AdaptedExport | null {
+  const hr = findRow(grid, h => h.includes("uid") && h.includes("type") &&
+    ((h.includes("currency") && h.includes("cash flow") && h.includes("change") && h.includes("fee paid") && h.includes("wallet balance") && h.includes("contract")) ||
+    (h.includes("coin") && ((h.includes("qty") && h.includes("account balance")) || (h.includes("amount") && h.includes("wallet balance"))))) &&
+    h.some(x => /^(date & )?time\s*\(utc\)$/.test(x)));
+  if (hr < 0) return null;
+  const h = grid[hr]!.map(norm), uta = h.includes("cash flow");
+  const c = { uid: col(h, "uid"), date: col(h, /^(date & )?time\s*\(utc\)$/), asset: col(h, "currency", "coin"), type: col(h, "type"), amount: col(h, "cash flow", "qty", "amount"), fee: col(h, "fee paid"), change: col(h, "change"), funding: col(h, "funding"), pair: col(h, "contract"), direction: col(h, "direction"), id: col(h, "trade id", "transaction id"), action: col(h, "action") };
+  const data = grid.slice(hr + 1).filter(r => r.some(x => str(x))), sep = sepOf(data, [c.amount,c.fee,c.change,c.funding]);
+  const legs: AccountLeg[] = [];
+  for (const r of data) {
+    const t = keyType(cell(r,c.type)), action = keyType(cell(r,c.action)), date = accountDate(cell(r,c.date),grid[hr]![c.date]), asset = str(cell(r,c.asset)).toUpperCase();
+    let amount = accountNum(cell(r,c.amount),sep), fee = accountFee(cell(r,c.fee),sep);
+    const change = accountNum(cell(r,c.change),sep), funding = accountFee(cell(r,c.funding),sep);
+    const id = str(cell(r,c.id)) || undefined, pair = splitPair(cell(r,c.pair));
+    let type = "UNKNOWN";
+    if (/^(deposit|crypto deposit)$/.test(t)) type = "DEPOSIT";
+    else if (/^(withdraw|withdrawal|crypto withdrawal)$/.test(t)) type = "WITHDRAWAL";
+    else if (/^(transfer in|transfer out|internal transfer|transfer)$/.test(t)) type = "INTERNAL";
+    else if (/^(staking reward|staking income|interest|earn interest|earn reward)$/.test(t)) type = "STAKING_REWARD";
+    else if (/^(airdrop|reward|referral reward|cashback)$/.test(t)) type = "AIRDROP";
+    else if (/^(fee|withdrawal fee)$/.test(t) && !uta) type = "FEE";
+    else if (uta && t === "trade" && pair && !/futures|perpetual|option|liquidation/.test(action)) type = "TRADE";
+    const direction = keyType(cell(r,c.direction));
+    // Hors UTA, les types de dépôt/retrait/cotisation donnent le sens même si QTY est positif.
+    // Journal de solde : la quantité d'un retrait est ce qui quitte le compte, frais compris. Il est donc importé tel
+    // quel (le refuser laisserait des tokens déjà partis) ; l'écart avec le montant reçu correspond aux frais de réseau.
+    if (!uta && type === "DEPOSIT" && amount) amount = amount.abs();
+    if (!uta && type === "WITHDRAWAL" && amount) amount = amount.abs().neg();
+    if (!uta && type === "FEE" && amount) amount = amount.abs().neg();
+    const invalid = uta ? !amount || !fee || !change || !funding || !funding.isZero() || !sameAmount(amount.sub(fee), change) : false;
+    // Aucun rapprochement sur la seule date : trade ID, ou paire/direction/date exactement identiques avec deux jambes.
+    const group = type === "TRADE" ? id ? [str(cell(r,c.uid)),id].join("|") : date && pair && /^(buy|sell)$/.test(direction) ? [str(cell(r,c.uid)),date,pair.join("/"),direction].join("|") : undefined : undefined;
+    legs.push({date,asset,amount,fee,type,note:t + (action ? " / " + action : ""),id,group,pair,invalid});
+  }
+  return accountRows("Bybit",legs);
+}
+
+// OKX Trading / Funding History : une ligne par monnaie de solde.
+// https://www.okx.com/en-us/help/how-to-check-download-order-history-position-history-and-trading-history
+// https://taxchain.eu/en/sources/okx
+function okxHistory(grid: Cell[][], chosenZone = ""): AdaptedExport | null {
+  const hr = findRow(grid,h => h.some(x=>/^time(?:\s*\(.*\))?$/.test(x)) &&
+    ((h.includes("trade type") && h.includes("order id") && h.includes("balance change") && (h.includes("balance unit") || h.includes("unit")) && h.includes("fee")) ||
+    (h.includes("before balance") && h.includes("after balance") && h.includes("symbol") && h.includes("type") && h.includes("amount"))));
+  if (hr < 0) return null;
+  const h=grid[hr]!.map(norm), trading=h.includes("trade type");
+  const c={date:col(h,/^time(?:\s*\(.*\))?$/), id:col(h,"id","bill id","user id"), order:col(h,"order id"), product:col(h,"trade type"), action:col(h,"action","type"), asset:trading?(col(h,"balance unit")>=0?col(h,"balance unit"):h.lastIndexOf("unit")):col(h,"symbol"), pair:col(h,"symbol","instrument"), amt:col(h,"amount"), fee:col(h,"fee"), feeUnit:col(h,"fee unit"), change:col(h,"balance change"), before:col(h,"before balance"), after:col(h,"after balance"), status:col(h,"status"), pnl:col(h,"pnl","pl")};
+  const data=grid.slice(hr+1).filter(r=>r.some(x=>str(x))), sep=sepOf(data,[c.amt,c.fee,c.change,c.before,c.after,c.pnl]);
+  const legs:AccountLeg[]=[];
+  for(const r of data) {
+    const date=accountDate(cell(r,c.date),grid[hr]![c.date],true,chosenZone), asset=str(cell(r,c.asset)).toUpperCase(), product=keyType(cell(r,c.product)), action=keyType(cell(r,c.action));
+    const id=c.id>=0 && h[c.id]!=="user id" ? str(cell(r,c.id))||undefined : undefined;
+    const order=str(cell(r,c.order)), pair=trading?splitPair(cell(r,c.pair)):undefined;
+    const fee=accountFee(cell(r,c.fee),sep,trading?-1:1);
+    const feeUnit=str(cell(r,c.feeUnit)).toUpperCase();
+    const before=accountNum(cell(r,c.before),sep), after=accountNum(cell(r,c.after),sep);
+    const delta=trading?accountNum(cell(r,c.change),sep):before&&after?after.sub(before):null;
+    const principal=delta&&fee?delta.add(fee):null;
+    let type="UNKNOWN", invalid=!delta||!fee||(fee.isPos()&&!!feeUnit&&feeUnit!==asset);
+    if(trading) {
+      if((product==="spot"||product==="convert") && /^(buy|sell)$/.test(action) && pair) type="TRADE";
+      else if(product==="transfer" && /^(transfer|transfer in|transfer out|buy|sell|in|out)$/.test(action)) type="INTERNAL";
+      else if(/^(staking reward|earn interest|interest|staking)$/.test(action) && /^(earn|staking)$/.test(product)) type="STAKING_REWARD";
+      // Pas de valeur de PnL de dérivé réinterprétée en spot.
+      const pnl=accountFee(cell(r,c.pnl),sep);
+      if(type==="TRADE" && (!pnl || !pnl.isZero())) invalid=true;
+    } else {
+      if(/^(deposit|crypto deposit)$/.test(action)) type="DEPOSIT";
+      else if(/^(withdrawal|withdraw|crypto withdrawal)$/.test(action)) type="WITHDRAWAL";
+      else if(/^(transfer|transfer in|transfer out|internal transfer|funding to trading|trading to funding)$/.test(action)) type="INTERNAL";
+      else if(/^(staking reward|earn interest|interest)$/.test(action)) type="STAKING_REWARD";
+      else if(/^(airdrop|reward|referral reward)$/.test(action)) type="AIRDROP";
+      const amount=accountNum(cell(r,c.amt),sep)?.abs();
+      const status=keyType(cell(r,c.status));
+      if(status && !/^(success|successful|completed|complete|credited)$/.test(status)) invalid=true;
+      if(type==="WITHDRAWAL" && c.fee<0) invalid=true;
+      if(type!=="INTERNAL" && (!amount||!principal||!sameAmount(principal.abs(), amount))) invalid=true;
+    }
+    legs.push({date,asset,amount:principal,fee,type,note:[product,action].filter(Boolean).join(" / "),id,pair,group:type==="TRADE" && date && (order||id) ? [order||id,date,pair?.join("/")].join("|"):undefined,invalid});
+  }
+  return accountRows("OKX",legs);
+}
+
+// KuCoin Order Center : account statements, Earn profit et convert orders.
+// https://taxchain.eu/en/sources/kucoin
+function kucoinHistory(grid: Cell[][], chosenZone = ""): AdaptedExport | null {
+  const hr=findRow(grid,h=>h.includes("uid") && h.includes("account type") && (
+    (h.includes("currency") && h.includes("side") && h.includes("amount") && h.includes("fee") && h.includes("remark") && h.includes("type")) ||
+    (h.includes("staked coin") && h.includes("earnings coin") && h.includes("earnings type") && h.includes("amount")) ||
+    (h.includes("payment account") && h.includes("sell") && h.includes("buy") && h.includes("tax") && h.includes("status"))));
+  if(hr<0) return null;
+  const h=grid[hr]!.map(norm), earn=h.includes("earnings coin"), convert=h.includes("payment account");
+  const c={date:col(h,/^time of update(?:\s*\(.*\))?$/,/^time(?:\s*\(.*\))?$/), asset:col(h,"earnings coin","currency"), type:col(h,"earnings type","type"), side:col(h,"side"), amt:col(h,"amount"), fee:col(h,"fee"), sell:col(h,"sell"), buy:col(h,"buy"), tax:col(h,"tax"), status:col(h,"status"), id:col(h,"order id","id"), account:col(h,"account type")};
+  const data=grid.slice(hr+1).filter(r=>r.some(x=>str(x))), sep=sepOf(data,[c.amt,c.fee,c.tax,c.buy,c.sell]);
+  const legs:AccountLeg[]=[];
+  for(const r of data) {
+    // L'export est paramétrable : sans fuseau explicite, signaler la ligne plutôt que se décaler de 8 h.
+    const date=accountDate(cell(r,c.date),grid[hr]![c.date],true,chosenZone), id=str(cell(r,c.id))||undefined, t=keyType(cell(r,c.type)), status=keyType(cell(r,c.status));
+    if(convert) {
+      const o=numUnit(cell(r,c.sell),sep), i=numUnit(cell(r,c.buy),sep), tax=accountFee(cell(r,c.tax),sep);
+      const invalid=!o.n?.isPos()||!i.n?.isPos()||!o.unit||!i.unit||!tax?.isZero()||!/^(success|successful|completed|complete|deal|filled)$/.test(status);
+      // Une seule ligne = une seule opération ; un id facultatif n'est pas inventé.
+      const group="convert:"+legs.length;
+      legs.push({date,asset:o.unit,amount:o.n?.neg()??null,fee:Dec.ZERO,type:"TRADE",note:"convert",group,id,invalid},{date,asset:i.unit,amount:i.n,fee:Dec.ZERO,type:"TRADE",note:"convert",group,id,invalid});
+      continue;
+    }
+    const asset=str(cell(r,c.asset)).toUpperCase(), side=keyType(cell(r,c.side)), account=keyType(cell(r,c.account));
+    const q=accountNum(cell(r,c.amt),sep), fee=accountFee(cell(r,c.fee),sep);
+    const incoming=/^(in|credit|income|deposit)$/.test(side), outgoing=/^(out|debit|expense|withdraw)$/.test(side);
+    let amount=q, type="UNKNOWN", invalid=!q||!fee?.isZero();
+    if(earn) {
+      if(/^(interest|profit|earnings|staking profit|staking reward|soft staking profit|voting earnings|reward|earn profit)$/.test(t)) type="STAKING_REWARD";
+      if(!q?.isPos()) invalid=true;
+    } else {
+      if(!incoming&&!outgoing) invalid=true;
+      amount=q?(outgoing?q.abs().neg():q.abs()):null;
+      // Les trades et profits Earn ont des fichiers dédiés : ne pas les recréer en
+      // notifications isolées de solde, ni compter deux fois une récompense.
+      if(/^(deposit|crypto deposit)$/.test(t)) type="DEPOSIT";
+      else if(/^(withdrawal|withdraw|crypto withdrawal)$/.test(t)) type="WITHDRAWAL";
+      else if(/^(transfer|internal transfer|transfer in|transfer out|staking|redemption|sub account transfer|main account transfer)$/.test(t)) type="INTERNAL";
+      else if(/^(kucoin bonus|referral bonus|reward|rewards|other rewards|distribution|airdrop|airdrop\/fork|fee rebate|refunded fees)$/.test(t)) type="AIRDROP";
+      else if(/^(fee|withdrawal fee)$/.test(t)) type="FEE";
+      // Emprunts, remboursement, liquidation : attendre le traitement du moteur.
+      if(/margin|futures|contract|cross|isolated/.test(account)) invalid=true;
+      // « Amount » du journal KuCoin comprend les frais (variation totale du solde) : retrait = montant − frais, frais à part.
+      // https://www.kucoin.com/docs/rest/account/basic-info/get-account-ledgers-spot-margin
+      else if(type==="WITHDRAWAL" && outgoing && q && fee?.isPos() && fee.lt(q.abs())) { amount=q.abs().sub(fee).neg(); invalid=false; }
+    }
+    legs.push({date,asset,amount,fee,type,note:t||"earn",id,invalid});
+  }
+  return accountRows("KuCoin",legs);
+}
+
+// Bitget Spot asset history : Date,Coin,Type,Amount,Fee,Available.
+// https://grid.cryptact.com/exchanges/bitget
+// https://www.crypto-master.io/blog/export-bitget-history
+function bitgetHistory(grid: Cell[][], chosenZone = ""): AdaptedExport | null {
+  const hr=findRow(grid,h=>["coin","type","amount","fee","available"].every(x=>h.includes(x)) &&
+    h.some(x=>/^date(?:\s*\(.*\))?$/.test(x)) && !h.includes("wallet balance"));
+  if(hr<0) return null;
+  const h=grid[hr]!.map(norm);
+  const c={date:col(h,/^date(?:\s*\(.*\))?$/),asset:col(h,"coin"),type:col(h,"type"),amount:col(h,"amount"),fee:col(h,"fee"),id:col(h,"transaction id","bill id"),trade:col(h,"trade id","order id")};
+  const data=grid.slice(hr+1).filter(r=>r.some(x=>str(x))), sep=sepOf(data,[c.amount,c.fee]);
+  const legs:AccountLeg[]=[];
+  for(const r of data) {
+    const date=accountDate(cell(r,c.date),grid[hr]![c.date],true,chosenZone), asset=str(cell(r,c.asset)).toUpperCase(), t=keyType(cell(r,c.type));
+    const a=accountNum(cell(r,c.amount),sep), f=accountFee(cell(r,c.fee),sep,-1);
+    const id=str(cell(r,c.id))||undefined, trade=str(cell(r,c.trade));
+    let type="UNKNOWN", family="", invalid=!a||!f;
+    if(/^(deposit|crypto deposit)$/.test(t)) type="DEPOSIT";
+    else if(/^(withdrawal|withdraw|crypto withdrawal)$/.test(t)) type="WITHDRAWAL";
+    else if(/^(interest|earn interest|staking reward)$/.test(t)) type="STAKING_REWARD";
+    else if(/^(airdrop|reward|referral reward|cashback)$/.test(t)) type="AIRDROP";
+    else if(/^(transfer|transfer in|transfer out|internal transfer|earn subscription|earn redemption)$/.test(t)) type="INTERNAL";
+    else if(/^(fee|withdrawal fee)$/.test(t)) type="FEE";
+    else if(t==="buy"||t==="sell") {
+      type="TRADE";family="spot";
+      if(t==="buy"?!a?.isPos():!a?.isNeg()) invalid=true;
+    } else if(t==="fiat") {type="TRADE";family="fiat";}
+    else if(t==="exchange income"||t==="exchange spending") {
+      type="TRADE";family="convert";
+      if(t==="exchange income"?!a?.isPos():!a?.isNeg()) invalid=true;
+    }
+    // Sans ID, ne relier que deux jambes uniques du même type et au même instant.
+    // Deux opérations simultanées, une conversion de poussières à plusieurs tokens
+    // ou un fichier tronqué restent à vérifier.
+    const group=family && date ? [family,date,trade].join("|") : undefined;
+    legs.push({date,asset,amount:a,fee:f,type,note:t,id,group,invalid});
+  }
+  return accountRows("Bitget",legs);
+}
+
 // ─────────────────────────── Exports « par paire » ─────────────────────
 
 function pairTrades(grid: Cell[][]): AdaptedExport | null {
@@ -294,7 +566,13 @@ function pairTrades(grid: Cell[][]): AdaptedExport | null {
 }
 
 /** Format de plateforme reconnu → tableau standard ; null si le fichier n'est d'aucune de ces familles. */
+export function adaptAccountHistory(grid: Cell[][], chosenZone = ""): AdaptedExport | null {
+  return bybitHistory(grid) ?? okxHistory(grid, chosenZone) ?? kucoinHistory(grid, chosenZone) ?? bitgetHistory(grid, chosenZone);
+}
+
 export function adaptExport(grid: Cell[][]): AdaptedExport | null {
+  const account = adaptAccountHistory(grid);
+  if (account) return account;
   for (const f of [coinbase, cryptoCom, bitpanda, bitvavo, pairTrades]) {
     const r = f(grid);
     if (r && r.grid.length > 1) return r;

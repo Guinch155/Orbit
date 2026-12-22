@@ -30,7 +30,7 @@ import { detectBinancePartialExport, anonymousImportReport, type ImportPreview }
 const copyText = async (t: string) => { try { await navigator.clipboard.writeText(t); return true; } catch { return false; } };
 import { detectSwissborg, detectLedgerLive, detectChainExport, detectTaxSoftwareCsv } from "../../services/import/exchanges";
 import { detectKraken } from "../../services/import/kraken";
-import { adaptExport } from "../../services/import/adapters";
+import { adaptAccountHistory, adaptExport } from "../../services/import/adapters";
 import { detectDerivatives } from "../../services/import/derivatives";
 import { DerivativesNote } from "../derivatives-note";
 import { tr, locale } from "../i18n";
@@ -116,6 +116,8 @@ export function Import() {
   /** format déjà importé (réglage des colonnes repris) ou nouveau (à vérifier) */
   const [formatSeen, setFormatSeen] = useState<boolean | null>(null);
   /** export d'une plateforme reconnu et réécrit dans le tableau standard (Coinbase, Crypto.com, Bybit…) */
+  const [accountOriginal, setAccountOriginal] = useState<Loaded | null>(null);
+  const [accountZone, setAccountZone] = useState("");
   const [adapted, setAdapted] = useState<{ platform: string; skipped: number } | null>(null);
   const [walletId, setWalletId] = useState("");
   const [includeDup, setIncludeDup] = useState(false);
@@ -150,19 +152,22 @@ export function Import() {
       setErr(tr("Lecture impossible : {0}", (e as Error).message));
     }
   }
-  function choose(l: Loaded, name: string) {
+  function choose(l: Loaded, name: string, zone = "") {
     setForceGeneric(false);
     setMappingOpen(false);
     const raw = l.sheets[name]!;
     // formats lus par un import dédié : laissés tels quels ; sinon, export d'une plateforme connue
     // réécrit dans le tableau standard, que la lecture générique relit ensuite
-    const dedicated = isBinanceStatement(raw[0] ?? []) || !!normalizeBinanceStatement(raw) || detectKraken(raw) !== null
+    const accountHistory = adaptAccountHistory(raw, zone);
+    setAccountOriginal(accountHistory ? l : null);
+    setAccountZone(accountHistory ? zone : "");
+    const dedicated = !accountHistory && (isBinanceStatement(raw[0] ?? []) || !!normalizeBinanceStatement(raw) || detectKraken(raw) !== null
       || detectSwissborg(raw) !== null || detectLedgerLive(raw) || detectChainExport(raw) || detectTaxSoftwareCsv(raw)
       // export de futures / perpétuels : jamais lu comme des achats et ventes de cryptos
       || !!detectDerivatives(raw, l.name)
       // exports dYdX / Hyperliquid : déjà lus directement (adresse) — laissés tels quels pour l'avertissement
-      || !!detectDydxExport(raw[0] ?? []) || detectHyperliquidExport(raw[0] ?? []);
-    const a = dedicated ? null : adaptExport(raw);
+      || !!detectDydxExport(raw[0] ?? []) || detectHyperliquidExport(raw[0] ?? []));
+    const a = accountHistory ?? (dedicated ? null : adaptExport(raw));
     if (a) l = { ...l, sheets: { ...l.sheets, [name]: a.grid } };
     setAdapted(a ? { platform: a.platform, skipped: a.skipped } : null);
     const g = l.sheets[name]!;
@@ -527,7 +532,7 @@ export function Import() {
               <div className="filters">
                 {Object.keys(file.sheets).length > 1 && (
                   <label className="field"><span>{tr("Feuille")}</span>
-                    <select className="input" value={sheet} onChange={(e) => choose(file, e.target.value)}>{Object.keys(file.sheets).map((n) => <option key={n}>{n}</option>)}</select>
+                    <select className="input" value={sheet} onChange={(e) => choose(accountOriginal ?? file, e.target.value)}>{Object.keys(file.sheets).map((n) => <option key={n}>{n}</option>)}</select>
                   </label>
                 )}
                 <label className="field"><span>{tr("Ce tableau était à jour le")}</span><input className="input" type="date" value={snapDate} onChange={(e) => setSnapDate(e.target.value)} /></label>
@@ -579,6 +584,22 @@ export function Import() {
                 {adapted.skipped > 1 && " " + tr("{0} lignes sans crypto (euros, mouvements internes) ignorées.", adapted.skipped)}
               </p>
             )}
+            {accountOriginal && (accountZone || grid.slice(1).some(r => !r[0])) && (
+              <label className="field" style={{ maxWidth: 340, marginBottom: 12 }}>
+                <span>{tr("Fuseau des dates sans indication (relevé)")}</span>
+                <select className="input" value={accountZone} onChange={e => choose(accountOriginal, sheet, e.target.value)}>
+                  <option value="">{tr("À confirmer — ne pas supposer")}</option>
+                  <option value="UTC">UTC</option>
+                  <option value="Europe/Paris">Europe/Paris</option>
+                  <option value="UTC+01:00">UTC+01:00</option>
+                  <option value="UTC+02:00">UTC+02:00</option>
+                  <option value="UTC+08:00">UTC+08:00</option>
+                  <option value="UTC-05:00">UTC−05:00</option>
+                  <option value="UTC-04:00">UTC−04:00</option>
+                </select>
+                <small className="muted">{tr("Choisis seulement le fuseau confirmé par ton relevé. Les dates déjà zonées ne changent pas.")}</small>
+              </label>
+            )}
             {formatSeen !== null && !adapted && (
               <p className="muted" style={{ marginTop: -4 }}>
                 {formatSeen
@@ -590,7 +611,7 @@ export function Import() {
             <div className="filters">
               {Object.keys(file.sheets).length > 1 && (
                 <label className="field"><span>{tr("Feuille")}</span>
-                  <select className="input" value={sheet} onChange={(e) => choose(file, e.target.value)}>
+                  <select className="input" value={sheet} onChange={(e) => choose(accountOriginal ?? file, e.target.value)}>
                     {Object.keys(file.sheets).map((n) => <option key={n}>{n}</option>)}
                   </select>
                 </label>
@@ -686,6 +707,7 @@ export function Import() {
                         <td className="right">{r.tx?.fiatValue ? money(Dec.from(r.tx.fiatValue), (r.tx.currency ?? currency) as typeof currency) : "—"}</td>
                         <td style={{ whiteSpace: "normal", fontSize: 13 }}>
                           {r.errors.map((e) => <div key={e} className="loss">{e}</div>)}
+                          {accountOriginal && r.errors.length > 0 && <div className="muted">{String(grid[r.line - 1]?.[mapping.notes ?? -1] ?? "")}</div>}
                           {r.warnings.map((w) => <div key={w} className="staking">{w}</div>)}
                         </td>
                       </tr>

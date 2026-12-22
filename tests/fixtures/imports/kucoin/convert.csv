@@ -1,0 +1,4 @@
+UID,Account Type,Payment Account,Sell,Buy,Price,Tax,Time of Update(UTC),Status
+DEMO,MAIN,Funding,49.78 USDT,12.345678 ATOM,4.0317,0,2025-03-09 10:00:00,Success
+DEMO,MAIN,Funding,1.234567 ATOM,4.99 EUR,4.0418,0,2025-03-10 10:00:00,Success
+DEMO,MAIN,Funding,5.21 USDT,1.2345 ATOM,4.2203,0.1,2025-03-11 10:00:00,Success
