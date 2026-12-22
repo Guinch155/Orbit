@@ -8,11 +8,72 @@ serveur 2 · getInflationReward : 200 répond
 serveur 3 · getProgramAccounts : 403 refuse
 serveur 3 · getTokenAccountsByOwner : 403 refuse
 serveur 3 · getInflationReward : 200 répond
-wallets candidats : 22
-Échantillon 1 : 51 signatures, 7 étape(s), soldes expliqués 2/2, reçus 12, envoyés 6, échanges 0, rewards 646, staké oui, durée 1577 s, lecture incomplète
-Échantillon 2 : 45 signatures, 1 étape(s), soldes expliqués 4/4, reçus 17, envoyés 2, échanges 18, rewards 0, staké oui, durée 77 s
-Échantillon 3 : 82 signatures, 7 étape(s), soldes expliqués 3/5, reçus 13, envoyés 3, échanges 1, rewards 797, staké oui, durée 1556 s, lecture incomplète
-  écart SOL : manque 19 %
-  écart token : manque 3 %
-Échantillon 4 : 17 signatures, 1 étape(s), soldes expliqués 1/1, reçus 7, envoyés 2, échanges 0, rewards 41, staké oui, durée 110 s
-Code de sortie : 124
+wallets candidats : 6
+sonde : 60 transactions
+sonde serveur 9 unité : ok 0, vide 0, refus 0, autre 30, durée 6 s
+sonde serveur 8 unité : ok 5, vide 0, refus 25, autre 0, durée 6 s
+sonde serveur 4 unité : ok 0, vide 0, refus 0, autre 30, durée 6 s
+sonde serveur 11 unité : ok 0, vide 0, refus 0, autre 30, durée 6 s
+sonde serveur 5 unité : ok 0, vide 0, refus 30, autre 0, durée 6 s
+sonde serveur 1 unité : ok 5, vide 0, refus 25, autre 0, durée 6 s
+sonde serveur 6 unité : ok 0, vide 0, refus 0, autre 30, durée 6 s
+sonde serveur 2 unité : ok 5, vide 0, refus 25, autre 0, durée 6 s
+sonde serveur 3 unité : ok 0, vide 30, refus 0, autre 0, durée 6 s
+sonde serveur 10 unité : ok 0, vide 0, refus 0, autre 30, durée 6 s
+sonde serveur 7 unité : ok 0, vide 12, refus 18, autre 0, durée 9 s
+sonde serveur 9 lot : ok 0, vide 0, refus 0, autre 60, durée 0 s
+sonde serveur 9 récompenses : ok 0, vide 0, refus 0, autre 10, durée 0 s
+sonde serveur 4 lot : ok 0, vide 0, refus 0, autre 60, durée 0 s
+sonde serveur 8 lot : ok 0, vide 0, refus 60, autre 0, durée 0 s
+sonde serveur 4 récompenses : ok 0, vide 0, refus 0, autre 10, durée 0 s
+sonde serveur 8 récompenses : ok 0, vide 0, refus 10, autre 0, durée 0 s
+sonde serveur 6 lot : ok 0, vide 0, refus 0, autre 60, durée 0 s
+sonde serveur 6 récompenses : ok 0, vide 0, refus 0, autre 10, durée 0 s
+sonde serveur 2 lot : ok 0, vide 0, refus 60, autre 0, durée 0 s
+sonde serveur 11 lot : ok 0, vide 0, refus 0, autre 60, durée 0 s
+sonde serveur 5 lot : ok 0, vide 0, refus 60, autre 0, durée 0 s
+sonde serveur 11 récompenses : ok 0, vide 0, refus 0, autre 10, durée 0 s
+sonde serveur 5 récompenses : ok 0, vide 0, refus 10, autre 0, durée 0 s
+sonde serveur 3 lot : ok 0, vide 0, refus 0, autre 60, durée 0 s
+sonde serveur 3 récompenses : ok 0, vide 0, refus 0, autre 10, durée 0 s
+sonde serveur 10 lot : ok 0, vide 0, refus 0, autre 60, durée 0 s
+sonde serveur 10 récompenses : ok 0, vide 0, refus 0, autre 10, durée 0 s
+sonde serveur 1 lot : ok 2, vide 0, refus 58, autre 0, durée 0 s
+sonde serveur 7 lot : ok 0, vide 0, refus 60, autre 0, durée 0 s
+sonde serveur 7 récompenses : ok 0, vide 0, refus 10, autre 0, durée 0 s
+sonde serveur 1 récompenses : ok 10, vide 0, refus 0, autre 0, durée 0 s
+sonde serveur 2 récompenses : ok 10, vide 0, refus 0, autre 0, durée 0 s
+Échantillon 1 : 120 signatures, 5 étape(s), soldes expliqués 2/3, reçus 18, envoyés 2, échanges 0, rewards 458, staké oui, durée 1229 s, lecture incomplète
+  écart SOL : manque 23 %
+mesure 1 : comptes de staking 0, transactions à lire 1854
+mesure 1 : début 0 s
+mesure 1 : listes 224 s
+mesure 1 : transactions 1005 s
+mesure 1 : getBalance s1 ok 4 appels
+mesure 1 : getEpochInfo s1 ok 4 appels
+mesure 1 : getProgramAccounts s1 ok 8 appels
+mesure 1 : getSignaturesForAddress s1 ok 32 appels
+mesure 1 : getTokenAccountsByOwner s1 ok 8 appels
+mesure 1 : getTransaction s1 ok 281 appels
+mesure 1 : getTransaction s1 refus 34 appels
+mesure 1 : getTransaction s2 ok 271 appels
+mesure 1 : getTransaction s2 refus 37 appels
+mesure 1 : jetons s0 ok 1 appels
+Échantillon 2 : 84 signatures, 5 étape(s), soldes expliqués 1/2, reçus 5, envoyés 2, échanges 0, rewards 508, staké oui, durée 1397 s, lecture incomplète
+  écart SOL : en trop 27 %
+mesure 2 : comptes de staking 0, transactions à lire 2863
+mesure 2 : début 0 s
+mesure 2 : listes 426 s
+mesure 2 : transactions 971 s
+mesure 2 : getBalance s1 ok 4 appels
+mesure 2 : getEpochInfo s1 ok 4 appels
+mesure 2 : getProgramAccounts s1 ok 8 appels
+mesure 2 : getSignaturesForAddress s1 ok 48 appels
+mesure 2 : getTokenAccountsByOwner s1 ok 8 appels
+mesure 2 : getTransaction s1 ok 273 appels
+mesure 2 : getTransaction s1 refus 15 appels
+mesure 2 : getTransaction s2 ok 269 appels
+mesure 2 : getTransaction s2 refus 16 appels
+mesure 2 : jetons s0 ok 1 appels
+BILAN : tous les soldes expliqués 0/2
+Code de sortie : 0
