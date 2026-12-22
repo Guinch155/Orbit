@@ -5930,6 +5930,19 @@ export class PortfolioApp {
   }
 
   /**
+   * Une fois : les adresses Solana sont relues en entier (réceptions de tokens qui ne citent pas le wallet, anciens
+   * stakings clôturés pris pour des envois). Téléchargement d'abord, remplacement ensuite.
+   */
+  async solanaHistoryOnce(): Promise<number> {
+    const s = await this.settings();
+    if (s.solana_history_v2 === "1") return 0;
+    let n = 0;
+    for (const w of await this.repos.wallets.all()) if (w.network === "solana" && w.address && w.syncCursor) { await this.repos.settings.set(`resync_needed:${w.id}`, "1"); n++; }
+    await this.repos.settings.set("solana_history_v2", "1");
+    return n;
+  }
+
+  /**
    * Une fois : adresses Cosmos lues pour la première fois depuis la panne des archives (fin novembre 2026).
    * Archives hors d'usage, la première lecture insistait sur un serveur ordinaire, qui répondait « rien » sur
    * l'ancien historique : il passait pour complet, sans reprise prévue. Ces adresses sont relues en entier à la

@@ -65,7 +65,7 @@ test("historique : réception, échange, stake (frais seuls), spam ignoré, envo
   const rw = t.filter((x) => x.type === "STAKING_REWARD");
   assert.deepEqual(rw.map((x) => x.quantity), ["0.001", "0.001"]);
   assert.equal(rw[0]!.timestamp, new Date(1736100000 * 1000).toISOString());
-  assert.equal(r.cursor, "s5|E9");
+  assert.equal(r.cursor, "s5|A|E9");
 });
 
 const syncDemo = (read: typeof fetchFn) => new SolanaConnector(read as never, ["rpc-a", "rpc-b"])
@@ -85,7 +85,7 @@ test("Solana · le second nœud retrouve le stake, les tokens, les rewards et le
   assert.equal(r.balances.find(b => b.assetId === "sol")?.staked, "0.5");
   assert.ok(r.balances.some(b => b.assetId === "usdc"));
   assert.ok(r.transactions.some(t => t.type === "SWAP"));
-  assert.equal(r.cursor, "s5|E9");
+  assert.equal(r.cursor, "s5|A|E9");
 });
 
 test("Solana · une ancienne signature manquante ne cache pas les échanges suivants", async () => {
@@ -108,5 +108,60 @@ test("Solana · réponse de staking illisible, solde signalé et aucun faux envo
   assert.ok(r.balancesIncomplete);
   assert.match(r.historyError!, /staking/);
   assert.ok(!r.transactions.some(t => t.txHash === "s3"));
-  assert.equal(r.cursor, "s2");
+  assert.equal(r.cursor, "s2|A");
+});
+
+// ─── Réceptions invisibles et anciens stakings (adresses et montants inventés) ───
+const ATA = "Ata11111111111111111111111111111111111111111", OLD = "OldStake11111111111111111111111111111111111", OLDATA = "OldAta1111111111111111111111111111111111111";
+const bal = (accountIndex: number, mint: string, amount: string, owner = ME) => ({ accountIndex, mint, owner, uiTokenAmount: { amount, decimals: 6 } });
+const world = (over: Record<string, unknown>, lists: Record<string, [string, number][]>, seen: string[][] = []) => async (url: string, init?: RequestInit) => {
+  if (url.startsWith("https://lite-api")) return fetchFn(url, init);
+  const b = JSON.parse(String(init!.body));
+  const ok = (result: unknown) => Response.json({ jsonrpc: "2.0", id: 1, result });
+  if (b.method === "getSignaturesForAddress") { seen.push([b.params[0], b.params[1].until ?? ""]); return ok((lists[b.params[0]] ?? []).map(([signature, slot]) => ({ signature, slot, err: null }))); }
+  if (b.method === "getProgramAccounts") return ok([]);
+  if (b.method === "getTokenAccountsByOwner") return ok({ value: b.params[1].programId.startsWith("Tokenkeg") ? [{ pubkey: ATA, account: { data: { parsed: { info: { mint: USDC, tokenAmount: { amount: "0", decimals: 6 } } } } } }] : [] });
+  if (b.method === "getTransaction") return ok(over[b.params[0]] ?? null);
+  if (b.method === "getInflationReward") return ok(b.params[0].map((k: string) => (k === OLD && b.params[1].epoch < 5 ? { epoch: b.params[1].epoch, effectiveSlot: 1, amount: 2_000_000 } : null)));
+  return fetchFn(url, init);
+};
+const T0 = 1735689600;
+const run = (f: unknown, cursor: string | null = null) => new SolanaConnector(f as never, ["rpc"]).sync({ walletId: "w", address: ME, cursor, ownedAddresses: new Map(), currency: "EUR" } as never);
+
+test("Solana · tokens reçus sur un compte déjà ouvert : visibles, y compris si le compte est fermé depuis", async () => {
+  const seen: string[][] = [];
+  const f = world({
+    r1: { blockTime: T0, slot: 10, meta: { fee: 5000, preBalances: [L, 0], postBalances: [L - 5000, 0], preTokenBalances: [bal(1, USDC, "0")], postTokenBalances: [bal(1, USDC, "100000000")] }, transaction: { message: { accountKeys: [OTHER, ATA], instructions: [] } } },
+    v1: { blockTime: T0 + 20, slot: 20, meta: { fee: 5000, preBalances: [L, 0], postBalances: [2 * L - 5000, 0], preTokenBalances: [bal(1, JUP, "70000000")], postTokenBalances: [] }, transaction: { message: { accountKeys: [ME, OLDATA], instructions: [] } } },
+    r2: { blockTime: T0 + 5, slot: 15, meta: { fee: 5000, preBalances: [L, 0], postBalances: [L - 5000, 0], preTokenBalances: [bal(1, JUP, "0")], postTokenBalances: [bal(1, JUP, "70000000")] }, transaction: { message: { accountKeys: [OTHER, OLDATA], instructions: [] } } },
+  }, { [ME]: [["v1", 20]], [ATA]: [["r1", 10]], [OLDATA]: [["v1", 20], ["r2", 15]] }, seen);
+  const r = await run(f);
+  assert.equal(r.historyError, undefined);
+  assert.deepEqual(r.transactions.map((t) => `${t.txHash} ${t.type} ${t.asset} ${t.quantity}`).sort(), ["r1 TRANSFER_IN usdc 100", "r2 TRANSFER_IN jup 70", "v1 SWAP jup 70"]);
+  assert.equal(r.cursor, "v1|A");
+  // synchro suivante : seulement les nouveautés, pour le wallet comme pour ses comptes de tokens
+  seen.length = 0; await run(f, "v1|A|E9");
+  assert.deepEqual(seen.slice(0, 2), [[ME, "v1"], [ATA, "v1"]]);
+  // ancien curseur (sans les comptes de tokens) : relecture complète, une fois
+  seen.length = 0; await run(f, "v1|E9");
+  assert.deepEqual(seen[0], [ME, ""]);
+});
+
+test("Solana · staking terminé et clôturé : ni envoi, ni réception, rewards retrouvés", async () => {
+  const st = (type: string, info: object) => ({ program: "stake", programId: "Stake11111111111111111111111111111111111111", parsed: { type, info } });
+  const r = await run(world({
+    a: { blockTime: T0, slot: 3 * 432000 + 5, meta: { fee: 5000, preBalances: [10 * L, 0], postBalances: [5 * L - 5000, 5 * L] }, transaction: { message: { accountKeys: [ME, OLD], instructions: [st("initialize", { stakeAccount: OLD, authorized: { staker: ME, withdrawer: ME } }), st("delegate", { stakeAccount: OLD, stakeAuthority: ME })] } } },
+    z: { blockTime: T0 + 9e5, slot: 6 * 432000, meta: { fee: 5000, preBalances: [5 * L, 5 * L + 4_000_000], postBalances: [10 * L + 4_000_000 - 5000, 0] }, transaction: { message: { accountKeys: [ME, OLD], instructions: [st("withdraw", { stakeAccount: OLD, destination: ME, withdrawAuthority: ME, lamports: 5 * L })] } } },
+  }, { [ME]: [["z", 6 * 432000], ["a", 3 * 432000 + 5]] }));
+  assert.deepEqual(r.transactions.filter((t) => t.type.startsWith("TRANSFER")), []);
+  // époques 3 et 4 : 0,002 SOL chacune = exactement ce que le retrait rend en plus
+  assert.deepEqual(r.transactions.filter((t) => t.type === "STAKING_REWARD").map((t) => t.quantity), ["0.002", "0.002"]);
+});
+
+test("Solana · échange entre deux tokens avec un pourboire en SOL : un seul échange, pourboire en frais", async () => {
+  const r = await run(world({
+    j: { blockTime: T0, slot: 9, meta: { fee: 5000, preBalances: [L], postBalances: [L - 5000 - 5_000_000], preTokenBalances: [bal(1, USDC, "50000000")], postTokenBalances: [bal(1, USDC, "0"), bal(2, JUP, "90000000")] }, transaction: { message: { accountKeys: [ME, ATA, OLDATA], instructions: [] } } },
+  }, { [ME]: [["j", 9]] }));
+  assert.equal(r.transactions.length, 1);
+  assert.deepEqual([r.transactions[0]!.type, r.transactions[0]!.asset, r.transactions[0]!.counterAsset, r.transactions[0]!.feeAmount], ["SWAP", "usdc", "jup", "0.005005"]);
 });
