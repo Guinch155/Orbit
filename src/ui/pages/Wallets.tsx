@@ -1,6 +1,7 @@
 import { missingKey, type KeyKind } from "../free-key-core";
 import { openKeyDialog } from "../free-key";
 import { MyKeys } from "../my-keys";
+import { WalletReading } from "../wallet-reading";
 import { syncSummary } from "../sync-summary";
 import { TokenPicker } from "../token-picker";
 import { RestakeChip } from "../restake";
@@ -148,21 +149,9 @@ export function Wallets({ diagnostic, focus, focusAsset, addAddress }: { diagnos
                     ? <>{tr("Synchronisé ")}{relative(w.lastSync)}{net && !net.historySupported ? tr(" · soldes ETH et tokens ERC-20") : ""}</>
                     : tr("Contenu calculé d'après les opérations saisies ou importées (aucune synchronisation)")}
                 </div>
-                {(() => {
-                  const deep = (settings.data?.[`deep_from:${w.id}`] ?? "").split("|");
-                  if (!deep[0]) return null;
-                  return (
-                    <div className="notice info" style={{ margin: "0 0 12px", fontSize: 13 }}>
-                      <span>{tr("Historique ancien en cours de récupération")}{deep[1] ? tr(" : remonte pour l'instant au {0}", new Date(deep[1]).toLocaleDateString(locale())) : ""}{tr(". Le serveur d'archive est lent ou momentanément hors service ; chaque synchro reprend là où la précédente s'est arrêtée.")}</span>
-                    </div>
-                  );
-                })()}
-                {statuses.data?.[w.id] && (
-                  <div className={"notice " + (statuses.data[w.id]!.ok ? "info" : "error")} style={{ margin: "0 0 12px", fontSize: 13 }}>
-                    <span>{statuses.data[w.id]!.ok ? tr("Dernière synchro réussie") : tr("Dernière synchro échouée")} ({relative(statuses.data[w.id]!.at)}) : {tr(statuses.data[w.id]!.message)}</span>
-                    {(() => { const k = settings.data && missingKey(w.network, settings.data); return k ? <button className="btn btn-sm btn-primary" style={{ marginTop: 8 }} onClick={() => openKeyDialog([{ kind: k, wallets: [w.id] }])}>{tr("Obtenir la clé gratuite")}</button> : null; })()}
-                  </div>
-                )}
+                <WalletReading walletId={w.id} deepFrom={settings.data?.[`deep_from:${w.id}`]} status={statuses.data?.[w.id]}>
+                  {(() => { const k = settings.data && missingKey(w.network, settings.data); return k ? <button className="btn btn-sm btn-primary" style={{ marginTop: 8 }} onClick={() => openKeyDialog([{ kind: k, wallets: [w.id] }])}>{tr("Obtenir la clé gratuite")}</button> : null; })()}
+                </WalletReading>
                 {!(!w.address || w.network === "bittensor") && <WalletTokens walletId={w.id} network={w.network} address={w.address} bal={bal} showAll={showAll} />}
               </>
             );

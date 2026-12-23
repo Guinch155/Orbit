@@ -1,5 +1,15 @@
 # Changelog
 
+## À venir
+
+### Corrections
+
+- **Fiche d'un wallet** : une roue tourne quand Orbit lit vraiment ce wallet, avec l'étape en cours. Avant, « Historique ancien en cours de récupération » restait affiché même quand rien ne tournait ; Orbit dit maintenant si le wallet attend son tour ou si la lecture est à l'arrêt.
+
+### English
+
+- **Wallet details**: a spinner turns while Orbit is really reading this wallet, with the current step. Before, "Old history being retrieved" stayed on screen even when nothing was running; Orbit now says whether the wallet is waiting its turn or the reading is stopped.
+
 ## V1.38.4 — Relecture sans les archives (23/12/2026)
 
 ### Corrections
