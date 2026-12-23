@@ -1,6 +1,6 @@
 # Changelog
 
-## À venir
+## V1.38.4 — Relecture sans les archives (23/12/2026)
 
 ### Corrections
 
