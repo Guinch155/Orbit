@@ -60,6 +60,8 @@ shot 0-guide
 OK=""
 # fenêtre de bienvenue (consignes, à chaque ouverture tant qu'elle n'est pas cochée) : fermée comme le ferait l'utilisateur
 sleep 2
+# petit écran : le bouton peut dépasser sous la barre d'Android (l'appui ramenait à l'écran d'accueil) → fin de la fenêtre d'abord
+adb shell input swipe 160 520 160 200 400; sleep 1.5
 tap_text "C'est parti" || tap_text "Let's go" || tap_text "Let’s go" || true
 sleep 1
 for _ in 1 2 3 4 5 6; do { tap_text "Restaurer ma sauvegarde" || tap_text "Restore my backup"; } && { OK=1; break; }; adb shell input swipe 160 600 160 265 400; sleep 2.5; done  # la page doit avoir fini de défiler
