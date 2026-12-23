@@ -124,3 +124,4 @@ Codex : branche `codex/imports`, partie du dernier `main`. Une plateforme = un c
 - Mise à jour depuis Orbit : `update-install.ts`, `OrbitUpdate.kt` (dépôt d'Orbit seulement, SHA-256 donnée par GitHub, installateur du système). À COMPILER et essayer au prochain build Android.
 - CHANGELOG : chaque version a une partie « ### English » (fenêtre d'Orbit en anglais et GitHub).
 - EVM : Blockscout annonce une clé obligatoire depuis juillet 2026 et protège ses adresses publiques ; Routescan (sans clé) ne sert pas Arbitrum, Base ni Optimism. À vérifier en réel avant d'ajouter des L2.
+- Relevé Binance (23/12) : prêts sortis du groupe horaire (`parseBinance`), prêts remboursés retirés du calcul (`withoutSettledLoans`, activeTransactions), titres inconnus reconnus au contenu, décalage d'heure prouvé par la blockchain (`detectClockShift`, `fixBinanceClock`). Tests : `tests/binance-margin.test.ts`.

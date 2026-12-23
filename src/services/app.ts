@@ -36,7 +36,7 @@ import { platform3916 } from "../core/tax/platforms";
 import { computeFrenchTax, requireCompleteTax, ratesFor, parseTaxPortfolioValue, type TaxCessionInput } from "../core/tax/france";
 import { BinanceKlinesProvider } from "../prices/binance-klines";
 import { DefiLlamaProvider } from "../prices/defillama";
-import { unmatchedCosmosEvents, matchTransfers, toInternal, matchCrossChainSwaps, toCrossSwap, coveredReceptions, relinkParked, estimateSwapFromIntent, refineEstimatedSwaps, matchPurchaseDeliveries, matchValueSwaps, matchOrphanDeposits, exchangeLoan } from "./reconcile";
+import { unmatchedCosmosEvents, matchTransfers, toInternal, matchCrossChainSwaps, toCrossSwap, coveredReceptions, relinkParked, estimateSwapFromIntent, refineEstimatedSwaps, matchPurchaseDeliveries, matchValueSwaps, matchOrphanDeposits, exchangeLoan, withoutSettledLoans, detectClockShift } from "./reconcile";
 import { readIntent, decodeEvents } from "../blockchain/cosmos/tx-parser";
 import { sameKeyChains, ethKeyChains, CHAIN_DEFS, MINTSCAN_SLUGS } from "../blockchain/cosmos/chains";
 import { convertPrefix, bech32Decode, bech32Encode } from "../blockchain/cosmos/bech32";
@@ -417,7 +417,7 @@ export class PortfolioApp {
     // La clé de tri est construite UNE fois par transaction (pas à chaque comparaison).
     const keyed = (await this.allTransactions()).filter((t) => !t.excluded).map((t) => ({ t, k: `${t.timestamp}|${t.source}|${t.externalId ?? ""}|${t.type}|${t.asset}|${t.quantity}` }));
     keyed.sort((x, y) => (x.k < y.k ? -1 : x.k > y.k ? 1 : 0));
-    let txs = keyed.map((x) => x.t);
+    let txs = withoutSettledLoans(keyed.map((x) => x.t));
     // Wallet de tips : une réception venue de l'extérieur est un revenu (don reçu) — prix de
     // revient = sa valeur le jour de la réception, jamais de l'« argent versé ». Les transferts
     // entre tes wallets restent internes (déjà reliés par les rapprochements).
@@ -4835,7 +4835,11 @@ export class PortfolioApp {
       const old = as(0);
       if (seen(old) > old.length / 2 && seen(as(norm.tzOffsetHours)) < old.length / 2) throw new Error("Ce relevé a déjà été importé avec un décalage horaire (corrigé depuis). Annule d'abord l'ancien import dans « Tes imports », puis réimporte-le.");
     }
-    const parsed = parseBinance(norm.grid, { walletId, currency: s.currency as FiatCurrency, batchId, tzOffsetHours: norm.tzOffsetHours });
+    const read = (tz: number) => parseBinance(norm.grid, { walletId, currency: s.currency as FiatCurrency, batchId, tzOffsetHours: tz });
+    let parsed = read(norm.tzOffsetHours);
+    // fuseau non annoncé : tes retraits et dépôts retrouvés sur la blockchain donnent le décalage exact
+    const shift = norm.tzOffsetHours ? null : detectClockShift(parsed.transactions, await this.allTransactions());
+    if (shift) parsed = read(shift.hours);
     await this.repos.imports.create(batchId, fileName, parsed.transactions.length, { binance: true });
     for (const a of new Set(parsed.transactions.flatMap((t) => [t.asset, t.counterAsset, t.feeAsset]).filter((x): x is string => !!x && !/^[A-Z]{3}$/.test(x)))) await this.repos.assets.ensure(a);
     const inserted = (await this.repos.transactions.insertMany(parsed.transactions)) + (await this.repos.transactions.reviveUndone(parsed.transactions, batchId));
@@ -4873,6 +4877,28 @@ export class PortfolioApp {
     // l'import est utilisable immédiatement.
     void this.valueInBackground(parsed.transactions);
     return { ...parsed, inserted, valued: 0, matched, batchId };
+  }
+
+  /** Relevé Binance déjà importé à la mauvaise heure (fuseau non annoncé) : décalage prouvé par la blockchain, ou null. */
+  async binanceClockShift(): Promise<{ hours: number; matched: number } | null> {
+    const all = await this.allTransactions();
+    const mine = all.filter((t) => t.source === "import:binance");
+    return mine.length ? detectClockShift(mine, all) : null;
+  }
+  /** Remet le relevé Binance à l'heure sans le réimporter : rien d'autre ne change (corrections, liens, montants). */
+  async fixBinanceClock(): Promise<number> {
+    const shift = await this.binanceClockShift();
+    if (!shift) return 0;
+    const mine = (await this.allTransactions()).filter((t) => t.source === "import:binance");
+    for (const t of mine) {
+      const at = new Date(Date.parse(t.timestamp) - shift.hours * 3600_000).toISOString();
+      // l'identifiant d'origine contient l'heure : corrigé aussi, pour qu'un réimport ne crée pas de doublon
+      const externalId = t.externalId?.replace(/^binance:(\d{4}-[^Z]+Z)/, (_, d: string) => `binance:${new Date(Date.parse(d) - shift.hours * 3600_000).toISOString()}`) ?? t.externalId;
+      await this.repos.transactions.update({ ...t, timestamp: at, externalId });
+    }
+    this.changed();
+    await this.rebuildReconciliation();
+    return mine.length;
   }
 
   /**

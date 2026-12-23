@@ -83,6 +83,14 @@ export function useAlerts() {
         link: { label: tr("Comprendre l'écart"), to: `wallets/w/${acc.id}/${encodeURIComponent(gaps[0]!.asset)}` },
       });
     }
+    {
+      const clock = await app.binanceClockShift().catch(orRecord("alerts:heures Binance", null));
+      if (clock) out.push({
+        id: `binance-clock:${clock.hours}`, level: "warn", pages: ["dashboard", "transactions"],
+        text: tr("Les heures de ton relevé Binance sont décalées de {0} h ({1} mouvements comparés à la blockchain). Orbit peut les corriger sans réimporter : montants et corrections ne changent pas.", Math.abs(clock.hours), clock.matched),
+        action: { label: tr("Corriger les heures"), run: async () => tr("{0} opérations remises à l'heure", await app.fixBinanceClock()) },
+      });
+    }
     // Relecture de l'historique ancien en attente : proposée, jamais lancée seule
     {
       const ids = await app.pendingRereads().catch(orRecord("alerts:relectures", [] as string[]));

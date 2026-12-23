@@ -201,7 +201,24 @@ export function parseBinance(
     const attached = new Set<string>();
     // Lignes de frais et lignes « métier », séparées
     const feeRows = g.filter((r) => FEE.test(r.operation) && r.change.isNeg() && !STAKING.test(r.operation));
-    const main = g.filter((r) => !feeRows.includes(r) && !IGNORE.test(r.operation));
+    // Prêts sortis du groupe : une vente sur marge et le remboursement qu'elle paie portent la même
+    // seconde ; additionnés, l'échange paraissait minuscule (594 ATOM → 38 USDC) et son coût partait
+    // sur le mauvais token. L'emprunt entre avant l'échange, le remboursement sort juste après.
+    const isLoan = (r: BinanceRow) => !isFiat(r.coin.toUpperCase()) && !feeRows.includes(r) && !IGNORE.test(r.operation)
+      && (r.change.isPos() ? LOAN_IN.test(r.operation) : r.change.isNeg() && LOAN_OUT.test(r.operation));
+    const loanRows = g.filter(isLoan);
+    const loanTx = (positive: boolean) => {
+      const sums = new Map<string, { v: Dec; op: string }>();
+      for (const r of loanRows) if (r.change.isPos() === positive) { const c = r.coin.toUpperCase(), e = sums.get(c); sums.set(c, { v: (e?.v ?? Dec.ZERO).add(r.change), op: e?.op ?? r.operation }); }
+      for (const [coin, { v, op }] of sums) {
+        loans.set(coin, (loans.get(coin) ?? Dec.ZERO).add(v));
+        const asset = binanceAsset(coin);
+        if (positive) out.push(base("TRANSFER_IN", asset, v, time, op, { investedOverride: "0", notes: `[emprunt Binance] Emprunté sur Binance (${op}) : à rembourser, la dette restante est déduite de ta valeur` }));
+        else out.push(base("TRANSFER_OUT", asset, v, time, op, { ...(g.length > loanRows.length ? { timestamp: new Date(Date.parse(time) + 1).toISOString() } : {}), notes: `[remboursement Binance] Remboursement d'un emprunt Binance (${op})` }));
+      }
+    };
+    loanTx(true);
+    const main = g.filter((r) => !feeRows.includes(r) && !IGNORE.test(r.operation) && !loanRows.includes(r));
     const net = new Map<string, Dec>();
     for (const r of main) net.set(r.coin.toUpperCase(), (net.get(r.coin.toUpperCase()) ?? Dec.ZERO).add(r.change));
     const fees = new Map<string, Dec>();
@@ -232,13 +249,7 @@ export function parseBinance(
         break grp; // le cash n'est pas suivi comme un actif
       }
       const asset = binanceAsset(coin);
-      if (v.isPos() && LOAN_IN.test(op)) {
-        loans.set(coin, (loans.get(coin) ?? Dec.ZERO).add(v));
-        out.push(base("TRANSFER_IN", asset, v, time, op, { investedOverride: "0", notes: `[emprunt Binance] Emprunté sur Binance (${op}) : à rembourser, la dette restante est déduite de ta valeur` }));
-      } else if (v.isNeg() && LOAN_OUT.test(op)) {
-        loans.set(coin, (loans.get(coin) ?? Dec.ZERO).add(v));
-        out.push(base("TRANSFER_OUT", asset, v, time, op, { notes: `[remboursement Binance] Remboursement d'un emprunt Binance (${op})` }));
-      } else if (v.isPos() && STAKING.test(op)) {
+      if (v.isPos() && STAKING.test(op)) {
         out.push(base("STAKING_REWARD", asset, v, time, op));
         stats.rewards++;
       } else if (v.isPos() && AIRDROP.test(op)) {
@@ -308,6 +319,7 @@ export function parseBinance(
       stats.review++;
     }
     }
+    loanTx(false);
     // Frais non rattachés à une opération (ligne de frais seule à son heure, 2e token de frais, frais
     // d'un reward…) : comptés à part, jamais perdus. Les frais en euros ne touchent aucun token suivi.
     for (const [fc, fv] of fees) {
@@ -353,12 +365,28 @@ const ALIASES = [
   ["remark", "remarque", "remarques", "note", "commentaire"],
 ];
 
+/** Opérations du relevé : Binance ne les traduit pas, quelle que soit la langue des titres. */
+const KNOWN_OPS = /^(deposit|withdraw|fiat deposit|fiat withdraw|transaction (buy|spend|fee|sold|revenue|related)|buy|sell|fee|binance convert|simple earn|staking|eth 2\.0|distribution|airdrop|small assets|inter-wallet|transfer|(isolated|cross) margin|crypto loans?|funding fee|realized)/i;
+
 export function normalizeBinanceStatement(grid: Cell[][]): { grid: Cell[][]; tzOffsetHours: number } | null {
   if (grid.length < 2) return null;
   const head = grid[0]!, h = head.map(heading);
   const hits = ALIASES.map(names => h.flatMap((v, i) => names.includes(v) ? [i] : []));
   if (hits.some(x => x.length > 1)) return null;
-  const [user, time, account, op, coin, change, remark] = hits.map(x => x[0] ?? -1) as [number,number,number,number,number,number,number];
+  let [user, time, account, op, coin, change, remark] = hits.map(x => x[0] ?? -1) as [number,number,number,number,number,number,number];
+  if (op >= 0 && [time, coin, change].some(i => i < 0)) {
+    // Titre inconnu (Binance en change) : la colonne est reconnue à son contenu, seulement si les
+    // opérations sont bien celles de Binance et si UNE seule colonne libre convient.
+    const sample = grid.slice(1, 400).filter(r => r.some(c => c != null && String(c).trim() !== ""));
+    const all = (i: number, ok: (v: string) => boolean, min = 0.95) => sample.length > 0 && sample.filter(r => ok(String(r[i] instanceof Date ? (r[i] as Date).toISOString() : r[i] ?? "").trim())).length >= sample.length * min;
+    if (all(op, v => KNOWN_OPS.test(v), 0.6)) {
+      const free = () => head.map((_, i) => i).filter(i => ![user, time, account, op, coin, change, remark].includes(i));
+      const only = (ok: (v: string) => boolean) => { const l = free().filter(i => all(i, ok)); return l.length === 1 ? l[0]! : -1; };
+      if (time < 0) time = only(v => /^\d{2,4}[-/.]\d{1,2}[-/.]\d{1,4}[ T]\d{1,2}:\d{2}/.test(v));
+      if (coin < 0) coin = only(v => /^(?=.*[A-Z])[A-Z0-9]{2,12}$/.test(v));
+      if (change < 0) { const i = only(v => /^[+-]?\d+(?:[.,]\d+)?(?:e-?\d+)?$/i.test(v) && !/^\d{8,}$/.test(v)); if (i >= 0 && sample.some(r => /^-/.test(String(r[i]).trim()))) change = i; }
+    }
+  }
   if ([time,op,coin,change].some(i => i < 0)) return null;
   // Un journal personnel Date/Opération/Actif/Montant n'est pas un relevé Binance.
   if (user < 0 && account < 0 && h[time] !== "utc time") return null;

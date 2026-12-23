@@ -13,6 +13,9 @@
 
 ### Corrections
 
+- **Relevé Binance avec marge** : une vente et le remboursement de prêt notés à la même seconde étaient mélangés, ce qui faussait l'échange et le prix d'achat. Un prêt remboursé ne change plus le prix de revient de tes tokens.
+- **Relevé Binance en CSV** : il est de nouveau reconnu quand Binance change le titre d'une colonne.
+- **Heures du relevé Binance** : quand le fichier n'indique pas son fuseau, Orbit retrouve le décalage en comparant tes retraits à la blockchain. Un relevé déjà importé se corrige en un appui, sans réimporter.
 - **Ethereum, Arbitrum, Base** : si la liste des tokens est illisible, Orbit garde les soldes précédents et le signale. Avant, des tokens pouvaient disparaître sans avertissement.
 - **Ethereum, Arbitrum, Base** : l'ETH reçu d'un contrat n'est plus oublié quand cette partie de l'historique est indisponible, et un très long historique n'est plus coupé.
 
@@ -23,6 +26,7 @@
 - **Price that can't be found** (defunct token, date too old): Orbit offers the last known price, “It was worth nothing”, a price to enter, or an estimate. Your choice is recorded in the tax file and can be undone.
 - **Tax documents in English**: the PDF report, full folder and CSV exports follow Orbit's language, keeping the French box numbers.
 - **“Points to watch” sheet**: what Orbit can't guess for you, for tracking and for French taxes.
+- **Binance statements**: margin sales are no longer mixed with loan repayments, CSV files with new column titles are recognized again, and wrong times can be fixed in one tap.
 - **Fixes for Ethereum, Arbitrum and Base**: tokens no longer vanish when the token list can't be read, and ETH received from a contract is no longer missed.
 
 ## V1.36.0 — Imports, fiscalité et calculs plus sûrs (23/12/2026)
