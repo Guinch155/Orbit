@@ -25,6 +25,24 @@ type Drag = {
   to: number;
 };
 
+/** Conteneur qui défile autour d'un élément. */
+export const scroller = (el: HTMLElement): HTMLElement => {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    if (p.scrollHeight > p.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(p).overflowY)) return p;
+  }
+  // téléphone : c'est souvent le <body> qui défile, pas la fenêtre
+  if (document.body.scrollHeight > document.body.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(document.body).overflowY)) return document.body;
+  return (document.scrollingElement as HTMLElement | null) ?? document.documentElement;
+};
+
+/** Zones de défilement automatique : 80 px sous la barre du haut (collante sur téléphone) et au-dessus du bas. */
+export const bounds = (): [number, number] => {
+  const bar = document.querySelector<HTMLElement>(".sidebar");
+  const r = bar?.getBoundingClientRect();
+  const top = r && getComputedStyle(bar!).position === "sticky" && r.top <= 0 && r.width > window.innerWidth / 2 ? r.bottom : 0;
+  return [top + 80, window.innerHeight - 80];
+};
+
 /** Durée d'appui immobile sur la poignée (au doigt) avant de pouvoir déplacer un bloc. */
 export const HOLD_MS = 750;
 
@@ -40,23 +58,6 @@ export function useReorder(opts: {
   o.current = opts;
   const lastY = useRef(0);
   const auto = useRef<number | null>(null);
-
-  const scroller = (el: HTMLElement): HTMLElement => {
-    for (let p = el.parentElement; p; p = p.parentElement) {
-      if (p.scrollHeight > p.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(p).overflowY)) return p;
-    }
-    // téléphone : c'est souvent le <body> qui défile, pas la fenêtre
-    if (document.body.scrollHeight > document.body.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(document.body).overflowY)) return document.body;
-    return (document.scrollingElement as HTMLElement | null) ?? document.documentElement;
-  };
-
-  /** Zones de défilement automatique : 80 px sous la barre du haut (collante sur téléphone) et au-dessus du bas. */
-  const bounds = (): [number, number] => {
-    const bar = document.querySelector<HTMLElement>(".sidebar");
-    const r = bar?.getBoundingClientRect();
-    const top = r && getComputedStyle(bar!).position === "sticky" && r.top <= 0 && r.width > window.innerWidth / 2 ? r.bottom : 0;
-    return [top + 80, window.innerHeight - 80];
-  };
 
   /** Place l'élément saisi sous le doigt et décale les autres vers sa future place. */
   const layout = () => {

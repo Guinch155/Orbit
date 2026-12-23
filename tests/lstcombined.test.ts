@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { memoryDb } from "./sqlite-driver";
 import { createRepositories } from "../src/database/repositories";
 import { PortfolioApp } from "../src/services/app";
+import { projectWorth } from "../src/core/projection";
 
 // Exemple inventé : 10 ATOM achetés 50 €, 2 ATOM de rewards, puis 4 ATOM → 4 hATOM (taux 1,000),
 // le taux monte à 1,05 ; enfin les 4 hATOM reviennent en 4,2 ATOM.
@@ -45,5 +46,22 @@ describe("ATOM + hATOM ensemble", () => {
     assert.equal(atom.costBasis.toFixed(2), "50.00", "même coût total : les ATOM gagnés en plus ne coûtent rien");
     assert.ok(!atom.costBasis.isNeg(), "jamais négatif");
     assert.equal(await app.lstCombined("atom"), null, "plus de hATOM : plus de bloc");
+  });
+});
+
+describe("projection du hATOM : le nombre ne bouge pas, la valeur en ATOM grandit", () => {
+  const rates = (days: number, end: string) => JSON.stringify([[new Date(now - days * 86400_000).toISOString(), "1.00"], [new Date(now).toISOString(), end]]);
+  test("taux observé sur 73 jours (+2 %) : ≈ 10,4 % par an, appliqué à la valeur", async () => {
+    const app = await setup(); await app.setSetting(`lst_rates:${H}`, rates(73, "1.02"));
+    const p = await app.projectionInputs(H), g = p.growth!;
+    assert.equal(p.quantity.toFixed(0), "4"); assert.equal(g.symbol.toUpperCase(), "ATOM"); assert.equal(g.worth.toFixed(2), "4.20"); assert.equal(g.price!.toFixed(0), "6");
+    assert.ok(Math.abs(g.apr! - (1.02 ** 5 - 1)) < 1e-5); assert.equal(g.days, 73);
+    assert.equal(projectWorth({ worth: g.worth, apr: g.apr!, years: 1 }).toFixed(3), (4.2 * 1.02 ** 5).toFixed(3));
+    assert.ok(projectWorth({ worth: g.worth, apr: g.apr!, years: 10 }).gt(projectWorth({ worth: g.worth, apr: g.apr!, years: 5 })), "la valeur n'est plus figée");
+  });
+  test("trop peu de relevés : aucun chiffre inventé ; ATOM seul : inchangé", async () => {
+    const app = await setup(); await app.setSetting(`lst_rates:${H}`, rates(3, "1.01"));
+    assert.equal((await app.projectionInputs(H)).growth!.apr, null);
+    assert.equal((await app.projectionInputs("atom")).growth, undefined);
   });
 });

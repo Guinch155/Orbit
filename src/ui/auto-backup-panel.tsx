@@ -115,7 +115,7 @@ export function AutoBackupPanel({ onDone }: { onDone?: () => void }) {
       )}
       <p className="faint" style={{ fontSize: 12, margin: "8px 0 0" }}>
         {c.lastError ? <span className="loss">{c.lastError} · </span> : null}
-        {tr("« Sauvegarder » (et « Oui » à la question posée quand tu fermes Orbit) enregistre une copie chiffrée sur Drive et une copie en clair sur ce PC. Jamais de sauvegarde automatique.")}{c.last ? tr(" Dernière : {0}.", new Date(c.last).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" })) : ""}{tr(" « Orbit-sauvegarde.orbit » est toujours la plus récente. Sur ton téléphone : Restaurer → « Orbit-sauvegarde.orbit ». Garde ce mot de passe : sans lui, la copie Drive est illisible (la copie du PC, elle, reste en clair).")}</p>
+        {tr("« Sauvegarder » (et « Oui » à la question posée quand tu fermes Orbit) enregistre une copie chiffrée sur Drive et une copie en clair sur ce PC. Jamais de sauvegarde automatique.")}{c.last ? tr(" Dernière : {0}.", new Date(c.last).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" })) : ""}{tr(" Chaque copie porte sa date et son heure (ex. « Orbit-sauvegarde-2026-01-15_18h30.orbit »). Sur ton téléphone : Restaurer → la plus récente. Garde ce mot de passe : sans lui, la copie Drive est illisible (la copie du PC, elle, reste en clair).")}</p>
     </details>
   );
 }

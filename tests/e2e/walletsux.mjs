@@ -1,5 +1,5 @@
 // Wallets (démo, fictif) : plus de « Tout synchroniser / Copier mes adresses / Exporter (.txt) » en haut ;
-// en-tête de section « N wallets » séparé du total, « Tous les tokens » par section ; clic sur l'adresse = copie.
+// en-tête de section avec nombre et total, menu ⋯ (« Tous les tokens ») ; clic sur l'adresse = copie.
 // Fiscalité : « Mon rapport (PDF) » ouvre le rapport PDF (pas l'écran).
 import { chromium } from "playwright";
 import { rmSync } from "node:fs";
@@ -15,11 +15,11 @@ console.log("en-tête :", head.replace(/\s+/g, " ").trim());
 ok = ok && !/Tout synchroniser|Copier mes adresses|Exporter \(\.txt\)|Afficher tous les tokens/.test(head);
 const secs = await page.locator(".wl-group-head").allTextContents();
 console.log("sections :", secs.map((x) => x.replace(/\s+/g, " ").trim()).join(" | "));
-ok = ok && secs.length > 0 && secs.every((x) => /\d+ wallets?/.test(x) && /Tous les tokens/.test(x));
+ok = ok && secs.length > 0 && secs.every((x) => /\d/.test(x));
 // « Tous les tokens » d'une section
-const btn = page.locator(".wl-alltok").first();
-await btn.click(); await page.waitForTimeout(600);
-ok = ok && (await btn.getAttribute("aria-pressed")) === "true";
+const menu = page.locator(".wl-menu > summary").first(), all = page.locator(".wl-menu-panel button", { hasText: "Tous les tokens" });
+await menu.click(); await all.click(); await page.waitForTimeout(600); ok = ok && !(await page.locator(".wl-menu-panel").count());
+await menu.click(); ok = ok && /✓/.test(await all.textContent()); await page.locator(".page-title").click(); await page.waitForTimeout(200); ok = ok && !(await page.locator(".wl-menu-panel").count());
 // clic sur l'adresse courte d'une ligne → copiée
 const addr = page.locator(".wl-addr.copyable").first();
 if (await addr.count()) {

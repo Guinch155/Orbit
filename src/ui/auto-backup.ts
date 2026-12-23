@@ -12,7 +12,7 @@ export { isDiskFull };
  * SAUVEGARDE (application Windows) — quand tu cliques « Sauvegarder », ou si tu réponds « Oui » à
  * la question posée à la fermeture d'Orbit ; jamais automatiquement :
  *  - une copie CHIFFRÉE dans un dossier synchronisé (Google Drive pour ordinateur, OneDrive…) :
- *    « Orbit-sauvegarde.orbit » (la dernière, toujours au même nom : facile à reprendre sur le
+ *    « Orbit-sauvegarde-<date>_<heure>.orbit », la dernière comme les précédentes (la date se lit sur le
  *    téléphone) + les précédentes datées ;
  *  - une copie EN CLAIR sur le PC (dossier local), au cas où le mot de passe serait perdu.
  * Réglages propres à l'appareil (localStorage) : dossiers et mot de passe, jamais copiés dans une
@@ -48,13 +48,13 @@ export function setBackupKeep(keep: number) {
 }
 const LOCAL_RE = /^Orbit-donnees-.*\.json$/;
 const DRIVE_RE = /^Orbit-sauvegarde-\d.*\.orbit$/;
-/** Efface les copies au-delà du nombre gardé (PC : N copies ; Drive : la dernière + N−1 précédentes). */
+/** Efface les copies au-delà du nombre gardé (N copies par endroit). */
 export async function pruneBackups(): Promise<void> {
   if (!AUTO_BACKUP_AVAILABLE) return;
   const c = autoBackupConfig();
   const { exists } = await import("@tauri-apps/plugin-fs");
   if (c.localDir && (await exists(c.localDir))) await keepLatest(c.localDir, LOCAL_RE, c.keep);
-  if (c.driveDir && (await exists(c.driveDir))) await keepLatest(c.driveDir, DRIVE_RE, c.keep - 1);
+  if (c.driveDir && (await exists(c.driveDir))) { await archiveLatest(c.driveDir); await keepLatest(c.driveDir, DRIVE_RE, c.keep); }
 }
 /** Place prise par les sauvegardes d'Orbit, par endroit (fichiers d'Orbit seulement). */
 export async function backupUsage(): Promise<{ local: { n: number; bytes: number } | null; drive: { n: number; bytes: number } | null }> {
@@ -133,11 +133,12 @@ async function writeBackup(dir: string, name: string, text: string, rotate: { re
 }
 
 /**
- * Drive : la dernière s'appelle toujours « Orbit-sauvegarde.orbit ». La nouvelle est d'abord écrite
- * à côté (« .partiel ») ; une fois complète, l'ancienne dernière prend sa date, la nouvelle prend le
- * nom, puis les copies datées en trop sont effacées (total : N copies, sans doublon).
+ * Drive : chaque copie porte sa date et son heure (« Orbit-sauvegarde-2026-01-15_18h30.orbit ») : la plus récente se
+ * reconnaît tout de suite sur le téléphone. La nouvelle est d'abord écrite à côté (« .partiel »), puis prend son nom
+ * une fois complète ; les copies en trop sont effacées ensuite. Une ancienne « Orbit-sauvegarde.orbit » (versions
+ * jusqu'à la 1.38.4) reçoit sa propre date.
  */
-async function writeDriveBackup(dir: string, enc: string, keep: number) {
+async function writeDriveBackup(dir: string, enc: string, keep: number, stamp: string) {
   const { writeTextFile, mkdir, exists, remove, rename } = await import("@tauri-apps/plugin-fs");
   const { join } = await import("@tauri-apps/api/path");
   if (!(await exists(dir))) await mkdir(dir, { recursive: true });
@@ -146,8 +147,10 @@ async function writeDriveBackup(dir: string, enc: string, keep: number) {
   try { await writeTextFile(part, enc); }
   catch (e) { await remove(part).catch(() => undefined); throw e; }
   await archiveLatest(dir);
-  await rename(part, await join(dir, "Orbit-sauvegarde.orbit"));
-  await keepLatest(dir, DRIVE_RE, keep - 1);
+  const dest = await join(dir, `Orbit-sauvegarde-${stamp}.orbit`);
+  if (await exists(dest)) await remove(dest); // deux sauvegardes dans la même minute : la nouvelle, déjà complète, remplace
+  await rename(part, dest);
+  await keepLatest(dir, DRIVE_RE, keep);
 }
 
 /** « Orbit-sauvegarde.orbit » actuel → « Orbit-sauvegarde-<sa date>.orbit » (avant d'écrire le nouveau). */
@@ -189,7 +192,7 @@ export async function runAutoBackup(app: PortfolioApp): Promise<string> {
     try {
       const enc = await encryptBackup(json, pw);
       // une seule copie de chaque sauvegarde (avant, la dernière existait en double)
-      await writeDriveBackup(c.driveDir, enc, c.keep);
+      await writeDriveBackup(c.driveDir, enc, c.keep, stamp);
       done.push(tr("copie chiffrée dans le dossier synchronisé"));
     } catch (e) { failed.push(tr("copie chiffrée : {0}", explain((e as Error).message || String(e), c.driveDir.slice(0, 2)))); }
   }
@@ -289,7 +292,7 @@ export function startAutoBackup(app: PortfolioApp) {
 
 /**
  * « Sauvegarder » (Réglages, guide) : même chemin partout — sauvegarde automatique réglée sur PC
- * (Drive chiffré + PC en clair) ; téléphone : fichier « Orbit-sauvegarde.orbit » ; sinon fichiers à
+ * (Drive chiffré + PC en clair) ; téléphone : fichier « Orbit-sauvegarde-<date>.orbit » ; sinon fichiers à
  * télécharger. Renvoie le message à afficher.
  */
 export async function saveNow(app: PortfolioApp): Promise<string | null> {

@@ -315,7 +315,7 @@ export class PortfolioApp {
     await this.repos.settings.set("evm_siblings_at", "0"); // tes adresses sont cherchées sur les réseaux devenus lisibles
     return status >= 200 && status < 300 ? "ok" : "silent";
   }
-  private static UI_ONLY = /^(rewards_view|rewards_token|home_order|wallet_order|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all|wallet_sort|welcome_seen|lock_wanted|update_check|tax_tmi|platforms_3916_at|tax_guide:.*|contribution_mode|contribution_base|contributions|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*|theme|wallpaper_custom|wallpaper_dim|wallpaper_tf)$/;
+  private static UI_ONLY = /^(rewards_view|rewards_token|home_order|wallet_order|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all(:.*)?|wallet_sort|wallet_groups|wallet_view|wallet_fold|welcome_seen|lock_wanted|update_check|tax_tmi|platforms_3916_at|tax_guide:.*|contribution_mode|contribution_base|contributions|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*|theme|wallpaper_custom|wallpaper_dim|wallpaper_tf)$/;
   /** `silent` : l'écran qui enregistre affiche déjà la nouvelle valeur, inutile de prévenir les autres. */
   async setSetting(key: string, value: string, opts: { silent?: boolean } = {}) {
     await this.repos.settings.set(key, value);
@@ -1126,7 +1126,7 @@ export class PortfolioApp {
    * Token de staking liquide à taux de change (hATOM de Hydro) — PAS un vault : ce que valent tes
    * tokens en ATOM, ce qu'ils ont gagné depuis l'achat (hausse du taux), rendement annuel observé.
    */
-  async lstPerformance(asset: string): Promise<{ symbol: string; underlying: string; underSymbol: string; rate: Dec; held: Dec; worth: Dec; gained: Dec; gainedPct: Dec | null; apr: Dec | null; since: string | null; contract: string; underPrice: Dec | null } | null> {
+  async lstPerformance(asset: string): Promise<{ symbol: string; underlying: string; underSymbol: string; rate: Dec; held: Dec; worth: Dec; gained: Dec; gainedPct: Dec | null; apr: Dec | null; since: string | null; contract: string; underPrice: Dec | null; /** durée couverte par les relevés du taux */ aprDays: number } | null> {
     const s = await this.settings();
     const raw = s[`vault_meta:${asset}`];
     if (!raw || !raw.includes('"kind":"lst"')) return null;
@@ -1140,15 +1140,16 @@ export class PortfolioApp {
     const base = worth.sub(gained);
     // rendement annuel observé : premier et dernier taux relevés, au moins 2 jours d'écart
     const pts = (JSON.parse(s[`lst_rates:${asset}`] ?? "[]") as [string, string][]);
-    let apr: Dec | null = null;
+    let apr: Dec | null = null, aprDays = 0;
     if (pts.length >= 2) {
       const [t0, r0] = pts[0]!, [t1, r1] = pts[pts.length - 1]!;
       const days = (Date.parse(t1) - Date.parse(t0)) / 86400_000;
       const g = Number(r1) / Number(r0);
+      aprDays = Math.floor(days);
       if (days >= 2 && g > 0) apr = Dec.from((g ** (365 / days) - 1).toFixed(6));
     }
     const first = txs.filter((t) => t.counterAsset === asset || (t.asset === asset && t.type === "TRANSFER_IN")).map((t) => t.timestamp).sort()[0] ?? null;
-    return { symbol: d.symbols.get(asset) ?? asset, underlying: m.depositAsset, underSymbol: d.symbols.get(m.depositAsset) ?? m.depositAsset.toUpperCase(), rate, held, worth, gained, gainedPct: base.isPos() ? gained.div(base) : null, apr, since: first, contract: m.contract, underPrice: d.prices.get(m.depositAsset)?.price ?? null };
+    return { aprDays, symbol: d.symbols.get(asset) ?? asset, underlying: m.depositAsset, underSymbol: d.symbols.get(m.depositAsset) ?? m.depositAsset.toUpperCase(), rate, held, worth, gained, gainedPct: base.isPos() ? gained.div(base) : null, apr, since: first, contract: m.contract, underPrice: d.prices.get(m.depositAsset)?.price ?? null };
   }
 
   /**
@@ -1591,6 +1592,16 @@ export class PortfolioApp {
     for (const [w, gid] of Object.entries(g.of)) if (gid === id) delete g.of[w];
     await this.saveGroups(g);
   }
+  /** Place un groupe devant un autre (null = après tous les autres). */
+  async placeWalletGroup(id: string, before: string | null): Promise<void> {
+    const g = await this.walletGroups();
+    const x = g.groups.find((y) => y.id === id);
+    if (!x || before === id) return;
+    g.groups = g.groups.filter((y) => y.id !== id);
+    const at = before ? g.groups.findIndex((y) => y.id === before) : -1;
+    g.groups.splice(at < 0 ? g.groups.length : at, 0, x);
+    await this.saveGroups(g);
+  }
   async moveWalletGroup(id: string, d: -1 | 1): Promise<void> {
     const g = await this.walletGroups();
     const i = g.groups.findIndex((x) => x.id === id), j = i + d;
@@ -1722,7 +1733,11 @@ export class PortfolioApp {
    * Données de la projection d'un token (page du token) : quantité détenue, part stakée,
    * rendement (lu sur la chaîne, sinon mesuré sur tes rewards) et réinvestissement (REStake).
    */
-  async projectionInputs(asset: string): Promise<{ quantity: Dec; staked: Dec; price: Dec | null; apr: number | null; source: "chain" | "protocol" | "measured" | null; compound: boolean; averageCost: Dec | null }> {
+  async projectionInputs(asset: string): Promise<{ quantity: Dec; staked: Dec; price: Dec | null; apr: number | null; source: "chain" | "protocol" | "measured" | null; compound: boolean; averageCost: Dec | null;
+    /** staking liquide à taux de change : valeur en token sous-jacent, rendement observé sur `days` jours (null : trop peu de relevés) */
+    growth?: { symbol: string; worth: Dec; price: Dec | null; apr: number | null; days: number };
+    /** le token prend de la valeur par rapport à son sous-jacent, mais Orbit ne connaît pas son taux */
+    unknownGrowth?: boolean }> {
     const [d, balances, inc, net] = await Promise.all([this.dashboard(), this.repos.balances.all(), this.stakingIncome(), this.networkApy().catch(() => new Map<string, NetworkApy & { network: string; compounded: boolean }>())]);
     const p = d.report.positions.find((x) => x.asset === asset);
     const quantity = p?.quantity.isPos() ? p.quantity : Dec.ZERO;
@@ -1745,8 +1760,12 @@ export class PortfolioApp {
       const apr = lido ?? mine ?? (measured && measured.isPos() ? measured.toNumber() : null);
       return { quantity, staked: quantity, price: d.prices.get(asset)?.price ?? null, apr, source: lido != null ? "protocol" : apr != null ? "measured" : null, compound: true, averageCost: p?.averageCost ?? null };
     }
+    const lst = await this.lstPerformance(asset);
+    if (lst) return { quantity, staked: Dec.ZERO, price: d.prices.get(asset)?.price ?? null, apr: null, source: null, compound: true, averageCost: p?.averageCost ?? null,
+      growth: { symbol: lst.underSymbol, worth: quantity.mul(lst.rate), price: lst.underPrice, apr: lst.aprDays >= MIN_GROWTH_DAYS && lst.apr ? lst.apr.toNumber() : null, days: lst.aprDays } };
+    const unknownGrowth = (LIQUID_STAKING.has(asset) || !!(await this.settings())[`vault_meta:${asset}`]) && !staked.isPos();
     const apr = n && n.apr > 0 ? n.apr : measured && measured.isPos() ? measured.toNumber() : null;
-    return { quantity, staked, price: d.prices.get(asset)?.price ?? null, apr, source: n && n.apr > 0 ? "chain" : apr != null ? "measured" : null, compound: !!n?.compounded || asset === "sol" /* Solana : rewards ajoutés au stake, ils produisent aussitôt */, averageCost: p?.averageCost ?? null };
+    return { unknownGrowth, quantity, staked, price: d.prices.get(asset)?.price ?? null, apr, source: n && n.apr > 0 ? "chain" : apr != null ? "measured" : null, compound: !!n?.compounded || asset === "sol" /* Solana : rewards ajoutés au stake, ils produisent aussitôt */, averageCost: p?.averageCost ?? null };
   }
 
   /**
@@ -7087,6 +7106,8 @@ const LIQUID_STAKING = new Set(["steth", "wsteth", "reth", "statom", "stosmo", "
 
 /** Tokens dont le solde grossit tout seul avec le rendement du staking (rebase). */
 const REBASING = new Set(["steth"]);
+/** Relevés nécessaires avant de projeter un taux sur des années (deux jours ne suffisent pas). */
+const MIN_GROWTH_DAYS = 7;
 
 /** Token de base d'un token de staking liquide rebasé (même valeur, sans le rendement). */
 const LIQUID_BASE: Record<string, string> = { steth: "eth" };

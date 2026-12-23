@@ -17,7 +17,7 @@ const MAX = 120;
 const SIZE = 36;
 /** Là où le geste ne doit jamais tirer la page : champs, et ce qui se fait glisser au doigt (curseurs,
  *  barres par mois, zoom des courbes, poignées). Partout ailleurs — cartes, tableaux, donut… — on peut tirer. */
-const NOT_HERE = "input, textarea, select, [contenteditable], input[type=range], .mbars-plot, .brush, .chart svg, .home-grip, .wl-grip, .modal, .drawer, .wall-edit-surface, [data-noptr]";
+const NOT_HERE = "input, textarea, select, [contenteditable], input[type=range], .mbars-plot, .brush, .chart svg, .home-grip, .modal, .drawer, .wall-edit-surface, [data-noptr]";
 
 function scrollTop(): number {
   const main = document.getElementById("main");
@@ -90,6 +90,7 @@ export function usePullToRefresh(onRefresh: () => void, busy: boolean) {
       if (!t) return;
       const dy = t.clientY - g.y0, dx = t.clientX - g.x0;
       if (g.mode === "pending") {
+        if (document.documentElement.classList.contains("press-drag")) { g = null; return; } // appui long : un wallet est saisi
         if (Math.abs(dy) < 8 && Math.abs(dx) < 8) return;
         if (dy <= 0 || Math.abs(dy) < Math.abs(dx) * 1.2 || scrollTop() > 2) { g = null; return; }
         g.mode = "pull";

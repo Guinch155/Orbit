@@ -16,3 +16,12 @@ export function projectTokens(o: { quantity: Dec; staked: Dec; apr: number; comp
   const factor = o.compound ? Math.pow(1 + o.apr / 365, 365 * o.years) : 1 + o.apr * o.years;
   return liquid.add(staked.mul(Dec.from(factor.toFixed(12))));
 }
+
+/**
+ * Token de staking liquide à taux de change (hATOM…) : le NOMBRE de tokens ne change pas, c'est ce que vaut chacun en
+ * token sous-jacent qui grandit. `apr` est le rendement annuel effectif observé (capitalisation comprise).
+ */
+export function projectWorth(o: { worth: Dec; apr: number; years: number }): Dec {
+  const f = Math.pow(1 + o.apr, o.years);
+  return Number.isFinite(f) && f > 0 ? o.worth.mul(Dec.from(f.toFixed(12))) : o.worth;
+}

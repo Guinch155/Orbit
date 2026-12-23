@@ -29,11 +29,14 @@ await page.waitForSelector("text=Place prise", { timeout: 10000 }).catch(() => {
 ok(await page.locator("text=Place prise").count() > 0, "la place prise par les sauvegardes est affichée");
 // Sauvegarder
 await page.getByRole("button", { name: "Sauvegarder", exact: true }).first().click();
-await page.waitForFunction(() => window.__fs.has("/sim/drive/Orbit-sauvegarde.orbit") && [...window.__fs.keys()].some((k) => k.startsWith("/sim/pc/Orbit-donnees-2026-12") || /\/sim\/pc\/Orbit-donnees-20(2[7-9]|[3-9])/.test(k) || (k.startsWith("/sim/pc/") && !k.includes("2026-01"))), null, { timeout: 20000 }).catch(() => {});
+await page.waitForFunction(() => !window.__fs.has("/sim/drive/Orbit-sauvegarde.orbit") && [...window.__fs.keys()].some((k) => k.startsWith("/sim/pc/Orbit-donnees-2026-12") || /\/sim\/pc\/Orbit-donnees-20(2[7-9]|[3-9])/.test(k) || (k.startsWith("/sim/pc/") && !k.includes("2026-01"))), null, { timeout: 20000 }).catch(() => {});
 await page.waitForTimeout(500);
 ok(await count("/sim/pc", /^Orbit-donnees-.*\.json$/) === 3, "PC : 3 copies gardées (avant : le double) " + JSON.stringify(await files()));
 ok(await count("/sim/drive", /^Orbit-sauvegarde.*\.orbit$/) === 3, "Drive : 3 copies au total, la dernière comprise (plus de doublon)");
-ok((await files()).includes("/sim/drive/Orbit-sauvegarde.orbit"), "la dernière s'appelle toujours « Orbit-sauvegarde.orbit »");
+const today = new Date().toLocaleString("sv-SE", { timeZone: "Europe/Paris" }).slice(0, 10);
+const last = (await files()).filter((k) => k.startsWith("/sim/drive/Orbit-sauvegarde")).pop();
+ok(new RegExp(`^/sim/drive/Orbit-sauvegarde-${today}_\\d\\dh\\d\\d\\.orbit$`).test(last), "la dernière porte sa date et son heure : " + last);
+ok(!(await files()).some((k) => k.endsWith("/Orbit-sauvegarde.orbit") || k.endsWith(".partiel")), "plus de copie sans date ni de morceau");
 ok((await files()).includes("/sim/drive/autre-fichier.txt"), "les autres fichiers du dossier ne sont jamais touchés");
 // baisser à 1 : ménage immédiat
 await page.locator("select").filter({ hasText: "dernières copies" }).selectOption("1"); await page.waitForTimeout(500);

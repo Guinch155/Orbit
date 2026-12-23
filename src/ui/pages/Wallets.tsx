@@ -7,7 +7,7 @@ import { TokenPicker } from "../token-picker";
 import { RestakeChip } from "../restake";
 import { TxForm } from "../tx-ui";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
-import { useReorder } from "../reorder";
+import { WalletList } from "../wallet-list";
 import { EVM_CHAINS } from "../../blockchain/evm/connector";
 import { Dec } from "../../core/decimal/decimal";
 import type { Transaction, Wallet } from "../../domain/types";
@@ -114,9 +114,9 @@ export function Wallets({ diagnostic, focus, focusAsset, addAddress }: { diagnos
           onOrder={async (ids) => { await app.setSetting("wallet_order", ids.join(",")); }}
           values={walletValues.data ?? new Map()}
           statuses={statuses.data ?? {}}
-          running={(id) => wp(id)?.status === "running"}
           busy={busy}
           onSync={(w) => void sync(w)}
+          onSyncMany={(ids) => { if (demo) return toast(tr("Mode démo : la synchronisation réseau est désactivée.")); if (busy) return toast(tr("Synchronisation déjà en cours")); void app.syncAll(undefined, undefined, ids).then((r) => { const f = syncSummary(r); if (f) toast(f, true, false); }).catch((e: Error) => toast(e.message, true)); }}
           progress={wp}
           onRetire={async (net) => { const n = await app.retireNetwork(net); toast(tr("{0} wallet{1} retiré{2} : cette chaîne ne sera plus synchronisée", n, n > 1 ? "s" : "", n > 1 ? "s" : "")); wallets.reload(); }}
           onEdit={(w) => setEditing(w)}
@@ -296,7 +296,7 @@ function WalletTokens({ walletId, network, address, bal, showAll }: { walletId: 
           {!showAll && minor.length > 0 && (
             <tr>
               <td colSpan={3} className="muted" style={{ fontSize: 13 }}>
-                + {minor.length}{tr(" token")}{minor.length > 1 ? "s" : ""}{tr(" masqué")}{minor.length > 1 ? "s" : ""}{tr(" (moins de ")}{money(dust.threshold, currency)}{tr(" ou sans prix) — « Tous les tokens » dans l'en-tête de la section pour les voir")}</td>
+                + {minor.length > 1 ? tr("{0} tokens masqués", minor.length) : tr("1 token masqué")}{tr(" (moins de ")}{money(dust.threshold, currency)}{tr(" ou sans prix) — menu ⋯ de la section → « Tous les tokens »")}</td>
             </tr>
           )}
           <tr>
@@ -680,194 +680,6 @@ function EditWallet({ w, onClose }: { w: Wallet; onClose: () => void }) {
         )}
       </div>
     </Modal>
-  );
-}
-
-/**
- * Liste compacte des wallets : une ligne par wallet (nom ; réseau et synchro en dessous ;
- * valeur à droite ; ↻). Appui sur la ligne : détail, avec « Modifier » et « Supprimer ».
- * Ordre : appui LONG sur un wallet puis glisser (téléphone), ou poignée ⠿ à la souris.
- */
-function WalletList(props: {
-  focus?: string;
-  version?: number;
-  wallets: Wallet[];
-  order: string[];
-  onOrder: (ids: string[]) => Promise<void>;
-  values: Map<string, Dec>;
-  statuses: Record<string, { ok: boolean; at: string; message: string } | null | undefined>;
-  running: (id: string) => boolean;
-  busy: boolean;
-  onSync: (w: Wallet) => void;
-  progress: (id: string) => { status: string; step: string; message?: string } | undefined;
-  onRetire: (network: string) => Promise<void>;
-  onEdit: (w: Wallet) => void;
-  onDelete: (w: Wallet) => Promise<void>;
-  /** showAll : « tous les tokens » coché pour la section du wallet */
-  detail: (w: Wallet, showAll: boolean) => ReactNode;
-}) {
-  const { app, currency, toast } = useApp();
-  const [open, setOpen] = useState<Set<string>>(new Set());
-  // notification : le wallet concerné s'ouvre et vient à l'écran
-  useEffect(() => {
-    if (!props.focus) return;
-    setOpen((o) => new Set([...o, props.focus!]));
-    return reveal(`[data-wallet="${CSS.escape(props.focus)}"]`);
-  }, [props.focus]);
-  const [order, setOrder] = useState<string[] | null>(null);
-  const groups = useData(() => app.walletGroups(), [props.version]);
-  const st = useData(() => app.settings(), [props.version]);
-  const [renaming, setRenaming] = useState<string | null>(null);
-  const [gname, setGname] = useState("");
-  const sort = (st.data?.wallet_sort as "manual" | "value" | "name" | undefined) ?? "manual";
-  // « tous les tokens » : réglé section par section (ancien réglage global = valeur par défaut)
-  const showAllOf = (id: string) => (st.data?.[`wallets_show_all:${id}`] ?? st.data?.wallets_show_all) === "1";
-  const rank = (ids: string[]) => new Map(ids.map((id, i) => [id, i]));
-  const ids = order ?? props.order;
-  const r = rank(ids);
-  const list = [...props.wallets].sort((a, b) => (r.get(a.id) ?? 1e6) - (r.get(b.id) ?? 1e6) || a.createdAt.localeCompare(b.createdAt));
-  const closedAt = (id: string) => st.data?.[`wallet_closed:${id}`] || "";
-  const of = groups.data?.of ?? {};
-  const gs = groups.data?.groups ?? [];
-  // sections : tes groupes (dans leur ordre), les wallets sans groupe, puis les comptes clôturés
-  const bySort = (ws: Wallet[]) => sort === "value" ? [...ws].sort((a, b) => (props.values.get(b.id)?.toNumber() ?? 0) - (props.values.get(a.id)?.toNumber() ?? 0))
-    : sort === "name" ? [...ws].sort((a, b) => a.name.localeCompare(b.name, "fr")) : ws;
-  const sections: { id: string; name: string; ws: Wallet[]; kind: "group" | "none" | "closed" }[] = [
-    ...gs.map((g) => ({ id: g.id, name: g.name, ws: bySort(list.filter((w) => of[w.id] === g.id && !closedAt(w.id))), kind: "group" as const })),
-    { id: "__none__", name: gs.length ? tr("Sans groupe") : "", ws: bySort(list.filter((w) => !gs.some((g) => g.id === of[w.id]) && !closedAt(w.id))), kind: "none" as const },
-    { id: "__closed__", name: tr("Comptes clôturés"), ws: bySort(list.filter((w) => closedAt(w.id))), kind: "closed" as const },
-  ].filter((x) => x.ws.length);
-  // déplacement d'un wallet DANS sa section : les places de la section dans l'ordre global sont
-  // réattribuées dans le nouvel ordre (les autres sections ne bougent pas)
-  const merge = (secOrder: string[]): string[] => {
-    const all = list.map((w) => w.id);
-    const slots = all.map((x, i) => (secOrder.includes(x) ? i : -1)).filter((i) => i >= 0);
-    const next = [...all];
-    slots.forEach((slot, k) => { next[slot] = secOrder[k]!; });
-    return next;
-  };
-  // poignée ⠿ (tenue 0,75 s au doigt, immédiate à la souris) : le wallet suit le doigt, les autres s'écartent
-  const ro = useReorder({
-    onPreview: (sec) => setOrder(merge(sec)),
-    onCommit: async (sec) => { const next = merge(sec); setOrder(next); await props.onOrder(next); },
-    ignore: "button.btn-icon, .wl-actions, .wl-detail",
-  });
-  const total = (ws: Wallet[]) => ws.reduce((acc, w) => acc.add(props.values.get(w.id) ?? Dec.ZERO), Dec.ZERO);
-  const label = (n: string) => app.networks().find((x) => x.id === n)?.label ?? (n === "manual" ? tr("compte") : n);
-  const reload = () => { groups.reload(); st.reload(); };
-  // cocher plusieurs wallets, puis les ranger d'un coup dans un groupe (existant, nouveau, ou aucun)
-  const [picking, setPicking] = useState(false);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [dest, setDest] = useState("");
-  const [destName, setDestName] = useState("");
-  const flip = (ids: string[], on?: boolean) => setPicked((p) => { const n = new Set(p); for (const id of ids) if (on ?? !n.has(id)) n.add(id); else n.delete(id); return n; });
-  const stopPicking = () => { setPicking(false); setPicked(new Set()); setDest(""); setDestName(""); };
-  const effDest = dest || (gs.length ? "" : "new"); // aucun groupe encore : on propose d'en créer un
-  const canFile = picked.size > 0 && !!effDest && (effDest !== "new" || !!destName.trim());
-  const fileThem = async () => {
-    if (!canFile) return;
-    const n = picked.size, name = effDest === "new" ? destName.trim() : gs.find((g) => g.id === effDest)?.name;
-    await app.setWalletsGroup([...picked], effDest === "new" ? { name: destName } : effDest === "none" ? null : { id: effDest });
-    // la sélection se vide mais le mode reste : on peut ranger les suivants dans un autre groupe
-    setPicked(new Set()); setDest(""); setDestName(""); reload();
-    toast(name ? tr("{0} wallet(s) rangé(s) dans « {1} »", n, name) : tr("{0} wallet(s) retiré(s) de leur groupe", n));
-  };
-  return (
-    <section className="panel wl" aria-label={tr("Tes wallets")}>
-      <div className="wl-toolbar">
-        <span className="faint" style={{ fontSize: 12 }}>{tr("Trier :")}</span>
-        <span className="seg" role="group" aria-label={tr("Tri des wallets")}>
-          {([["manual", "mon ordre"], ["value", "valeur"], ["name", "nom"]] as const).map(([k, l]) => <button key={k} className={sort === k ? "on" : ""} onClick={async () => { await app.setSetting("wallet_sort", k); st.reload(); }}>{tr(l)}</button>)}
-        </span>
-        {!picking && props.wallets.length > 1 && <button className="btn btn-sm" onClick={() => setPicking(true)}>{tr("Ranger en groupes")}</button>}
-        <span className="faint wl-hint">{sort === "manual" ? tr("Appui long sur un wallet pour le déplacer") : tr("Tri « mon ordre » pour déplacer les wallets")}</span>
-      </div>
-      {picking && (
-        <form className="wl-pick" onSubmit={(e) => { e.preventDefault(); void fileThem(); }}>
-          <strong>{picked.size ? tr("{0} coché(s)", picked.size) : tr("Coche des wallets")}</strong>
-          <select className="input" value={effDest} onChange={(e) => setDest(e.target.value)} aria-label={tr("Groupe de destination")}>
-            {gs.length > 0 && <option value="">{tr("Ranger dans…")}</option>}
-            {gs.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-            <option value="new">{tr("Nouveau groupe…")}</option>
-            {gs.length > 0 && <option value="none">{tr("Sans groupe")}</option>}
-          </select>
-          {effDest === "new" && <input className="input" value={destName} onChange={(e) => setDestName(e.target.value)} placeholder={tr("Nom du groupe")} aria-label={tr("Nom du nouveau groupe")} />}
-          <button className="btn btn-sm btn-primary" type="submit" disabled={!canFile}>{tr("Ranger")}</button>
-          <button className="btn btn-sm" type="button" onClick={stopPicking}>{tr("Terminer")}</button>
-        </form>
-      )}
-      {sections.map((sec) => (
-      <div key={sec.id} className={"wl-group" + (sec.kind === "closed" ? " closed" : "")} data-reorder>
-        {sec.ws.length > 0 && (
-          <div className="wl-group-head">
-            {picking && sec.kind !== "closed" && (() => { const n = sec.ws.filter((w) => picked.has(w.id)).length; return <input type="checkbox" className="wl-check" aria-label={tr("Cocher tout : {0}", sec.name || tr("Tes wallets"))} checked={n === sec.ws.length} ref={(el) => { if (el) el.indeterminate = n > 0 && n < sec.ws.length; }} onChange={() => flip(sec.ws.map((w) => w.id), n < sec.ws.length)} />; })()}
-            {sec.kind === "group" && renaming === sec.id ? (
-              <form className="btn-row" style={{ gap: 6 }} onSubmit={async (e) => { e.preventDefault(); await app.renameWalletGroup(sec.id, gname); setRenaming(null); reload(); }}>
-                <input className="input" style={{ maxWidth: 220, padding: "2px 8px" }} value={gname} onChange={(e) => setGname(e.target.value)} autoFocus aria-label={tr("Nom du groupe")} />
-                <button className="btn btn-sm btn-primary" type="submit">{tr("OK")}</button>
-                <button className="btn btn-sm" type="button" onClick={() => setRenaming(null)}>{tr("Annuler")}</button>
-              </form>
-            ) : <strong>{sec.name || tr("Tes wallets")}</strong>}
-            <span className="wl-group-sum"><span className="wl-count">{sec.ws.length === 1 ? tr("1 wallet") : tr("{0} wallets", sec.ws.length)}</span><span className="wl-total">{money(total(sec.ws), currency)}</span></span>
-            <button className={"wl-alltok" + (showAllOf(sec.id) ? " on" : "")} aria-pressed={showAllOf(sec.id)} title={tr("Afficher aussi les petits montants et les tokens sans prix, dans cette section")}
-              onClick={async () => { await app.setSetting(`wallets_show_all:${sec.id}`, showAllOf(sec.id) ? "0" : "1"); st.reload(); }}>{tr("Tous les tokens")}</button>
-            {sec.kind === "group" && renaming !== sec.id && (
-              <span className="wl-group-actions">
-                <button className="btn-icon" title={tr("Monter le groupe")} onClick={async () => { await app.moveWalletGroup(sec.id, -1); reload(); }}>↑</button>
-                <button className="btn-icon" title={tr("Descendre le groupe")} onClick={async () => { await app.moveWalletGroup(sec.id, 1); reload(); }}>↓</button>
-                <button className="btn-icon" title={tr("Renommer le groupe")} onClick={() => { setRenaming(sec.id); setGname(sec.name); }}>✎</button>
-                <button className="btn-icon" title={tr("Défaire le groupe (ses wallets restent, sans groupe)")} onClick={async () => { if (confirm(tr("Défaire le groupe « {0} » ? Ses wallets restent, sans groupe.", sec.name))) { await app.deleteWalletGroup(sec.id); reload(); } }}>{tr("×")}</button>
-              </span>
-            )}
-          </div>
-        )}
-      {sec.ws.map((w) => {
-        const st = props.statuses[w.id];
-        const isOpen = open.has(w.id);
-        const v = props.values.get(w.id);
-        return (
-          <div key={w.id} data-wallet={w.id} className={"wl-item" + (isOpen ? " open" : "") + (ro.dragId === w.id ? " dragging" : "")} {...ro.item(w.id, !picking && sort === "manual" && sec.ws.length > 1)}>
-            <div className="wl-row">
-              {picking && sec.kind !== "closed" && <input type="checkbox" className="wl-check" checked={picked.has(w.id)} onChange={() => flip([w.id])} aria-label={tr("Cocher {0}", w.name)} />}
-              {!picking && sort === "manual" && sec.ws.length > 1 && <span className="wl-grip" aria-hidden="true" title={tr("Glisser pour déplacer")} {...ro.grip(w.id)}>⠿</span>}
-              <button className="wl-main" onClick={() => { if (ro.justMoved() || ro.dragId) return; if (picking) { if (sec.kind !== "closed") flip([w.id]); return; } setOpen((o) => { const n = new Set(o); if (n.has(w.id)) n.delete(w.id); else n.add(w.id); return n; }); }} aria-expanded={isOpen}>
-                <span className="wl-id">
-                  <span className="wl-name"><strong>{w.name}</strong> <RestakeChip walletId={w.id} />{closedAt(w.id) && <span className="closed-chip" title={tr("Compte clôturé : plus synchronisé, son historique reste")}>{tr("clôturé le ")}{new Date(closedAt(w.id)).toLocaleDateString(locale())}</span>}</span>
-                  <span className="wl-sub">
-                    {label(w.network)}{!w.isOwned ? tr(" · externe") : ""}
-                    {w.address && <span className="wl-addr"> · </span>}{w.address && <span className="wl-addr mono copyable" role="button" tabIndex={0} title={tr("Cliquer pour copier l'adresse")}
-                      onClick={async (e) => { e.stopPropagation(); try { await navigator.clipboard.writeText(w.address!); toast(tr("Adresse de « {0} » copiée", w.name)); } catch { toast(tr("Copie impossible"), true); } }}>{w.address.slice(0, 8)}…{w.address.slice(-4)}</span>}
-                    {" · "}
-                    {(() => {
-                      // déroulement de la synchro sur la ligne du wallet (étape en cours, puis résultat)
-                      const p = props.progress(w.id);
-                      if (props.running(w.id)) return <span className="wl-step" title={tr(p?.step)}><Spinner /> {tr(p?.step ?? "synchro en cours")}</span>;
-                      if (p?.status === "pending") return <span className="wl-step">{tr("en attente…")}</span>;
-                      if (p?.status === "done" || p?.status === "error") return <span className={"wl-step " + (p.status === "error" ? "loss" : "")} title={tr(p.message)}>{p.status === "error" ? "× " : "✓ "}{tr(p.message ?? p.step)}</span>;
-                      return <>{st && !st.ok ? <span className="loss" title={tr(st.message)}>{tr("× ")}</span> : null}{w.address ? relative(w.lastSync) : "import"}</>;
-                    })()}
-                  </span>
-                </span>
-                <span className="wl-val">{v ? money(v, currency) : "—"}</span>
-              </button>
-              {w.address && !closedAt(w.id) && (props.running(w.id)
-                ? <button className="btn-icon wl-sync-btn" onClick={() => app.stopWalletSync(w.id)} title={tr("Arrêter la synchro de ce wallet (les autres continuent)")} aria-label={tr("Arrêter la synchro de {0}", w.name)}>■</button>
-                : <button className="btn-icon wl-sync-btn" onClick={() => props.onSync(w)} title={props.busy ? tr("Synchroniser ce wallet maintenant (passe en tête de la synchro en cours)") : tr("Synchroniser ce wallet")} aria-label={tr("Synchroniser {0}", w.name)}>↻</button>)}
-            </div>
-            {isOpen && (
-              <div className="wl-actions">
-                {props.progress(w.id)?.status === "error" && app.networks().find((n) => n.id === w.network)?.family === "cosmos" && <button className="btn btn-sm btn-ghost" title={tr("Chaîne arrêtée ou injoignable : la retirer (plus de synchro ni d'erreur). Réversible : rajoute l'adresse.")} onClick={() => void props.onRetire(w.network)}>{tr("Retirer la chaîne")}</button>}
-                <button className="btn btn-sm" onClick={() => props.onEdit(w)}>{tr("Modifier")}</button>
-                <button className="btn btn-sm btn-ghost btn-danger" onClick={() => void props.onDelete(w)} title={tr("Supprimer définitivement")} aria-label={tr("Supprimer définitivement {0}", w.name)}>{tr("Supprimer")}</button>
-              </div>
-            )}
-            {isOpen && <div className="wl-detail">{props.detail(w, showAllOf(sec.id))}</div>}
-          </div>
-        );
-      })}
-      </div>
-      ))}
-    </section>
   );
 }
 

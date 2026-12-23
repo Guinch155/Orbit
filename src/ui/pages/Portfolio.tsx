@@ -13,7 +13,7 @@ import { StakingStatus, type StakingIncomeRow, type StakingMerge, type StakingRo
 import { rewardKind } from "../../core/staking-income";
 import { HowLink } from "./Methode";
 import { setUiPref, useUiPref } from "../ui-prefs";
-import { projectTokens, PROJECTION_YEARS } from "../../core/projection";
+import { projectTokens, projectWorth, PROJECTION_YEARS } from "../../core/projection";
 import { tr, locale } from "../i18n";
 
 type SortKey = "value" | "pnl" | "perf" | "asset";
@@ -396,32 +396,36 @@ function Projection({ id, symbol }: { id: string; symbol: string }) {
   const rate = displayRate(currency) ?? 1;
   const reinvest = compound ?? d.compound;
   const typed = Number(priceIn.replace(",", "."));
-  const priceEur = priceIn.trim() && typed > 0 ? Dec.from((typed / rate).toFixed(12)) : d.price;
+  // staking liquide à taux de change (hATOM) : la quantité est fixe, sa valeur en token sous-jacent grandit ;
+  // le prix supposé est alors celui du token sous-jacent (ATOM)
+  const g = d.growth, basePrice = g ? g.price : d.price;
+  const priceEur = priceIn.trim() && typed > 0 ? Dec.from((typed / rate).toFixed(12)) : basePrice;
   // durée libre en plus des horizons proposés (ex. 3 ans, 18 mois) — retenue sur cet appareil
   const custom = parseDuration(durIn);
   const horizons = [...new Set([...PROJECTION_YEARS, ...(custom ? [custom] : [])])].sort((a, b) => a - b);
   const rows = horizons.map((years) => {
+    if (g) { const w = g.apr == null ? null : projectWorth({ worth: g.worth, apr: g.apr, years }); return { years, q: d.quantity, gain: Dec.ZERO, value: w && priceEur ? w.mul(priceEur) : null, pru: null, worth: w }; }
     const q = projectTokens({ quantity: d.quantity, staked: d.staked, apr: d.apr ?? 0, compound: reinvest, years });
     // prix de revient : les rewards entrent à 0 € — le même coût total réparti sur plus de tokens
     const pru = d.averageCost && q.isPos() ? d.averageCost.mul(d.quantity).div(q) : null;
-    return { years, q, gain: q.sub(d.quantity), value: priceEur ? q.mul(priceEur) : null, pru };
+    return { years, q, gain: q.sub(d.quantity), value: priceEur && !d.unknownGrowth ? q.mul(priceEur) : null, pru, worth: null as Dec | null };
   });
   const showPru = staking0(d) && !!d.averageCost && d.averageCost.isPos();
   const staking = staking0(d);
   return (
     <section className="panel" style={{ marginBottom: 16 }}>
       <div className="panel-title">
-        <span>{tr("Projection ")}<small>{staking ? tr("{0} par an sur {1} {2} stakés · {3}", pct(Dec.from(d.apr!.toFixed(6)), { sign: false }), qty(d.staked), symbol, d.source === "chain" ? tr("rendement lu sur la chaîne") : d.source === "protocol" ? tr("rendement publié par Lido") : tr("rendement mesuré sur tes rewards")) : tr("pas de staking : la quantité reste la même")}</small></span>
+        <span>{tr("Projection ")}<small>{staking ? tr("{0} par an sur {1} {2} stakés · {3}", pct(Dec.from(d.apr!.toFixed(6)), { sign: false }), qty(d.staked), symbol, d.source === "chain" ? tr("rendement lu sur la chaîne") : d.source === "protocol" ? tr("rendement publié par Lido") : tr("rendement mesuré sur tes rewards")) : g ? (g.apr == null ? tr("staking liquide : rendement affiché dès {0} jours de relevés", 7) : tr("ton nombre de {0} ne change pas, sa valeur en {1} grandit de {2} par an · taux observé sur {3} jours", symbol, g.symbol, pct(Dec.from(g.apr.toFixed(6)), { sign: false }), g.days)) : d.unknownGrowth ? tr("ce token prend de la valeur avec les rewards, mais Orbit ne connaît pas son taux : valeur future non calculée") : tr("pas de staking : la quantité reste la même")}</small></span>
       </div>
       <div className="explorer-filters" style={{ marginBottom: 8 }}>
         {staking && <label className="btn-row muted" style={{ gap: 6, fontSize: 13 }} title={tr("Rewards restakés (REStake ou à la main) : ils produisent à leur tour")}><input type="checkbox" checked={reinvest} onChange={(e) => setCompound(e.target.checked)} />{tr(" Rewards réinvestis")}{d.compound ? tr(" (REStake actif)") : ""}</label>}
         <label className="btn-row muted" style={{ gap: 6, fontSize: 13 }} title={tr("En années (3, 1,5…) ou en mois (18 mois, 6m)")}>{tr("Autre durée")}<input className="input" style={{ maxWidth: 110 }} placeholder={tr("ex. 3 ans")} value={durIn} onChange={(e) => setDuration(e.target.value)} aria-label={tr("Autre durée de projection")} aria-invalid={!!durIn.trim() && !custom} />
         </label>
-        <label className="btn-row muted" style={{ gap: 6, fontSize: 13 }}>{tr("Prix supposé")}<input className="input" style={{ maxWidth: 140 }} inputMode="decimal" placeholder={d.price ? (d.price.toNumber() * rate).toPrecision(4) : tr("prix")} value={priceIn} onChange={(e) => setPriceIn(e.target.value)} aria-label={tr("Prix supposé")} />
+        <label className="btn-row muted" style={{ gap: 6, fontSize: 13 }}>{g ? tr("Prix supposé de l'{0}", g.symbol) : tr("Prix supposé")}<input className="input" style={{ maxWidth: 140 }} inputMode="decimal" placeholder={basePrice ? (basePrice.toNumber() * rate).toPrecision(4) : tr("prix")} value={priceIn} onChange={(e) => setPriceIn(e.target.value)} aria-label={tr("Prix supposé")} />
         </label>
       </div>
       <div className="table-wrap"><table className="stk-table">
-        <thead><tr><th>{tr("Dans")}</th><th className="right">{tr("Tokens")}</th>{staking && <th className="right">{tr("Gagnés en staking")}</th>}<th className="right">{tr("Valeur")}{priceIn.trim() ? "" : tr(" au prix d'aujourd'hui")}</th>{showPru && <th className="right" title={tr("Ce que t'a coûté chaque token : les tokens gagnés en staking entrent à 0 €, ton prix de revient baisse")}>{tr("Prix de revient")}</th>}</tr></thead>
+        <thead><tr><th>{tr("Dans")}</th><th className="right">{tr("Tokens")}</th>{g && <th className="right">{tr("Valent")}</th>}{staking && <th className="right">{tr("Gagnés en staking")}</th>}<th className="right">{tr("Valeur")}{priceIn.trim() ? "" : tr(" au prix d'aujourd'hui")}</th>{showPru && <th className="right" title={tr("Ce que t'a coûté chaque token : les tokens gagnés en staking entrent à 0 €, ton prix de revient baisse")}>{tr("Prix de revient")}</th>}</tr></thead>
         <tbody>
           {showPru && (
             <tr className="faint">
@@ -436,6 +440,7 @@ function Projection({ id, symbol }: { id: string; symbol: string }) {
             <tr key={r.years} className={custom === r.years && !(PROJECTION_YEARS as readonly number[]).includes(r.years) ? "proj-custom" : undefined}>
               <td>{durationLabel(r.years)}</td>
               <td className="right">{qty(r.q)} {symbol}</td>
+              {g && <td className="right staking">{r.worth ? `${two(r.worth)} ${g.symbol}` : "—"}</td>}
               {staking && <td className="right staking">+{qty(r.gain)}</td>}
               <td className="right">{r.value ? money(r.value, currency) : "—"}</td>
               {showPru && <td className="right">{r.pru ? money(r.pru, currency, { precise: true }) : "—"}{r.pru && d.averageCost ? <span className="gain" style={{ fontSize: 12 }}> {pct(r.pru.sub(d.averageCost).div(d.averageCost), { sign: true })}</span> : null}</td>}
@@ -444,7 +449,7 @@ function Projection({ id, symbol }: { id: string; symbol: string }) {
         </tbody>
       </table></div>
       {showPru && <p className="faint" style={{ fontSize: 12, margin: "6px 0 0" }}>{tr("Prix de revient : ce que t'a coûté chaque token. Les tokens gagnés en staking entrent à 0 € : le même coût est réparti sur plus de tokens, ton prix de revient baisse (sans nouvel achat ni vente).")}</p>}
-      <p className="faint" style={{ fontSize: 12, marginBottom: 0 }}>{tr("Hypothèse : rendement et part stakée constants. Le rendement d'une chaîne baisse souvent avec le temps, et l'inflation qui le paie dilue aussi les autres détenteurs.")}</p>
+      <p className="faint" style={{ fontSize: 12, marginBottom: 0 }}>{g ? tr("Hypothèse : le taux observé reste le même. Il est mesuré sur peu de jours : plus l'horizon est long, plus c'est incertain.") : tr("Hypothèse : rendement et part stakée constants. Le rendement d'une chaîne baisse souvent avec le temps, et l'inflation qui le paie dilue aussi les autres détenteurs.")}</p>
     </section>
   );
 }

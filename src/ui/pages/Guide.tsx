@@ -125,7 +125,7 @@ function StepContent({ step, go }: { step: number; go: (n: number) => Promise<vo
           {browserRepos() && (
             <div className="btn-row" style={{ flexWrap: "wrap" }}><RestoreButton label={tr("Restaurer ma sauvegarde")} className="btn btn-primary" /></div>
           )}
-          {browserRepos() && <p className="muted" style={{ marginTop: 10 }}>{tr("Choisis ton fichier « Orbit-sauvegarde.orbit » (Drive, chiffré) ou « Orbit-donnees-….json » (une sauvegarde de l'ancienne version HTML convient aussi). Sur PC, tu peux aussi le glisser n'importe où dans cette fenêtre.")}</p>}
+          {browserRepos() && <p className="muted" style={{ marginTop: 10 }}>{tr("Choisis ton fichier « Orbit-sauvegarde-….orbit » le plus récent (Drive, chiffré) ou « Orbit-donnees-….json » (une sauvegarde de l'ancienne version HTML convient aussi). Sur PC, tu peux aussi le glisser n'importe où dans cette fenêtre.")}</p>}
           <p className="muted" style={{ marginTop: 14 }}>{tr("Pas de sauvegarde ? Clique sur « Étape suivante » : le guide t'accompagne pour tout mettre en place, dans le bon ordre. Compte une vingtaine de minutes.")}</p>
         </>
       );

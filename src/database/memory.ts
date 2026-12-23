@@ -49,6 +49,14 @@ export function createMemoryRepositories(seed: { assets?: Asset[]; settings?: Pa
   const batches: { id: string; file_name: string; imported_at: string; row_count: number; undone_at?: string | null; mapping?: unknown }[] = [];
   let balances: BalanceRow[] = [];
   const live = () => txs.filter((t) => !t.deleted);
+  // place de chaque transaction (id → rang) : sans lui, chaque écriture parcourait toute la liste, et enregistrer une
+  // relecture de 10 000 opérations figeait l'application plusieurs secondes
+  let ranks: Map<string, number> | null = null;
+  const at = (id: string): number => {
+    if (!ranks) { ranks = new Map(); for (let i = txs.length - 1; i >= 0; i--) ranks.set(txs[i]!.id, i); }
+    return ranks.get(id) ?? -1;
+  };
+  const extKey = (t: { source: string; externalId?: string | null }) => `${t.source}\u0000${t.externalId}`;
   // index des prix, partagé avec dump/load
   const priceIdx = new Map<string, Map<string, PriceRow>>();
   const priceSorted = new Map<string, PriceRow[]>();
@@ -57,7 +65,7 @@ export function createMemoryRepositories(seed: { assets?: Asset[]; settings?: Pa
     dump(): MemoryState {
       return {
         version: 1,
-        txs,
+        txs: txs.slice(), // copie de la liste : l'enregistrement en cours ne voit pas les écritures suivantes
         wallets,
         assets: [...assets.values()],
         denoms: [...denoms.entries()],
@@ -69,7 +77,7 @@ export function createMemoryRepositories(seed: { assets?: Asset[]; settings?: Pa
       };
     },
     load(st: MemoryState) {
-      txs = st.txs as typeof txs;
+      txs = st.txs as typeof txs; ranks = null;
       wallets = st.wallets as typeof wallets;
       assets.clear(); assetsSorted = null;
       for (const a of st.assets as Asset[]) assets.set(a.id, a);
@@ -122,29 +130,35 @@ export function createMemoryRepositories(seed: { assets?: Asset[]; settings?: Pa
       },
       async insertMany(list) {
         let n = 0;
+        const known = new Set<string>();
+        if (list.length) for (const x of txs) if (x.externalId) known.add(extKey(x));
         for (const t of list) {
-          if (t.externalId && txs.some((x) => x.source === t.source && x.externalId === t.externalId)) continue;
-          const same = txs.find((x) => x.id === t.id);
+          if (t.externalId && known.has(extKey(t))) continue;
+          const same = txs[at(t.id)];
           // Une même transaction peut toucher DEUX de tes wallets (robot REStake qui recompose les deux, envoi
           // de l'un à l'autre) : même identifiant, mais pas la même opération. Avant, la seconde était perdue.
           if (same && !(t.walletId && t.externalId && t.source.startsWith("sync:") && same.source === t.source && same.walletId !== t.walletId && same.externalId !== t.externalId)) continue;
           const id = same ? `${t.id}~${t.walletId}` : t.id;
-          if (same && txs.some((x) => x.id === id)) continue;
+          if (same && at(id) >= 0) continue;
+          ranks!.set(id, txs.length);
           txs.push({ ...t, id });
+          if (t.externalId) known.add(extKey(t));
           n++;
         }
         return n;
       },
       async update(t) {
-        txs = txs.map((x) => (x.id === t.id ? { ...t } : x));
+        const i = at(t.id);
+        if (i >= 0) txs[i] = { ...t };
       },
       async softDelete(id) {
-        const t = txs.find((x) => x.id === id);
+        const t = txs[at(id)];
         if (t) t.deleted = true;
       },
       async purgeImports() {
         const before = txs.length;
         txs.splice(0, txs.length, ...txs.filter((t) => !t.source.startsWith("import:")));
+        ranks = null;
         batches.splice(0, batches.length);
         return before - txs.length;
       },
@@ -155,9 +169,13 @@ export function createMemoryRepositories(seed: { assets?: Asset[]; settings?: Pa
       },
       async reviveUndone(list, batchId) {
         const undone = new Set(batches.filter((b) => b.undone_at).map((b) => b.id));
+        const gone = new Map<string, (typeof txs)[number]>();
+        for (const y of txs) if (y.deleted && y.externalId && ((y.importBatchId && undone.has(y.importBatchId)) || (!y.importBatchId && y.source.startsWith("import:"))) && !gone.has(extKey(y))) gone.set(extKey(y), y);
+        if (!gone.size) return 0;
         let n = 0;
         for (const t of list) {
-          const x = txs.find((y) => y.deleted && t.externalId && y.source === t.source && y.externalId === t.externalId && ((y.importBatchId && undone.has(y.importBatchId)) || (!y.importBatchId && y.source.startsWith("import:"))));
+          const x = t.externalId ? gone.get(extKey(t)) : undefined;
+          gone.delete(extKey(t));
           // valeurs du fichier relu, pas celles de l'import annulé (un lecteur corrigé doit corriger les données)
           if (x) (Object.assign(x, t, { id: x.id, importBatchId: batchId, deleted: false }), n++);
         }
@@ -174,7 +192,7 @@ export function createMemoryRepositories(seed: { assets?: Asset[]; settings?: Pa
         return n;
       },
       async restore(id) {
-        const t = txs.find((x) => x.id === id);
+        const t = txs[at(id)];
         if (t) t.deleted = false;
       },
       async softDeleteBatch(batchId) {
@@ -185,6 +203,7 @@ export function createMemoryRepositories(seed: { assets?: Asset[]; settings?: Pa
       async deleteSynced(walletId) {
         const before = txs.length;
         txs = txs.filter((t) => !(t.walletId === walletId && t.source.startsWith("sync:")));
+        ranks = null;
         return before - txs.length;
       },
       async needsReviewCount() {
@@ -225,7 +244,7 @@ export function createMemoryRepositories(seed: { assets?: Asset[]; settings?: Pa
       },
       async delete(id) {
         for (let i = txs.length - 1; i >= 0; i--) {
-          if (txs[i]!.walletId === id) txs.splice(i, 1);
+          if (txs[i]!.walletId === id) { txs.splice(i, 1); ranks = null; }
           else if (txs[i]!.counterWalletId === id) txs[i] = { ...txs[i]!, counterWalletId: null };
         }
         for (let i = balances.length - 1; i >= 0; i--) if (balances[i]!.wallet_id === id) balances.splice(i, 1);

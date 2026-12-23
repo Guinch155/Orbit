@@ -434,7 +434,7 @@ export function LineChart({ labels, series, height = 240, format, loading, onSel
         ))}
       </div>
       <div className="x-axis" style={{ marginTop: -18 }}>
-        {xTicks.map((t) => <span key={t.i} style={{ left: `${(x(t.i) / W) * 100}%` }}>{tr(t.label)}</span>)}
+        {xTicks.map((t) => { const f = x(t.i) / W; return <span key={t.i} style={{ left: `${f * 100}%`, transform: `translateX(${f < 0.12 ? 0 : f > 0.88 ? -100 : -50}%)` }}>{tr(t.label)}</span>; }) /* près d'un bord : jamais hors du cadre */}
       </div>
       {hover !== null && sel && sel[0] !== sel[1] && (
         <div className="chart-tip" style={tipAt(x((sel[0] + sel[1]) / 2) / W)}>

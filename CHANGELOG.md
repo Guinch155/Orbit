@@ -1,13 +1,28 @@
 # Changelog
 
-## À venir
+## V1.39.0 — Wallets au doigt, enregistrement instantané (24/12/2026)
+
+### Nouveautés
+
+- **Wallets, tout au doigt** : appui long sur un wallet pour le cocher (les suivants d'un simple appui), appui long puis glisser pour le déplacer, même vers un autre groupe. Un appui long sur le titre déplace le groupe entier. Plus de mode « Ranger en groupes » ni de poignée ; sur PC, glisser à la souris ou clic droit pour cocher.
+- **Wallets par groupes, types ou réseaux**, triés selon ton ordre, la valeur ou le nom ; groupes repliables, menu ⋯ pour chaque groupe.
 
 ### Corrections
 
+- **Vitesse** : enregistrer une grosse relecture figeait Orbit plusieurs secondes (12 s mesurées pour 10 000 opérations). C'est maintenant presque instantané (0,03 s), et un test empêche ce ralentissement de revenir.
+- **Projection du hATOM** (staking liquide) : la valeur restait figée. Elle suit maintenant le taux de change observé, en ATOM et en euros ; sans assez de relevés, Orbit n'affiche aucun chiffre.
+- **Graphiques** : la dernière date ne sort plus du cadre.
+- **Sauvegardes sur Drive** : chaque copie porte de nouveau sa date et son heure, la plus récente comprise.
 - **Fiche d'un wallet** : une roue tourne quand Orbit lit vraiment ce wallet, avec l'étape en cours. Avant, « Historique ancien en cours de récupération » restait affiché même quand rien ne tournait ; Orbit dit maintenant si le wallet attend son tour ou si la lecture est à l'arrêt.
 
 ### English
 
+- **Wallets, all by touch**: long-press a wallet to select it (then a simple tap for the next ones), long-press and drag to move it, even into another group. Long-press a title to move the whole group. No more "Organize into groups" mode or handle; on a PC, drag with the mouse or right-click to select.
+- **Wallets by group, type or network**, sorted by your order, value or name; foldable groups, and a ⋯ menu for each group.
+- **Speed**: saving a large re-read froze Orbit for several seconds (12 s measured for 10,000 operations). It is now almost instant (0.03 s), and a test keeps this slowdown from coming back.
+- **hATOM projection** (liquid staking): the value stayed flat. It now follows the observed exchange rate, in ATOM and in your currency; without enough readings, Orbit shows no figure.
+- **Charts**: the last date no longer runs outside the frame.
+- **Drive backups**: every copy carries its date and time again, including the most recent one.
 - **Wallet details**: a spinner turns while Orbit is really reading this wallet, with the current step. Before, "Old history being retrieved" stayed on screen even when nothing was running; Orbit now says whether the wallet is waiting its turn or the reading is stopped.
 
 ## V1.38.4 — Relecture sans les archives (23/12/2026)
