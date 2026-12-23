@@ -453,7 +453,6 @@
 
 ## V1.18.1 — Soutien facultatif, tips, ATOM + hATOM ensemble (10/12/2026)
 - Soutenir Orbit (facultatif) : un petit ♥ discret à côté de la version (bas du menu). Il ouvre les adresses de tips (ATOM ou hATOM sur Cosmos Hub, ETH ou stETH sur Ethereum) avec « Copier » et un QR code généré dans l'app, et le contact pour le support (Telegram). Aucune fenêtre ni rappel : Orbit reste gratuit.
-- Wallet de tips (Wallets → Modifier) : chaque réception venue de l'extérieur devient un « Tip reçu », à sa valeur du jour (prix de revient, jamais « argent versé ») ; Fiscalité → « Tips reçus » par année ; leur valeur entre dans le prix total d'acquisition (annexe 2086, case 220).
 - Page de l'ATOM : bloc « ATOM + hATOM ensemble » — ton exposition totale (hATOM converti au taux du moment), coût, valeur et gain additionnés. Un échange ATOM ↔ hATOM ne fait que déplacer le coût d'une ligne à l'autre.
 - Confidentialité du dépôt : exemples inventés partout ; tests sur les vraies données gardés sur la machine.
 
