@@ -9,8 +9,8 @@ import { isPrivate } from "./format";
  * Fonctionne sur le texte affiché (chaque texte modifié retient son original pour être rendu
  * tel quel quand on quitte le mode discret).
  */
-// bech32 (cosmos1…, osmo1…, bc1…, inj1…) abrégée « … » ou entière ; 0x… abrégée ou entière (adresses, hashs)
-const RE = /\b([a-z]{2,16})1[02-9ac-hj-np-z]{1,}(?:…|\.\.\.)[02-9ac-hj-np-z]{2,}\b|\b([a-z]{2,16})1[02-9ac-hj-np-z]{20,}\b|\b0x[0-9a-fA-F]{2,}(?:…|\.\.\.)[0-9a-fA-F]{2,}\b|\b0x[0-9a-fA-F]{16,}\b/g;
+// bech32 (cosmos1…, osmo1…, bc1…, inj1…) abrégée « … » ou entière, même coupée juste après le « 1 » (« neutron1…9xyz ») ; 0x… abrégée ou entière (adresses, hashs)
+const RE = /\b([a-z]{2,16})1[02-9ac-hj-np-z]*(?:…|\.\.\.)[02-9ac-hj-np-z]{2,}\b|\b([a-z]{2,16})1[02-9ac-hj-np-z]{20,}\b|\b0x[0-9a-fA-F]{2,}(?:…|\.\.\.)[0-9a-fA-F]{2,}\b|\b0x[0-9a-fA-F]{16,}\b/g;
 const MASK = "••••";
 const original = new WeakMap<Text, string>();
 const masked = new Set<Text>();

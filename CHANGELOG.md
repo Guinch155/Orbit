@@ -1,5 +1,15 @@
 # Changelog
 
+## À venir
+
+### Corrections
+
+- **Mode discret** : les adresses à préfixe long (Neutron, Stargaze…) sont entièrement masquées dans la liste des wallets.
+
+### English
+
+- **Private mode**: addresses with a long prefix (Neutron, Stargaze…) are now fully hidden in the wallet list.
+
 ## V1.38.2 — Affichage aligné (23/12/2026)
 
 ### Corrections
