@@ -1,5 +1,17 @@
 # Changelog
 
+## À venir
+
+### Corrections
+
+- **Fiscalité, « Précision du calcul »** : les tokens concernés sont nommés, avec un lien vers leur page. Une copie de token dont l'origine n'est pas prouvée est comptée à zéro et expliquée, sans être présentée comme un point à vérifier. Les tout petits montants ne sont plus signalés.
+- **Scroll** : Orbit prévient que Blockscout arrête ce réseau le 6 janvier 2027.
+
+### English
+
+- **Tax page, “Calculation accuracy”**: the tokens involved are named and linked. A token copy whose origin can't be proven counts as zero and is explained, without being listed as something to check.
+- **Scroll**: Orbit warns that Blockscout stops serving this network on January 6, 2027.
+
 ## V1.38.0 — Fiscalité simplifiée, Ethereum et L2 de retour (23/12/2026)
 
 ### Nouveautés

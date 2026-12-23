@@ -61,7 +61,7 @@ export function Taxes() {
   // l'autre traitement des rewards, calculé à côté pour comparer (sans changer le réglage)
   const curMode = s.data?.tax_rewards_mode === "income" ? "income" : "zero";
   const other = useData(() => app.taxReport(year, { rewardsMode: curMode === "income" ? "zero" : "income" }), [year, curMode]);
-  const missingCost = useData(() => app.missingCost());
+  const missingCost = useData(() => app.missingCostRanked());
   // sociétés des plateformes : liste vérifiée, relue en ligne au plus une fois par jour
   useEffect(() => { if (!demo) void getFetch().then((f) => refreshPlatforms(app, f)).catch(() => {}); }, [app, demo]);
 
@@ -87,7 +87,15 @@ export function Taxes() {
     : d.exempt ? tr("Tes ventes font {0} : sous 305 €, c'est exonéré.", money(d.totalCessions, currency))
     : d.net.isPos() ? tr("{0} de gain sur tes ventes, taxé à {1}.", money(d.net, currency), ratePct(d.rates.total))
     : tr("Tes ventes font une perte de {0} : pas d'impôt dessus.", money(d.net.neg(), currency));
-  const minor = d.inputWarnings.length + (d.nearbyPrices.length ? 1 : 0) + (d.income.unpriced ? 1 : 0) + (missingCost.data?.size ? 1 : 0);
+  // rewards sans cours : une copie dont l'origine n'est pas prouvée ne vaut rien tant qu'elle ne l'est pas — à savoir, rien à faire
+  const noPrice = d.income.byToken.filter((x) => x.unpriced > 0).sort((a, b) => b.unpriced - a.unpriced);
+  const copies = noPrice.filter((x) => /^(unverified|fake):/.test(x.key)), waiting = noPrice.filter((x) => !copies.includes(x));
+  const nWaiting = waiting.reduce((n, x) => n + x.unpriced, 0), nCopies = copies.reduce((n, x) => n + x.unpriced, 0);
+  const noCost = missingCost.data?.main ?? [];
+  const minor = d.inputWarnings.length + (d.nearbyPrices.length ? 1 : 0) + (nWaiting ? 1 : 0) + (noCost.length ? 1 : 0);
+  const sym = (a: string) => missingCost.data?.symbols.get(a) ?? a.split(":")[a.includes(":") ? 1 : 0]!.toUpperCase();
+  // la page d'un token n'existe que s'il est encore détenu
+  const names = (list: string[]) => list.map((a, i) => <span key={a}>{i > 0 && ", "}{missingCost.data?.held.has(a) ? <button className="linklike" onClick={() => navigate(`asset/${a}`)}>{sym(a)}</button> : sym(a)}</span>);
   const cheaper = year >= 2023 && gainTax.isPos() && best === "bareme";
 
   return (
@@ -201,13 +209,14 @@ export function Taxes() {
         {d.estimates.length > 0 && <Row title={tr("Prix estimés par toi")} value={String(d.estimates.length)}>
           <ul>{d.estimates.map((e) => <li key={e.key + e.date}>{fiscalDate(e.date)} — {e.symbol} : {tr(TAX_ESTIMATE_LABELS[e.how])} <button className="linklike" onClick={() => void app.setSetting(e.key, "")}>{tr("Annuler ce choix")}</button></li>)}</ul>
         </Row>}
-        {minor > 0 && <Row title={tr("Précision du calcul")} value={tr("{0} point(s) à vérifier", minor)}>
+        {minor + nCopies > 0 && <Row title={tr("Précision du calcul")} value={minor ? tr("{0} point(s) à vérifier", minor) : tr("rien à vérifier")}>
           <ul>
             {d.inputWarnings.slice(0, 8).map((i, n) => <li key={i.txId + n}>{fiscalDate(i.date)} — {i.asset.toUpperCase()} : {tr(i.reason)} <button className="linklike" onClick={() => navigate("transactions/edit/" + encodeURIComponent(i.txId))}>{tr("Corriger cette transaction")}</button></li>)}
             {d.inputWarnings.length > 8 && <li>{tr("… et {0} autres opérations", d.inputWarnings.length - 8)}</li>}
             {d.nearbyPrices.length > 0 && <li>{tr("{0} cours pris au dernier jour connu (3 jours avant au plus) : {1}", d.nearbyPrices.length, [...new Set(d.nearbyPrices.map((n) => n.asset))].slice(0, 6).join(", "))}</li>}
-            {!!missingCost.data?.size && <li>{tr("{0} token(s) dont le prix d'achat est inconnu (reçus d'un exchange sans relevé, par exemple) : ton prix d'acquisition est peut-être trop bas.", missingCost.data.size)} <button className="linklike" onClick={() => navigate("import")}>{tr("Importer un relevé")}</button></li>}
-            {d.income.unpriced > 0 && <li>{tr("{0} reward(s) de {1} sans cours connu : leur valeur n'est pas comptée (Orbit réessaie tout seul régulièrement).", d.income.unpriced, year)}</li>}
+            {noCost.length > 0 && <li>{tr("Prix d'achat inconnu : ")}{names(noCost.slice(0, 6).map((x) => x.asset))}{noCost.length > 6 ? tr(" et {0} autres", noCost.length - 6) : ""}. {tr("Si tu les vends, ton gain, donc l'impôt, peut être compté trop haut.")} <button className="linklike" onClick={() => navigate("import")}>{tr("Importer un relevé")}</button></li>}
+            {nWaiting > 0 && <li>{tr("{0} reward(s) de {1} sans cours trouvé : ", nWaiting, year)}{names(waiting.slice(0, 6).map((x) => x.key))}. {tr("Leur valeur n'est pas comptée. Orbit réessaie tout seul.")}</li>}
+            {nCopies > 0 && <li className="faint">{tr("À savoir : {0} reward(s) en ", nCopies)}{names(copies.slice(0, 6).map((x) => x.key))}. {tr("Orbit ne peut pas prouver l'origine de ce token : il est compté à zéro. Tu n'as rien à faire.")}</li>}
           </ul>
         </Row>}
         {ready && <Row title={tr("Documents")} value={tr("PDF, dossier complet")}><DossierPanel year={year} />

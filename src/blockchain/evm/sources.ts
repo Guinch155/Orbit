@@ -167,6 +167,7 @@ export async function fallbackLists(fetchFn: FetchFn, network: string, address: 
   throw explain(network, why);
 }
 function explain(network: string, why: Error): Error {
+  if (network === "scroll" && Date.now() >= Date.parse("2027-01-06")) return new ConnectorError("Blockscout ne sert plus Scroll depuis le 6 janvier 2027 : historique arrêté à la dernière synchro réussie", false);
   return /HTTP 40[13]/.test(why.message) ? new ConnectorError(NEED_KEY(EVM_CHAINS[network]!.label, "Blockscout"), false) : why;
 }
 

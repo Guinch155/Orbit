@@ -62,6 +62,7 @@ const FRAGMENTS: [RegExp, string][] = [
   [/ injoignable \(réessai dans 2 min\)/g, " unreachable (retrying in 2 min)"],
   [/\binjoignable \(/g, "unreachable ("],
   [/ — normal depuis la migration vers le Cosmos Hub/g, " — expected since the migration to the Cosmos Hub"],
+  [/Blockscout ne sert plus Scroll depuis le 6 janvier 2027 : historique arrêté à la dernière synchro réussie/g, "Blockscout no longer serves Scroll since January 6, 2027: history stopped at the last successful sync"],
   [/(\S+) demande une clé (\S+) gratuite \(Réglages → Clés gratuites\)/g, "$1 needs a free $2 key (Settings → Free keys)"],
   [/historique indisponible \(/g, "history unavailable ("],
   [/Soldes précédents conservés\./g, "Previous balances kept."],

@@ -2871,6 +2871,18 @@ export class PortfolioApp {
   }
 
   /**
+   * Tokens à coût manquant, du plus gros au plus petit : `main` = assez gros pour compter (seuil des petits montants,
+   * 1 € par défaut), `small` = le reste (poussières, ou sans cours donc sans effet sur une vente).
+   */
+  async missingCostRanked(): Promise<{ main: { asset: string; value: Dec }[]; small: number; symbols: Map<string, string>; held: Set<string> }> {
+    const miss = await this.missingCost(), d = await this.dashboard();
+    const dust = Dec.tryFrom((await this.settings()).dust_threshold || "1") ?? Dec.ONE;
+    const all = [...miss].map(([asset, q]) => ({ asset, value: d.prices.get(asset)?.price?.mul(q) ?? Dec.ZERO }));
+    const main = all.filter((x) => x.value.gte(dust)).sort((x, y) => y.value.cmp(x.value));
+    return { main, small: all.length - main.length, symbols: d.symbols, held: new Set(d.report.positions.map((p) => p.asset)) };
+  }
+
+  /**
    * Nolus : leases d'un wallet, gardés tels que lus (réglage `nolus_leases:<wallet>`, JSON) pour
    * relier les transactions (apport, remboursements, retour à la fermeture) et pour l'affichage.
    * Crée aussi les fiches « SOL · lease Nolus » et « dette USDC · Nolus », cotées comme leur token.

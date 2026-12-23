@@ -90,6 +90,7 @@ export function KeyDialog() {
             <li>{tr("Crée ton compte, puis copie la clé (« API key »).")}</li>
             <li>{ANDROID ? tr("Ferme la page : Orbit reconnaît la clé copiée.") : tr("Reviens ici et colle-la : elle s'enregistre toute seule.")}</li>
           </ol>
+          {ask.kind === "blockscout" && <p className="faint" style={{ margin: 0, fontSize: 12 }}>{tr("Blockscout arrête Scroll le 6 janvier 2027 : après cette date, l'historique Scroll ne sera plus mis à jour.")}</p>}
           <button className="btn btn-primary" disabled={state === "busy"} onClick={() => { setSince(Date.now()); void openSite(ask.kind).catch((e: Error) => setErr(e.message)); }}>{tr("Créer ma clé")}</button>
           {guess && <div className="notice compact" role="status">{tr("Est-ce ta clé {0} ? {1}", name, `${guess.slice(0, 5)}…${guess.slice(-4)}`)}<div className="btn-row" style={{ marginTop: 8 }}><button className="btn btn-sm btn-primary" onClick={() => void save(guess)}>{tr("Oui, l'utiliser")}</button><button className="btn btn-sm" onClick={() => { tried.current = guess; setGuess(null); }}>{tr("Non")}</button></div></div>}
           <div className="btn-row">
