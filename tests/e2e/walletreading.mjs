@@ -16,6 +16,7 @@ for (const [name, vp, lang] of [["PC", { width: 1400, height: 900 }, "fr-FR"], [
   await set("running"); await page.waitForTimeout(200);
   check(await st() === "running" && await page.locator(".wallet-reading .spinner").count() === 1, `${name} : lecture → roue`);
   const spin = await page.evaluate(() => getComputedStyle(document.querySelector(".wallet-reading .spinner")).animationName); check(spin === "spin", `${name} : la roue tourne`);
+  const gap = await page.evaluate(() => { const x = document.querySelector(".wallet-reading"); return x.lastElementChild.getBoundingClientRect().left - x.querySelector(".spinner").getBoundingClientRect().right; }); check(gap > 0 && gap < 24, `${name} : texte à côté de la roue (${Math.round(gap)} px)`);
   const b = await box.boundingBox(); check(b.x >= 0 && b.x + b.width <= vp.width + 1, `${name} : dans le cadre`);
   if (process.env.SHOT) await box.screenshot({ path: `/tmp/cmp1/wr-${vp.width}.png` });
   await set(null); await page.waitForTimeout(200); check(await st() === "idle", `${name} : fin de lecture → plus de roue`);

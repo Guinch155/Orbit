@@ -277,7 +277,7 @@ tr.clickable { cursor: pointer; }
 
 /* ── Chargement ─────────────────────────────────────────── */
 .spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent); display: inline-block; flex: none; animation: spin .8s linear infinite; vertical-align: -2px; }
-.wallet-reading { overflow-wrap: anywhere; }
+.wallet-reading { overflow-wrap: anywhere; justify-content: flex-start; gap: 10px; }
 .wallet-reading > .spinner { align-self: center; }
 .spinner.lg { width: 22px; height: 22px; border-width: 3px; }
 @keyframes spin { to { transform: rotate(360deg); } }
