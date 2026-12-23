@@ -22,6 +22,14 @@ Ces principes guident chaque modification. Les sujets déjà traités dans la ve
 Builds et publications : uniquement par Claude, depuis `main`, au « go » du propriétaire (voir docs/EQUIPE.md). Notes de version en français : nouveautés, corrections, limites connues. Ordre : Android, Windows, Linux, macOS.
 
 
+## À vérifier chaque fin d'année (demande du propriétaire)
+
+**Sociétés des plateformes pour le formulaire 3916-bis**, mi-décembre, avant les déclarations du printemps (dernière vérification : 23/12/2026) :
+1. Liste officielle du cadre 4.2 : dernier formulaire n° 3916-3916 bis sur impots.gouv.fr (codes et noms).
+2. Chaque plateforme de `src/core/tax/platforms.ts` : société qui sert les résidents français, adresse, pays (conditions générales ou mentions légales d'abord, registre ESMA ensuite ; jamais un simple blog). Nouvelles plateformes ; adresses manquantes (Bitget, Nexo, BitMEX).
+3. Société changée : l'ancienne va dans `before` avec sa date de fin. Mettre à jour `PLATFORMS_3916_CHECKED`, lancer `npx tsx scripts/platforms-json.mts`, puis les tests `platform-list` et `tax-lot2`.
+4. Montrer les changements au propriétaire et attendre son accord, puis pousser `data/plateformes-3916.json` sur `main` avec [skip ci] : toutes les versions d'Orbit le lisent, sans build.
+
 ## Commandes
 - Tests : `tsx --test tests/*.test.ts` (réseau simulé ; > 5 min en un bloc : lancer en deux moitiés).
 - Typecheck : `tsc --noEmit -p tsconfig.json` et `tsc --noEmit -p tsconfig.core.json`.
