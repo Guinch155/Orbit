@@ -54,6 +54,13 @@ for n in list(root.iter("node"))[:400]:
 PY
 }
 dismiss
+# émulateur lent : il revient parfois à son écran d'accueil alors qu'Orbit tourne toujours → Orbit remis devant (dit
+# dans le journal). Orbit vraiment fermé = échec, jamais relancé en silence.
+if dump && ! grep -q "package=\"$PKG\"" verif/ui-restore.xml; then
+  adb shell pidof "$PKG" >/dev/null || { echo "ÉCHEC : Orbit s'est fermé avant l'essai de restauration"; exit 1; }
+  echo "Orbit tourne mais n'est plus à l'écran : remis devant"
+  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 8; dismiss
+fi
 describe guide
 shot 0-guide
 # 1. bouton de la page (petit écran : on fait défiler la page jusqu'à lui)
