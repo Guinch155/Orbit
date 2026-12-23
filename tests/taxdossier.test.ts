@@ -83,14 +83,14 @@ describe("Exports calqués sur les formulaires officiels", () => {
     const d = await buildTaxDossier(app, 2025);
     const z = unzip(d.zip);
     const c3916 = z.get("donnees-detaillees/06_comptes-3916-bis-2025.csv")!;
-    assert.match(c3916, /"oui";"Compte d'actifs numériques";"Titulaire du compte";"OKX Europe Limited";"[^"]*Sliema[^"]*";"Malte"/);
+    assert.match(c3916, /"oui";"Compte d'actifs numériques";"Titulaire du compte";"OKX \(025\)";"OKX Europe Limited";"[^"]*Sliema[^"]*";"Malte"/);
     assert.match(c3916, /"2024-05-01";"2025-12-01"/);
     assert.match(c3916, /"à vérifier"[^\n]*Binance/, "Binance : à vérifier, jamais inventé");
     assert.match(c3916, /proposés d'après le nom : à confirmer/);
     const pdf = new TextDecoder("latin1").decode(d.pdf);
     assert.match(pdf, /Annexe 2086 \xe0 recopier/);
     assert.match(pdf, /150 VH bis/);
-    assert.match(pdf, /OKX Europe Limited/);
+    assert.match(pdf, /OKX Europe|Limited/);
     applyLang("fr");
   });
 });

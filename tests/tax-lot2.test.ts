@@ -4,6 +4,8 @@ import { PortfolioApp } from "../src/services/app";
 import { createMemoryRepositories, type MemoryState } from "../src/database/memory";
 import { exportBackup, parseBackupJson } from "../src/database/browser-store";
 import { eqDec } from "./helpers";
+import { PLATFORMS_3916, platform3916 } from "../src/core/tax/platforms";
+import { buildTaxDossier } from "../src/services/tax-dossier";
 
 const make = (repos = createMemoryRepositories()) => new PortfolioApp({ repos, priceProviders: () => [], fetchFn: async () => new Response("", { status: 503 }) });
 
@@ -111,4 +113,22 @@ test("3916-bis : comptes connus classés d'office, question seulement en cas de 
   await app.setTaxAccount(sb.id, { status: "other", opened: "", closed: "" }); await app.setTaxAccount(bin.id, { status: "foreign", opened: "", closed: "" });
   y = await st(2026); assert.deepEqual(y.ex, ["Binance"]); assert.equal(y.of(sb).auto, false); assert.deepEqual(y.ask, ["Plateforme inventée"]);
   await app.setTaxAccount(sb.id, { status: "unknown", opened: "", closed: "" }); assert.deepEqual((await st(2026)).ex, ["Binance", "SwissBorg"]); void x;
+});
+
+test("3916-bis : chaque plateforme étrangère a de quoi remplir le formulaire", () => {
+  const codes = new Set<string>(), manque: string[] = [];
+  for (const p of PLATFORMS_3916) {
+    if (p.listed) { assert.match(p.listed.code, /^0(0[1-9]|[12]\d|30)$/); assert.ok(!codes.has(p.listed.code), p.brand); codes.add(p.listed.code); }
+    if (p.declare !== "no" && !p.listed && !(p.entity && p.address && p.country)) manque.push(p.brand);
+    assert.equal(platform3916(p.brand)?.brand, p.brand, `${p.brand} reconnue par son nom`); assert.ok(p.url);
+  }
+  assert.equal(codes.size, 29, "liste officielle (014 FORIS DAX MT = Crypto.com)"); assert.deepEqual(manque, ["Bitget", "Nexo", "BitMEX"], "adresses introuvables, dites comme telles");
+});
+test("3916-bis : numéro de compte gardé, sauvegardé, absent du dossier aux adresses masquées", async () => {
+  const repos = createMemoryRepositories(), app = make(repos), w = await app.addWallet({ name: "Bitvavo", network: "manual", address: "" });
+  await app.setTaxAccount(w.id, { status: "foreign", opened: "2024-01-02", closed: "", ref: "exemple@test.fr" });
+  const e = (await app.taxReport(2025)).exchanges[0]!; assert.equal(e.ref, "exemple@test.fr"); assert.equal(e.platform!.address, "Keizersgracht 281, 1016 ED Amsterdam");
+  const text = async (anonymize: boolean) => new TextDecoder().decode((await buildTaxDossier(app, 2025, { anonymize })).zip);
+  assert.ok(!(await text(true)).includes("exemple@test.fr")); assert.ok((await text(false)).includes("exemple@test.fr"));
+  const old = createMemoryRepositories(); old.load(parseBackupJson(await exportBackup(repos)) as MemoryState); assert.equal((await make(old).taxReport(2025)).exchanges[0]!.ref, "exemple@test.fr");
 });

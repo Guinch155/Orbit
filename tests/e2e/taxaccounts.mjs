@@ -24,10 +24,19 @@ check("OKX étranger, Ledger non concerné, SwissBorg estonien en 2026, sans rie
 check("pas de débordement", await fits());
 await ask.getByRole("button", { name: "Binance France SAS" }).click(); await p.waitForTimeout(2500);
 check("réponse en un geste, plus rien à régler", await ask.count() === 0 && /rien à régler/.test(await p.locator(".tax-page").innerText()) && /Binance\s+Rien à déclarer/.test(await panel.innerText()));
-await panel.getByRole("button", { name: "Modifier OKX" }).click(); await p.waitForTimeout(200); await panel.locator("input[type=date]").first().fill("2023-05-06"); await panel.getByRole("button", { name: "Enregistrer" }).click(); await p.waitForTimeout(2500);
-check("date d'ouverture enregistrée", !/Date d'ouverture/.test((await panel.innerText()).split(/OKX/)[1].split(/Ledger|SwissBorg|Binance/)[0]));
+// fiche à copier : date et identifiant demandés une fois, puis chaque case se copie
+await c.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
+await p.evaluate(() => { window.__copied = []; navigator.clipboard.writeText = async (t) => { window.__copied.push(t); }; });
+const okx = panel.locator(".tax-account", { hasText: "OKX" }).first(); await okx.locator("details > summary").first().click(); await p.waitForTimeout(200);
+await okx.locator("input[type=date]").fill("2023-05-06"); await okx.getByRole("button", { name: "Garder" }).nth(1).click(); await p.waitForTimeout(2000);
+await okx.locator("input[type=text]").fill("compte-exemple"); await okx.getByRole("button", { name: "Garder" }).first().click(); await p.waitForTimeout(2000);
+await okx.locator("details details > summary").click(); await p.waitForTimeout(200);
+for (const x of await okx.getByRole("button", { name: /^Copier/ }).all()) await x.click();
+const got = await p.evaluate(() => window.__copied);
+check("chaque case d'OKX copiée dans l'ordre : " + got.join(" | "), JSON.stringify(got) === JSON.stringify(["compte-exemple", "06/05/2023", "OKX", "OKX Europe Limited", "Piazzetta Business Plaza, Office Number 4, Floor 2, Triq Ghar il-Lembi, Sliema SLM 1562", "Malte", "www.okx.com"]));
+check("fiche dans l'écran", await fits()); await okx.scrollIntoViewIfNeeded(); await okx.screenshot({ path: "/tmp/fiche.png" });
 await p.locator("#tax-guide > summary").click(); await p.waitForTimeout(400); await p.locator(".tg-dot").nth(2).click(); await p.waitForTimeout(200);
-check("comptes repris dans le guide", await p.getByText(/Déclarer tes comptes de plateformes.*OKX/).count() === 1);
+check("comptes repris dans le guide", await p.getByText(/Déclarer tes comptes de plateformes.*OKX/).count() === 1 && await p.locator("#tax-guide .tg-sheet").getByText("OKX (025)").count() === 1); await p.locator("#tax-guide").screenshot({ path: "/tmp/fiche2.png" });
 await p.evaluate(() => { location.hash = "#/transactions/edit/inv-2"; }); await p.waitForTimeout(2500);
 const m = p.locator(".modal"), f = m.locator("details", { hasText: "Paiement ou don" });
 check("bloc fiscal replié pour un simple envoi", !(await f.evaluate((e) => e.open))); await f.locator("summary").click(); await f.locator("select").selectOption("payment"); await f.locator("input").fill("600"); await p.waitForTimeout(300);

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import type { Dec } from "../core/decimal/decimal";
 import type { Form2086Line } from "../core/tax/france";
-import { type Platform3916, PLATFORMS_3916_CHECKED } from "../core/tax/platforms";
+import { PLATFORMS_3916_CHECKED } from "../core/tax/platforms";
 import { useApp } from "./context";
 import { openExternal } from "./open-external";
+import { AccountSheet, Field, Pager, type SheetAccount } from "./account-sheet";
 import { tr } from "./i18n";
 
 /**
@@ -23,29 +24,12 @@ export interface GuideData {
   incomeMode: "zero" | "income";
   incomeValue: Dec;
   incomeCount: number;
-  exchanges: { id: string; name: string; opened: string; closed: string; platform: Platform3916 | null; firstOperation: string | null }[];
+  exchanges: SheetAccount[];
 }
 
 const euros = (x: Dec | null) => (x === null ? "" : String(Math.round(x.toNumber())));
 const shown = (s: string) => (s ? Number(s).toLocaleString("fr-FR") + " €" : "—");
 const frDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" }) : "");
-
-function Field({ label, value, display }: { label: string; value: string; display?: string }) {
-  const { toast } = useApp();
-  const [ok, setOk] = useState(false);
-  return (
-    <div className="tg-field">
-      <span className="tg-label">{label}</span>
-      <span className="tg-value">{display ?? (value || "—")}</span>
-      {value ? (
-        <button type="button" className="btn btn-sm tg-copy" onClick={async () => {
-          try { await navigator.clipboard.writeText(value); setOk(true); setTimeout(() => setOk(false), 1500); }
-          catch { toast(tr("Copie impossible : sélectionne la valeur à la main.")); }
-        }}>{ok ? tr("Copié ✓") : tr("Copier")}</button>
-      ) : <span />}
-    </div>
-  );
-}
 
 export function DeclarationGuide({ g }: { g: GuideData }) {
   const { app } = useApp();
@@ -88,22 +72,9 @@ export function DeclarationGuide({ g }: { g: GuideData }) {
     id: "3916", title: tr("Déclarer tes comptes de plateformes (3916-bis) : {0}", accounts.map((a) => a.name).join(", ")),
     path: tr("« Comptes, contrats ou placements à l'étranger » → « Compte d'actifs numériques » → « Titulaire du compte » → « Ajouter »"),
     body: <>
-      <p>{tr("Un formulaire par compte, même sans aucune vente, même clos dans l'année. Choisis la plateforme dans la liste du site si elle y est ; sinon « Autre organisme » et recopie les champs ci-dessous. Coche aussi la case 8UU (comptes à l'étranger) quand le site te la présente.")}</p>
-      {accounts.map((a) => (
-        <div key={a.id} className="tg-card">
-          <strong>{a.name}</strong>
-          {a.platform?.note && <p className={a.platform.declare === "yes" ? "muted" : "tg-warn"} style={{ fontSize: 13 }}>{tr(a.platform.note)}</p>}
-          <Field label={tr("Organisme gestionnaire")} value={a.platform?.entity ?? ""} display={a.platform?.entity ?? tr("selon tes conditions générales")} />
-          <Field label={tr("Adresse")} value={a.platform?.address ?? ""} display={a.platform?.address ?? tr("voir les mentions légales du site")} />
-          <Field label={tr("Pays")} value={a.platform?.country ?? ""} />
-          <Field label={tr("Site internet")} value={a.platform?.url ?? ""} />
-          <Field label={tr("Numéro de compte")} value="" display={tr("ton identifiant ou l'e-mail du compte (dans l'application de la plateforme)")} />
-          <Field label={tr("Date d’ouverture")} value={a.opened ? frDate(a.opened) : ""} display={a.opened ? frDate(a.opened) : a.firstOperation ? tr("à compléter (au plus tard le {0})", frDate(a.firstOperation)) : tr("à compléter")} />
-          {a.closed && <Field label={tr("Date de clôture")} value={frDate(a.closed)} />}
-          <Field label={tr("Usage")} value="" display={tr("privé")} />
-        </div>
-      ))}
-      <p className="faint">{tr("Proposition d’après le nom du compte ({0}). Vérifie la société et le pays dans tes conditions générales.", PLATFORMS_3916_CHECKED)}</p>
+      <p className="muted" style={{ fontSize: 13 }}>{tr("Un formulaire par compte. Coche aussi la case 8UU quand le site te la présente.")}</p>
+      <AccountCards accounts={accounts} year={g.year} />
+      <p className="faint" style={{ fontSize: 12 }}>{tr("Source : {0}. Vérifie la société dans tes conditions générales.", tr(PLATFORMS_3916_CHECKED))}</p>
     </>,
   });
 
@@ -172,8 +143,7 @@ function SaleCards({ lines, exempt }: { lines: Form2086Line[]; exempt: boolean }
   const [k, setK] = useState(0);
   const i = Math.min(k, lines.length - 1), l = lines[i]!;
   return <div className="tg-card">
-    <div className="tg-pager"><strong>{lines.length > 1 ? tr("Cession {0} sur {1}", i + 1, lines.length) : tr("Cession {0}", 1)}</strong>
-      {lines.length > 1 && <span className="btn-row"><button type="button" className="btn btn-sm" disabled={!i} aria-label={tr("Cession précédente")} onClick={() => setK(i - 1)}>‹</button><button type="button" className="btn btn-sm" disabled={i === lines.length - 1} aria-label={tr("Cession suivante")} onClick={() => setK(i + 1)}>›</button></span>}</div>
+    <Pager n={lines.length} i={i} title={lines.length > 1 ? tr("Cession {0} sur {1}", i + 1, lines.length) : tr("Cession {0}", 1)} onMove={setK} prev={tr("Cession précédente")} next={tr("Cession suivante")} />
           {!exempt && <><Field label="211 · Date" value={frDate(l.l211)} />
           <Field label={tr("212 · Valeur globale du portefeuille")} value={euros(l.l212)} display={l.l212 ? shown(euros(l.l212)) : tr("à compléter plus bas")} /></>}
           <Field label={tr("213 · Prix de cession")} value={euros(l.l213)} display={shown(euros(l.l213))} />
@@ -186,5 +156,14 @@ function SaleCards({ lines, exempt }: { lines: Form2086Line[]; exempt: boolean }
           <Field label={tr("221 · Fractions déjà imputées")} value={euros(l.l221)} display={shown(euros(l.l221))} />
           <Field label={tr("223 · Prix total d'acquisition net")} value={euros(l.l223)} display={shown(euros(l.l223))} />
           <Field label={tr("224 · Plus ou moins-value")} value={euros(l.l224)} display={l.l224 ? shown(euros(l.l224)) : "—"} /></>}
+  </div>;
+}
+
+function AccountCards({ accounts, year }: { accounts: SheetAccount[]; year: number }) {
+  const [k, setK] = useState(0);
+  const i = Math.min(k, accounts.length - 1), a = accounts[i]!;
+  return <div className="tg-card">
+    <Pager n={accounts.length} i={i} title={accounts.length > 1 ? `${a.name} (${i + 1}/${accounts.length})` : a.name} onMove={setK} prev={tr("Compte précédent")} next={tr("Compte suivant")} />
+    <AccountSheet key={a.id} a={a} year={year} />
   </div>;
 }

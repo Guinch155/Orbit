@@ -13,6 +13,7 @@ import { money, date, qty, formatUnit } from "../format";
 import { openExternal } from "../open-external";
 import { tr, lang, displayNumber, locale } from "../i18n";
 import { DeclarationGuide } from "../tax-guide";
+import { AccountSheet } from "../account-sheet";
 import { ReviewWizard } from "../tax-fixes";
 import { SaleSimulator } from "../tax-sim";
 
@@ -117,7 +118,7 @@ export function Taxes() {
           ? <div className="tax-q" key={v.txId}><strong>{nb(tr("Combien valait tout ton portefeuille le {0} ?", fiscalDate(v.date)))}</strong><span className="muted">{v.contradictory ? tr("La valeur connue est plus petite que ta vente de ce jour-là.") : tr("L'historique de ce jour-là est incomplet.")}</span><VgpInput txId={v.txId} /></div>
           : v.prices.map((p) => <MissingPrice key={v.txId + p.asset} sale={v.txId} day={v.date} p={p} />))}
         {ask && <RewardsChoice d={d} other={other.data} tmi={tmi} setTmi={setTmi} />}
-        {d.unclassifiedAccounts.map((a) => <TaxAccountRow key={a.id + JSON.stringify(a)} a={a} />)}
+        {d.unclassifiedAccounts.map((a) => <TaxAccountRow key={a.id} a={a} year={year} />)}
         {review > 0 && <div><p style={{ margin: "0 0 8px" }}>{tr("{0} opération(s) qu'Orbit n'a pas pu reconnaître.", review)}</p><ReviewWizard year={year} /></div>}
       </section> : <p className="tax-ok"><span className="gain">✓</span> {minor ? tr("Calcul complet. {0} détail(s) à vérifier plus bas.", minor) : tr("Calcul complet, rien à régler.")}</p>}
 
@@ -175,7 +176,7 @@ export function Taxes() {
         </Row>}
         {d.accountCandidates.length > 0 && <Row title={tr("Comptes étrangers")} value={d.exchanges.length ? tr("{0} à déclarer", d.exchanges.length) : tr("rien à déclarer")}>
           <p className="muted">{tr("Un compte à l'étranger se déclare même sans vente (formulaire 3916-bis) ; l'oubli coûte une amende. Orbit connaît la société de chaque plateforme ({0}) : vérifie-la dans tes conditions générales.", tr(PLATFORMS_3916_CHECKED))}</p>
-          {d.accountCandidates.filter((a) => a.status !== "unknown").map((a) => <TaxAccountRow key={a.id + JSON.stringify(a)} a={a} />)}
+          {d.accountCandidates.filter((a) => a.status !== "unknown").map((a) => <TaxAccountRow key={a.id} a={a} year={year} />)}
           <button type="button" className="btn btn-sm no-print" onClick={() => navigate("wallets")}>{tr("Ajouter un compte absent")}</button>
         </Row>}
         {d.income.count > 0 && !ask && <Row title={tr("Rewards de staking")} value={`${money(d.income.value, currency)} · ${d.income.mode === "income" ? tr("en revenus") : tr("à 0 €")}`}>
@@ -255,9 +256,10 @@ function RewardsChoice({ d, other, tmi, setTmi }: { d: Report; other: Report | n
   );
 }
 
-function TaxAccountRow({ a }: { a: TaxAccount & { id: string; name: string; auto: boolean; platform: Platform3916 | null; selfCustody: boolean; firstOperation: string | null } }) {
+function TaxAccountRow({ a, year }: { year: number; a: TaxAccount & { id: string; name: string; auto: boolean; platform: Platform3916 | null; selfCustody: boolean; firstOperation: string | null } }) {
   const { app, toast } = useApp();
-  const [draft, setDraft] = useState<TaxAccount>({ status: a.status, opened: a.opened, closed: a.closed });
+  const now = { status: a.status, opened: a.opened, closed: a.closed, ...(a.ref ? { ref: a.ref } : {}) };
+  const [draft, setDraft] = useState<TaxAccount>(now);
   const [edit, setEdit] = useState(false);
   const save = async (x: TaxAccount) => { try { await app.setTaxAccount(a.id, x); setEdit(false); toast(tr("Enregistré")); } catch (e) { toast(tr((e as Error).message), true); } };
   const who = a.platform?.entity ? `${a.platform.entity}${a.platform.country ? `, ${tr(a.platform.country)}` : ""}` : null;
@@ -267,15 +269,15 @@ function TaxAccountRow({ a }: { a: TaxAccount & { id: string; name: string; auto
     : binance ? tr("Quelle société est nommée dans tes conditions générales Binance ?") : tr("Où est la société qui tient ce compte ? C'est écrit dans ses conditions générales.");
   return <div className="tax-account">
     <div className="tax-account-head">
-      <span className="grow"><strong>{a.name}</strong><span className="muted">{text}</span>
-        {a.status === "foreign" && !edit && !a.opened && <span className="faint">{a.firstOperation ? tr("Date d'ouverture à compléter (première opération : {0}).", fiscalDate(a.firstOperation)) : tr("Date d'ouverture à compléter.")}</span>}</span>
-      {a.status !== "unknown" && !edit && <button className="btn btn-sm no-print" aria-label={tr("Modifier {0}", a.name)} onClick={() => { setDraft({ status: a.status, opened: a.opened, closed: a.closed }); setEdit(true); }}>{tr("Modifier")}</button>}
+      <span className="grow"><strong>{a.name}</strong><span className="muted">{text}</span></span>
+      {a.status !== "unknown" && !edit && <button className="btn btn-sm no-print" aria-label={tr("Modifier {0}", a.name)} onClick={() => { setDraft(now); setEdit(true); }}>{tr("Modifier")}</button>}
     </div>
     {a.status === "unknown" && <div className="btn-row no-print" style={{ marginTop: 8 }}>
       <button className="btn btn-sm" onClick={() => void save({ ...draft, status: "other" })}>{binance ? tr("Binance France SAS") : tr("En France")}</button>
       <button className="btn btn-sm" onClick={() => void save({ ...draft, status: "foreign" })}>{binance ? tr("Une autre société") : tr("À l'étranger")}</button>
       <button className="btn btn-sm" onClick={() => void save({ ...draft, status: "foreign" })}>{tr("Je ne sais pas : le déclarer")}</button>
     </div>}
+    {a.status === "foreign" && !edit && <details><summary>{a.ref && a.opened ? tr("Fiche à copier") : tr("Fiche à copier (à compléter)")}</summary><AccountSheet a={a} year={year} /></details>}
     {edit && <div className="form-grid" style={{ marginTop: 10 }}>
       <label className="field full"><span>{tr("Statut du compte")}</span><select className="input" value={draft.status} onChange={e => setDraft({ ...draft, status: e.target.value as TaxAccount["status"] })}>
         <option value="foreign">{tr("Compte étranger")}</option><option value="other">{tr("Non concerné")}</option><option value="unknown">{tr("Laisser Orbit décider")}</option>
