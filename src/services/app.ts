@@ -3153,7 +3153,7 @@ export class PortfolioApp {
       await this.repos.settings.set(`backfill_v1:${walletId}`, "1");
     }
     const w = await this.repos.wallets.get(walletId);
-    if (!w || !w.address) return { inserted: 0, skipped: 0, unpriced: 0, unknownDenoms: [] as string[], historyError: undefined as string | undefined, partialError: undefined as string | undefined, ignoredSpam: 0 };
+    if (!w || !w.address) return { inserted: 0, skipped: 0, unpriced: 0, unknownDenoms: [] as string[], historyError: undefined as string | undefined, partialError: undefined as string | undefined, ignoredSpam: 0, rescued: undefined as number | undefined };
     const s = await this.settings();
     const store = {
       load: (n: string) => this.repos.assets.denoms(n),
@@ -3309,7 +3309,25 @@ export class PortfolioApp {
       ]).catch(orRecord("app.ts:1294", null));
       if (v) await this.repos.settings.set(`verify:${w.id}`, JSON.stringify(v));
     }
-    return { inserted, skipped, unpriced: missing, unknownDenoms: res.unknownDenoms, historyError: res.historyError, partialError: res.partialError, ignoredSpam };
+    // Relecture demandée, archives en panne : les serveurs ordinaires donnent ce qu'ils gardent encore. Seules les
+    // opérations absentes sont ajoutées ; rien n'est remplacé, et la relecture reste proposée pour le reste.
+    let rescued: number | undefined;
+    if (archiveOnly && c instanceof CosmosConnector && (res.historyError || res.deepFrom)) {
+      const known = new Set(knownArchives);
+      const bases = [...new Set([...(ranking?.endpoints ?? []), ...chain!.restEndpoints])].filter((b) => !known.has(b)).slice(0, 3);
+      onProgress?.("Archives indisponibles : lecture de ce que les serveurs ordinaires gardent encore…");
+      const kept = await c.readKept({ walletId: w.id, address: w.address, cursor: null, ownedAddresses: owned, currency: s.currency as FiatCurrency, onProgress, signal, trackUnsolicited: s.track_unsolicited === "1" }, bases).catch(orRecord("app.ts:readKept", null));
+      if (signal?.aborted) throw new Error("Synchronisation arrêtée");
+      if (kept) {
+        const had = (await this.allTransactions()).filter((t) => t.walletId === w.id && t.txHash);
+        const fresh = missingOperations(unmatchedCosmosEvents(kept.transactions, had.filter((t) => t.source.startsWith("import:"))), had)
+          .map((t) => (cutoff && t.timestamp <= cutoff ? { ...t, excluded: true, status: "OK" as const, reviewReason: null } : t));
+        for (const a of new Set(fresh.map((t) => t.asset))) await this.repos.assets.ensure(a);
+        rescued = await this.repos.transactions.insertMany(fresh);
+        if (rescued) { this.changed(); void this.valueInBackground(fresh.filter((t) => !t.fiatValue)); }
+      }
+    }
+    return { inserted: inserted + (rescued ?? 0), skipped, unpriced: missing, unknownDenoms: res.unknownDenoms, historyError: res.historyError, partialError: res.partialError, ignoredSpam, rescued };
   }
 
   /**
@@ -3684,7 +3702,7 @@ export class PortfolioApp {
           ), stopped]);
           // historique non lu (serveur indisponible…) : dit clairement, jamais un « 0 nouvelle » trompeur
           const unread = unreadHistory(r.historyError);
-          const msg = r.historyError ? `soldes à jour, historique non lu (${unread ? explainNetworkError(new Error(r.historyError)).replace(/\.$/, "") : r.historyError.slice(0, 120)}) · ${took()}` : `${r.inserted} nouvelle(s) transaction(s)${r.partialError ? ` · ${r.partialError}` : ""} · ${took()}`;
+          const msg = r.historyError ? `soldes à jour, historique non lu (${unread ? explainNetworkError(new Error(r.historyError)).replace(/\.$/, "") : r.historyError.slice(0, 120)})${r.rescued ? ` · ${r.rescued} opération(s) retrouvée(s) sur les serveurs ordinaires` : ""} · ${took()}` : `${r.inserted} nouvelle(s) transaction(s)${r.partialError ? ` · ${r.partialError}` : ""} · ${took()}`;
           await this.repos.settings.set(`sync_ms:${w.id}`, String(Date.now() - t0));
           // jamais « ✓ » quand l'historique n'a pas pu être lu
           this.setWalletProgress(w.id, unread ? { status: "error", step: "Historique non lu", message: msg } : { status: "done", step: "Terminé", message: msg });
@@ -7188,6 +7206,18 @@ function hourlyPoints(from: string, to: string): string[] {
   return out;
 }
 
+
+/**
+ * Opérations relues qui manquent vraiment à un wallet. Transaction jamais vue : tout est ajouté. Transaction déjà
+ * connue : seulement le DÉBUT perdu (identifiant partagé par deux wallets, avant la V1.38.3), jamais une autre
+ * lecture de ce qui est enregistré — un lecteur amélioré la découpe parfois autrement, elle serait comptée deux fois.
+ */
+export function missingOperations(read: readonly Transaction[], had: readonly Transaction[]): Transaction[] {
+  const index = (t: Transaction) => { const m = /:(\d+)$/.exec(t.externalId ?? ""); return m ? Number(m[1]) : 0; };
+  const first = new Map<string, number>();
+  for (const t of had) if (t.txHash) { const h = t.txHash.toLowerCase(); first.set(h, Math.min(first.get(h) ?? Infinity, t.source.startsWith("sync:") ? index(t) : 0)); }
+  return read.filter((t) => { const f = t.txHash ? first.get(t.txHash.toLowerCase()) : undefined; return f === undefined || index(t) < f; });
+}
 
 /**
  * Relecture complète d'un wallet : parmi les transactions synchronisées d'AVANT,

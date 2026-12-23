@@ -75,6 +75,7 @@ const FRAGMENTS: [RegExp, string][] = [
   [/(\d+) token\(s\) reçu\(s\) sans ton action ignoré\(s\) \(spam\)/g, "$1 unsolicited token(s) ignored (spam)"],
   [/(\d+) sans prix\b/g, "$1 without a price"],
   [/soldes à jour ; historique des transactions indisponible sur ce serveur \(/g, "balances up to date; transaction history unavailable on this server ("],
+  [/(\d+) opération\(s\) retrouvée\(s\) sur les serveurs ordinaires/g, "$1 operation(s) recovered from regular servers"],
   [/soldes à jour, historique non lu \(/g, "balances up to date, history not read ("],
   [/(\d+) transaction\(s\) ancienne\(s\) conservée\(s\) : les serveurs publics ne les fournissent plus/g, "$1 old transaction(s) kept: public servers no longer provide them"],
   // synchro : étapes

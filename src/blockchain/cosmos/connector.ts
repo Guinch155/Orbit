@@ -46,6 +46,8 @@ const HEAD_LAG = 100;
 const RECENT_BLOCKS = 400_000; // ≈ 4 semaines à 6 s par bloc (ajusté par chaîne : `recentBlocks`)
 /** Temps consacré à l'historique ancien par synchro : le reste est lu aux synchros suivantes. */
 const DEEP_BUDGET_MS = 180_000;
+/** Lecture de secours sur les serveurs ordinaires (archives en panne) : 5 min au plus par wallet. */
+const KEPT_BUDGET_MS = 300_000;
 /**
  * Synchro ordinaire (pas la première lecture) : temps de lecture des nouveautés par wallet. Au-delà,
  * les tranches non lues sont notées (« trous ») et lues à la synchro suivante — rien n'est perdu.
@@ -770,39 +772,31 @@ export class CosmosConnector implements BlockchainConnector {
     return q ? Dec.from(q).div("1000000") : null; // USDC : 6 décimales (« quantums »)
   }
 
-  async sync(ctx: SyncContext): Promise<SyncResult> {
-    const since = ctx.cursor ? Number(ctx.cursor) : 0;
-    // Certains nœuds publics (souvent Injective) refusent la recherche de
-    // transactions : on garde quand même les soldes, qui eux répondent.
-    let raw: TxResponse[] = [];
-    let historyError: string | undefined;
-    let partialError: string | undefined;
-    let fullHistory = false;
-    this.patient = !!ctx.patientDeep;
+  /**
+   * Archives en panne : ce que les serveurs ordinaires gardent ENCORE, lu en plus. Un serveur élagué répond
+   * « rien » sous ses blocs les plus anciens, sans le dire : le résultat n'est donc jamais une preuve d'historique
+   * complet. L'appelant s'en sert seulement pour AJOUTER ce qui manque : ni suppression, ni curseur, ni reprise.
+   */
+  async readKept(ctx: SyncContext, bases: readonly string[], budgetMs = KEPT_BUDGET_MS): Promise<{ transactions: Transaction[]; oldest?: string }> {
+    const saved = this.endpoints, byHash = new Map<string, TxResponse>();
+    this.recentDeadline = Number.POSITIVE_INFINITY;
+    this.deadline = Date.now() + budgetMs;
+    this.gaps = []; this.undecodable = [];
     try {
-      // Injective : historique complet sur l'indexeur officiel (les nœuds publics n'en gardent que quelques
-      // semaines) ; indexeur injoignable → lecture habituelle sur les nœuds, en secours
-      const viaExplorer = this.chain.network === "injective"
-        ? await readInjectiveHistory(this.fetchFn, ctx.address, since, { signal: ctx.signal, onProgress: ctx.onProgress }).catch((e) => {
-          if (ctx.signal?.aborted) throw e;
-          ctx.onProgress?.(`Injective : indexeur officiel injoignable (${(e as Error).message}), lecture sur les nœuds…`);
-          return null;
-        })
-        : null;
-      if (viaExplorer) {
-        this.deepStop = null;
-        this.readTop = new Map();
-        this.gaps = [];
-        this.undecodable = [];
-        raw = viaExplorer;
-        fullHistory = true;
-      } else raw = await this.fetchTxs(ctx.address, since, ctx, since ? ctx.deepFrom : undefined, since ? ctx.gaps : []);
-    } catch (e) {
-      if (ctx.signal?.aborted) throw e;
-      historyError = (e as Error).message;
-      ctx.onProgress?.(`${this.chain.displayName} : historique indisponible, lecture des soldes…`);
-    }
+      this.endpoints = [...bases];
+      for (const i of bases.keys()) {
+        if (Date.now() > this.deadline) break;
+        // les deux recherches (envoyées, reçues) ; un refus n'empêche ni l'autre recherche ni le serveur suivant
+        await Promise.allSettled([[`message.sender='${ctx.address}'`, "envoyées"], [`transfer.recipient='${ctx.address}'`, "reçues"]].map(([q, kind]) => this.readWindows(q!, kind!, 1, byHash, ctx, i)));
+        if (ctx.signal?.aborted) throw new ConnectorError("lecture annulée", true);
+      }
+    } finally { this.endpoints = saved; this.gaps = []; }
+    const raw = [...byHash.values()].sort((a, b) => Number(a.height) - Number(b.height));
+    return { transactions: (await this.parseRaw(raw, ctx)).transactions, oldest: raw[0]?.timestamp };
+  }
 
+  /** Transactions brutes → opérations d'Orbit (tokens identifiés, spam écarté). */
+  private async parseRaw(raw: readonly TxResponse[], ctx: SyncContext): Promise<{ transactions: Transaction[]; unknown: Set<string>; acted: Set<string> }> {
     // Dénominations qui TE concernent : seulement les montants reçus ou dépensés
     // par ton adresse (un airdrop groupé cite des milliers d'autres tokens/adresses).
     const me = ctx.address;
@@ -851,6 +845,43 @@ export class CosmosConnector implements BlockchainConnector {
       transactions.push(...p.transactions.filter((x) => !(x.asset.startsWith("unknown:") && ignored.has(x.asset.slice(8)))));
       p.unknownDenoms.filter((d) => !ignored.has(d)).forEach((d) => unknown.add(d));
     }
+    return { transactions, unknown, acted };
+  }
+
+  async sync(ctx: SyncContext): Promise<SyncResult> {
+    const since = ctx.cursor ? Number(ctx.cursor) : 0;
+    // Certains nœuds publics (souvent Injective) refusent la recherche de
+    // transactions : on garde quand même les soldes, qui eux répondent.
+    let raw: TxResponse[] = [];
+    let historyError: string | undefined;
+    let partialError: string | undefined;
+    let fullHistory = false;
+    this.patient = !!ctx.patientDeep;
+    try {
+      // Injective : historique complet sur l'indexeur officiel (les nœuds publics n'en gardent que quelques
+      // semaines) ; indexeur injoignable → lecture habituelle sur les nœuds, en secours
+      const viaExplorer = this.chain.network === "injective"
+        ? await readInjectiveHistory(this.fetchFn, ctx.address, since, { signal: ctx.signal, onProgress: ctx.onProgress }).catch((e) => {
+          if (ctx.signal?.aborted) throw e;
+          ctx.onProgress?.(`Injective : indexeur officiel injoignable (${(e as Error).message}), lecture sur les nœuds…`);
+          return null;
+        })
+        : null;
+      if (viaExplorer) {
+        this.deepStop = null;
+        this.readTop = new Map();
+        this.gaps = [];
+        this.undecodable = [];
+        raw = viaExplorer;
+        fullHistory = true;
+      } else raw = await this.fetchTxs(ctx.address, since, ctx, since ? ctx.deepFrom : undefined, since ? ctx.gaps : []);
+    } catch (e) {
+      if (ctx.signal?.aborted) throw e;
+      historyError = (e as Error).message;
+      ctx.onProgress?.(`${this.chain.displayName} : historique indisponible, lecture des soldes…`);
+    }
+
+    const { transactions, unknown, acted } = await this.parseRaw(raw, ctx);
     ctx.onProgress?.(`${this.chain.displayName} : lecture des soldes…`);
     const balances = await this.getBalances(ctx.address, { trackUnsolicited: ctx.trackUnsolicited, acted });
     const maxHeight = raw.reduce((m, t) => Math.max(m, Number(t.height)), since);

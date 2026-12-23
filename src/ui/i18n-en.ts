@@ -1958,6 +1958,7 @@ export const EN: Record<string, string> = {
   "ancienne chaîne : lecture…": "old chain: reading…",
   "Transferts internes et swaps…": "Internal transfers and swaps…",
   "Theta : lecture des soldes…": "Theta: reading balances…",
+  "Archives indisponibles : lecture de ce que les serveurs ordinaires gardent encore…": "Archives unavailable: reading what regular servers still keep…",
   "Relecture complète depuis le serveur d'archive (peut prendre de longues minutes)…": "Full re-read from the archive server (may take several minutes)…",
   "Rapprochement des transferts…": "Matching transfers…",
   "Rapprochement avec tes wallets…": "Matching with your wallets…",

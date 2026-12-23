@@ -1,5 +1,15 @@
 # Changelog
 
+## À venir
+
+### Corrections
+
+- **Relecture de l'ancien historique** (Cosmos) : quand les archives sont en panne, Orbit lit aussi ce que les serveurs ordinaires gardent encore, et ajoute seulement les opérations qui manquent. Rien n'est effacé ni remplacé, et la relecture reste proposée pour la partie plus ancienne.
+
+### English
+
+- **Old history re-read** (Cosmos): when archives are down, Orbit also reads what regular servers still keep, and only adds the missing operations. Nothing is deleted or replaced, and the re-read is still offered for the older part.
+
 ## V1.38.3 — ATOM sans origine (23/12/2026)
 
 ### Corrections
