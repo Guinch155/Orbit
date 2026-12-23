@@ -1,17 +1,47 @@
 Diagnostic Solana — comptes publics aléatoires, résultat anonymisé.
-lecture ethereum 1 : 552 mouvements, soldes expliqués 2/3, natif juste oui, historique lu, jetons complets, 12 s
-écart ethereum 1 : jeton en trop >100 %
-nature ethereum 1 : autre, journal identique
-lecture ethereum 2 : 18 mouvements, soldes expliqués 1/1, natif juste oui, historique lu, jetons complets, 4 s
-lecture ethereum 3 : 24 mouvements, soldes expliqués 1/2, natif juste oui, historique lu, jetons complets, 6 s
-écart ethereum 3 : jeton manque >100 %
-nature ethereum 3 : autre, journal identique
-lecture ethereum 4 : 159 mouvements, soldes expliqués 59/60, natif juste oui, historique lu, jetons complets, 5 s
-écart ethereum 4 : jeton manque 79 %
-nature ethereum 4 : autre, journal identique
-lecture ethereum 5 : 189 mouvements, soldes expliqués 15/16, natif juste non, historique lu, jetons complets, 14 s
-écart ethereum 5 : natif en trop >100 %
-lecture ethereum 6 : 20 mouvements, soldes expliqués 1/1, natif juste oui, historique lu, jetons complets, 4 s
-lecture ethereum 7 : 44 mouvements, soldes expliqués 1/1, natif juste oui, historique lu, jetons complets, 4 s
-lecture ethereum 8 : 24 mouvements, soldes expliqués 2/2, natif juste oui, historique lu, jetons complets, 6 s
+cosmos cosmoshub : 26 serveurs, expéditeur d'essai trouvé
+cosmos cosmoshub cosmoshub-api.bryanlabs.net : ancien 200-, ancienev 500, recent 200+, seul 200+, orbit 200+, events 500, navigateur 200+, tauri 200+
+cosmos cosmoshub rest.cosmoshub-main.ccvalidators.com : ancien 403, ancienev 403, recent 403, seul 403, orbit 403, events 403, navigateur 403, tauri 403
+cosmos cosmoshub api.cosmoshub-4-archive.citizenweb3.com : ancien 502, ancienev 502, recent 502, seul 400, orbit 502, events 400, navigateur 502, tauri 502
+cosmos cosmoshub cosmoshub.api.pocket.network : ancien 200-, ancienev 500, recent 200+, seul 200+, orbit 200+, events 500, navigateur 200+, tauri 200+
+cosmos cosmoshub rest.cosmoshub.goldenratiostaking.net : ancien 502, ancienev err, recent err, seul err, orbit err, events err, navigateur 502, tauri 502
+cosmos cosmoshub cosmos-rest.staketab.org : ancien err, ancienev err, recent err, seul err, orbit err, events err, navigateur err, tauri err
+cosmos cosmoshub cosmos.api.silknodes.io : ancien err, ancienev err, recent err, seul err, orbit err, events err, navigateur err, tauri err
+cosmos cosmoshub cosmoshub.rest.stakin-nodes.com : ancien 200-, ancienev 500, recent 200+, seul 200+, orbit 200+, events 429, navigateur 429, tauri 429
+cosmos cosmoshub rest-cosmoshub.ecostake.com : ancien 200-, ancienev 500, recent 200+, seul 200+, orbit 200+, events 500, navigateur 200+, tauri 200+
+cosmos cosmoshub api.cosmos.nodestake.org : ancien 200-, ancienev 500, recent 200+, seul 200+, orbit 200+, events 500, navigateur 200+, tauri 200+
+cosmos cosmoshub lcd.cosmos.dragonstake.io : ancien err, ancienev err, recent err, seul err, orbit err, events err, navigateur err, tauri err
+cosmos cosmoshub cosmos-lcd.easy2stake.com : ancien 522, ancienev 522, recent 522, seul 522, orbit 522, events 522, navigateur 522, tauri 522
+cosmos cosmoshub cosmos-rest.publicnode.com : ancien 400, ancienev 500, recent 400, seul 200+, orbit 400, events 500, navigateur 400, tauri 400
+cosmos cosmoshub cosmoshub.api.kjnodes.com : ancien 200-, ancienev 500, recent 200+, seul 200+, orbit 200+, events 500, navigateur 200+, tauri 200+
+cosmos cosmoshub cosmos-rest.interstellar-lounge.org : ancien 523, ancienev 523, recent 523, seul 523, orbit 523, events 523, navigateur 523, tauri 523
+cosmos cosmoshub cosmos-api.highstakes.ch : ancien 200-, ancienev 500, recent 200+, seul 200+, orbit 200+, events 500, navigateur 200+, tauri 200+
+cosmos cosmoshub cosmos-api.w3coins.io : ancien 200-, ancienev 500, recent 200+, seul 403, orbit 403, events 403, navigateur 403, tauri 403
+cosmos cosmoshub cosmoshub-api.cosmosrescue.dev : ancien 200-, ancienev 500, recent 200+, seul 200+, orbit 200+, events 500, navigateur 200+, tauri 200+
+cosmos cosmoshub cosmoshub-mainnet.chain.whenmoonwhenlambo.money : ancien err, ancienev err, recent err, seul err, orbit err, events err, navigateur err, tauri err
+cosmos cosmoshub cosmos-api.stakeandrelax.net : ancien 200-, ancienev 500, recent 200+, seul 200+, orbit 200+, events 500, navigateur 200+, tauri 200+
+cosmos cosmoshub api.cosmos.cumulo.com.es : ancien 200-, ancienev 500, recent 200+, seul 200+, orbit 200+, events 500, navigateur 200+, tauri 200+
+cosmos cosmoshub public.stakewolle.com/cosmos/cosmoshub/rest : ancien 525, ancienev 525, recent 525, seul 525, orbit 525, events 525, navigateur 525, tauri 525
+cosmos cosmoshub cosmoshub-mainnet-api.itrocket.net : ancien 200-, ancienev 500, recent 200+, seul 200+, orbit 200+, events 500, navigateur 200+, tauri 200+
+cosmos cosmoshub cosmos-api.polkachu.com : ancien 200-, ancienev 500, recent 200+, seul 200+, orbit 200+, events 500, navigateur 200+, tauri 200+
+cosmos cosmoshub cosmoshub-rest.stakerhouse.com : ancien 500, ancienev 500, recent 500, seul 500, orbit 500, events 500, navigateur 500, tauri 500
+cosmos cosmoshub cosmos-mainnet-api.crouton.digital : ancien err, ancienev err, recent err, seul err, orbit err, events err, navigateur err, tauri err
+cosmos osmosis : 17 serveurs, expéditeur d'essai trouvé
+cosmos osmosis osmosis-api.bryanlabs.net : ancien 503, ancienev 503, recent 503, seul 503, orbit 503, events 503, navigateur 503, tauri 503
+cosmos osmosis lcd.archive.osmosis.zone : ancien 502, ancienev 502, recent 502, seul 502, orbit 502, events 502, navigateur 502, tauri 502
+cosmos osmosis rest.osmosis.goldenratiostaking.net : ancien 502, ancienev 502, recent 502, seul 502, orbit 502, events 502, navigateur 502, tauri 502
+cosmos osmosis osmosis.api.pocket.network : ancien 400, ancienev 200-, recent 500, seul 200+, orbit 200+, events 200+, navigateur 200+, tauri 500
+cosmos osmosis rest-osmosis.ecostake.com : ancien 200-, ancienev 500, recent 200+, seul 200+, orbit 200+, events 500, navigateur 200+, tauri 200+
+cosmos osmosis lcd.osmosis.zone : ancien 200-, ancienev 500, recent 200+, seul 200+, orbit 200+, events 500, navigateur 200+, tauri 200+
+cosmos osmosis osmosis-api.stake-town.com : ancien err, ancienev err, recent err, seul err, orbit err, events err, navigateur err, tauri err
+cosmos osmosis osmosis-rest.publicnode.com : ancien 400, ancienev 500, recent 400, seul 200+, orbit 400, events 500, navigateur 400, tauri 400
+cosmos osmosis osmosis.rest.stakin-nodes.com : ancien 200-, ancienev 500, recent 200+, seul 200+, orbit 200+, events 429, navigateur 429, tauri 429
+cosmos osmosis osmosis-api.polkachu.com : ancien 200-, ancienev 500, recent 200+, seul 200+, orbit 200+, events 500, navigateur 200+, tauri 200+
+cosmos osmosis public.stakewolle.com/cosmos/osmosis/rest : ancien 525, ancienev 525, recent 525, seul 525, orbit 525, events 525, navigateur 525, tauri 525
+cosmos osmosis rest.cros-nest.com/osmosis : ancien 500, ancienev 500, recent 500, seul 500, orbit 500, events 500, navigateur 500, tauri 500
+cosmos osmosis osmosis-api.noders.services : ancien err, ancienev err, recent err, seul err, orbit err, events err, navigateur err, tauri err
+cosmos osmosis osmosis-mainnet-api.crouton.digital : ancien 200-, ancienev 500, recent 200-, seul 200+, orbit 200+, events err, navigateur 200+, tauri 200+
+cosmos osmosis osmosis.api.m.anode.team : ancien 200-, ancienev 500, recent 200+, seul 200+, orbit 200+, events 500, navigateur 200+, tauri 200+
+cosmos osmosis osmosis-api.highstakes.ch : ancien 200-, ancienev 500, recent 200+, seul 200+, orbit 200+, events 500, navigateur 200+, tauri 200+
+cosmos osmosis api.osmosis.citizenweb3.com : ancien 502, ancienev 502, recent 502, seul 502, orbit 502, events 502, navigateur 502, tauri 502
 Code de sortie : 0
