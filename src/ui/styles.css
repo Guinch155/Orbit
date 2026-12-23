@@ -1000,6 +1000,8 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
 }
 
 @media (prefers-reduced-motion: reduce) { .planet-bands { animation: none; } }
+/* Téléphone : ces bandes (flou + mélange de couleurs) étaient redessinées à chaque image et saccadaient le défilement ; la planète, elle, tourne toujours */
+@media (hover: none), (max-width: 760px) { .planet-bands { animation: none; } }
 .planet-orb > .planet-body { position: absolute; inset: 0; width: auto; }
 
 /* Thème clair : lisibilité des textes posés directement sur le décor */
@@ -2027,3 +2029,13 @@ body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #ma
 .wl-pick .input { width: auto; min-width: 150px; flex: 1 1 150px; max-width: 240px; }
 .wl-check { width: 20px; height: 20px; flex: none; margin: 0 6px 0 4px; accent-color: var(--accent); cursor: pointer; }
 @media (max-width: 760px) { .wl-pick { top: calc(56px + env(safe-area-inset-top, 0px)); } }
+
+/* Fiscalité : prix introuvable, réponses possibles */
+.missing-price { margin: 8px 0 4px; display: grid; gap: 6px; }
+.missing-price .btn-row { flex-wrap: wrap; justify-content: flex-start !important; }
+
+/* Nouvelle version : note et téléchargement */
+.release-notes h3 { font-size: 15px; margin: 16px 0 6px; }
+.release-notes ul { margin: 0; padding-left: 18px; }
+.release-notes li, .release-notes p { font-size: 14px; line-height: 1.55; margin-bottom: 6px; overflow-wrap: anywhere; }
+.update-progress { width: 100%; height: 8px; accent-color: var(--accent); }

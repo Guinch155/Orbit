@@ -7,7 +7,7 @@ import { qty } from "./format";
 import { useApp, useData } from "./context";
 import { tr, locale } from "./i18n";
 import { UPDATE_EVENT, availableUpdate } from "./update-check";
-import { updateText } from "./update-ui";
+import { openUpdateDialog, updateText } from "./update-ui";
 import { lastBackupDone, BACKUP_DONE_EVENT } from "./auto-backup";
 import { openExternal } from "./open-external";
 
@@ -207,7 +207,7 @@ export function useAlerts() {
     }
     // nouvelle version d'Orbit (vérifiée une fois par jour, réglable dans Réglages)
     const up = s.update_check !== "0" ? availableUpdate() : null;
-    if (up) out.push({ id: `update:${up.latest}`, level: "info", pages: ["dashboard"], text: updateText(up), link: { label: "Voir", to: "settings/version" }, action: { label: tr("Télécharger"), run: async () => { await openExternal(up.url); return tr("Page de téléchargement ouverte"); } } });
+    if (up) out.push({ id: `update:${up.latest}`, level: "info", pages: ["dashboard"], text: updateText(up), link: { label: "Voir", to: "settings/version" }, action: { label: tr("Voir et installer"), run: () => openUpdateDialog() } });
     void navigate;
     // une notification fermée ne revient pas ; elle ne réapparaît que si quelque chose de NOUVEAU
     // apparaît (un token de plus dans la liste, un nombre plus grand) — voir dismissedEnough()

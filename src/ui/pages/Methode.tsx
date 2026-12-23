@@ -9,6 +9,36 @@ import { tr } from "../i18n";
  */
 const SECTIONS: { id: string; title: string; body: ReactNode }[] = [
   {
+    id: "attention",
+    title: tr("À lire : les points à surveiller"),
+    body: (
+      <>
+        <p>{tr("Ce qu'Orbit ne peut pas deviner à ta place. Deux minutes de lecture évitent la plupart des erreurs.")}</p>
+        <h4>{tr("Pour un suivi juste")}</h4>
+        <ul className="methode-list">
+          <li><strong>{tr("Ajoute tous tes wallets et tous tes comptes.")}</strong>{tr(" Un wallet oublié fausse tes soldes, ton prix d'achat et la valeur utilisée pour l'impôt.")}</li>
+          <li><strong>{tr("Importe l'historique complet de chaque plateforme,")}</strong>{tr(" depuis l'ouverture du compte et pas seulement l'année en cours. Sinon, des achats manquent.")}</li>
+          <li><strong>{tr("Complète les coûts manquants.")}</strong>{tr(" Une crypto reçue sans prix d'achat connu est signalée et exclue de ton prix moyen. Indique son prix si tu le connais.")}</li>
+          <li><strong>{tr("Compare le solde de tes comptes d'exchange.")}</strong>{tr(" Orbit les calcule d'après tes relevés. Recopie le solde affiché par la plateforme (page Wallets) : l'écart apparaît tout de suite.")}</li>
+          <li><strong>{tr("N'ajoute pas deux fois le même argent.")}</strong>{tr(" Un virement qui a payé un achat déjà suivi n'est pas à saisir dans Mes versements.")}</li>
+          <li><strong>{tr("Laisse finir la première lecture.")}</strong>{tr(" Un wallet avec beaucoup d'historique ou de staking, surtout sur Solana, peut demander plusieurs synchros. Ses chiffres ne sont sûrs qu'à la fin.")}</li>
+          <li><strong>{tr("Sauvegarde toi-même.")}</strong>{tr(" Orbit n'envoie rien sur un serveur : sans sauvegarde, un téléphone perdu ou une désinstallation efface tout.")}</li>
+        </ul>
+        <h4>{tr("Pour tes impôts en France")}</h4>
+        <ul className="methode-list">
+          <li><strong>{tr("Payer en crypto compte comme une vente.")}</strong>{tr(" Orbit ne peut pas deviner qu'un envoi est un paiement : sans indication, il le traite comme un simple transfert, sans impôt. Ouvre la transaction, puis « Paiement ou don ? ».")}</li>
+          <li><strong>{tr("Signale aussi les dons, faits ou reçus.")}</strong>{tr(" Un don fait réduit ton prix d'achat total, un don reçu l'augmente. Oublier un don fait te ferait déclarer trop peu.")}</li>
+          <li><strong>{tr("Échanger une crypto contre une autre n'est pas imposable,")}</strong>{tr(" même contre un stablecoin. Revenir en euros l'est.")}</li>
+          <li><strong>{tr("Le seuil de 305 € vaut pour tout le foyer.")}</strong>{tr(" Orbit ne connaît que tes comptes : si ton conjoint vend aussi, additionnez vos ventes.")}</li>
+          <li><strong>{tr("Déclare tes comptes ouverts à l'étranger,")}</strong>{tr(" même sans vente et même clos dans l'année (formulaire 3916-bis). Vérifie la société dans tes conditions générales.")}</li>
+          <li><strong>{tr("Choisis comment compter ton staking.")}</strong>{tr(" L'administration le classe en revenus à la réception. L'autre choix d'Orbit, un prix d'achat de 0 €, s'en écarte.")}</li>
+          <li><strong>{tr("Les futures se déclarent à part,")}</strong>{tr(" selon des règles qui dépendent de ta situation. Les ventes de NFT aussi sont à vérifier avec un professionnel.")}</li>
+          <li><strong>{tr("Relis avant de déclarer.")}</strong>{tr(" Orbit t'aide et te donne des justificatifs, mais ne remplace pas un conseil fiscal.")}</li>
+        </ul>
+      </>
+    ),
+  },
+  {
     id: "verse",
     title: tr("Tu as versé"),
     body: (

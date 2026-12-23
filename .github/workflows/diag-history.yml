@@ -31,7 +31,8 @@ jobs:
           raw=$(mktemp)
           trap 'rm -f "$raw"' EXIT
           rc=0
-          timeout 65m npx --no-install tsx scripts/diag-solana.mts >"$raw" 2>&1 || rc=$?
+          timeout 18m npx --no-install tsx scripts/diag-evm.mts >"$raw" 2>&1 || true
+          timeout 50m npx --no-install tsx scripts/diag-solana.mts >>"$raw" 2>&1 || rc=$?
           python3 - "$raw" "$rc" <<'PY'
           import base64, os, re, sys
           lines = ["Diagnostic Solana — comptes publics aléatoires, résultat anonymisé."]
@@ -57,6 +58,9 @@ jobs:
                   lines.append(f"Échantillon {m[1]} : erreur (détail omis)")
                   continue
               if re.fullmatch(r"sonde : \d+ transactions|sonde serveur \d+ (?:unité|lot|récompenses) : ok \d+, vide \d+, refus \d+, autre \d+, durée \d+ s", s) or re.fullmatch(r"mesure \d+ : (?:comptes de staking \d+, transactions à lire \d+|(?:début|listes|transactions|anciens comptes|récompenses) \d+ s|[A-Za-z]{3,30} s\d (?:ok|refus|autre) \d+ appels)", s):
+                  lines.append(s)
+                  continue
+              if re.fullmatch(r"source [a-z]+(?:-[a-z]+)? · [a-z]+(?:-\d+)? : \d{3} (?:données|vide|html|refus|injoignable) \d+ ms|rafale [a-z]+ : ok \d+, refus \d+|lecture [a-z]+ \d+ : (?:erreur|\d+ mouvements, soldes expliqués \d+/\d+, natif juste (?:oui|non), historique (?:lu|illisible), jetons (?:partiels|complets), \d+ s)|écart [a-z]+ \d+ : (?:natif|jeton) (?:manque|en trop) (?:>100|\d{1,3}) %", s):
                   lines.append(s)
                   continue
               if re.fullmatch(r"BILAN : tous les soldes expliqués \d+/\d+", s):

@@ -1,5 +1,5 @@
 import { syncSummary } from "./sync-summary";
-import { useUpdateChecker } from "./update-ui";
+import { UpdateDialog, useUpdateChecker } from "./update-ui";
 import { lockNow, useLockConfig } from "./app-lock";
 import { PriceDot } from "./price-dot";
 import { useSwipeDrawer, afterHistorySettles } from "./swipe-drawer";
@@ -251,6 +251,7 @@ export function App({ toasts, closeToast }: { toasts: Toast[]; closeToast?: (id:
       <DropVeil on={dropping} />
       <GuideFooterGlobal />
       <Notepad />
+      <UpdateDialog />
       <div className="toasts" role="status" aria-live="polite">
         {toasts.map((t) => (
           <div key={t.id} className={"toast" + (t.error ? " error" : "")} onClick={() => closeToast?.(t.id)}>

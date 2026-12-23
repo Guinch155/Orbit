@@ -3,12 +3,12 @@ import { useState } from "react";
 import { IN_APP, lastSavedPath, saveFile } from "../save-file";
 import { Dec } from "../../core/decimal/decimal";
 import { type Platform3916 } from "../../core/tax/platforms";
-import { type TaxAccount } from "../../core/tax/operations";
+import { TAX_ESTIMATE_LABELS, type TaxAccount } from "../../core/tax/operations";
 import { parseTaxPortfolioValue } from "../../core/tax/france";
 import { useApp, useData } from "../context";
 import { PageSkeleton, Spinner } from "../components";
 import { HowLink } from "./Methode";
-import { money, date, qty } from "../format";
+import { money, date, qty, formatUnit } from "../format";
 import { openExternal } from "../open-external";
 import { tr, lang, displayNumber, locale } from "../i18n";
 import { DeclarationGuide } from "../tax-guide";
@@ -107,7 +107,7 @@ export function Taxes() {
       why: tr("Chaque cession imposable (vente ou paiement en crypto) se déclare sur une colonne de l'annexe 2086. Vérifie les montants calculés ci-dessous."),
       when: "declaration",
       actions: [
-        { label: tr("Télécharger les lignes 2086 (CSV)"), run: async () => download(`annexe-2086-${year}.csv`, await app.exportForm2086Csv(year), "text/csv") },
+        { label: tr("Télécharger les lignes 2086 (CSV)"), run: async () => download(tr("annexe-2086-{0}.csv", year), await app.exportForm2086Csv(year, { lang: lang() }), "text/csv") },
         { label: tr("Fiche officielle 2086 ↗"), run: () => openExternal(LINKS.form2086) },
       ],
     });
@@ -144,7 +144,7 @@ export function Taxes() {
       title: tr("Déclarer {0} de revenus de staking en case 5KU (déclaration 2042-C-PRO)", money(d.income.value, currency)),
       why: tr("Tu as choisi de déclarer tes rewards comme revenus à la réception. En ligne : étape « Revenus et charges » → cocher « Revenus non commerciaux non professionnels » → case 5KU (régime micro-BNC) : indique {0}, l'administration applique elle-même l'abattement de 34 % (base imposable : {1}). Ces rewards ont déjà été ajoutés à ton prix d'acquisition : ils ne sont pas taxés une deuxième fois à la vente.", money(d.income.value, currency), money(d.income.taxableBase, currency)) + (d.income.unpriced ? tr(" Attention : {0} reward(s) sans cours connu ne sont pas comptés.", d.income.unpriced) : ""),
       when: "declaration",
-      actions: [{ label: tr("Télécharger le détail des rewards (CSV)"), run: async () => download(`revenus-staking-${year}.csv`, await app.exportRewardsCsv(year), "text/csv") }],
+      actions: [{ label: tr("Télécharger le détail des rewards (CSV)"), run: async () => download(tr("revenus-staking-{0}.csv", year), await app.exportRewardsCsv(year, lang()), "text/csv") }],
     });
   } else if (!ask && d.income.count && d.income.mode === "zero") {
     todos.push({
@@ -152,7 +152,7 @@ export function Taxes() {
       title: tr("{0} rewards de staking/airdrops reçus en {1} : mode 0 € choisi", d.income.count, year),
       why: tr("Mode 0 € choisi. L’administration classe le staking en BNC à sa mise à disposition ; ce choix s’en écarte. Valeur connue à réception : {0}.", money(d.income.value, currency)),
       when: "always",
-      actions: [{ label: tr("Télécharger le détail des rewards (CSV)"), run: async () => download(`rewards-staking-${year}.csv`, await app.exportRewardsCsv(year), "text/csv") }],
+      actions: [{ label: tr("Télécharger le détail des rewards (CSV)"), run: async () => download(tr("rewards-staking-{0}.csv", year), await app.exportRewardsCsv(year, lang()), "text/csv") }],
     });
   }
   todos.push({
@@ -171,7 +171,7 @@ export function Taxes() {
       <div className="page-head">
         <div>
           <h1 className="page-title">{tr("Fiscalité")}</h1>
-          <p className="page-sub">{tr("Revenus ")}{year}{tr(" · à déclarer au printemps ")}{year + 1}{tr(" · règles françaises (art. 150 VH bis du CGI) · ")}<HowLink to="fiscalite" /></p>
+          <p className="page-sub">{tr("Revenus ")}{year}{tr(" · à déclarer au printemps ")}{year + 1}{tr(" · règles françaises (art. 150 VH bis du CGI) · ")}<HowLink to="fiscalite" /> · <HowLink to="attention" label="Les points à surveiller" /></p>
         </div>
         <div className="btn-row no-print">
           <select className="input" style={{ width: "auto" }} value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label={tr("Année fiscale")}>
@@ -199,17 +199,24 @@ export function Taxes() {
         )}
         {!d.complete && (
           <div className="notice compact" style={{ marginTop: 12 }}>
-            <ul>{d.inputIssues.slice(0, 8).map((i, n) => <li key={i.txId + n}>{fiscalDate(i.date)} — {i.asset.toUpperCase()} : {tr(i.reason)} <button className="linklike" onClick={() => navigate("transactions/edit/" + encodeURIComponent(i.txId))}>{tr("Corriger cette transaction")}</button></li>)}{d.inputIssues.length > 8 && <li>{tr("… et {0} autres opérations", d.inputIssues.length - 8)}</li>}{d.missingValuations.map(v => <li key={v.txId}>
+            <ul>{d.inputIssues.slice(0, 8).map((i, n) => <li key={i.txId + n}>{fiscalDate(i.date)} — {i.asset.toUpperCase()} : {tr(i.reason)} <button className="linklike" onClick={() => navigate("transactions/edit/" + encodeURIComponent(i.txId))}>{tr("Corriger cette transaction")}</button>{d.issueChoices.get(i.txId) && <> <button className="btn btn-sm" onClick={() => void app.setTaxEstimate(i.txId, d.issueChoices.get(i.txId)!.value)}>{d.issueChoices.get(i.txId)!.value === "zero" ? tr("Je ne sais pas : compter 0 €") : tr("Je ne sais pas : estimer à {0}", money(d.issueChoices.get(i.txId)!.amount, "EUR"))}</button></>}</li>)}{d.inputIssues.length > 8 && <li>{tr("… et {0} autres opérations", d.inputIssues.length - 8)}</li>}{d.missingValuations.map(v => <li key={v.txId}>
               {v.contradictory ? tr("Valeur du portefeuille inférieure à la valeur cédée : à vérifier") : v.assets.length ? tr("{0} — cours manquants : {1}", fiscalDate(v.date), v.assets.join(", ")) : tr("{0} — valeur inconnue, historique à vérifier.", fiscalDate(v.date))}
-              <VgpInput txId={v.txId} />
+              {!v.contradictory && v.prices.map((p) => <MissingPrice key={p.asset} sale={v.txId} p={p} />)}
+              <div className="missing-price"><span className="muted">{v.prices.length ? tr("Ou la valeur totale de ton portefeuille ce jour-là :") : tr("Valeur totale de ton portefeuille ce jour-là :")}</span><VgpInput txId={v.txId} /></div>
             </li>)}</ul>
             <button type="button" className="btn btn-sm" disabled={busy} onClick={async () => {
               setBusy(true);
-              try { download(`annexe-2086-travail-incomplet-${year}.csv`, await app.exportForm2086Csv(year, { draft: true }), "text/csv"); }
+              try { download(tr("annexe-2086-travail-incomplet-{0}.csv", year), await app.exportForm2086Csv(year, { draft: true, lang: lang(), translate: tr }), "text/csv"); }
               catch { toast(tr("Impossible de préparer le CSV de travail."), true); }
               finally { setBusy(false); }
             }}>{tr("Télécharger le CSV 2086 de travail (incomplet)")}</button>
           </div>
+        )}
+        {d.estimates.length > 0 && (
+          <details className="notice compact" style={{ marginTop: 12 }}>
+            <summary>{tr("{0} prix estimé(s) par toi, notés dans le dossier", d.estimates.length)}</summary>
+            <ul>{d.estimates.map((e) => <li key={e.key + e.date}>{fiscalDate(e.date)} — {e.symbol} : {tr(TAX_ESTIMATE_LABELS[e.how])} <button className="linklike" onClick={() => void app.setSetting(e.key, "")}>{tr("Annuler ce choix")}</button></li>)}</ul>
+          </details>
         )}
         {d.complete && (d.inputWarnings.length > 0 || d.nearbyPrices.length > 0) && (
           <details className="notice compact" style={{ marginTop: 12 }}>
@@ -431,6 +438,24 @@ function TaxAccountRow({ a }: { a: TaxAccount & { id: string; name: string; plat
 }
 
 /** Saisie de la valeur globale du portefeuille quand elle ne peut pas être calculée. */
+/** Token dont le cours est introuvable le jour d'une vente : il y a toujours une réponse possible. */
+function MissingPrice({ sale, p }: { sale: string; p: { asset: string; symbol: string; last: { price: Dec; date: string } | null } }) {
+  const { app } = useApp();
+  const [v, setV] = useState("");
+  const amount = parseTaxPortfolioValue(v);
+  return (
+    <div className="missing-price">
+      <span>{tr("{0} : quel prix ce jour-là ?", p.symbol.toUpperCase())}</span>
+      <span className="btn-row">
+        {p.last && <button className="btn btn-sm" onClick={() => void app.setTaxPrice(p.asset, { kind: "last" })}>{tr("Dernier cours connu : {0} ({1})", formatUnit(p.last.price.toNumber(), "EUR", { precise: true }), fiscalDate(p.last.date))}</button>}
+        <button className="btn btn-sm" onClick={() => void app.setTaxPrice(p.asset, { kind: "zero" })}>{tr("Il ne valait plus rien")}</button>
+        <input className="input" style={{ width: 130, padding: "4px 6px" }} inputMode="decimal" aria-label={tr("Prix d'un token en euros")} placeholder={tr("prix de 1 token, €")} value={v} onChange={(e) => setV(e.target.value)} />
+        <button className="btn btn-sm" disabled={!amount} onClick={() => amount && void app.setTaxPrice(p.asset, { kind: "value", price: amount.toString() }, sale)}>{tr("OK")}</button>
+      </span>
+    </div>
+  );
+}
+
 function VgpInput({ txId }: { txId: string }) {
   const { app } = useApp();
   const [v, setV] = useState("");
@@ -461,9 +486,9 @@ function PrintSummary({ year }: { year: number }) {
     setBusy(true);
     try {
       const { buildTaxDossier } = await import("../../services/tax-dossier");
-      const r = await buildTaxDossier(app, year, { anonymize: true });
+      const r = await buildTaxDossier(app, year, { anonymize: true, lang: lang(), translate: tr });
       const blob = new Blob([r.pdf.slice()], { type: "application/pdf" });
-      const name = `Orbit-recapitulatif-fiscal-${year}.pdf`;
+      const name = tr("Orbit-recapitulatif-fiscal-{0}.pdf", year);
       if (!IN_APP) {
         const url = URL.createObjectURL(blob);
         const w = window.open(url, "_blank");
@@ -496,8 +521,8 @@ function DossierPanel({ year }: { year: number }) {
     setBusy(kind);
     try {
       const { buildTaxDossier } = await import("../../services/tax-dossier");
-      const r = await buildTaxDossier(app, year, { anonymize: masked });
-      const saved = await saveFile(kind === "pdf" ? new Blob([r.pdf.slice()], { type: "application/pdf" }) : new Blob([r.zip.slice()], { type: "application/zip" }), kind === "pdf" ? `Orbit-rapport-fiscal-${year}${masked ? "-adresses-masquees" : ""}.pdf` : r.name);
+      const r = await buildTaxDossier(app, year, { anonymize: masked, lang: lang(), translate: tr });
+      const saved = await saveFile(kind === "pdf" ? new Blob([r.pdf.slice()], { type: "application/pdf" }) : new Blob([r.zip.slice()], { type: "application/zip" }), kind === "pdf" ? r.files[0]! : r.name);
       if (!saved) return;
       toast(kind === "pdf" ? tr("Rapport {0} téléchargé", year) : tr("Dossier {0} téléchargé ({1} fichiers)", year, r.files.length));
     } catch (e) {

@@ -274,6 +274,7 @@ export function TxForm({ initial, wallets, onClose }: { initial?: Transaction; w
             {kinds.map(k => <option key={k} value={k}>{tr(TAX_LABELS[k])}</option>)}
           </select>
         </label>
+        {!kind && <p className="muted">{tr("Sans choix de ta part, c'est un simple transfert : aucun impôt calculé. Indique ici un vrai paiement ou un vrai don.")}</p>}
         {kind && <label className="field"><span>{tr(kind === "payment" ? "Prix du bien ou service en euros" : kind === "gift_received" ? "Valeur d’acquisition du don en euros" : "Valeur du don au jour du transfert en euros")}</span>
           <input className="input" inputMode="decimal" value={taxValue} onChange={e => setValueEdit(e.target.value)} />
         </label>}

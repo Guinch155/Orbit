@@ -1,4 +1,5 @@
-import { taxDay, taxEur, taxFee, taxCsvCell } from "../core/tax/values";
+import { taxDay, taxEur, taxFee } from "../core/tax/values";
+import { taxDoc, type DocLang } from "./tax-lang";
 import { HYDRO_MARK, HATOM_LOGO } from "./hydro-logo";
 import { orRecord, recentErrors, recordError } from "./errors";
 import { Dec } from "../core/decimal/decimal";
@@ -30,7 +31,7 @@ import { earnedByMonth, stakingTokensByMonth, appendPendingLog, type PendingLog,
 import { datedHistoryInputs } from "../core/history-inputs";
 import { computeCostOrigins } from "../core/cost-origins";
 import { readNetworkApy, type NetworkApy } from "../blockchain/cosmos/staking-apy";
-import { readTaxOperation, readTaxAccount, taxAccountInYear, taxKinds, validTaxAccount, type TaxAccount, type TaxOperation } from "../core/tax/operations";
+import { readTaxOperation, readTaxAccount, taxAccountInYear, taxKinds, validTaxAccount, type TaxAccount, type TaxOperation, readTaxPrice, type TaxPriceAnswer, type TaxEstimate } from "../core/tax/operations";
 import { platform3916 } from "../core/tax/platforms";
 import { computeFrenchTax, requireCompleteTax, ratesFor, parseTaxPortfolioValue, type TaxCessionInput } from "../core/tax/france";
 import { BinanceKlinesProvider } from "../prices/binance-klines";
@@ -691,6 +692,9 @@ export class PortfolioApp {
     await Promise.race([vaults, new Promise((r) => setTimeout(r, 3000))]);
     vaultLate = true;
     void this.refreshLogos().catch(orRecord("app.ts:488", 0));
+    // version relevée AVANT de lire les données : une opération ajoutée pendant ce calcul doit relancer le suivant
+    // (relevée après, l'ancien résultat était gardé comme s'il était à jour)
+    const version = this.version;
     const s = await this.settings();
     const txs = await this.activeTransactions();
     // Prix des tokens de l'historique ET de ceux vus on-chain (même sans transaction connue)
@@ -701,7 +705,7 @@ export class PortfolioApp {
     const prices = await pe.current(assetIds, opts.refreshPrices, !opts.refreshPrices);
     if (!opts.refreshPrices) void this.refreshPricesIfDue().catch(orRecord("app.ts:497", false));
     const priceMap = new Map<string, Dec | null>([...prices].map(([k, v]) => [k, v?.price ?? null]));
-    const key = `${this.version}|${s.hidden_assets ?? ""}|${s.cost_basis_method}|${s.swap_mode ?? ""}|${[...priceMap].map(([k, v]) => `${k}=${v}`).join(",")}`;
+    const key = `${version}|${s.hidden_assets ?? ""}|${s.cost_basis_method}|${s.swap_mode ?? ""}|${[...priceMap].map(([k, v]) => `${k}=${v}`).join(",")}`;
     // copie locale : une actualisation en arrière-plan peut vider le cache pendant le calcul
     let rc = this.reportCache?.key === key ? this.reportCache : null;
     if (!rc) {
@@ -5505,6 +5509,24 @@ export class PortfolioApp {
         }
       }
     }
+    // Réponses de l'utilisateur aux prix introuvables : utilisées seulement là où le cours manque, et consignées
+    const estimates: TaxEstimate[] = [];
+    const lastKnown = (asset: string, iso: string) => {
+      const t = Date.parse(iso);
+      let best: { t: number; p: Dec } | null = null;
+      for (const x of byAsset.get(asset) ?? []) if (x.t <= t && x.p.isPos()) best = x; // triés du plus ancien au plus récent
+      return best;
+    };
+    const answered = (asset: string, t: Transaction): Dec | null => {
+      const one = `tax_price:${asset}|${t.id}`, all = `tax_price:${asset}`;
+      const a = readTaxPrice(s[one]) ?? readTaxPrice(s[all]);
+      if (!a) return null;
+      const known = a.kind === "last" ? lastKnown(asset, t.timestamp) : null;
+      if (a.kind === "last" && !known) return null;
+      const value = a.kind === "value" ? Dec.from(a.price) : known ? known.p : Dec.ZERO;
+      estimates.push({ key: a.kind === "value" ? one : all, date: t.timestamp, asset, how: a.kind, price: value.toString(), priceDate: known ? new Date(known.t).toISOString() : null });
+      return value;
+    };
     const acquisitions: { date: string; amount: Dec }[] = [];
     const cessions: TaxCessionInput[] = [];
     const eo = this.engineOpts(s);
@@ -5522,24 +5544,39 @@ export class PortfolioApp {
       if (actual.has(t.id) && t.status === "NEEDS_REVIEW" && (t.type === "BUY" || t.type === "SELL" || op) && !isPerpPnl(t)) issue(t, "Opération à vérifier");
       if (actual.has(t.id) && !op && !isPerpPnl(t) && (t.type === "BUY" || t.type === "DEPOSIT" && (t.investedOverride || t.costBasisOverride) || isTip(t) || rewardsMode === "income" && isReward(t))) {
         const reward = isReward(t) && !isTip(t);
-        const amount = eur(t, t.type === "DEPOSIT" && !isTip(t) ? t.investedOverride ?? t.costBasisOverride : t.fiatValue);
+        let amount = eur(t, t.type === "DEPOSIT" && !isTip(t) ? t.investedOverride ?? t.costBasisOverride : t.fiatValue);
+        if (amount === null && !reward && s[`tax_estimate:${t.id}`] === "zero") {
+          amount = Dec.ZERO;
+          estimates.push({ key: `tax_estimate:${t.id}`, date: t.timestamp, asset: t.asset, how: "purchase-zero", price: "0", priceDate: null });
+        }
         const fee = t.type === "BUY" ? taxFee(t, price) : Dec.ZERO;
         if (amount === null) (reward ? warn : issue)(t, reward ? "Reward sans cours en euros" : "Prix d'acquisition en euros manquant");
         else if (fee === null) warn(t, "Frais sans cours en euros, non comptés");
         if (amount !== null) acquisitions.push({ date: t.timestamp, amount: amount.add(fee ?? Dec.ZERO) });
       }
       if (actual.has(t.id) && !isPerpPnl(t) && (!op && t.type === "SELL" || validOp && op.kind !== "gift_received" && opValue)) {
-        const gross = op ? opValue : eur(t), known = op?.kind === "gift_sent" ? Dec.ZERO : taxFee(t, price), fee = known ?? Dec.ZERO;
+        let gross = op ? opValue : eur(t);
+        const market = !op && !gross?.isPos() ? price(t.asset, t.timestamp) : null;
+        if (market?.isPos() && s[`tax_estimate:${t.id}`] === "market") {
+          gross = Dec.from(t.quantity).mul(market).round(2);
+          estimates.push({ key: `tax_estimate:${t.id}`, date: t.timestamp, asset: t.asset, how: "sale-market", price: market.toString(), priceDate: t.timestamp });
+        }
+        const known = op?.kind === "gift_sent" ? Dec.ZERO : taxFee(t, price), fee = known ?? Dec.ZERO;
         if (!known && gross?.isPos()) warn(t, "Frais sans cours en euros, non comptés");
         if (!gross?.isPos() || fee.isNeg() || fee.gt(gross)) issue(t, "Prix de vente ou frais en euros manquants ou incohérents");
         else {
           const manual = parseTaxPortfolioValue(s[`tax_vgp:${t.id}`] ?? "");
           const prices = new Map([...ledger.assets.keys()].map(a => [a, price(a, t.timestamp)]));
-          const { summary } = valuate(ledger, prices);
+          let { summary } = valuate(ledger, prices);
+          let estimated = false;
+          if (!manual && !summary.complete) {
+            for (const a of summary.missingPrices) { const v = answered(a, t); if (v) { prices.set(a, v); estimated = true; } }
+            if (estimated) summary = valuate(ledger, prices).summary;
+          }
           const auto = summary.complete && summary.currentValue.isPos() ? summary.currentValue : null;
           cessions.push({ kind: op?.kind === "payment" || op?.kind === "gift_sent" ? op.kind : undefined, txId: t.id, date: t.timestamp, asset: t.asset, quantity: Dec.from(t.quantity),
             price: gross, fees: fee, portfolioValue: manual ?? auto,
-            portfolioValueSource: manual ? "saisie" : auto ? "calculée" : "inconnue",
+            portfolioValueSource: manual ? "saisie" : auto ? estimated ? "estimée" : "calculée" : "inconnue",
             missingPrices: manual ? [] : summary.missingPrices });
         }
       }
@@ -5557,7 +5594,18 @@ export class PortfolioApp {
     const symbols = new Map((await this.repos.assets.all()).map(a => [a.id, a.symbol]));
     const missingValuations = cessions.filter(c => (!c.portfolioValue?.isPos() || c.portfolioValue.lt(c.price)) && yearOf(c.date) <= year)
       .sort((a, b) => a.date.localeCompare(b.date))
-      .map(c => ({ txId: c.txId, date: c.date, contradictory: c.portfolioValue !== null && c.portfolioValue.lt(c.price), assets: (c.missingPrices ?? []).map(a => symbols.get(a) || a) }));
+      .map(c => ({ txId: c.txId, date: c.date, contradictory: c.portfolioValue !== null && c.portfolioValue.lt(c.price), assets: (c.missingPrices ?? []).map(a => symbols.get(a) || a),
+        prices: (c.missingPrices ?? []).map(a => { const k = lastKnown(a, c.date); return { asset: a, symbol: symbols.get(a) || a, last: k ? { price: k.p, date: new Date(k.t).toISOString() } : null }; }) }));
+    // achat ou vente sans prix : la réponse possible, avec le montant qu'elle donnerait
+    const byId = new Map(relevant.map(t => [t.id, t]));
+    const issueChoices = new Map<string, { value: "zero" | "market"; amount: Dec }>();
+    for (const i of inputIssues) {
+      const t = byId.get(i.txId);
+      if (!t || operations.has(t.id)) continue;
+      if (i.reason === "Prix d'acquisition en euros manquant") issueChoices.set(t.id, { value: "zero", amount: Dec.ZERO });
+      const m = t.type === "SELL" && !eur(t)?.isPos() ? price(t.asset, t.timestamp) : null;
+      if (m?.isPos()) issueChoices.set(t.id, { value: "market", amount: Dec.from(t.quantity).mul(m).round(2) });
+    }
     const inYear = (t: Transaction) => yearOf(t.timestamp) === year;
     const rewards = txs.filter((t) => inYear(t) && isReward(t));
     // Revenus de l'année (rewards reçus), détaillés par token et par mois : la base à déclarer en
@@ -5615,6 +5663,9 @@ export class PortfolioApp {
       missingValuations,
       inputIssues,
       inputWarnings,
+      issueChoices,
+      /** estimations acceptées par l'utilisateur, à garder avec le dossier */
+      estimates: estimates.map(e => ({ ...e, symbol: symbols.get(e.asset) || e.asset })),
       /** cours pris un autre jour que l'opération (au plus 3 jours avant) */
       nearbyPrices: [...nearby.values()].map(n => ({ ...n, asset: symbols.get(n.asset) || n.asset })),
       euroValues: new Map(relevant.map(t => [t.id, { value: operations.has(t.id) ? parseTaxPortfolioValue(operations.get(t.id)?.valueEur ?? "") : eur(t), fee: taxFee(t, price) }])),
@@ -5643,6 +5694,15 @@ export class PortfolioApp {
     await this.setSetting(`tax_operation:${id}`, op ? JSON.stringify(op) : "");
   }
 
+  /** Prix introuvable : réponse de l'utilisateur (`null` = annuler). `sale` : pour une seule vente. */
+  async setTaxPrice(asset: string, answer: TaxPriceAnswer | null, sale?: string) {
+    if (answer?.kind === "value" && (!sale || !parseTaxPortfolioValue(answer.price))) throw new Error("Indique un prix strictement positif.");
+    await this.setSetting(`tax_price:${asset}${answer?.kind === "value" ? `|${sale}` : ""}`, answer ? JSON.stringify(answer) : "");
+  }
+  async setTaxEstimate(txId: string, value: "zero" | "market" | null) {
+    await this.setSetting(`tax_estimate:${txId}`, value ?? "");
+  }
+
   /** Valeur globale du portefeuille saisie à la main pour une cession (ou effacée). */
   async setTaxPortfolioValue(txId: string, value: string | null) {
     const parsed = value === null ? null : parseTaxPortfolioValue(value);
@@ -5656,33 +5716,32 @@ export class PortfolioApp {
    * (date, token, quantité, cours et valeur en euros ce jour-là), puis les totaux par mois et le
    * montant à déclarer. Format français (« ; », virgule décimale) lisible directement dans Excel.
    */
-  async exportRewardsCsv(year: number): Promise<string> {
+  async exportRewardsCsv(year: number, lang?: DocLang): Promise<string> {
+    const { t: tx, loc, dec, n2: f2, nq: fq, csvRows } = taxDoc(lang ?? "fr");
     const r = await this.taxReport(year);
     const d = await this.dashboard().catch(() => null);
     const sym = (a: string) => d?.symbols.get(a) ?? a.toUpperCase();
-    const f2 = (x: Dec | null) => (x ? x.toFixed(2).replace(".", ",") : "");
-    const fq = (x: string) => Dec.from(x).toString().replace(".", ",");
-    const day = (iso: string) => new Date(iso).toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" });
+    const day = (iso: string) => new Date(iso).toLocaleString(loc, { timeZone: "Europe/Paris", dateStyle: lang === "en" ? "medium" : "short", timeStyle: "short" });
     const inc = r.income;
     const rows: string[][] = [
-      [`Rewards de staking et airdrops reçus en ${year}`],
-      [inc.mode === "income" ? "Traitement choisi : revenus imposables à la réception (BNC non professionnels, 2042-C-PRO case 5KU)" : "Traitement choisi : prix d'acquisition 0 € — l’administration classe le staking en BNC ; ce choix s’en écarte."],
+      [tx`Rewards de staking et airdrops reçus en ${year}`],
+      [inc.mode === "income" ? tx("Traitement choisi : revenus imposables à la réception (BNC non professionnels, 2042-C-PRO case 5KU)") : tx("Traitement choisi : prix d'acquisition 0 € — l’administration classe le staking en BNC ; ce choix s’en écarte.")],
       [],
-      ["Date (heure de Paris)", "Type", "Token", "Quantité reçue", "Cours du jour (€)", "Valeur à la réception (€)", "Wallet", "Réseau"],
-      ...inc.rows.map((x) => [day(x.date), x.type === "AIRDROP" ? "Airdrop" : "Récompense (staking, intérêts)", sym(x.asset), fq(x.quantity), x.price ? x.price.toFixed(6).replace(".", ",") : "", x.value ? f2(x.value) : "cours inconnu", x.wallet, x.network]),
+      [tx("Date (heure de Paris)"), "Type", "Token", tx("Quantité reçue"), tx("Cours du jour (€)"), tx("Valeur à la réception (€)"), "Wallet", tx("Réseau")],
+      ...inc.rows.map((x) => [day(x.date), x.type === "AIRDROP" ? "Airdrop" : tx("Récompense (staking, intérêts)"), sym(x.asset), fq(x.quantity), x.price ? dec(x.price.toFixed(6)) : "", x.value ? f2(x.value) : tx("cours inconnu"), x.wallet, x.network]),
       [],
-      ["Totaux par mois", "", "", "Réceptions", "", "Valeur (€)"],
-      ...inc.byMonth.map((m) => [new Date(m.key + "-15").toLocaleDateString("fr-FR", { month: "long", year: "numeric" }), "", "", String(m.count), "", f2(m.value)]),
+      [tx("Totaux par mois"), "", "", tx("Réceptions"), "", tx("Valeur (€)")],
+      ...inc.byMonth.map((m) => [new Date(m.key + "-15").toLocaleDateString(loc, { month: "long", year: "numeric" }), "", "", String(m.count), "", f2(m.value)]),
       [],
-      ["Totaux par token", "", "Token", "Quantité", "", "Valeur (€)"],
+      [tx("Totaux par token"), "", "Token", tx("Quantité"), "", tx("Valeur (€)")],
       ...inc.byToken.map((t) => ["", "", sym(t.key), fq(t.qty.toString()), "", f2(t.value)]),
       [],
-      ["Total de l'année", "", "", String(inc.count), "", f2(inc.value)],
-      ...(inc.mode === "income" && r.complete ? [["Case 5KU (recettes, avant abattement)", "", "", "", "", f2(inc.value)], ["Base imposable après abattement de 34 %, au moins 305 € (calculée par l'administration)", "", "", "", "", f2(inc.taxableBase)]] : []),
-      ...(!r.complete ? [["DOCUMENT DE TRAVAIL — NE PAS DÉCLARER", "Calcul incomplet"]] : []),
-      ...(inc.unpriced ? [[`Attention : ${inc.unpriced} réception(s) sans cours connu, non comptée(s) dans les totaux`]] : []),
+      [tx("Total de l'année"), "", "", String(inc.count), "", f2(inc.value)],
+      ...(inc.mode === "income" && r.complete ? [[tx("Case 5KU (recettes, avant abattement)"), "", "", "", "", f2(inc.value)], [tx("Base imposable après abattement de 34 %, au moins 305 € (calculée par l'administration)"), "", "", "", "", f2(inc.taxableBase)]] : []),
+      ...(!r.complete ? [[tx("DOCUMENT DE TRAVAIL — NE PAS DÉCLARER"), tx("Calcul incomplet")]] : []),
+      ...(inc.unpriced ? [[tx`Attention : ${inc.unpriced} réception(s) sans cours connu, non comptée(s) dans les totaux`]] : []),
     ];
-    return rows.map((r) => r.map(taxCsvCell).join(";")).join("\r\n");
+    return csvRows(rows);
   }
 
   /** Export CSV des lignes de l'annexe 2086 (une ligne par cession). */
@@ -5690,45 +5749,46 @@ export class PortfolioApp {
    * Annexe 2086 comme sur impots.gouv : une ligne par case (211 → 224), une colonne par cession,
    * montants en euros entiers (comme la déclaration), puis le report 3AN / 3BN et le détail exact.
    */
-  async exportForm2086Csv(year: number, opts: { draft?: boolean } = {}): Promise<string> {
+  async exportForm2086Csv(year: number, opts: { draft?: boolean; lang?: DocLang; translate?: (s: string) => string } = {}): Promise<string> {
+    const { t, dec, shortDay, csvRows } = taxDoc(opts.lang ?? "fr", opts.translate);
     const r = await this.taxReport(year);
     if (!opts.draft) requireCompleteTax(r);
-    const whole = (d: Dec | null) => (d ? String(Math.round(d.toNumber())) : "à compléter");
-    const exact = (d: Dec | null) => (d ? d.toFixed(2).replace(".", ",") : "à compléter");
+    const whole = (d: Dec | null) => (d ? String(Math.round(d.toNumber())) : t("à compléter"));
+    const exact = (d: Dec | null) => (d ? dec(d.toFixed(2)) : t("à compléter"));
     const L = r.lines;
     const rows: string[][] = [
-      ...(opts.draft ? [["DOCUMENT DE TRAVAIL — NE PAS DÉCLARER", r.complete ? "Calcul complet, export de travail" : "Calcul incomplet"],
-        ...r.inputIssues.map(i => [i.reason, i.date, i.asset]), ...r.missingValuations.map(v => ["Valeur 212 à compléter", new Date(v.date).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" }), v.assets.join(", ") || "Historique à vérifier"])] : []),
-      ["Annexe 2086", ...L.map((_, i) => `Cession ${i + 1}`)],
-      [r.exempt && r.complete ? "Nombre de cessions exonérées" : "Nombre de cessions imposables", String(L.length)],
-      ...(!r.exempt || !r.complete ? [["211 Date de la cession", ...L.map((l) => new Date(l.l211).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" }))],
-      ["212 Valeur globale du portefeuille au moment de la cession", ...L.map((l) => whole(l.l212))]] : []),
-      ["213 Prix de cession", ...L.map((l) => whole(l.l213))],
-      ["214 Frais de cession", ...L.map((l) => whole(l.l214))],
-      ["215 Prix de cession net des frais", ...L.map((l) => whole(l.l215))],
-      ["216 Soulte reçue ou versée lors de la cession", ...L.map(() => "0")],
-      ["217 Prix de cession net des soultes", ...L.map((l) => whole(l.l217))],
-      ["218 Prix de cession net des frais et soultes", ...L.map((l) => whole(l.l218))],
-      ["51 Total des cessions nettes", r.complete ? whole(r.totalCessions) : "à compléter"],
-      ...(!r.exempt || !r.complete ? [["220 Prix total d'acquisition", ...L.map((l) => whole(l.l224 === null ? null : l.l220))],
-      ["221 Fractions de capital initial contenues dans le prix total d'acquisition", ...L.map((l) => whole(l.l224 === null ? null : l.l221))],
-      ["222 Soultes reçues en contrepartie de remises de titres antérieures", ...L.map(() => "0")],
-      ["223 Prix total d'acquisition net", ...L.map((l) => whole(l.l224 === null ? null : l.l223))],
-      ["224 Plus-values et moins-values", ...L.map((l) => whole(l.l224))],
+      ...(opts.draft ? [[t("DOCUMENT DE TRAVAIL — NE PAS DÉCLARER"), r.complete ? t("Calcul complet, export de travail") : t("Calcul incomplet")],
+        ...r.inputIssues.map(i => [t(i.reason), i.date, i.asset]), ...r.missingValuations.map(v => [t("Valeur 212 à compléter"), shortDay(v.date), v.assets.join(", ") || t("Historique à vérifier")])] : []),
+      [t("Annexe 2086"), ...L.map((_, i) => t`Cession ${i + 1}`)],
+      [r.exempt && r.complete ? t("Nombre de cessions exonérées") : t("Nombre de cessions imposables"), String(L.length)],
+      ...(!r.exempt || !r.complete ? [[t("211 Date de la cession"), ...L.map((l) => shortDay(l.l211))],
+      [t("212 Valeur globale du portefeuille au moment de la cession"), ...L.map((l) => whole(l.l212))]] : []),
+      [t("213 Prix de cession"), ...L.map((l) => whole(l.l213))],
+      [t("214 Frais de cession"), ...L.map((l) => whole(l.l214))],
+      [t("215 Prix de cession net des frais"), ...L.map((l) => whole(l.l215))],
+      [t("216 Soulte reçue ou versée lors de la cession"), ...L.map(() => "0")],
+      [t("217 Prix de cession net des soultes"), ...L.map((l) => whole(l.l217))],
+      [t("218 Prix de cession net des frais et soultes"), ...L.map((l) => whole(l.l218))],
+      [t("51 Total des cessions nettes"), r.complete ? whole(r.totalCessions) : t("à compléter")],
+      ...(!r.exempt || !r.complete ? [[t("220 Prix total d'acquisition"), ...L.map((l) => whole(l.l224 === null ? null : l.l220))],
+      [t("221 Fractions de capital initial contenues dans le prix total d'acquisition"), ...L.map((l) => whole(l.l224 === null ? null : l.l221))],
+      [t("222 Soultes reçues en contrepartie de remises de titres antérieures"), ...L.map(() => "0")],
+      [t("223 Prix total d'acquisition net"), ...L.map((l) => whole(l.l224 === null ? null : l.l223))],
+      [t("224 Plus-values et moins-values"), ...L.map((l) => whole(l.l224))],
       [],
-      ...(r.complete ? [[r.net.isNeg() ? "Case 3BN (moins-value nette, sans signe)" : "Case 3AN (plus-value nette)", whole(r.net.abs())]]
-        : [["Case 3AN (plus-value nette)", "à compléter"], ["Case 3BN (moins-value nette, sans signe)", "à compléter"]]),
-      ...(year >= 2023 ? [["Case 3CN", "à cocher seulement pour le barème au lieu de la flat tax"]] : []),
+      ...(r.complete ? [[r.net.isNeg() ? t("Case 3BN (moins-value nette, sans signe)") : t("Case 3AN (plus-value nette)"), whole(r.net.abs())]]
+        : [[t("Case 3AN (plus-value nette)"), t("à compléter")], [t("Case 3BN (moins-value nette, sans signe)"), t("à compléter")]]),
+      ...(year >= 2023 ? [[t("Case 3CN"), t("à cocher seulement pour le barème au lieu de la flat tax")]] : []),
       [],
-      ["Détail exact (centimes)", ...L.map((_, i) => `Cession ${i + 1}`)],
-      ["Token cédé", ...L.map((l) => `${l.quantity.toString().replace(".", ",")} ${l.asset.toUpperCase()}`)],
-      ["Nature", ...L.map(l => l.kind === "payment" ? "Paiement en crypto" : "Vente")],
-      ["212 exacte", ...L.map((l) => exact(l.l212))], ["213 exacte", ...L.map((l) => exact(l.l213))], ["214 exacte", ...L.map((l) => exact(l.l214))],
-      ["223 exacte", ...L.map((l) => exact(l.l224 === null ? null : l.l223))], ["224 exacte", ...L.map((l) => exact(l.l224))],
-      ["Origine de la valeur 212", ...L.map((l) => l.portfolioValueSource)]] : []),
+      [t("Détail exact (centimes)"), ...L.map((_, i) => t`Cession ${i + 1}`)],
+      [t("Token cédé"), ...L.map((l) => `${dec(l.quantity.toString())} ${l.asset.toUpperCase()}`)],
+      [t("Nature"), ...L.map(l => l.kind === "payment" ? t("Paiement en crypto") : t("Vente"))],
+      [t("212 exacte"), ...L.map((l) => exact(l.l212))], [t("213 exacte"), ...L.map((l) => exact(l.l213))], [t("214 exacte"), ...L.map((l) => exact(l.l214))],
+      [t("223 exacte"), ...L.map((l) => exact(l.l224 === null ? null : l.l223))], [t("224 exacte"), ...L.map((l) => exact(l.l224))],
+      [t("Origine de la valeur 212"), ...L.map((l) => t(l.portfolioValueSource))]] : []),
     ];
     // comme les autres fichiers du dossier : BOM (accents lisibles dans Excel) et fins de ligne Windows
-    return "\uFEFF" + rows.map((r) => r.map(taxCsvCell).join(";")).join("\r\n") + "\r\n";
+    return "\uFEFF" + csvRows(rows) + "\r\n";
   }
 
 

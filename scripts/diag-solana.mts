@@ -26,7 +26,7 @@ for (const v of votes) {
 }
 console.log("wallets candidats :", pool.size);
 // Débit réel : serveurs publics sans clé, un par un puis par lots de 10 demandes (transactions publiques prises au hasard, jamais affichées)
-{
+if (process.env.SONDE) {
   const HOSTS = [...SOLANA_RPC, "https://solana.drpc.org", "https://solana.api.onfinality.io/public", "https://public.rpc.solanavibestation.com", "https://solana.leorpc.com/?api_key=FREE", "https://solana-mainnet.gateway.tatum.io", "https://solana.therpc.io", "https://endpoints.omniatech.io/v1/sol/mainnet/public", "https://rpc.ankr.com/solana"];
   let sigs: string[] = [], acc = "";
   for (const a of pool) {

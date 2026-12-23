@@ -23,10 +23,12 @@ const WEI = 10n ** 18n;
 const lc = (s?: string | null) => (s ?? "").toLowerCase();
 const blockOf = (x: { block_number?: number; block?: number }) => Number(x.block_number ?? x.block ?? 0);
 
-async function pages<T extends { block_number?: number; block?: number }>(fetchFn: FetchFn, base: string, path: string, stopAtBlock: number, maxPages = 40): Promise<T[]> {
+async function pages<T extends { block_number?: number; block?: number }>(fetchFn: FetchFn, base: string, path: string, stopAtBlock: number, maxPages = 1000): Promise<T[]> {
   const out: T[] = [];
   let params: Record<string, string | number> | null = null;
-  for (let i = 0; i < maxPages; i++) {
+  for (let i = 0; ; i++) {
+    // jamais d'historique tronqué en silence : le curseur avancerait et l'ancien ne serait plus relu
+    if (i >= maxPages) throw new Error("historique trop long pour être lu en une fois");
     const q: string = params ? (path.includes("?") ? "&" : "?") + new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString() : "";
     const r: Page<T> = await fetchJson<Page<T>>(fetchFn, [base], path + q, { retries: 1 });
     const items = r.items ?? [];
@@ -46,7 +48,7 @@ export async function readEvmHistory(fetchFn: FetchFn, base: string, network: st
   const [txs, tokens, internals] = await Promise.all([
     pages<BsTx>(fetchFn, base, `/api/v2/addresses/${ctx.address}/transactions`, since),
     pages<BsTokenTransfer>(fetchFn, base, `/api/v2/addresses/${ctx.address}/token-transfers?type=ERC-20`, since),
-    pages<BsInternal>(fetchFn, base, `/api/v2/addresses/${ctx.address}/internal-transactions`, since).catch(() => [] as BsInternal[]),
+    pages<BsInternal>(fetchFn, base, `/api/v2/addresses/${ctx.address}/internal-transactions`, since), // en échec : tout est relu plus tard, sinon l'ETH reçu d'un contrat serait perdu
   ]);
 
   // Regroupement par transaction : ce qui sort, ce qui entre, les frais payés
