@@ -110,3 +110,28 @@ test("compte intelligent (EIP-7702) : ETH envoyés par un appel interne comptés
   const r = await new EvmConnector("ethereum", f as never).sync(ctx());
   assert.deepEqual(r.transactions.filter((t) => t.type !== "FEE").map((t) => `${t.type}:${t.quantity}`).sort(), ["TRANSFER_IN:5", "TRANSFER_OUT:1", "TRANSFER_OUT:2"]);
 });
+
+const WETH = "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2";
+const weth = { contractAddress: WETH, tokenSymbol: "WETH", tokenName: "Wrapped Ether", tokenDecimal: "18" };
+const sigs = (r: { transactions: any[] }) => r.transactions.map((t) => `${t.type}:${t.asset}:${t.quantity}${t.counterAsset ? ">" + t.counterAsset + ":" + t.counterQuantity : ""}`).sort();
+test("ETH ↔ WETH : la conversion est un échange, même si l'indexeur ne donne aucun transfert de WETH", async () => {
+  const r = await new EvmConnector("ethereum", routescan({
+    // 3 ETH emballés, 1 WETH déballé (appel sans ETH, l'ETH revient par un appel interne), une conversion ratée
+    txlist: [row(10, 1, ME, WETH, 3n * E18), row(20, 2, ME, WETH, 0n), row(30, 3, ME, WETH, 5n * E18, { isError: "1" })],
+    txlistinternal: [row(20, 2, WETH, ME, E18)],
+  }) as never).sync(ctx());
+  assert.deepEqual(sigs(r), ["FEE:eth:0.000021", "SWAP:eth:3>weth:3", "SWAP:weth:1>eth:1"]);
+});
+test("ETH ↔ WETH : conversion déjà donnée par l'indexeur, comptée une seule fois ; envoi ordinaire de WETH inchangé", async () => {
+  const zero = "0x" + "0".repeat(40);
+  const r = await new EvmConnector("ethereum", routescan({
+    txlist: [row(10, 1, ME, WETH, 3n * E18), row(20, 2, ME, WETH, 0n), row(30, 3, ME, WETH, 0n)],
+    tokentx: [row(10, 1, zero, ME, 3n * E18, weth), row(20, 2, ME, WETH, E18, weth), row(30, 3, ME, BOB, E18, weth)],
+    txlistinternal: [row(20, 2, WETH, ME, E18)],
+  }) as never).sync(ctx());
+  assert.deepEqual(sigs(r), ["SWAP:eth:3>weth:3", "SWAP:weth:1>eth:1", "TRANSFER_OUT:weth:1"]);
+});
+test("ETH ↔ WETH depuis un compte intelligent (EIP-7702) : conversion lue dans l'appel interne", async () => {
+  const r = await new EvmConnector("ethereum", routescan({ txlistinternal: [row(10, 1, ME, WETH, 2n * E18)] }) as never).sync(ctx());
+  assert.deepEqual(sigs(r), ["SWAP:eth:2>weth:2"]);
+});

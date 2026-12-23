@@ -15,6 +15,7 @@
 ### Corrections
 
 - **Ethereum** : une autre source gratuite, sans clé, prend le relais quand l'explorateur habituel refuse. Les quantités sont relues sur la blockchain.
+- **ETH converti en WETH (ou l'inverse)** : compté comme un échange, à quantité égale. Avec la nouvelle source, le WETH reçu n'apparaissait pas.
 - **SwissBorg (3916-bis)** : la société proposée pour 2026 est l'estonienne, qui tenait les comptes jusqu'au 22 juin 2026.
 - **stETH** : les récompenses quotidiennes utilisent le même relais ; un échec est retenté à la synchro suivante, plus 12 heures après.
 - **Transactions multi-hop** : l'arrivée sur un réseau EVM est lue directement sur la blockchain si l'explorateur refuse.
@@ -37,6 +38,7 @@
 - **Free keys (Settings)**: a free Blockscout key opens Arbitrum, Optimism, Scroll and Unichain; a free Alchemy key opens Base and speeds up Solana. Orbit guides you when you add such a wallet.
 - **Clear all** in notifications: they slide away, "All cleared" appears, then the panel closes by itself.
 - **Ethereum**: another free source takes over when the usual explorer refuses, with quantities read on chain. stETH rewards use it too.
+- **ETH wrapped into WETH (or back)** is counted as a one-to-one swap. The new source did not show the WETH side.
 - **Multi-hop transactions**: arrivals on EVM networks are read on chain if the explorer refuses.
 - **Ethereum deposits to an L2**: the ETH received on the L2 is now counted.
 - **Solana**: rewards are read 10 epochs at a time, and tips are worked out exactly from staking balances.
