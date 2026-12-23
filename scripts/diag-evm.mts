@@ -46,7 +46,8 @@ const people = async (c: Chain, max: number) => {
 /** le journal brut des transferts donne-t-il la même somme qu'Orbit ? (oui : le jeton lui-même ne s'explique pas ; non : lecture d'Orbit à revoir) */
 const nature = async (who: string, b: any, got: Dec): Promise<string> => {
   const c = /0x[0-9a-f]{40}/i.exec(`${b.denom} ${b.assetId}`)?.[0];
-  const kind = String(b.assetId).includes("0x") ? "autre" : "connu";
+  const sym = String(b.meta?.symbol ?? b.assetId).toLowerCase();
+  const kind = sym === "weth" ? "weth" : sym === "steth" ? "steth" : /^(a|variabledebt|stabledebt|s|c)(eth|usd|usdc|usdt|dai|weth|wbtc|usde|gho)/.test(sym) ? "intérêts" : String(b.assetId).startsWith("erc20:") ? "autre" : "connu";
   if (!c) return `${kind}, journal illisible`;
   try {
     await wait(1200);
