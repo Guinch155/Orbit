@@ -3,6 +3,9 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { EvmConnector } from "../src/blockchain/evm/connector";
 import { withKeys, looksFake, txTokenTransfers } from "../src/blockchain/evm/sources";
+import { PortfolioApp } from "../src/services/app";
+import { memoryDb } from "./sqlite-driver";
+import { createRepositories } from "../src/database/repositories";
 import { resetCircuitBreaker, setRetryDelayScale } from "../src/blockchain/common/connector";
 
 const ME = "0x5a4f17291f5ec57ecdb6033ab595c60614520e41", BOB = "0x" + "b".repeat(40), USDC = "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48", FAKE = "0x" + "f".repeat(40);
@@ -134,4 +137,24 @@ test("ETH ↔ WETH : conversion déjà donnée par l'indexeur, comptée une seul
 test("ETH ↔ WETH depuis un compte intelligent (EIP-7702) : conversion lue dans l'appel interne", async () => {
   const r = await new EvmConnector("ethereum", routescan({ txlistinternal: [row(10, 1, ME, WETH, 2n * E18)] }) as never).sync(ctx());
   assert.deepEqual(sigs(r), ["SWAP:eth:2>weth:2"]);
+});
+
+test("transaction échouée : un mouvement interne affiché comme réussi ne compte pas", async () => {
+  const r = await new EvmConnector("ethereum", routescan({ txlist: [row(10, 1, ME, BOB, 0n, { isError: "1" })], txlistinternal: [row(10, 1, BOB, ME, E18)] }) as never).sync(ctx());
+  assert.deepEqual(sigs(r), ["FEE:eth:0.000021"]);
+});
+test("indexeur en retard : la dernière demi-heure est relue, l'opération vue à moitié est remplacée sans doublon", async () => {
+  const at = (min: number) => ({ timeStamp: String(Math.floor(Date.now() / 1000) - min * 60) });
+  const rows: Record<string, any[]> = { txlist: [row(10, 1, BOB, ME, 2n * E18), row(90, 2, ME, BOB, E18, at(5)), row(91, 3, ME, BOB, 0n, at(4))] };
+  const app = new PortfolioApp({ repos: createRepositories(memoryDb()), fetchFn: routescan(rows) as never, priceProviders: () => [] });
+  const w = await app.addWallet({ name: "Ledger", network: "ethereum", address: ME });
+  const sync = async () => { await app.syncWallet(w.id); return sigs({ transactions: (await app.repos.transactions.all()).filter((t) => t.source === "sync:ethereum") }); };
+  assert.deepEqual(await sync(), ["FEE:eth:0.000021", "TRANSFER_IN:eth:2", "TRANSFER_OUT:eth:1"]);
+  assert.equal((await app.repos.wallets.get(w.id))!.syncCursor, "89", "le curseur reste avant la partie récente");
+  // les tokens reçus et l'ETH rendu arrivent après coup dans l'indexeur
+  rows.tokentx = [row(90, 2, BOB, ME, 5_000_000n, { ...usdc, ...at(5) }), row(91, 3, ME, BOB, 2_000_000n, { ...usdc, ...at(4) })];
+  rows.txlistinternal = [row(91, 3, BOB, ME, E18 / 2n, at(4))];
+  const done = ["SWAP:eth:1>usdc:5", "SWAP:usdc:2>eth:0.5", "TRANSFER_IN:eth:2"];
+  assert.deepEqual(await sync(), done);
+  assert.deepEqual(await sync(), done, "relu une troisième fois : rien ne change");
 });

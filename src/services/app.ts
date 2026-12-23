@@ -3209,6 +3209,7 @@ export class PortfolioApp {
       this.lastWipe.set(w.id, await this.repos.transactions.deleteSynced(w.id));
       kept = keepPruned(before, final, res.historyError, res.oldestSeen);
     }
+    if (EVM_CHAINS[w.network]?.blockscout && !wipe) await this.settleReread(w.id, w.network, final);
     const inserted = await this.repos.transactions.insertMany(final);
     // transactions déjà connues, relues : frais corrigés d'après la lecture actuelle (ex. compound
     // REStake : frais payés par le robot du validateur, comptés pour toi par d'anciennes versions)
@@ -5329,6 +5330,21 @@ export class PortfolioApp {
       if (prev?.coingeckoId && prev.contractAddress) continue;
       const known = knownToken(network, t.contract)?.coingeckoId ?? KNOWN_SPL[t.contract]?.coingeckoId ?? null;
       await this.repos.assets.upsert({ id: t.assetId, symbol: prev?.symbol || t.symbol, name: prev?.name || t.name, network: prev?.network ?? network, contractAddress: t.contract, coingeckoId: prev?.coingeckoId || known || llamaPriceId(network, t.contract), decimals: t.decimals });
+    }
+  }
+
+  /**
+   * Réseaux EVM : la dernière demi-heure est relue à chaque synchro, car l'indexeur range certains mouvements en retard. Une
+   * transaction d'abord vue à moitié (frais seuls, ou envoi sans le token reçu) est remplacée par sa lecture complète, jamais ajoutée en double.
+   */
+  private async settleReread(walletId: string, network: string, read: readonly Transaction[]) {
+    const now = new Map(read.map((t) => [t.id, t])), hashes = new Set(read.map((t) => t.txHash));
+    for (const o of await this.repos.transactions.all()) {
+      if (o.walletId !== walletId || o.source !== `sync:${network}` || !o.txHash || !hashes.has(o.txHash)) continue;
+      const f = now.get(o.id);
+      if (!f) { await this.repos.transactions.softDelete(o.id); continue; }
+      if (o.asset === f.asset && Dec.from(o.quantity).eq(f.quantity) && (o.counterAsset ?? null) === (f.counterAsset ?? null) && Dec.from(o.counterQuantity ?? "0").eq(f.counterQuantity ?? "0")) continue;
+      await this.repos.transactions.update({ ...o, asset: f.asset, quantity: f.quantity, counterAsset: f.counterAsset ?? null, counterQuantity: f.counterQuantity ?? null, fiatValue: null, priceAtTransaction: null });
     }
   }
 

@@ -21,6 +21,8 @@ export interface BsTokenTransfer { transaction_hash?: string; tx_hash?: string; 
 export interface BsInternal { transaction_hash?: string; timestamp: string; block_number?: number; from?: { hash?: string }; to?: { hash?: string }; value?: string; success?: boolean; /** call, create, delegatecall… */ type?: string }
 
 const WEI = 10n ** 18n;
+/** Délai laissé à l'indexeur pour ranger tous les mouvements d'une transaction. */
+const SETTLE_MS = 30 * 60_000;
 const WETH9 = "0x4200000000000000000000000000000000000006";
 /**
  * ETH emballés (WETH) : ce contrat n'émet pas de « Transfer » quand on convertit de l'ETH en WETH ou l'inverse. Un indexeur
@@ -97,10 +99,12 @@ export async function readEvmHistory(fetchFn: FetchFn, base: string, network: st
     if (lc(t.from?.hash) === me) e.outs.push({ asset, qty: q, other: lc(t.to?.hash) });
     if (lc(t.to?.hash) === me) e.ins.push({ asset, qty: q, other: lc(t.from?.hash) });
   }
+  // transaction échouée : tout est annulé, même les mouvements internes que l'indexeur affiche encore comme réussis
+  const undone = new Set([...byHash].filter(([, e]) => e.failed).map(([h]) => h));
   for (const t of internals) {
     const hash = t.transaction_hash;
     const v = t.value ? BigInt(t.value) : 0n;
-    if (!hash || v === 0n || t.success === false || /delegate|static|callcode/i.test(t.type ?? "")) continue; // delegatecall : montant affiché, rien ne bouge
+    if (!hash || v === 0n || undone.has(lc(hash)) || t.success === false || /delegate|static|callcode/i.test(t.type ?? "")) continue; // delegatecall : montant affiché, rien ne bouge
     const from = lc(t.from?.hash) === me, to = lc(t.to?.hash) === me, q = Dec.from(v).div(Dec.from(WEI));
     if (from === to) continue;
     // ETH envoyés par ton compte depuis un contrat : compte « intelligent » (EIP-7702, wallet à contrat), sinon le solde paraîtrait trop haut
@@ -126,7 +130,7 @@ export async function readEvmHistory(fetchFn: FetchFn, base: string, network: st
     };
     for (const t of txs) if (lc(t.from?.hash) === me && lc(t.to?.hash) === weth && !(t.status && t.status !== "ok") && !(t.result && t.result !== "success")) wrap(t.hash, t.timestamp, blockOf(t), "in", BigInt(t.value || "0"));
     for (const t of internals) {
-      if (!t.transaction_hash || t.success === false || /delegate|static|callcode/i.test(t.type ?? "")) continue;
+      if (!t.transaction_hash || undone.has(lc(t.transaction_hash)) || t.success === false || /delegate|static|callcode/i.test(t.type ?? "")) continue;
       const from = lc(t.from?.hash), to = lc(t.to?.hash);
       if (from === me && to === weth) wrap(t.transaction_hash, t.timestamp, blockOf(t), "in", BigInt(t.value || "0"));
       if (from === weth && to === me) wrap(t.transaction_hash, t.timestamp, blockOf(t), "out", BigInt(t.value || "0"));
@@ -138,6 +142,10 @@ export async function readEvmHistory(fetchFn: FetchFn, base: string, network: st
   // la synchro Ethereum semblait ne jamais finir)
   let maxBlock = Math.max(since, ...[...txs, ...tokens, ...internals].map(blockOf));
   for (const e of byHash.values()) maxBlock = Math.max(maxBlock, e.block);
+  // Un indexeur range les transferts et les mouvements internes APRÈS la transaction, parfois plusieurs minutes plus tard :
+  // la dernière demi-heure est relue à la synchro suivante, sinon un mouvement arrivé en retard serait oublié pour toujours.
+  const fresh = [...txs, ...tokens, ...internals].filter((t) => blockOf(t) && Date.parse(t.timestamp) > Date.now() - SETTLE_MS).map(blockOf);
+  if (fresh.length) maxBlock = Math.min(maxBlock, Math.max(since, Math.min(...fresh) - 1));
   const out = emitEvmTransactions(network, ctx, byHash);
   return { transactions: out, cursor: maxBlock > since ? String(maxBlock) : ctx.cursor, tokens: [...tokensSeen.values()] };
 }

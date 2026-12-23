@@ -1,6 +1,6 @@
 # Changelog
 
-## À venir
+## V1.38.0 — Fiscalité simplifiée, Ethereum et L2 de retour (23/12/2026)
 
 ### Nouveautés
 
@@ -22,10 +22,13 @@
 - **Dépôts d'Ethereum vers un L2** : les ETH reçus sur le L2 sont bien comptés.
 - **Solana** : les récompenses sont lues par groupes de 10 époques, et les primes sont calculées exactement d'après les soldes du staking, sans lire chaque transaction, y compris pour tes stakings terminés.
 - **Ethereum** : les ETH envoyés par un compte « intelligent » (EIP-7702) sont comptés.
+- **Ethereum et L2** : une transaction échouée ne peut plus compter d'ETH reçu ou envoyé.
+- **Ethereum et L2** : un mouvement que l'explorateur affiche avec quelques minutes de retard n'est plus oublié. La dernière demi-heure est relue à chaque synchro, sans doublon.
 
 ### Limites connues
 
 - Base, Arbitrum, Optimism, Scroll et Unichain demandent une clé gratuite.
+- Ethereum : certains jetons changent de quantité sans transaction visible (intérêts, contrats particuliers). Orbit affiche alors « écart non expliqué » au lieu d'inventer.
 - Un wallet Solana avec des centaines de transactions ordinaires reste long à lire sans clé.
 
 ### English
@@ -39,6 +42,8 @@
 - **Clear all** in notifications: they slide away, "All cleared" appears, then the panel closes by itself.
 - **Ethereum**: another free source takes over when the usual explorer refuses, with quantities read on chain. stETH rewards use it too.
 - **ETH wrapped into WETH (or back)** is counted as a one-to-one swap. The new source did not show the WETH side.
+- **Ethereum and L2s**: a failed transaction can no longer count ETH in or out, and transfers the explorer shows a few minutes late are no longer missed.
+- **Known limits**: Base, Arbitrum, Optimism, Scroll and Unichain need a free key; some Ethereum tokens change quantity without a visible transaction, shown as an unexplained gap.
 - **Multi-hop transactions**: arrivals on EVM networks are read on chain if the explorer refuses.
 - **Ethereum deposits to an L2**: the ETH received on the L2 is now counted.
 - **Solana**: rewards are read 10 epochs at a time, and tips are worked out exactly from staking balances.
