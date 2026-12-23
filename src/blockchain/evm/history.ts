@@ -50,11 +50,7 @@ export async function readEvmHistory(fetchFn: FetchFn, base: string, network: st
     pages<BsTx>(fetchFn, base, `/api/v2/addresses/${ctx.address}/transactions`, since),
     pages<BsTokenTransfer>(fetchFn, base, `/api/v2/addresses/${ctx.address}/token-transfers?type=ERC-20`, since),
     pages<BsInternal>(fetchFn, base, `/api/v2/addresses/${ctx.address}/internal-transactions`, since), // en échec : tout est relu plus tard, sinon l'ETH reçu d'un contrat serait perdu
-<<<<<<< HEAD
-  ]);
-=======
   ]).then(([txs, tokens, internals]) => ({ txs, tokens, internals }), (e: Error) => fallbackLists(fetchFn, network, ctx.address, since, e));
->>>>>>> claude/suite
 
   // Regroupement par transaction : ce qui sort, ce qui entre, les frais payés
   const byHash: TxGroups = new Map();

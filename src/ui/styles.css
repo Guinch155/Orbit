@@ -2039,8 +2039,6 @@ body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #ma
 .release-notes ul { margin: 0; padding-left: 18px; }
 .release-notes li, .release-notes p { font-size: 14px; line-height: 1.55; margin-bottom: 6px; overflow-wrap: anywhere; }
 .update-progress { width: 100%; height: 8px; accent-color: var(--accent); }
-<<<<<<< HEAD
-=======
 
 /* « Tout effacer » : glissement et fondu seulement (transform, opacity) — aucun recalcul de mise en page */
 .bell-item, .bell-past, .bell-head { transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.26s ease-out; }
@@ -2063,4 +2061,3 @@ body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #ma
 .free-key { display: grid; gap: 14px; }
 .free-key ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--muted); font-size: 14px; }
 .free-key .input { flex: 1 1 180px; min-width: 0; }
->>>>>>> claude/suite

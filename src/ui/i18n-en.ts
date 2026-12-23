@@ -2753,8 +2753,6 @@ export const EN: Record<string, string> = {
   "Téléchargement en cours…": "Downloading…",
   "Ou la valeur totale de ton portefeuille ce jour-là :": "Or your whole portfolio's value that day:",
   "Valeur totale de ton portefeuille ce jour-là :": "Your whole portfolio's value that day:",
-<<<<<<< HEAD
-=======
   "Les heures de ton relevé Binance sont décalées de {0} h ({1} mouvements comparés à la blockchain). Orbit peut les corriger sans réimporter : montants et corrections ne changent pas.": "The times in your Binance statement are off by {0} h ({1} movements compared with the blockchain). Orbit can fix them without re-importing: amounts and corrections don't change.",
   "Corriger les heures": "Fix the times",
   "{0} opérations remises à l'heure": "{0} operations set to the right time",
@@ -2786,5 +2784,4 @@ export const EN: Record<string, string> = {
   "Obtenir la clé gratuite": "Get the free key",
   "Obtenir la clé": "Get the key",
   "{0} : une clé gratuite est nécessaire pour lire ce réseau.": "{0}: a free key is needed to read this network.",
->>>>>>> claude/suite
 };

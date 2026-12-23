@@ -220,8 +220,6 @@ export function useAlerts() {
     // nouvelle version d'Orbit (vérifiée une fois par jour, réglable dans Réglages)
     const up = s.update_check !== "0" ? availableUpdate() : null;
     if (up) out.push({ id: `update:${up.latest}`, level: "info", pages: ["dashboard"], text: updateText(up), link: { label: "Voir", to: "settings/version" }, action: { label: tr("Voir et installer"), run: () => openUpdateDialog() } });
-<<<<<<< HEAD
-=======
     // réseaux (L2) illisibles sans clé gratuite : une seule notification, la clé s'ajoute sans quitter Orbit
     {
       const need = new Map<KeyKind, Wallet[]>();
@@ -230,7 +228,6 @@ export function useAlerts() {
       if (nets.length) out.push({ id: `free-key:${nets.join(",")}`, level: "warn", pages: ["dashboard", "wallets"], text: tr("{0} : une clé gratuite est nécessaire pour lire ce réseau.", nets.join(", ")),
         action: { label: tr("Obtenir la clé"), run: () => openKeyDialog([...need].map(([kind, l]) => ({ kind, wallets: l.map((w) => w.id) }))) } });
     }
->>>>>>> claude/suite
     void navigate;
     // une notification fermée ne revient pas ; elle ne réapparaît que si quelque chose de NOUVEAU
     // apparaît (un token de plus dans la liste, un nombre plus grand) — voir dismissedEnough()

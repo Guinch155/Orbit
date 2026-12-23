@@ -177,11 +177,7 @@ export class SolanaConnector implements BlockchainConnector {
   private async turn(url: string, method: string): Promise<void> {
     const key = `${url}|${method}`, at = Math.max(Date.now(), this.turns.get(key) ?? 0);
     // récompenses : 5 appels par tranche de 10 s seulement, et un appel refusé compte aussi
-<<<<<<< HEAD
-    this.turns.set(key, at + (/\.solana\.com/.test(url) ? (method === "getInflationReward" ? 2200 : this.pace.get(key) ?? 1050) : 60));
-=======
     this.turns.set(key, at + (/\.solana\.com/.test(url) ? (method === "getInflationReward" ? 2200 : this.pace.get(key) ?? 1050) : /alchemy/.test(url) ? 110 : 60));
->>>>>>> claude/suite
     if (at > Date.now()) await new Promise((r) => setTimeout(r, at - Date.now()));
   }
   private refused(url: string, method: string, r: Response) {
