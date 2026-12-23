@@ -33,7 +33,7 @@ import { datedHistoryInputs } from "../core/history-inputs";
 import { computeCostOrigins } from "../core/cost-origins";
 import { readNetworkApy, type NetworkApy } from "../blockchain/cosmos/staking-apy";
 import { readTaxOperation, readTaxAccount, taxAccountInYear, taxKinds, validTaxAccount, type TaxAccount, type TaxOperation, readTaxPrice, type TaxPriceAnswer, type TaxEstimate } from "../core/tax/operations";
-import { classifyAccount, isSelfCustody } from "../core/tax/platforms";
+import { classifyAccount, isSelfCustody, platformList } from "../core/tax/platforms";
 import { computeFrenchTax, requireCompleteTax, ratesFor, parseTaxPortfolioValue, type TaxCessionInput } from "../core/tax/france";
 import { BinanceKlinesProvider } from "../prices/binance-klines";
 import { DefiLlamaProvider } from "../prices/defillama";
@@ -312,7 +312,7 @@ export class PortfolioApp {
     await this.repos.settings.set("evm_siblings_at", "0"); // tes adresses sont cherchées sur les réseaux devenus lisibles
     return status >= 200 && status < 300 ? "ok" : "silent";
   }
-  private static UI_ONLY = /^(rewards_view|rewards_token|home_order|wallet_order|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all|wallet_sort|welcome_seen|lock_wanted|update_check|tax_tmi|tax_guide:.*|contribution_mode|contribution_base|contributions|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*|theme|wallpaper_custom|wallpaper_dim|wallpaper_tf)$/;
+  private static UI_ONLY = /^(rewards_view|rewards_token|home_order|wallet_order|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all|wallet_sort|welcome_seen|lock_wanted|update_check|tax_tmi|platforms_3916_at|tax_guide:.*|contribution_mode|contribution_base|contributions|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*|theme|wallpaper_custom|wallpaper_dim|wallpaper_tf)$/;
   /** `silent` : l'écran qui enregistre affiche déjà la nouvelle valeur, inutile de prévenir les autres. */
   async setSetting(key: string, value: string, opts: { silent?: boolean } = {}) {
     await this.repos.settings.set(key, value);
@@ -5699,11 +5699,12 @@ export class PortfolioApp {
       estimate: (tmi: number) => (rewardsMode === "income" ? taxableBase.mul(Dec.from(tmi).div(100).add(ratesFor(year).ps)).round(2) : Dec.ZERO),
     };
     const wallets = [...await this.repos.wallets.all(), ...await this.repos.wallets.archived()];
+    const platforms = platformList(s.platforms_3916);
     // Comptes de plateformes : la réponse de l'utilisateur d'abord, sinon le classement du catalogue (société de l'année)
     const firstOf = new Map<string, string>();
     for (const t of txs) for (const id of [t.walletId, t.counterWalletId]) if (id && !(firstOf.get(id)! <= t.timestamp)) firstOf.set(id, t.timestamp);
     const accountCandidates = wallets.filter(w => w.network === "manual" && !w.address).map(w => {
-      const said = readTaxAccount(s[`tax_account:${w.id}`]), guess = classifyAccount(w.name, year), auto = said.status === "unknown" && guess.status !== "unknown";
+      const said = readTaxAccount(s[`tax_account:${w.id}`]), guess = classifyAccount(w.name, year, platforms), auto = said.status === "unknown" && guess.status !== "unknown";
       return { id: w.id, name: w.name, ...said, ...(auto ? { status: guess.status, closed: said.closed || (s[`wallet_closed:${w.id}`] ?? "") } : {}),
         /** classé par Orbit, modifiable */ auto, platform: guess.platform, selfCustody: isSelfCustody(w.name), firstOperation: firstOf.get(w.id) ?? null };
     });
@@ -5729,6 +5730,8 @@ export class PortfolioApp {
       // Futures et perpétuels : résultat de l'année par plateforme et monnaie, et sa valeur en € au cours de chaque jour
       derivatives: await this.derivativesOfYear(txs.filter((t) => inYear(t) && isPerpPnl(t)), "EUR"),
       exchanges,
+      /** jour de vérification de la liste des sociétés (3916-bis) */
+      platformsChecked: platforms.checked,
       accountCandidates, unclassifiedAccounts, operations, giftsReceived,
       selfCustody,
       hasHistory: txs.some((t) => yearOf(t.timestamp) <= year),

@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { IN_APP, lastSavedPath, saveFile } from "../save-file";
 import { Dec } from "../../core/decimal/decimal";
 import { type Platform3916 } from "../../core/tax/platforms";
-import { PLATFORMS_3916_CHECKED } from "../../core/tax/platforms";
+import { refreshPlatforms } from "../../services/platform-update";
+import { getFetch } from "../update-check";
 import { TAX_ESTIMATE_LABELS, type TaxAccount } from "../../core/tax/operations";
 import { parseTaxPortfolioValue } from "../../core/tax/france";
 import { useApp, useData } from "../context";
@@ -44,7 +45,7 @@ function phase(year: number, now = new Date()): { step: 0 | 1 | 2 | 3; label: st
 }
 
 export function Taxes() {
-  const { app, toast, navigate } = useApp();
+  const { app, toast, navigate, demo } = useApp();
   // La fiscalité française se déclare en euros, quelle que soit l'unité d'affichage
   const currency = "EUR";
   const [year, setYear] = useState(defaultYear());
@@ -61,6 +62,8 @@ export function Taxes() {
   const curMode = s.data?.tax_rewards_mode === "income" ? "income" : "zero";
   const other = useData(() => app.taxReport(year, { rewardsMode: curMode === "income" ? "zero" : "income" }), [year, curMode]);
   const missingCost = useData(() => app.missingCost());
+  // sociétés des plateformes : liste vérifiée, relue en ligne au plus une fois par jour
+  useEffect(() => { if (!demo) void getFetch().then((f) => refreshPlatforms(app, f)).catch(() => {}); }, [app, demo]);
 
   if (!r.data) return r.error ? <div className="page"><div className="notice error">{tr(r.error.message)}</div></div> : <PageSkeleton label={tr("Calcul de ta situation fiscale…")} />;
   const d = r.data;
@@ -126,7 +129,7 @@ export function Taxes() {
         {ready && <Row title={tr("Déclarer pas à pas")} value={ph.step === 0 ? tr("au printemps {0}", year + 1) : tr("chaque case à recopier")} open={guide} id="tax-guide"><DeclarationGuide g={{
           year, totalCessions: d.totalCessions, lines: d.lines, exempt: d.exempt, net: d.net, pfu: d.pfu, bareme, tmi,
           incomeMode: d.income.mode === "income" ? "income" : "zero", incomeValue: d.income.value, incomeCount: d.income.count,
-          exchanges: d.exchanges,
+          exchanges: d.exchanges, checked: d.platformsChecked,
         }} /></Row>}
         {d.lines.length > 0 && !(ask && d.complete) && <Row title={tr("Mes ventes")} value={`${d.lines.length}${d.complete ? " · " + money(d.net, currency, { sign: true }) : ""}`}>
           {ready && year >= 2023 && gainTax.isPos() && <div className="tax-block"><strong>{tr("Flat tax ou barème ?")}</strong>
@@ -175,7 +178,8 @@ export function Taxes() {
           {ready && !d.exempt && <button className="btn btn-sm" onClick={() => void save(tr("annexe-2086-{0}.csv", year), () => app.exportForm2086Csv(year, { lang: lang() }))}>{tr("Télécharger les lignes 2086 (CSV)")}</button>}
         </Row>}
         {d.accountCandidates.length > 0 && <Row title={tr("Comptes étrangers")} value={d.exchanges.length ? tr("{0} à déclarer", d.exchanges.length) : tr("rien à déclarer")}>
-          <p className="muted">{tr("Un compte à l'étranger se déclare même sans vente (formulaire 3916-bis) ; l'oubli coûte une amende. Orbit connaît la société de chaque plateforme ({0}) : vérifie-la dans tes conditions générales.", tr(PLATFORMS_3916_CHECKED))}</p>
+          <p className="muted">{tr("Un compte à l'étranger se déclare même sans vente (formulaire 3916-bis) ; l'oubli coûte une amende. Liste des sociétés vérifiée le {0}, mise à jour automatiquement.", fiscalDate(d.platformsChecked))}</p>
+          {Date.now() - Date.parse(d.platformsChecked) > 400 * 86_400_000 && <p className="notice compact">{tr("Cette liste a plus d'un an : vérifie la société dans tes conditions générales.")}</p>}
           {d.accountCandidates.filter((a) => a.status !== "unknown").map((a) => <TaxAccountRow key={a.id} a={a} year={year} />)}
           <button type="button" className="btn btn-sm no-print" onClick={() => navigate("wallets")}>{tr("Ajouter un compte absent")}</button>
         </Row>}

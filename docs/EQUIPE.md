@@ -78,6 +78,7 @@ Codex : branche `codex/imports`, partie du dernier `main`. Une plateforme = un c
 
 ## Journal (le plus récent en haut, une ligne par passage)
 
+- 23/12/2026 · Claude : liste 3916-bis lue en ligne (`services/platform-update.ts` ← `data/plateformes-3916.json` sur `main`). Pour la mettre à jour : modifier `core/tax/platforms.ts` (sources vérifiées, ancienne société dans `before`, date `PLATFORMS_3916_CHECKED`), lancer `npx tsx scripts/platforms-json.mts`, pousser sur `main` avec [skip ci]. Refusée en entier si un champ est douteux.
 - 23/12/2026 · Claude : fiche 3916-bis à copier (`ui/account-sheet.tsx`, `listed` = liste du cadre 4.2 du formulaire de mars 2026). Adresses non trouvées : Bitget, Nexo, BitMEX (dites comme telles). Liste et sociétés à revoir chaque année avant avril.
 - 23/12/2026 · Claude : contrôle réel. Ethereum par Routescan : 6 comptes sur 8 entièrement justes (4 à 13 s), 2 écarts ; ETH sortis d'un compte intelligent (EIP-7702) ajoutés ensuite. Solana : 22 primes calculées sur 22 exactes ; lenteur restante = stakings clôturés, primes calculées là aussi. Ces deux corrections ne sont pas encore remesurées sur le vrai réseau.
 - 23/12/2026 · Claude : page Fiscalité refaite (montant, questions « À régler », lignes repliées ; guide une étape à la fois). Critères humains mesurés par `tests/e2e/taxux.mjs` (8 profils ; WIDTH=1280, SHOTS=1) : à garder verts à chaque modification de cette page.

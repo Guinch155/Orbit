@@ -21,20 +21,23 @@ export interface Platform3916 {
   /** à déclarer sur le 3916-bis ? « doubt » = les sources divergent : vérifie tes CGU, dans le doute déclare */
   declare: "yes" | "no" | "doubt";
   note?: string;
+  /** la même en anglais (liste lue en ligne : absente du dictionnaire) */
+  noteEn?: string;
   /** plateforme présente dans la liste du formulaire officiel (cadre 4.2) : il suffit de la choisir, sans adresse */
   listed?: { code: string; name: string };
-  /** société précédente, qui a tenu les comptes jusqu'à ce jour (AAAA-MM-JJ) : l'année du changement, c'est elle qui compte */
-  before?: { until: string; entity: string; country: string; address: string | null };
+  /** sociétés précédentes, de la plus ancienne à la plus récente, chacune jusqu'à ce jour (AAAA-MM-JJ) : l'année du changement, c'est l'ancienne qui compte */
+  before?: { until: string; entity: string; country: string; address: string | null }[];
 }
 
-export const PLATFORMS_3916_CHECKED = "formulaire 3916 de 2026 et conditions des plateformes, décembre 2026";
+/** Jour de la dernière vérification de cette liste (formulaire 3916, registre ESMA, conditions des plateformes). */
+export const PLATFORMS_3916_CHECKED = "2026-12-23";
 
 export const PLATFORMS_3916: Platform3916[] = [
   { brand: "Binance", listed: { code: "001", name: "BINANCE" }, match: /binance/i, entity: null, address: null, country: null, url: "www.binance.com", declare: "doubt",
     note: "Binance France SAS (Paris) a perdu son enregistrement PSAN le 2 juillet 2026 et ferme les comptes français au 31 décembre 2026 ; Binance n'apparaît pas au registre européen. Les avis divergent : regarde quelle société tes conditions générales nomment, et dans le doute, déclare le compte (déclarer en trop n'est pas sanctionné, l'oubli l'est)." },
   { brand: "OKX", listed: { code: "025", name: "OKX" }, match: /\bokx\b/i, entity: "OKX Europe Limited", address: "Piazzetta Business Plaza, Office Number 4, Floor 2, Triq Ghar il-Lembi, Sliema SLM 1562", country: "Malte", url: "www.okx.com", declare: "yes" },
   { brand: "SwissBorg", listed: { code: "028", name: "SWISSBORG SOLUTION" }, match: /swiss ?borg/i, entity: "BLOCKNODES SAS", address: "29 rue Blanche, 75009 Paris", country: "France", url: "www.swissborg.com", declare: "no",
-    before: { until: "2026-06-22", entity: "SwissBorg Solutions OÜ", country: "Estonie", address: "Pärnu mnt 12, 10148 Tallinn" },
+    before: [{ until: "2026-06-22", entity: "SwissBorg Solutions OÜ", country: "Estonie", address: "Pärnu mnt 12, 10148 Tallinn" }],
     note: "Jusqu'au 22 juin 2026, les comptes étaient tenus par SwissBorg Solutions OÜ (Estonie) : ils se déclarent pour 2026 et les années d'avant. Depuis, ils sont chez BLOCKNODES SAS, société française : un compte ouvert après cette date n'est pas concerné." },
   { brand: "Coinbase", listed: { code: "009", name: "COINBASE EXCHANGE" }, match: /coinbase/i, entity: "Coinbase Luxembourg S.A.", address: "5, place de la Gare, L-1616 Luxembourg", country: "Luxembourg", url: "www.coinbase.com", declare: "yes" },
   { brand: "Kraken", listed: { code: "020", name: "KRAKEN" }, match: /kraken/i, entity: "Payward Europe Solutions Limited", address: "70 Sir John Rogerson's Quay, Dublin 2, D02 R296", country: "Irlande", url: "www.kraken.com", declare: "yes",
@@ -76,9 +79,59 @@ export const PLATFORMS_3916: Platform3916[] = [
   { brand: "Meria", match: /\bmeria\b/i, entity: "MERIA SAS", address: null, country: "France", url: "meria.com", declare: "no" },
 ];
 
+/** Liste utilisée : celle d'Orbit, ou une plus récente lue en ligne. */
+export interface PlatformList { checked: string; platforms: Platform3916[] }
+export const BUILT_IN_LIST: PlatformList = { checked: PLATFORMS_3916_CHECKED, platforms: PLATFORMS_3916 };
+
+const DAY = /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+const text = (x: unknown, max: number): string | null => (typeof x === "string" && x.trim() && x.length <= max && !/[<>\u0000-\u001f]/.test(x) ? x.trim() : null);
+
+/** La liste en fichier (data/plateformes-3916.json) : publiée sur GitHub, relue par toutes les versions d'Orbit. */
+export function listToJson(l: PlatformList = BUILT_IN_LIST): unknown {
+  return { format: 1, checked: l.checked, platforms: l.platforms.map(({ match, ...p }) => ({ ...p, match: match.source })) };
+}
+
+/**
+ * Liste lue en ligne : contrôlée ligne par ligne, refusée EN ENTIER au moindre doute (une adresse fausse finirait dans une
+ * déclaration). Doit être plus récente que celle d'Orbit et garder toutes ses plateformes. Les noms reconnus d'une nouvelle
+ * plateforme sont de simples mots, jamais une expression venue du réseau.
+ */
+export function parsePlatformList(raw: string | null | undefined): PlatformList | null {
+  if (!raw || raw.length > 200_000) return null;
+  try {
+    const j = JSON.parse(raw) as { format?: unknown; checked?: unknown; platforms?: unknown };
+    if (j.format !== 1 || typeof j.checked !== "string" || !DAY.test(j.checked) || j.checked <= PLATFORMS_3916_CHECKED || !Array.isArray(j.platforms) || j.platforms.length > 300) return null;
+    const out: Platform3916[] = [];
+    for (const x of j.platforms as Record<string, unknown>[]) {
+      const brand = text(x.brand, 40), url = text(x.url, 80), mine = PLATFORMS_3916.find((p) => p.brand === brand);
+      const opt = (k: string, max: number): string | null | undefined => (x[k] == null ? null : text(x[k], max) ?? undefined);
+      const entity = opt("entity", 120), address = opt("address", 200), country = opt("country", 60), note = opt("note", 600), noteEn = opt("noteEn", 600);
+      if (!brand || !url || !/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(url) || [entity, address, country, note, noteEn].includes(undefined) || !["yes", "no", "doubt"].includes(x.declare as string)) return null;
+      const l = x.listed as { code?: unknown; name?: unknown } | undefined, name = l && text(l.name, 60);
+      if (l && (!name || typeof l.code !== "string" || !/^\d{3}$/.test(l.code))) return null;
+      const before: NonNullable<Platform3916["before"]> = [];
+      for (const b of (x.before ?? []) as Record<string, unknown>[]) {
+        const e = text(b.entity, 120), c = text(b.country, 60), a = b.address == null ? null : text(b.address, 200);
+        if (!e || !c || (b.address != null && !a) || typeof b.until !== "string" || !DAY.test(b.until)) return null;
+        before.push({ until: b.until, entity: e, country: c, address: a });
+      }
+      out.push({ brand, match: mine?.match ?? new RegExp("(^|[^a-z0-9])" + brand.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().replace(/ /g, "[^a-z0-9]*") + "($|[^a-z0-9])", "i"), url, entity: entity!, address: address!, country: country!, declare: x.declare as Platform3916["declare"],
+        ...(l ? { listed: { code: l.code as string, name: name! } } : {}), ...(note ? { note } : {}), ...(noteEn ? { noteEn } : {}), ...(before.length ? { before: before.sort((a, b) => a.until.localeCompare(b.until)) } : {}) });
+    }
+    return PLATFORMS_3916.every((p) => out.some((x) => x.brand === p.brand)) ? { checked: j.checked, platforms: out } : null;
+  } catch { return null; }
+}
+let memo: { raw: string; list: PlatformList } | null = null;
+/** Liste à utiliser d'après le réglage enregistré (`platforms_3916`). */
+export function platformList(raw: string | null | undefined): PlatformList {
+  if (!raw) return BUILT_IN_LIST;
+  if (memo?.raw !== raw) memo = { raw, list: parsePlatformList(raw) ?? BUILT_IN_LIST };
+  return memo.list;
+}
+
 /** La fiche 3916-bis d'un compte d'après son nom dans Orbit (null = plateforme inconnue du catalogue). */
-export function platform3916(name: string): Platform3916 | null {
-  return PLATFORMS_3916.find((p) => p.match.test(name)) ?? null;
+export function platform3916(name: string, list: PlatformList = BUILT_IN_LIST): Platform3916 | null {
+  return list.platforms.find((p) => p.match.test(name)) ?? null;
 }
 
 /** Wallet dont l'utilisateur détient les clés : aucun organisme ne tient le compte, donc pas de 3916-bis. */
@@ -88,10 +141,11 @@ export const isSelfCustody = (name: string) => /^(ledger|trezor|keplr|metamask|p
  * Classement automatique d'un compte pour une année, d'après le catalogue. « unknown » seulement en cas de vrai doute
  * (Binance, plateforme inconnue) : la réponse de l'utilisateur passe toujours avant. `platform` = la société de CETTE année.
  */
-export function classifyAccount(name: string, year: number): { status: "foreign" | "other" | "unknown"; platform: Platform3916 | null } {
+export function classifyAccount(name: string, year: number, list: PlatformList = BUILT_IN_LIST): { status: "foreign" | "other" | "unknown"; platform: Platform3916 | null } {
   if (isSelfCustody(name)) return { status: "other", platform: null };
-  const p = platform3916(name);
+  const p = platform3916(name, list);
   if (!p) return { status: "unknown", platform: null };
-  if (p.before && `${year}-01-01` < p.before.until) return { status: "foreign", platform: { ...p, entity: p.before.entity, country: p.before.country, address: p.before.address, declare: "yes" } };
+  const old = p.before?.find((b) => `${year}-01-01` < b.until);
+  if (old) return { status: old.country === "France" ? "other" : "foreign", platform: { ...p, entity: old.entity, country: old.country, address: old.address, declare: old.country === "France" ? "no" : "yes" } };
   return { status: p.declare === "yes" ? "foreign" : p.declare === "no" ? "other" : "unknown", platform: p };
 }

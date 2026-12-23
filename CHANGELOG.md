@@ -10,7 +10,7 @@
 - **« Tout effacer »** dans les notifications : elles glissent, « Tout est effacé » s'affiche, puis le panneau se ferme seul.
 - **Page Fiscalité refaite** : l'impôt estimé en haut, seulement les questions qui demandent ta réponse, puis des lignes à ouvrir si tu veux le détail (déclarer pas à pas, ventes, comptes, rewards, documents).
 - **Comptes étrangers (3916-bis)** : Orbit classe seul les plateformes connues, d'après la société qui tenait les comptes cette année-là, et écarte les wallets que tu contrôles. Il ne pose une question que s'il y a un vrai doute (Binance, plateforme inconnue). Tout reste modifiable.
-- **Fiche 3916-bis à copier** : pour chaque compte étranger, toutes les cases du formulaire dans l'ordre, avec un bouton « Copier ». 29 plateformes se choisissent directement dans la liste officielle ; pour les autres, la société, l'adresse et le pays sont fournis. Ton numéro de compte et la date d'ouverture se saisissent une seule fois.
+- **Fiche 3916-bis à copier** : pour chaque compte étranger, toutes les cases du formulaire dans l'ordre, avec un bouton « Copier ». 29 plateformes se choisissent directement dans la liste officielle ; pour les autres, la société, l'adresse et le pays sont fournis. Ton numéro de compte et la date d'ouverture se saisissent une seule fois. La liste des sociétés se met à jour toute seule, sans attendre une nouvelle version d'Orbit.
 
 ### Corrections
 
@@ -30,7 +30,7 @@
 ### English
 
 - **Simpler tax page**: the estimated tax on top, only the questions that need your answer, then rows to open for details.
-- **3916-bis values to copy**: every box of the form, in order, with a Copy button for each foreign account.
+- **3916-bis values to copy**: every box of the form, in order, with a Copy button for each foreign account. The company list updates itself.
 - **Foreign accounts (3916-bis)**: Orbit now sorts known platforms by itself and only asks when there is real doubt.
 - **Checking for new versions** is now on by default. Orbit only contacts GitHub, with no portfolio data. You can turn it off in Settings.
 - **Optimism, Scroll and Unichain**: balances and history.

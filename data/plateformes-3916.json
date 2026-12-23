@@ -1,0 +1,517 @@
+{
+ "format": 1,
+ "checked": "2026-12-23",
+ "platforms": [
+  {
+   "brand": "Binance",
+   "listed": {
+    "code": "001",
+    "name": "BINANCE"
+   },
+   "entity": null,
+   "address": null,
+   "country": null,
+   "url": "www.binance.com",
+   "declare": "doubt",
+   "note": "Binance France SAS (Paris) a perdu son enregistrement PSAN le 2 juillet 2026 et ferme les comptes français au 31 décembre 2026 ; Binance n'apparaît pas au registre européen. Les avis divergent : regarde quelle société tes conditions générales nomment, et dans le doute, déclare le compte (déclarer en trop n'est pas sanctionné, l'oubli l'est).",
+   "match": "binance"
+  },
+  {
+   "brand": "OKX",
+   "listed": {
+    "code": "025",
+    "name": "OKX"
+   },
+   "entity": "OKX Europe Limited",
+   "address": "Piazzetta Business Plaza, Office Number 4, Floor 2, Triq Ghar il-Lembi, Sliema SLM 1562",
+   "country": "Malte",
+   "url": "www.okx.com",
+   "declare": "yes",
+   "match": "\\bokx\\b"
+  },
+  {
+   "brand": "SwissBorg",
+   "listed": {
+    "code": "028",
+    "name": "SWISSBORG SOLUTION"
+   },
+   "entity": "BLOCKNODES SAS",
+   "address": "29 rue Blanche, 75009 Paris",
+   "country": "France",
+   "url": "www.swissborg.com",
+   "declare": "no",
+   "before": [
+    {
+     "until": "2026-06-22",
+     "entity": "SwissBorg Solutions OÜ",
+     "country": "Estonie",
+     "address": "Pärnu mnt 12, 10148 Tallinn"
+    }
+   ],
+   "note": "Jusqu'au 22 juin 2026, les comptes étaient tenus par SwissBorg Solutions OÜ (Estonie) : ils se déclarent pour 2026 et les années d'avant. Depuis, ils sont chez BLOCKNODES SAS, société française : un compte ouvert après cette date n'est pas concerné.",
+   "match": "swiss ?borg"
+  },
+  {
+   "brand": "Coinbase",
+   "listed": {
+    "code": "009",
+    "name": "COINBASE EXCHANGE"
+   },
+   "entity": "Coinbase Luxembourg S.A.",
+   "address": "5, place de la Gare, L-1616 Luxembourg",
+   "country": "Luxembourg",
+   "url": "www.coinbase.com",
+   "declare": "yes",
+   "match": "coinbase"
+  },
+  {
+   "brand": "Kraken",
+   "listed": {
+    "code": "020",
+    "name": "KRAKEN"
+   },
+   "entity": "Payward Europe Solutions Limited",
+   "address": "70 Sir John Rogerson's Quay, Dublin 2, D02 R296",
+   "country": "Irlande",
+   "url": "www.kraken.com",
+   "declare": "yes",
+   "note": "Kraken utilise plusieurs sociétés : vérifie celle que nomment tes conditions générales.",
+   "match": "kraken"
+  },
+  {
+   "brand": "Bitpanda",
+   "listed": {
+    "code": "005",
+    "name": "BITPANDA"
+   },
+   "entity": "Bitpanda GmbH",
+   "address": "Stella-Klein-Löw-Weg 17, 1020 Vienne",
+   "country": "Autriche",
+   "url": "www.bitpanda.com",
+   "declare": "yes",
+   "match": "bitpanda"
+  },
+  {
+   "brand": "Crypto.com",
+   "listed": {
+    "code": "012",
+    "name": "CRYPTO.COM"
+   },
+   "entity": "Foris DAX MT Limited",
+   "address": "Level 7, Spinola Park, Triq Mikiel Ang Borg, San Giljan SPK 1000",
+   "country": "Malte",
+   "url": "crypto.com",
+   "declare": "yes",
+   "match": "crypto\\.?com"
+  },
+  {
+   "brand": "Bybit",
+   "listed": {
+    "code": "008",
+    "name": "BYBIT"
+   },
+   "entity": "Bybit EU GmbH",
+   "address": "Donau-City-Straße 7, 1220 Vienne",
+   "country": "Autriche",
+   "url": "www.bybit.eu",
+   "declare": "yes",
+   "match": "bybit"
+  },
+  {
+   "brand": "KuCoin",
+   "listed": {
+    "code": "021",
+    "name": "KUCOIN"
+   },
+   "entity": "KuCoin EU Exchange GmbH",
+   "address": "Am Grünen Prater 2/3. Stock, 1020 Vienne",
+   "country": "Autriche",
+   "url": "www.kucoin.com",
+   "declare": "yes",
+   "note": "Fin 2026, la société autrichienne de KuCoin n'avait pas encore le droit de démarrer : ton compte peut être tenu par une autre société du groupe, hors de France. Choisir KUCOIN dans la liste suffit.",
+   "match": "kucoin"
+  },
+  {
+   "brand": "Bitstamp",
+   "listed": {
+    "code": "006",
+    "name": "BITSTAMP"
+   },
+   "entity": "Bitstamp Europe S.A.",
+   "address": "40, avenue Monterey, L-2163 Luxembourg",
+   "country": "Luxembourg",
+   "url": "www.bitstamp.net",
+   "declare": "yes",
+   "match": "bitstamp"
+  },
+  {
+   "brand": "eToro",
+   "listed": {
+    "code": "013",
+    "name": "ETORO"
+   },
+   "entity": "eToro (Europe) Ltd",
+   "address": "4 Profiti Ilias Street, Kanika Business Centre, 7th Floor, Germasogeia, CY-4046 Limassol",
+   "country": "Chypre",
+   "url": "www.etoro.com",
+   "declare": "yes",
+   "match": "etoro"
+  },
+  {
+   "brand": "Trade Republic",
+   "listed": {
+    "code": "029",
+    "name": "TRADE REPUBLIC"
+   },
+   "entity": "Trade Republic Bank GmbH",
+   "address": "Brunnenstraße 19-21, 10119 Berlin",
+   "country": "Allemagne",
+   "url": "traderepublic.com",
+   "declare": "yes",
+   "match": "trade ?republic"
+  },
+  {
+   "brand": "Revolut",
+   "entity": "Revolut Digital Assets (Europe) Ltd",
+   "address": "Soho Embassy, Omonoias 13, 3052 Limassol",
+   "country": "Chypre",
+   "url": "www.revolut.com",
+   "declare": "yes",
+   "match": "revolut"
+  },
+  {
+   "brand": "Bitvavo",
+   "entity": "Bitvavo B.V.",
+   "address": "Keizersgracht 281, 1016 ED Amsterdam",
+   "country": "Pays-Bas",
+   "url": "bitvavo.com",
+   "declare": "yes",
+   "match": "bitvavo"
+  },
+  {
+   "brand": "Gate",
+   "listed": {
+    "code": "016",
+    "name": "GATE.IO"
+   },
+   "entity": "Gate Technology Limited",
+   "address": "The Core, Triq il-Wied ta' l-Imsida, Msida",
+   "country": "Malte",
+   "url": "www.gate.com",
+   "declare": "yes",
+   "match": "\\bgate(\\.io)?\\b"
+  },
+  {
+   "brand": "Bitget",
+   "entity": "BTG Technology Holdings Limited",
+   "address": null,
+   "country": "Seychelles",
+   "url": "www.bitget.com",
+   "declare": "yes",
+   "note": "Bitget n'a pas de société européenne agréée et a fermé ses services en France au printemps 2026 : le compte se déclare pour chaque année où il a existé. Son adresse n'a pas été trouvée : recopie celle de tes relevés si tu l'as.",
+   "match": "bitget"
+  },
+  {
+   "brand": "Nexo",
+   "entity": null,
+   "address": null,
+   "country": null,
+   "url": "nexo.com",
+   "declare": "yes",
+   "note": "Nexo n'a pas de société française. Recopie la société et l'adresse indiquées dans tes conditions générales.",
+   "match": "\\bnexo\\b"
+  },
+  {
+   "brand": "Gemini",
+   "listed": {
+    "code": "017",
+    "name": "GEMINI"
+   },
+   "entity": "Gemini Intergalactic EU, Ltd",
+   "address": "Q2, Office C, Tigné Point, Sliema",
+   "country": "Malte",
+   "url": "www.gemini.com",
+   "declare": "yes",
+   "match": "\\bgemini\\b"
+  },
+  {
+   "brand": "bitFlyer",
+   "listed": {
+    "code": "003",
+    "name": "BITFLYER"
+   },
+   "entity": "bitFlyer EUROPE S.A.",
+   "address": "121 rue de Hollerich, L-1741 Luxembourg",
+   "country": "Luxembourg",
+   "url": "bitflyer.com",
+   "declare": "yes",
+   "match": "bitflyer"
+  },
+  {
+   "brand": "Blockchain.com",
+   "entity": "Blue Cube (Malta) Limited",
+   "address": "171 Triq l-Ifran, VLT 1455 La Valette",
+   "country": "Malte",
+   "url": "www.blockchain.com",
+   "declare": "yes",
+   "note": "Seulement pour le compte géré par Blockchain.com. Le wallet « DeFi », dont tu as la phrase secrète, n'est pas concerné.",
+   "match": "blockchain\\.com"
+  },
+  {
+   "brand": "Young Platform",
+   "entity": "Young Platform S.p.A.",
+   "address": "Via Francesco Cigna 96/17, 10155 Turin",
+   "country": "Italie",
+   "url": "youngplatform.com",
+   "declare": "yes",
+   "match": "young ?platform"
+  },
+  {
+   "brand": "Uphold",
+   "entity": "Uphold Digital Assets Europe, Unipessoal Lda",
+   "address": "Praça Conde Agrolongo 27, 1º, 4700-312 Braga",
+   "country": "Portugal",
+   "url": "uphold.com",
+   "declare": "yes",
+   "note": "Société agréée en novembre 2026. Avant, les comptes européens étaient chez Uphold Lithuania UAB (Lituanie) : vérifie celle de tes conditions générales.",
+   "match": "uphold"
+  },
+  {
+   "brand": "BitMEX",
+   "entity": "HDR Global Trading Limited",
+   "address": null,
+   "country": "Seychelles",
+   "url": "www.bitmex.com",
+   "declare": "yes",
+   "note": "BitMEX a cessé son activité le 23 septembre 2026 : un compte clos dans l'année se déclare encore.",
+   "match": "bitmex"
+  },
+  {
+   "brand": "Bitfinex",
+   "listed": {
+    "code": "002",
+    "name": "BITFINEX"
+   },
+   "entity": null,
+   "address": null,
+   "country": null,
+   "url": "www.bitfinex.com",
+   "declare": "yes",
+   "match": "bitfinex"
+  },
+  {
+   "brand": "Bithumb",
+   "listed": {
+    "code": "004",
+    "name": "BITHUMB"
+   },
+   "entity": null,
+   "address": null,
+   "country": null,
+   "url": "www.bithumb.com",
+   "declare": "yes",
+   "match": "bithumb"
+  },
+  {
+   "brand": "Bittrex",
+   "listed": {
+    "code": "007",
+    "name": "BITTREX"
+   },
+   "entity": null,
+   "address": null,
+   "country": null,
+   "url": "bittrex.com",
+   "declare": "yes",
+   "match": "bittrex"
+  },
+  {
+   "brand": "Coincheck",
+   "listed": {
+    "code": "010",
+    "name": "COINCECK"
+   },
+   "entity": null,
+   "address": null,
+   "country": null,
+   "url": "coincheck.com",
+   "declare": "yes",
+   "match": "coincheck"
+  },
+  {
+   "brand": "Coinone",
+   "listed": {
+    "code": "011",
+    "name": "COINONE"
+   },
+   "entity": null,
+   "address": null,
+   "country": null,
+   "url": "coinone.co.kr",
+   "declare": "yes",
+   "match": "coinone"
+  },
+  {
+   "brand": "FTX",
+   "listed": {
+    "code": "015",
+    "name": "FTX"
+   },
+   "entity": null,
+   "address": null,
+   "country": null,
+   "url": "ftx.com",
+   "declare": "yes",
+   "match": "\\bftx\\b"
+  },
+  {
+   "brand": "HTX (Huobi)",
+   "listed": {
+    "code": "018",
+    "name": "HUOBI GLOBAL"
+   },
+   "entity": null,
+   "address": null,
+   "country": null,
+   "url": "www.htx.com",
+   "declare": "yes",
+   "match": "huobi|\\bhtx\\b"
+  },
+  {
+   "brand": "Korbit",
+   "listed": {
+    "code": "019",
+    "name": "KORBIT"
+   },
+   "entity": null,
+   "address": null,
+   "country": null,
+   "url": "www.korbit.co.kr",
+   "declare": "yes",
+   "match": "korbit"
+  },
+  {
+   "brand": "LBank",
+   "listed": {
+    "code": "022",
+    "name": "LBANK"
+   },
+   "entity": null,
+   "address": null,
+   "country": null,
+   "url": "www.lbank.com",
+   "declare": "yes",
+   "match": "lbank"
+  },
+  {
+   "brand": "LiteBit",
+   "listed": {
+    "code": "023",
+    "name": "LITEBIT"
+   },
+   "entity": null,
+   "address": null,
+   "country": null,
+   "url": "www.litebit.eu",
+   "declare": "yes",
+   "match": "litebit"
+  },
+  {
+   "brand": "MEXC",
+   "listed": {
+    "code": "024",
+    "name": "MEXC"
+   },
+   "entity": null,
+   "address": null,
+   "country": null,
+   "url": "www.mexc.com",
+   "declare": "yes",
+   "match": "\\bmexc\\b"
+  },
+  {
+   "brand": "Phemex",
+   "listed": {
+    "code": "026",
+    "name": "PHEMEX"
+   },
+   "entity": null,
+   "address": null,
+   "country": null,
+   "url": "phemex.com",
+   "declare": "yes",
+   "match": "phemex"
+  },
+  {
+   "brand": "Poloniex",
+   "listed": {
+    "code": "027",
+    "name": "POLONIEX"
+   },
+   "entity": null,
+   "address": null,
+   "country": null,
+   "url": "poloniex.com",
+   "declare": "yes",
+   "match": "poloniex"
+  },
+  {
+   "brand": "XT.com",
+   "listed": {
+    "code": "030",
+    "name": "XT.COM"
+   },
+   "entity": null,
+   "address": null,
+   "country": null,
+   "url": "www.xt.com",
+   "declare": "yes",
+   "match": "^xt(\\.com)?\\b"
+  },
+  {
+   "brand": "Coinhouse",
+   "entity": "COINHOUSE SAS",
+   "address": null,
+   "country": "France",
+   "url": "www.coinhouse.com",
+   "declare": "no",
+   "match": "coinhouse"
+  },
+  {
+   "brand": "Paymium",
+   "entity": "PAYMIUM SAS",
+   "address": null,
+   "country": "France",
+   "url": "www.paymium.com",
+   "declare": "no",
+   "match": "paymium"
+  },
+  {
+   "brand": "Bitstack",
+   "entity": "BITSTACK SAS",
+   "address": "100 impasse des Houillères, 13590 Meyreuil",
+   "country": "France",
+   "url": "www.bitstack-app.com",
+   "declare": "no",
+   "match": "bitstack"
+  },
+  {
+   "brand": "Deblock",
+   "entity": "DEBLOCK SAS",
+   "address": "612 rue de la Chaude Rivière, 59800 Lille",
+   "country": "France",
+   "url": "deblock.com",
+   "declare": "no",
+   "match": "deblock"
+  },
+  {
+   "brand": "Meria",
+   "entity": "MERIA SAS",
+   "address": null,
+   "country": "France",
+   "url": "meria.com",
+   "declare": "no",
+   "match": "\\bmeria\\b"
+  }
+ ]
+}

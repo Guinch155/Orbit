@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Dec } from "../core/decimal/decimal";
 import type { Form2086Line } from "../core/tax/france";
-import { PLATFORMS_3916_CHECKED } from "../core/tax/platforms";
 import { useApp } from "./context";
 import { openExternal } from "./open-external";
 import { AccountSheet, Field, Pager, type SheetAccount } from "./account-sheet";
@@ -25,6 +24,8 @@ export interface GuideData {
   incomeValue: Dec;
   incomeCount: number;
   exchanges: SheetAccount[];
+  /** jour de vérification de la liste des sociétés */
+  checked: string;
 }
 
 const euros = (x: Dec | null) => (x === null ? "" : String(Math.round(x.toNumber())));
@@ -74,7 +75,7 @@ export function DeclarationGuide({ g }: { g: GuideData }) {
     body: <>
       <p className="muted" style={{ fontSize: 13 }}>{tr("Un formulaire par compte. Coche aussi la case 8UU quand le site te la présente.")}</p>
       <AccountCards accounts={accounts} year={g.year} />
-      <p className="faint" style={{ fontSize: 12 }}>{tr("Source : {0}. Vérifie la société dans tes conditions générales.", tr(PLATFORMS_3916_CHECKED))}</p>
+      <p className="faint" style={{ fontSize: 12 }}>{tr("Sociétés vérifiées le {0}. En cas de doute, regarde tes conditions générales.", frDate(g.checked))}</p>
     </>,
   });
 

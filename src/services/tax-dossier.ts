@@ -9,7 +9,6 @@ import { explorerTxUrl } from "./explorers";
 import { makeZip, type ZipEntry } from "./zip";
 import { yearBounds, yearOf, monthKey } from "../core/dates";
 import { ratesFor, requireCompleteTax } from "../core/tax/france";
-import { PLATFORMS_3916_CHECKED } from "../core/tax/platforms";
 import { TAX_LABELS, TAX_ESTIMATE_LABELS } from "../core/tax/operations";
 import { PdfDoc } from "./pdf";
 
@@ -103,7 +102,7 @@ function taxPdf(x: Gathered): Uint8Array {
   if (report.exchanges.length) {
     doc.p(t`${n}. Formulaire 3916-bis : un par compte, même sans vente, même clos dans l'année (et case 8UU). Ce qui compte est la société nommée dans tes conditions générales :`, { indent: 6 });
     for (const e of report.exchanges) doc.p(t`• ${e.name} : ouverture ${e.opened || t("à compléter")}${e.closed ? t(", clôture ") + e.closed : ""}${e.platform?.listed ? t` — à choisir dans la liste du site : ${e.platform.listed.name}` : ""}${e.platform?.entity ? t` — proposition : ${[e.platform.entity, e.platform.address, t(e.platform.country ?? "")].filter(Boolean).join(", ")}` : ""}${e.platform?.note ? `. ${t(e.platform.note)}` : ""}`, { indent: 10 });
-    doc.p(t`Propositions d'après le nom du compte (${t(PLATFORMS_3916_CHECKED)}) : vérifie la société, son adresse et son pays dans les documents du compte, et ajoute ton identifiant.`, { indent: 10 });
+    doc.p(t`Propositions d'après le nom du compte (liste vérifiée le ${day(report.platformsChecked)}) : vérifie la société, son adresse et son pays dans les documents du compte, et ajoute ton identifiant.`, { indent: 10 });
   }
   if (report.unclassifiedAccounts.length) doc.p(t`Comptes à vérifier : ${report.unclassifiedAccounts.map(e => e.name).join(", ")}. Liste 3916-bis non confirmée.`, { indent: 6 });
   if (report.giftsReceived.length || report.giftsOut.length) {

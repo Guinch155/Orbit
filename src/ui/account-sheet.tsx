@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Platform3916 } from "../core/tax/platforms";
 import type { TaxAccount } from "../core/tax/operations";
 import { useApp } from "./context";
-import { tr } from "./i18n";
+import { tr, lang } from "./i18n";
 
 export type SheetAccount = TaxAccount & { id: string; name: string; platform: Platform3916 | null; firstOperation: string | null };
 const frDate = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" });
@@ -62,7 +62,7 @@ export function AccountSheet({ a, year }: { a: SheetAccount; year: number }) {
       </> : company}
       <Field label={tr("Tu es")} value="" display={tr("titulaire en propre du compte")} />
       <Field label={tr("Usage")} value="" display={tr("personnel")} />
-      {p?.note && <p className="muted" style={{ fontSize: 13, margin: "6px 0 0" }}>{tr(p.note)}</p>}
+      {p?.note && <p className="muted" style={{ fontSize: 13, margin: "6px 0 0" }}>{lang() === "en" && p.noteEn ? p.noteEn : tr(p.note)}</p>}
       {!listed && p?.entity && year < 2026 && <p className="muted" style={{ fontSize: 13, margin: "6px 0 0" }}>{tr("Société de 2026 : pour {0}, vérifie celle de tes conditions générales de l'époque.", year)}</p>}
     </div>
   );
