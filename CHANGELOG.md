@@ -1,6 +1,6 @@
 # Changelog
 
-## À venir
+## V1.37.0 — Mise à jour depuis Orbit et relevés Binance corrigés (23/12/2026)
 
 ### Nouveautés
 
@@ -18,6 +18,12 @@
 - **Heures du relevé Binance** : quand le fichier n'indique pas son fuseau, Orbit retrouve le décalage en comparant tes retraits à la blockchain. Un relevé déjà importé se corrige en un appui, sans réimporter.
 - **Ethereum, Arbitrum, Base** : si la liste des tokens est illisible, Orbit garde les soldes précédents et le signale. Avant, des tokens pouvaient disparaître sans avertissement.
 - **Ethereum, Arbitrum, Base** : l'ETH reçu d'un contrat n'est plus oublié quand cette partie de l'historique est indisponible, et un très long historique n'est plus coupé.
+
+### Limites connues
+
+- Cette version s'installe encore à la main : la mise à jour depuis Orbit servira à partir de la suivante. Pense à activer la vérification des nouvelles versions dans Réglages.
+- Solana : un wallet avec beaucoup de staking peut demander plusieurs synchros.
+- Fiscalité : soultes, foyer avec plusieurs portefeuilles et régime des futures restent à vérifier avec un professionnel.
 
 ### English
 
