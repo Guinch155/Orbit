@@ -64,6 +64,8 @@
     "fs:allow-fstat",
     "fs:allow-read",
     "core:window:allow-destroy",
+    "core:window:allow-maximize",
+    "core:window:allow-unmaximize",
     {
       "identifier": "fs:scope",
       "allow": [

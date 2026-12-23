@@ -1,5 +1,6 @@
 import { syncSummary } from "./sync-summary";
 import { useSyncing } from "./sync-state";
+import { startWindowFit } from "./window-fit";
 import { UpdateDialog, useUpdateChecker } from "./update-ui";
 import { KeyDialog } from "./free-key";
 import { lockNow, useLockConfig } from "./app-lock";
@@ -125,6 +126,8 @@ export function App({ toasts, closeToast }: { toasts: Toast[]; closeToast?: (id:
     return () => clearTimeout(t);
   }, [version, app]);
 
+  // PC : fenêtre agrandie plus grande que l'écran (définition changée par un jeu…) → remise à la bonne taille
+  useEffect(() => startWindowFit(), []);
   useEffect(() => {
     void app.repairOpeningCutoff().catch(orRecord("App.tsx:117", 0));
     void app.ensurePriceIds().catch(orRecord("App.tsx:118", 0));

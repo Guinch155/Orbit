@@ -8,6 +8,7 @@
 - **Deux de tes wallets dans une même transaction** (Cosmos, par exemple un robot REStake qui recompose les deux) : une partie des opérations du second était perdue. Orbit propose une relecture de l'ancien historique pour les retrouver.
 - **Wallet ajouté plus tard** : les anciens envois entre deux de tes wallets du même réseau sont reconnus comme des transferts internes, avec leur prix d'achat.
 - **Relecture de l'ancien historique** : si une synchronisation tourne déjà, le bouton le dit au lieu d'annoncer une relecture lancée.
+- **Fenêtre plus large que l'écran** (PC) : après un jeu ou un changement de définition, Orbit pouvait dépasser à droite, avec des pages décalées et un bloc-notes coupé. La fenêtre agrandie se remet à la bonne taille quand tu reviens dans Orbit.
 - **Mode discret** : les adresses à préfixe long (Neutron, Stargaze…) sont entièrement masquées dans la liste des wallets.
 
 ### English
@@ -16,6 +17,7 @@
 - **Two of your wallets in one transaction** (Cosmos, e.g. a REStake bot compounding both): some of the second wallet's operations were lost. Orbit offers to re-read the old history to recover them.
 - **Wallet added later**: past transfers between two of your wallets on the same network are recognised as internal, with their cost basis.
 - **Old history re-read**: if a sync is already running, the button now says so instead of announcing a re-read.
+- **Window wider than the screen** (PC): after a game or a resolution change, Orbit could overflow on the right, with off-centre pages and a cut notepad. A maximised window now returns to the right size when you come back to Orbit.
 - **Private mode**: addresses with a long prefix (Neutron, Stargaze…) are now fully hidden in the wallet list.
 
 ## V1.38.2 — Affichage aligné (23/12/2026)
