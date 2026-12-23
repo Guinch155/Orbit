@@ -15,7 +15,7 @@ export function useUpdateChecker() {
   const { app, demo } = useApp();
   const progress = useProgress();
   const run = useRef<() => Promise<void>>(async () => {});
-  run.current = async () => { if (demo) return; const s = await app.settings().catch(() => null); if (s?.update_check === "1") await checkForUpdate(); };
+  run.current = async () => { if (demo) return; const s = await app.settings().catch(() => null); if (s && s.update_check !== "0") await checkForUpdate(); };
   useEffect(() => {
     if (demo) return;
     const first = setTimeout(() => void run.current(), 3000);
@@ -105,7 +105,7 @@ export function UpdateStatus() {
   const s = useData(() => app.settings());
   useUpdateInfo(); // redessine après une vérification
   const [busy, setBusy] = useState(false);
-  const auto = s.data?.update_check === "1";
+  const auto = s.data?.update_check !== "0"; // activé par défaut, sauf refus explicite
   const next = availableUpdate();
   const last = storedUpdate();
   const check = async () => {

@@ -1,5 +1,15 @@
 # Changelog
 
+## À venir
+
+### Nouveautés
+
+- **Vérification des nouvelles versions** : activée par défaut. Orbit interroge seulement GitHub, sans aucune donnée de ton portefeuille. Tu peux la couper dans Réglages ; si tu l'avais déjà refusée, ton choix est gardé.
+
+### English
+
+- **Checking for new versions** is now on by default. Orbit only contacts GitHub, with no portfolio data. You can turn it off in Settings.
+
 ## V1.37.0 — Mise à jour depuis Orbit et relevés Binance corrigés (23/12/2026)
 
 ### Nouveautés

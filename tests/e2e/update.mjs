@@ -17,7 +17,13 @@ const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => e
 await page.goto(URL0); await page.waitForTimeout(2500);
 await page.evaluate(async () => { const a = window.__portfoliox.app; await a.setSetting("onboarding_active", ""); await a.setSetting("onboarding_done", "1"); await a.setSetting("welcome_seen", "1"); await window.__portfoliox.flush?.(); });
 await page.goto(URL0 + "#/dashboard"); await page.reload(); await page.waitForTimeout(6000);
-assert.equal(calls, 0, "aucun appel sans consentement");
+assert.equal(calls, 1, "vérification activée par défaut");
+await page.goto(URL0 + "#/settings");
+assert.equal(await page.locator(".update-status input[type=checkbox]").isChecked(), true);
+await page.locator(".update-status input[type=checkbox]").click(); await page.waitForTimeout(500);
+await page.evaluate(async () => { localStorage.removeItem("orbit_update"); await window.__portfoliox.flush?.(); });
+await page.reload(); await page.waitForTimeout(6000);
+assert.equal(calls, 1, "désactivée : plus aucun appel"); calls = 0;
 await page.goto(URL0 + "#/settings");
 await page.locator(".update-status input[type=checkbox]").click(); await page.waitForTimeout(800);
 await page.evaluate(() => window.__portfoliox.flush?.());
