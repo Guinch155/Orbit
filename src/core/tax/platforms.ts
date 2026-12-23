@@ -19,6 +19,8 @@ export interface Platform3916 {
   /** à déclarer sur le 3916-bis ? « doubt » = les sources divergent : vérifie tes CGU, dans le doute déclare */
   declare: "yes" | "no" | "doubt";
   note?: string;
+  /** société précédente, qui a tenu les comptes jusqu'à ce jour (AAAA-MM-JJ) : l'année du changement, c'est elle qui compte */
+  before?: { until: string; entity: string; country: string };
 }
 
 export const PLATFORMS_3916_CHECKED = "registre ESMA, novembre 2026";
@@ -27,8 +29,9 @@ export const PLATFORMS_3916: Platform3916[] = [
   { brand: "Binance", match: /binance/i, entity: null, address: null, country: null, url: "www.binance.com", declare: "doubt",
     note: "Binance France SAS (Paris) a perdu son enregistrement PSAN le 2 juillet 2026 et ferme les comptes français au 31 décembre 2026 ; Binance n'apparaît pas au registre européen. Les avis divergent : regarde quelle société tes conditions générales nomment, et dans le doute, déclare le compte (déclarer en trop n'est pas sanctionné, l'oubli l'est)." },
   { brand: "OKX", match: /\bokx\b/i, entity: "OKX Europe Limited", address: "Piazzetta Business Plaza, Office Number 4, Floor 2, Triq Ghar il-Lembi, Sliema SLM 1562", country: "Malte", url: "www.okx.com", declare: "yes" },
-  { brand: "SwissBorg", match: /swiss ?borg/i, entity: "BLOCKNODES SAS", address: null, country: "France", url: "www.swissborg.com", declare: "doubt",
-    note: "Depuis mars 2026, SwissBorg sert la France via BLOCKNODES SAS, société française (pas de 3916-bis pour un compte tenu par elle). Avant, c'était SwissBorg Solutions (Estonie) : si tu as utilisé le compte en 2026 avant le changement, ou si tes conditions générales nomment encore SwissBorg Solutions, déclare-le." },
+  { brand: "SwissBorg", match: /swiss ?borg/i, entity: "BLOCKNODES SAS", address: "29 rue Blanche, 75009 Paris", country: "France", url: "www.swissborg.com", declare: "no",
+    before: { until: "2026-06-22", entity: "SwissBorg Solutions OÜ", country: "Estonie" },
+    note: "Jusqu'au 22 juin 2026, les comptes étaient tenus par SwissBorg Solutions OÜ (Estonie) : ils se déclarent pour 2026 et les années d'avant. Depuis, ils sont chez BLOCKNODES SAS, société française : un compte ouvert après cette date n'est pas concerné." },
   { brand: "Coinbase", match: /coinbase/i, entity: "Coinbase Luxembourg S.A.", address: "5, place de la Gare, L-1616 Luxembourg", country: "Luxembourg", url: "www.coinbase.com", declare: "yes" },
   { brand: "Kraken", match: /kraken/i, entity: "Payward Europe Solutions Limited", address: "70 Sir John Rogerson's Quay, Dublin 2, D02 R296", country: "Irlande", url: "www.kraken.com", declare: "yes",
     note: "Kraken utilise plusieurs sociétés : vérifie celle que nomment tes conditions générales." },
@@ -54,4 +57,19 @@ export const PLATFORMS_3916: Platform3916[] = [
 /** La fiche 3916-bis d'un compte d'après son nom dans Orbit (null = plateforme inconnue du catalogue). */
 export function platform3916(name: string): Platform3916 | null {
   return PLATFORMS_3916.find((p) => p.match.test(name)) ?? null;
+}
+
+/** Wallet dont l'utilisateur détient les clés : aucun organisme ne tient le compte, donc pas de 3916-bis. */
+export const isSelfCustody = (name: string) => /^(ledger|trezor|keplr|metamask|phantom|rabby|tangem|leap|cosmostation|solflare|exodus|electrum)\b/i.test(name.trim());
+
+/**
+ * Classement automatique d'un compte pour une année, d'après le catalogue. « unknown » seulement en cas de vrai doute
+ * (Binance, plateforme inconnue) : la réponse de l'utilisateur passe toujours avant. `platform` = la société de CETTE année.
+ */
+export function classifyAccount(name: string, year: number): { status: "foreign" | "other" | "unknown"; platform: Platform3916 | null } {
+  if (isSelfCustody(name)) return { status: "other", platform: null };
+  const p = platform3916(name);
+  if (!p) return { status: "unknown", platform: null };
+  if (p.before && `${year}-01-01` < p.before.until) return { status: "foreign", platform: { ...p, entity: p.before.entity, country: p.before.country, address: null, declare: "yes" } };
+  return { status: p.declare === "yes" ? "foreign" : p.declare === "no" ? "other" : "unknown", platform: p };
 }

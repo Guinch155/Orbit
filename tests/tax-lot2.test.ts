@@ -94,15 +94,21 @@ test("don reçu avec ancien coût renseigné : une seule acquisition ; don fait 
   eqDec(r.pfu, 0);
 });
 
-test("3916-bis : nom et première opération proposent, seul l'utilisateur décide ; ouverture inconnue acceptée", async () => {
-  const app = make();
-  const okx = await app.addWallet({ name: "OKX", network: "manual", address: "" }), led = await app.addWallet({ name: "Ledger Nano", network: "manual", address: "" });
+test("3916-bis : comptes connus classés d'office, question seulement en cas de doute, réponse de l'utilisateur prioritaire", async () => {
+  const app = make(), add = (name: string) => app.addWallet({ name, network: "manual", address: "" });
+  const okx = await add("OKX"), led = await add("Ledger Nano"), sb = await add("SwissBorg"), bin = await add("Binance"), fr = await add("Coinhouse"), x = await add("Plateforme inventée");
   await app.addTransaction({ type: "BUY", asset: "atom", quantity: "1", fiatValue: "10", currency: "EUR", walletId: okx.id, timestamp: "2025-03-04T10:00:00Z" });
-  let r = await app.taxReport(2025);
-  assert.equal(r.exchanges.length, 0); assert.equal(r.unclassifiedAccounts.length, 2);
-  const c = r.accountCandidates.find(a => a.id === okx.id)!;
-  assert.equal(c.platform!.country, "Malte"); assert.equal(c.firstOperation, "2025-03-04T10:00:00Z"); assert.equal(c.status, "unknown");
-  assert.equal(r.accountCandidates.find(a => a.id === led.id)!.selfCustody, true);
-  await app.setTaxAccount(okx.id, { status: "foreign", opened: "", closed: "" });
-  r = await app.taxReport(2025); assert.deepEqual(r.exchanges.map(e => [e.id, e.opened]), [[okx.id, ""]]);
+  const st = async (y: number) => { const r = await app.taxReport(y); return { r, of: (w: { id: string }) => r.accountCandidates.find(a => a.id === w.id)!, ex: r.exchanges.map(e => e.name).sort(), ask: r.unclassifiedAccounts.map(e => e.name).sort() }; };
+  let y = await st(2026);
+  assert.deepEqual(y.ex, ["OKX", "SwissBorg"]); assert.deepEqual(y.ask, ["Binance", "Plateforme inventée"]);
+  assert.equal(y.of(led).status, "other"); assert.equal(y.of(fr).status, "other"); assert.equal(y.of(okx).auto, true); assert.equal(y.of(okx).platform!.country, "Malte");
+  // SwissBorg : estonien jusqu'au 22 juin 2026, français ensuite
+  assert.equal(y.of(sb).platform!.country, "Estonie"); y = await st(2027); assert.deepEqual(y.ex, ["OKX"]); assert.equal(y.of(sb).platform!.country, "France");
+  assert.ok(!(await st(2024)).ex.includes("OKX"), "pas avant sa première opération");
+  // clôturé dans Orbit : déclaré l'année de la clôture, plus après
+  await app.setWalletClosed(okx.id, "2025-11-30"); y = await st(2025); assert.equal(y.r.exchanges.find(e => e.id === okx.id)!.closed, "2025-11-30"); assert.ok(!(await st(2026)).ex.includes("OKX"));
+  // la réponse de l'utilisateur passe avant, et peut être retirée
+  await app.setTaxAccount(sb.id, { status: "other", opened: "", closed: "" }); await app.setTaxAccount(bin.id, { status: "foreign", opened: "", closed: "" });
+  y = await st(2026); assert.deepEqual(y.ex, ["Binance"]); assert.equal(y.of(sb).auto, false); assert.deepEqual(y.ask, ["Plateforme inventée"]);
+  await app.setTaxAccount(sb.id, { status: "unknown", opened: "", closed: "" }); assert.deepEqual((await st(2026)).ex, ["Binance", "SwissBorg"]); void x;
 });

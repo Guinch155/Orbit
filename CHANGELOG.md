@@ -8,10 +8,12 @@
 - **Optimism, Scroll et Unichain** : soldes et historique, comme Arbitrum et Base.
 - **Clés gratuites (Réglages)** : l'explorateur utilisé par Orbit refuse maintenant les lectures sans clé. Une clé Blockscout gratuite ouvre Arbitrum, Optimism, Scroll et Unichain ; une clé Alchemy gratuite ouvre Base et accélère Solana. Orbit te guide quand tu ajoutes un wallet concerné : sur Android, la page s'ouvre par-dessus l'application et la clé copiée est reconnue.
 - **« Tout effacer »** dans les notifications : elles glissent, « Tout est effacé » s'affiche, puis le panneau se ferme seul.
+- **Comptes étrangers (3916-bis)** : Orbit classe seul les plateformes connues, d'après la société qui tenait les comptes cette année-là, et écarte les wallets que tu contrôles. Il ne pose une question que s'il y a un vrai doute (Binance, plateforme inconnue). Tout reste modifiable.
 
 ### Corrections
 
 - **Ethereum** : une autre source gratuite, sans clé, prend le relais quand l'explorateur habituel refuse. Les quantités sont relues sur la blockchain.
+- **SwissBorg (3916-bis)** : la société proposée pour 2026 est l'estonienne, qui tenait les comptes jusqu'au 22 juin 2026.
 - **stETH** : les récompenses quotidiennes utilisent le même relais ; un échec est retenté à la synchro suivante, plus 12 heures après.
 - **Transactions multi-hop** : l'arrivée sur un réseau EVM est lue directement sur la blockchain si l'explorateur refuse.
 - **Dépôts d'Ethereum vers un L2** : les ETH reçus sur le L2 sont bien comptés.
@@ -24,6 +26,7 @@
 
 ### English
 
+- **Foreign accounts (3916-bis)**: Orbit now sorts known platforms by itself and only asks when there is real doubt.
 - **Checking for new versions** is now on by default. Orbit only contacts GitHub, with no portfolio data. You can turn it off in Settings.
 - **Optimism, Scroll and Unichain**: balances and history.
 - **Free keys (Settings)**: a free Blockscout key opens Arbitrum, Optimism, Scroll and Unichain; a free Alchemy key opens Base and speeds up Solana. Orbit guides you when you add such a wallet.

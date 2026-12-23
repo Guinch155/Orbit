@@ -33,7 +33,7 @@ import { datedHistoryInputs } from "../core/history-inputs";
 import { computeCostOrigins } from "../core/cost-origins";
 import { readNetworkApy, type NetworkApy } from "../blockchain/cosmos/staking-apy";
 import { readTaxOperation, readTaxAccount, taxAccountInYear, taxKinds, validTaxAccount, type TaxAccount, type TaxOperation, readTaxPrice, type TaxPriceAnswer, type TaxEstimate } from "../core/tax/operations";
-import { platform3916 } from "../core/tax/platforms";
+import { classifyAccount, isSelfCustody } from "../core/tax/platforms";
 import { computeFrenchTax, requireCompleteTax, ratesFor, parseTaxPortfolioValue, type TaxCessionInput } from "../core/tax/france";
 import { BinanceKlinesProvider } from "../prices/binance-klines";
 import { DefiLlamaProvider } from "../prices/defillama";
@@ -5698,17 +5698,19 @@ export class PortfolioApp {
       /** estimation : base × (tranche marginale + prélèvements sociaux) */
       estimate: (tmi: number) => (rewardsMode === "income" ? taxableBase.mul(Dec.from(tmi).div(100).add(ratesFor(year).ps)).round(2) : Dec.ZERO),
     };
-    // Qualification explicite, jamais déduite du nom ni de la première opération.
     const wallets = [...await this.repos.wallets.all(), ...await this.repos.wallets.archived()];
-    // Le nom ne sert qu'à PROPOSER une fiche du catalogue et la première opération qu'à aider à retrouver la date : l'utilisateur décide.
+    // Comptes de plateformes : la réponse de l'utilisateur d'abord, sinon le classement du catalogue (société de l'année)
     const firstOf = new Map<string, string>();
     for (const t of txs) for (const id of [t.walletId, t.counterWalletId]) if (id && !(firstOf.get(id)! <= t.timestamp)) firstOf.set(id, t.timestamp);
-    const accountCandidates = wallets.filter(w => w.network === "manual" && !w.address).map(w => ({
-      id: w.id, name: w.name, ...readTaxAccount(s[`tax_account:${w.id}`]),
-      platform: platform3916(w.name), selfCustody: /^(ledger|trezor|keplr|metamask|phantom)\b/i.test(w.name), firstOperation: firstOf.get(w.id) ?? null,
-    }));
-    const exchanges = accountCandidates.filter(a => a.status === "foreign" && taxAccountInYear(a, year)).map(a => ({ ...a, closed: a.closed <= `${year}-12-31` ? a.closed : "" }));
-    const unclassifiedAccounts = accountCandidates.filter(a => a.status === "unknown" && taxAccountInYear(a, year));
+    const accountCandidates = wallets.filter(w => w.network === "manual" && !w.address).map(w => {
+      const said = readTaxAccount(s[`tax_account:${w.id}`]), guess = classifyAccount(w.name, year), auto = said.status === "unknown" && guess.status !== "unknown";
+      return { id: w.id, name: w.name, ...said, ...(auto ? { status: guess.status, closed: said.closed || (s[`wallet_closed:${w.id}`] ?? "") } : {}),
+        /** classé par Orbit, modifiable */ auto, platform: guess.platform, selfCustody: isSelfCustody(w.name), firstOperation: firstOf.get(w.id) ?? null };
+    });
+    // sans date d'ouverture, un compte classé d'office ne compte pas pour les années d'avant sa première opération
+    const during = (a: (typeof accountCandidates)[number]) => taxAccountInYear(a, year) && !(a.auto && !a.opened && a.firstOperation && yearOf(a.firstOperation) > year);
+    const exchanges = accountCandidates.filter(a => a.status === "foreign" && during(a)).map(a => ({ ...a, closed: a.closed <= `${year}-12-31` ? a.closed : "" }));
+    const unclassifiedAccounts = accountCandidates.filter(a => a.status === "unknown" && during(a));
     const giftsReceived = relevant.filter(t => inYear(t) && operations.get(t.id)?.kind === "gift_received").map(t => ({ txId: t.id, date: t.timestamp, asset: t.asset, value: readTaxOperation(s[`tax_operation:${t.id}`])?.valueEur ?? null }));
     const selfCustody = wallets.filter((w) => w.address).length;
     return {

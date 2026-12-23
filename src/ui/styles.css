@@ -2061,3 +2061,9 @@ body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #ma
 .free-key { display: grid; gap: 14px; }
 .free-key ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--muted); font-size: 14px; }
 .free-key .input { flex: 1 1 180px; min-width: 0; }
+
+/* Comptes de plateformes (3916-bis) */
+.tax-account { padding: 12px 0; border-top: 1px solid var(--line); }
+.tax-account-head { display: flex; gap: 12px; align-items: flex-start; }
+.tax-account-head .grow { flex: 1; min-width: 0; display: grid; gap: 2px; font-size: 13px; }
+.tax-account-head strong { font-size: 15px; }

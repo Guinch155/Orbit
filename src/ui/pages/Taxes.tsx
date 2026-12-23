@@ -3,6 +3,7 @@ import { useState } from "react";
 import { IN_APP, lastSavedPath, saveFile } from "../save-file";
 import { Dec } from "../../core/decimal/decimal";
 import { type Platform3916 } from "../../core/tax/platforms";
+import { PLATFORMS_3916_CHECKED } from "../../core/tax/platforms";
 import { TAX_ESTIMATE_LABELS, type TaxAccount } from "../../core/tax/operations";
 import { parseTaxPortfolioValue } from "../../core/tax/france";
 import { useApp, useData } from "../context";
@@ -236,7 +237,7 @@ export function Taxes() {
 
       <section className="panel" style={{ marginBottom: 16 }}>
         <h2 className="panel-title">{tr("Comptes étrangers — 3916-bis")}</h2>
-        <p className="muted">{tr("Indique les comptes étrangers, y compris sans mouvement ou clos dans l’année. Pour un wallet personnel ou compte non concerné, choisis Non concerné.")}</p>
+        <p className="muted">{tr("Orbit classe les plateformes connues d'après la société qui tient les comptes cette année-là ({0}). Vérifie-la dans tes conditions générales : c'est elle qui compte.", tr(PLATFORMS_3916_CHECKED))}</p>
         <button type="button" className="btn btn-sm no-print" style={{ marginBottom: 12 }} onClick={() => navigate("wallets")}>{tr("Ajouter un compte absent dans Wallets")}</button>
         {!d.accountCandidates.length && <p className="faint">{tr("Aucun compte de plateforme dans Orbit.")}</p>}
         {d.accountCandidates.map(a => <TaxAccountRow key={a.id + JSON.stringify(a)} a={a} />)}
@@ -418,22 +419,35 @@ function ChecksPanel({ year, missingVgp, unpricedRewards, review, missingCost, b
   );
 }
 
-function TaxAccountRow({ a }: { a: TaxAccount & { id: string; name: string; platform: Platform3916 | null; selfCustody: boolean; firstOperation: string | null } }) {
+function TaxAccountRow({ a }: { a: TaxAccount & { id: string; name: string; auto: boolean; platform: Platform3916 | null; selfCustody: boolean; firstOperation: string | null } }) {
   const { app, toast } = useApp();
   const [draft, setDraft] = useState<TaxAccount>({ status: a.status, opened: a.opened, closed: a.closed });
-  const hint = a.selfCustody ? tr("Wallet que tu contrôles : en général non concerné.")
-    : a.platform?.declare === "no" ? tr("Proposition : société française ({0}), donc en général non concerné.", a.platform.entity ?? a.platform.brand)
-    : a.platform?.country ? tr("Proposition : compte étranger ({0}, {1}).", a.platform.entity ?? a.platform.brand, a.platform.country)
-    : tr("Regarde le pays de la société dans tes conditions générales.");
-  return <div className="form-grid" style={{ padding: "12px 0", borderTop: "1px solid var(--line)" }}>
-    <div className="full"><strong>{a.name}</strong>{a.status === "unknown" && <span className="muted" style={{ display: "block", fontSize: 13 }}>{hint}</span>}
-      {draft.status === "foreign" && !draft.opened && a.firstOperation && <span className="muted" style={{ display: "block", fontSize: 13 }}>{tr("Première opération connue : {0}. Le compte a été ouvert ce jour-là ou avant.", fiscalDate(a.firstOperation))}</span>}</div>
-    <label className="field full"><span>{tr("Statut du compte")}</span><select className="input" value={draft.status} onChange={e => setDraft({ ...draft, status: e.target.value as TaxAccount["status"] })}>
-      <option value="unknown">{tr("À vérifier")}</option><option value="foreign">{tr("Compte étranger")}</option><option value="other">{tr("Non concerné")}</option>
-    </select></label>
-    {draft.status === "foreign" && <><label className="field"><span>{tr("Date d’ouverture")}</span><input type="date" className="input" value={draft.opened} onChange={e => setDraft({ ...draft, opened: e.target.value })} /></label>
-    <label className="field"><span>{tr("Date de clôture")}</span><input type="date" className="input" value={draft.closed} onChange={e => setDraft({ ...draft, closed: e.target.value })} /></label></>}
-    <button className="btn btn-sm full" disabled={JSON.stringify(draft) === JSON.stringify({ status: a.status, opened: a.opened, closed: a.closed })} onClick={async () => { try { await app.setTaxAccount(a.id, draft); toast(tr("Enregistré")); } catch (e) { toast(tr((e as Error).message), true); } }}>{tr("Enregistrer")}</button>
+  const [edit, setEdit] = useState(false);
+  const save = async (x: TaxAccount) => { try { await app.setTaxAccount(a.id, x); setEdit(false); toast(tr("Enregistré")); } catch (e) { toast(tr((e as Error).message), true); } };
+  const who = a.platform?.entity ? `${a.platform.entity}${a.platform.country ? `, ${tr(a.platform.country)}` : ""}` : null;
+  const binance = a.platform?.brand === "Binance";
+  const text = a.status === "foreign" ? (who && a.auto ? tr("À déclarer : compte étranger ({0}).", who) : tr("À déclarer : compte étranger."))
+    : a.status === "other" ? (a.selfCustody ? tr("Rien à déclarer : c'est un wallet que tu contrôles.") : who && a.auto ? tr("Rien à déclarer : société française ({0}).", who) : tr("Rien à déclarer."))
+    : binance ? tr("Quelle société est nommée dans tes conditions générales Binance ?") : tr("Où est la société qui tient ce compte ? C'est écrit dans ses conditions générales.");
+  return <div className="tax-account">
+    <div className="tax-account-head">
+      <span className="grow"><strong>{a.name}</strong><span className="muted">{text}</span>
+        {a.status === "foreign" && !edit && !a.opened && <span className="faint">{a.firstOperation ? tr("Date d'ouverture à compléter (première opération : {0}).", fiscalDate(a.firstOperation)) : tr("Date d'ouverture à compléter.")}</span>}</span>
+      {a.status !== "unknown" && !edit && <button className="btn btn-sm no-print" aria-label={tr("Modifier {0}", a.name)} onClick={() => { setDraft({ status: a.status, opened: a.opened, closed: a.closed }); setEdit(true); }}>{tr("Modifier")}</button>}
+    </div>
+    {a.status === "unknown" && <div className="btn-row no-print" style={{ marginTop: 8 }}>
+      <button className="btn btn-sm" onClick={() => void save({ ...draft, status: "other" })}>{binance ? tr("Binance France SAS") : tr("En France")}</button>
+      <button className="btn btn-sm" onClick={() => void save({ ...draft, status: "foreign" })}>{binance ? tr("Une autre société") : tr("À l'étranger")}</button>
+      <button className="btn btn-sm" onClick={() => void save({ ...draft, status: "foreign" })}>{tr("Je ne sais pas : le déclarer")}</button>
+    </div>}
+    {edit && <div className="form-grid" style={{ marginTop: 10 }}>
+      <label className="field full"><span>{tr("Statut du compte")}</span><select className="input" value={draft.status} onChange={e => setDraft({ ...draft, status: e.target.value as TaxAccount["status"] })}>
+        <option value="foreign">{tr("Compte étranger")}</option><option value="other">{tr("Non concerné")}</option><option value="unknown">{tr("Laisser Orbit décider")}</option>
+      </select></label>
+      {draft.status === "foreign" && <><label className="field"><span>{tr("Date d’ouverture")}</span><input type="date" className="input" value={draft.opened} onChange={e => setDraft({ ...draft, opened: e.target.value })} /></label>
+      <label className="field"><span>{tr("Date de clôture")}</span><input type="date" className="input" value={draft.closed} onChange={e => setDraft({ ...draft, closed: e.target.value })} /></label></>}
+      <div className="btn-row full"><button className="btn btn-sm btn-primary" onClick={() => void save(draft)}>{tr("Enregistrer")}</button><button className="btn btn-sm" onClick={() => setEdit(false)}>{tr("Annuler")}</button></div>
+    </div>}
   </div>;
 }
 
