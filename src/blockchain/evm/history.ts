@@ -21,6 +21,13 @@ export interface BsTokenTransfer { transaction_hash?: string; tx_hash?: string; 
 export interface BsInternal { transaction_hash?: string; timestamp: string; block_number?: number; from?: { hash?: string }; to?: { hash?: string }; value?: string; success?: boolean; /** call, create, delegatecall… */ type?: string }
 
 const WEI = 10n ** 18n;
+const WETH9 = "0x4200000000000000000000000000000000000006";
+/**
+ * ETH emballés (WETH) : ce contrat n'émet pas de « Transfer » quand on convertit de l'ETH en WETH ou l'inverse. Un indexeur
+ * qui ne lit que les transferts montre alors un ETH parti sans rien en face, et le WETH détenu reste inexpliqué.
+ * Arbitrum et Scroll : leur WETH émet un transfert normal, rien à ajouter.
+ */
+const WRAPPED: Record<string, string> = { ethereum: "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2", base: WETH9, optimism: WETH9, unichain: WETH9 };
 const lc = (s?: string | null) => (s ?? "").toLowerCase();
 const blockOf = (x: { block_number?: number; block?: number }) => Number(x.block_number ?? x.block ?? 0);
 
@@ -99,6 +106,31 @@ export async function readEvmHistory(fetchFn: FetchFn, base: string, network: st
     // ETH envoyés par ton compte depuis un contrat : compte « intelligent » (EIP-7702, wallet à contrat), sinon le solde paraîtrait trop haut
     if (from) slot(hash, t.timestamp, blockOf(t)).outs.push({ asset: native, qty: q, other: lc(t.to?.hash) });
     else slot(hash, t.timestamp, blockOf(t)).ins.push({ asset: native, qty: q, other: lc(t.from?.hash) });
+  }
+
+  // Conversion ETH ↔ WETH : le contrat crédite toujours celui qui lui envoie l'ETH, et ne rend l'ETH qu'à celui qui convertit.
+  // La quantité est donc exactement celle de l'ETH. Conversion déjà donnée par l'indexeur : jamais comptée deux fois.
+  const weth = WRAPPED[network];
+  if (weth) {
+    const asset = tokenAssetId(network, weth, "WETH"), empty = new Set(["", "0x" + "0".repeat(40), weth]);
+    const given = new Set<string>();
+    for (const t of tokens) if (lc(t.token?.address_hash ?? t.token?.address) === weth) {
+      const h = lc(t.transaction_hash ?? t.tx_hash);
+      if (lc(t.to?.hash) === me && empty.has(lc(t.from?.hash))) given.add(h + ":in");
+      if (lc(t.from?.hash) === me && empty.has(lc(t.to?.hash))) given.add(h + ":out");
+    }
+    const wrap = (hash: string, ts: string, block: number, side: "in" | "out", v: bigint) => {
+      if (v <= 0n || given.has(`${lc(hash)}:${side}`)) return;
+      slot(hash, ts, block)[side === "in" ? "ins" : "outs"].push({ asset, qty: Dec.from(v).div(Dec.from(WEI)), other: weth });
+      if (!tokensSeen.has(weth)) tokensSeen.set(weth, { assetId: asset, symbol: "WETH", name: "Wrapped Ether", decimals: 18, contract: weth });
+    };
+    for (const t of txs) if (lc(t.from?.hash) === me && lc(t.to?.hash) === weth && !(t.status && t.status !== "ok") && !(t.result && t.result !== "success")) wrap(t.hash, t.timestamp, blockOf(t), "in", BigInt(t.value || "0"));
+    for (const t of internals) {
+      if (!t.transaction_hash || t.success === false || /delegate|static|callcode/i.test(t.type ?? "")) continue;
+      const from = lc(t.from?.hash), to = lc(t.to?.hash);
+      if (from === me && to === weth) wrap(t.transaction_hash, t.timestamp, blockOf(t), "in", BigInt(t.value || "0"));
+      if (from === weth && to === me) wrap(t.transaction_hash, t.timestamp, blockOf(t), "out", BigInt(t.value || "0"));
+    }
   }
 
   // curseur = dernier bloc VU, spam et transferts ignorés compris : avant, les tokens de spam reçus
