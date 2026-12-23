@@ -312,7 +312,7 @@ export class PortfolioApp {
     await this.repos.settings.set("evm_siblings_at", "0"); // tes adresses sont cherchées sur les réseaux devenus lisibles
     return status >= 200 && status < 300 ? "ok" : "silent";
   }
-  private static UI_ONLY = /^(rewards_view|rewards_token|home_order|wallet_order|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all|wallet_sort|welcome_seen|lock_wanted|update_check|contribution_mode|contribution_base|contributions|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*|theme|wallpaper_custom|wallpaper_dim|wallpaper_tf)$/;
+  private static UI_ONLY = /^(rewards_view|rewards_token|home_order|wallet_order|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all|wallet_sort|welcome_seen|lock_wanted|update_check|tax_tmi|tax_guide:.*|contribution_mode|contribution_base|contributions|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*|theme|wallpaper_custom|wallpaper_dim|wallpaper_tf)$/;
   /** `silent` : l'écran qui enregistre affiche déjà la nouvelle valeur, inutile de prévenir les autres. */
   async setSetting(key: string, value: string, opts: { silent?: boolean } = {}) {
     await this.repos.settings.set(key, value);

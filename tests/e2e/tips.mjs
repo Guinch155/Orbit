@@ -25,7 +25,7 @@ check(await page.evaluate(async () => (await window.__portfoliox.app.settings())
 await page.goto(url + "#/taxes"); await page.waitForTimeout(1500);
 const sel = page.locator("select[aria-label='Année fiscale']"); if (await sel.count()) await sel.selectOption("2026").catch(() => {});
 await page.waitForTimeout(2500);
-const panel = page.locator("section[aria-label='Tips reçus']");
+const panel = page.locator(".tax-row", { hasText: "Tips reçus" });
 check(await panel.count() === 1, "Fiscalité : bloc « Tips reçus »");
 check(/18,00/.test(await panel.innerText().catch(() => "")), `total 18,00 € (${(await panel.innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 90)})`);
 await page.screenshot({ path: "/tmp/tips-fisc.png" });

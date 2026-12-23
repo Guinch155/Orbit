@@ -78,6 +78,7 @@ Codex : branche `codex/imports`, partie du dernier `main`. Une plateforme = un c
 
 ## Journal (le plus récent en haut, une ligne par passage)
 
+- 23/12/2026 · Claude : page Fiscalité refaite (montant, questions « À régler », lignes repliées ; guide une étape à la fois). Critères humains mesurés par `tests/e2e/taxux.mjs` (8 profils ; WIDTH=1280, SHOTS=1) : à garder verts à chaque modification de cette page.
 - 23/12/2026 · Claude : 3916-bis classé d'office à la demande du propriétaire (`classifyAccount`, platforms.ts ; société de l'année, champ `before`) ; la réponse de l'utilisateur reste prioritaire. Builds V1.38 suspendus par le propriétaire.
 - 23/12/2026 · Claude : clé gratuite des L2 sans quitter Orbit (`ui/free-key.tsx`, `free-key-core.ts`, commande native `copied_key`, `openUrl(…, "inAppBrowser")`). Un texte copié qui pourrait être un mot de passe n'est jamais envoyé sans accord. Kotlin et Rust pas encore compilés. Test `tests/e2e/freekey.mjs` (SIM_APP=1).
 - 23/12/2026 · Claude : `claude/suite` — vérification des versions par défaut ; sources EVM (`blockchain/evm/sources.ts` : Routescan pour Ethereum, clés gratuites Blockscout et Alchemy ajoutées par `withKeys`), Optimism / Scroll / Unichain ; Solana : récompenses par lots de 10, primes calculées d'après les soldes (`tipsFromBalances`) ; « Tout effacer » animé. Pas encore mesuré sur le vrai réseau. Build en attente du « go ».

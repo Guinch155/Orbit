@@ -50,6 +50,7 @@ function Field({ label, value, display }: { label: string; value: string; displa
 export function DeclarationGuide({ g }: { g: GuideData }) {
   const { app } = useApp();
   const [st, setSt] = useState<Record<string, boolean>>({});
+  const [at, setAt] = useState<number | null>(null);
   const key = (id: string) => `tax_guide:${g.year}:${id}`;
   useEffect(() => {
     let alive = true;
@@ -112,21 +113,7 @@ export function DeclarationGuide({ g }: { g: GuideData }) {
     body: <>
       <Field label={tr("51 · Total des cessions nettes")} value={euros(g.totalCessions)} display={shown(euros(g.totalCessions))} />
       <p className="muted" style={{ fontSize: 13 }}>{tr("Une colonne par cession, dans l’ordre ; vérifie les montants calculés par le site.")}</p>
-      {g.lines.map((l, i) => (
-        <div key={l.txId} className="tg-card">
-          <strong>{tr("Cession {0}", i + 1)}</strong>
-          {!g.exempt && <><Field label="211 · Date" value={frDate(l.l211)} />
-          <Field label={tr("212 · Valeur globale du portefeuille")} value={euros(l.l212)} display={l.l212 ? shown(euros(l.l212)) : tr("à compléter plus bas")} /></>}
-          <Field label={tr("213 · Prix de cession")} value={euros(l.l213)} display={shown(euros(l.l213))} />
-          <Field label={tr("214 · Frais de cession")} value={euros(l.l214)} display={shown(euros(l.l214))} />
-          <Field label={tr("215 · Prix net de frais")} value={euros(l.l215)} display={shown(euros(l.l215))} />
-          <Field label="216" value={euros(l.l216)} /><Field label="217" value={euros(l.l217)} /><Field label="218" value={euros(l.l218)} />
-          {!g.exempt && <><Field label={tr("220 · Prix total d'acquisition")} value={euros(l.l220)} display={shown(euros(l.l220))} />
-          <Field label={tr("221 · Fractions déjà imputées")} value={euros(l.l221)} display={shown(euros(l.l221))} />
-          <Field label={tr("223 · Prix total d'acquisition net")} value={euros(l.l223)} display={shown(euros(l.l223))} />
-          <Field label={tr("224 · Plus ou moins-value")} value={euros(l.l224)} display={l.l224 ? shown(euros(l.l224)) : "—"} /></>}
-        </div>
-      ))}
+      <SaleCards lines={g.lines} exempt={g.exempt} />
     </>,
   });
 
@@ -160,26 +147,44 @@ export function DeclarationGuide({ g }: { g: GuideData }) {
     body: <p>{tr("Relis les cases applicables, signe, puis télécharge l’accusé de réception. Garde-le avec ton rapport fiscal Orbit.")}</p>,
   });
 
-  const n = steps.filter((s) => done(s.id)).length;
+  const n = steps.filter((x) => done(x.id)).length;
+  const next = steps.findIndex((x) => !done(x.id));
+  const cur = Math.min(at ?? (next < 0 ? steps.length - 1 : next), steps.length - 1), step = steps[cur]!;
+  const finish = () => { if (!done(step.id)) toggle(step.id); setAt(Math.min(cur + 1, steps.length - 1)); };
   return (
-    <section className="panel tax-guide" style={{ marginBottom: 16 }} aria-label={tr("Déclarer pas à pas")}>
-      <h2 className="panel-title">{tr("Déclarer pas à pas sur impots.gouv.fr ")}<small>{n}/{steps.length}{tr(" étape(s) faite(s)")}</small></h2>
-      <ol className="tg-steps">
-        {steps.map((s, i) => (
-          <li key={s.id} className={"tg-step" + (done(s.id) ? " done" : "")}>
-            <details open={!done(s.id) && steps.slice(0, i).every((x) => done(x.id))}>
-              <summary>
-                <input type="checkbox" checked={done(s.id)} onChange={() => toggle(s.id)} onClick={(e) => e.stopPropagation()} aria-label={tr("Marquer « {0} » comme fait", s.title)} />
-                <span className="tg-num">{i + 1}</span>
-                <span className="tg-title">{s.title}</span>
-              </summary>
-              <p className="tg-path">{s.path}</p>
-              {s.body}
-            </details>
-          </li>
-        ))}
-      </ol>
-      <p className="faint" style={{ fontSize: 12, margin: "8px 0 0" }}>{tr("Noms des écrans d'après la déclaration en ligne de 2026 ; le site peut les renommer légèrement d'une année à l'autre. Orbit t'aide mais ne remplace pas un conseiller.")}</p>
+    <section className="tax-guide" aria-label={tr("Déclarer pas à pas")}>
+      <div className="tg-dots" role="list" aria-label={tr("Étapes")}>{steps.map((x, i) => <button key={x.id} type="button" role="listitem" className={"tg-dot" + (i === cur ? " on" : "") + (done(x.id) ? " done" : "")} aria-label={`${i + 1}. ${x.title}`} aria-current={i === cur ? "step" : undefined} onClick={() => setAt(i)}><span>{done(x.id) ? "✓" : i + 1}</span></button>)}</div>
+      {n === steps.length && cur === steps.length - 1 && <p className="gain" style={{ margin: 0 }}>{tr("C'est terminé, ta déclaration est faite.")}</p>}
+      <h3 className="tg-title">{step.title}</h3>
+      <p className="tg-path">{step.path}</p>
+      <div className="tg-body">{step.body}</div>
+      <div className="btn-row tg-nav">
+        {cur > 0 && <button type="button" className="btn" onClick={() => setAt(cur - 1)}>{tr("Retour")}</button>}
+        <button type="button" className="btn btn-primary" onClick={finish}>{cur === steps.length - 1 ? tr("C'est signé") : tr("C'est fait, suivant")}</button>
+      </div>
+      <p className="faint" style={{ fontSize: 12, margin: 0 }}>{tr("Noms des écrans : déclaration en ligne de 2026, ils peuvent changer un peu d'une année à l'autre.")}</p>
     </section>
   );
+}
+
+/** Une vente à la fois : avec 40 ventes, on recopie la bonne colonne sans se perdre. */
+function SaleCards({ lines, exempt }: { lines: Form2086Line[]; exempt: boolean }) {
+  const [k, setK] = useState(0);
+  const i = Math.min(k, lines.length - 1), l = lines[i]!;
+  return <div className="tg-card">
+    <div className="tg-pager"><strong>{lines.length > 1 ? tr("Cession {0} sur {1}", i + 1, lines.length) : tr("Cession {0}", 1)}</strong>
+      {lines.length > 1 && <span className="btn-row"><button type="button" className="btn btn-sm" disabled={!i} aria-label={tr("Cession précédente")} onClick={() => setK(i - 1)}>‹</button><button type="button" className="btn btn-sm" disabled={i === lines.length - 1} aria-label={tr("Cession suivante")} onClick={() => setK(i + 1)}>›</button></span>}</div>
+          {!exempt && <><Field label="211 · Date" value={frDate(l.l211)} />
+          <Field label={tr("212 · Valeur globale du portefeuille")} value={euros(l.l212)} display={l.l212 ? shown(euros(l.l212)) : tr("à compléter plus bas")} /></>}
+          <Field label={tr("213 · Prix de cession")} value={euros(l.l213)} display={shown(euros(l.l213))} />
+          <Field label={tr("214 · Frais de cession")} value={euros(l.l214)} display={shown(euros(l.l214))} />
+          <Field label={tr("215 · Prix net de frais")} value={euros(l.l215)} display={shown(euros(l.l215))} />
+          <Field label={tr("216 · Soulte (échange avec complément en euros)")} value={euros(l.l216)} display={shown(euros(l.l216))} />
+          <Field label={tr("217 · Prix net de soulte")} value={euros(l.l217)} display={shown(euros(l.l217))} />
+          <Field label={tr("218 · Prix net de frais et de soulte")} value={euros(l.l218)} display={shown(euros(l.l218))} />
+          {!exempt && <><Field label={tr("220 · Prix total d'acquisition")} value={euros(l.l220)} display={shown(euros(l.l220))} />
+          <Field label={tr("221 · Fractions déjà imputées")} value={euros(l.l221)} display={shown(euros(l.l221))} />
+          <Field label={tr("223 · Prix total d'acquisition net")} value={euros(l.l223)} display={shown(euros(l.l223))} />
+          <Field label={tr("224 · Plus ou moins-value")} value={euros(l.l224)} display={l.l224 ? shown(euros(l.l224)) : "—"} /></>}
+  </div>;
 }

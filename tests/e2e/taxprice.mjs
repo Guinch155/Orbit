@@ -16,13 +16,13 @@ await p.evaluate(async () => {
 await p.reload(); await p.waitForTimeout(2500); await p.evaluate(() => { location.hash = "#/taxes"; }); await p.waitForTimeout(3500);
 const y = String(new Date().getFullYear()), s = p.locator("select").first(); if ((await s.inputValue()) !== y) { await s.selectOption(y); await p.waitForTimeout(3000); }
 const q = p.locator(".missing-price").first();
-check("question posée avec le dernier cours et sa date", /TOKMORT : quel prix ce jour-là/.test(await q.innerText()) && /Dernier cours connu : 7/.test(await q.innerText()));
+check("question posée avec le dernier cours et sa date", /Combien valait 1 TOKMORT\sle/.test(await q.innerText()) && /Dernier cours connu : 7/.test(await q.innerText()));
 await q.scrollIntoViewIfNeeded(); await p.screenshot({ path: "/tmp/tp1.png" });
 await q.getByRole("button", { name: "Il ne valait plus rien" }).click(); await p.waitForTimeout(3000);
-check("calcul débloqué", await p.locator(".missing-price").count() === 0 && /1 prix estimé/.test(await p.locator(".tax-page").innerText()));
-const d = p.locator("details", { hasText: "prix estimé" }).first(); await d.locator("summary").click(); await p.screenshot({ path: "/tmp/tp2.png" });
+check("calcul débloqué", await p.locator(".missing-price").count() === 0 && /Prix estimés par toi\s*1/.test(await p.locator(".tax-page").innerText()));
+const d = p.locator("details", { hasText: "Prix estimés par toi" }).first(); await d.locator("summary").first().click(); await p.screenshot({ path: "/tmp/tp2.png" });
 await d.getByRole("button", { name: "Annuler ce choix" }).click(); await p.waitForTimeout(3000);
-check("choix annulé : question reposée", await p.getByText(/TOKMORT : quel prix/).count() === 1);
+check("choix annulé : question reposée", await p.getByText(/Combien valait 1 TOKMORT/).count() === 1);
 await p.getByRole("button", { name: "Les points à surveiller" }).click(); await p.waitForTimeout(1500);
 check("fiche ouverte", /Payer en crypto compte comme une vente/.test(await p.locator("#m-attention").innerText())); await p.screenshot({ path: "/tmp/tp3.png" });
 check("pas de débordement", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

@@ -8,6 +8,7 @@
 - **Optimism, Scroll et Unichain** : soldes et historique, comme Arbitrum et Base.
 - **Clés gratuites (Réglages)** : l'explorateur utilisé par Orbit refuse maintenant les lectures sans clé. Une clé Blockscout gratuite ouvre Arbitrum, Optimism, Scroll et Unichain ; une clé Alchemy gratuite ouvre Base et accélère Solana. Orbit te guide quand tu ajoutes un wallet concerné : sur Android, la page s'ouvre par-dessus l'application et la clé copiée est reconnue.
 - **« Tout effacer »** dans les notifications : elles glissent, « Tout est effacé » s'affiche, puis le panneau se ferme seul.
+- **Page Fiscalité refaite** : l'impôt estimé en haut, seulement les questions qui demandent ta réponse, puis des lignes à ouvrir si tu veux le détail (déclarer pas à pas, ventes, comptes, rewards, documents).
 - **Comptes étrangers (3916-bis)** : Orbit classe seul les plateformes connues, d'après la société qui tenait les comptes cette année-là, et écarte les wallets que tu contrôles. Il ne pose une question que s'il y a un vrai doute (Binance, plateforme inconnue). Tout reste modifiable.
 
 ### Corrections
@@ -26,6 +27,7 @@
 
 ### English
 
+- **Simpler tax page**: the estimated tax on top, only the questions that need your answer, then rows to open for details.
 - **Foreign accounts (3916-bis)**: Orbit now sorts known platforms by itself and only asks when there is real doubt.
 - **Checking for new versions** is now on by default. Orbit only contacts GitHub, with no portfolio data. You can turn it off in Settings.
 - **Optimism, Scroll and Unichain**: balances and history.
