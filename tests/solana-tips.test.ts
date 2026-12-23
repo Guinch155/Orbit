@@ -17,7 +17,7 @@ test("calcul : une seule transaction entre deux versements, sinon rien", () => {
   assert.equal(tipsFromBalances([r(5, L), r(6, L + 1077)], [old, s("x", a)]).size, 0, "dans le bloc du versement");
 });
 
-async function run(batch: boolean) {
+async function run(batch: boolean, gone = false, jito = true) {
   clearSolanaRewardCache();
   const calls: Record<string, number> = {}, bump = (k: string) => { calls[k] = (calls[k] ?? 0) + 1; };
   // solde du compte après le versement de l'époque e : 5 SOL + récompenses (1000) + primes (e)
@@ -31,12 +31,13 @@ async function run(batch: boolean) {
     bump(b.method);
     if (b.method === "getBalance") return ok({ value: L });
     if (b.method === "getTokenAccountsByOwner") return ok({ value: [] });
-    if (b.method === "getProgramAccounts") return ok([{ pubkey: ACC, account: { lamports: 5 * L, data: { parsed: { info: { stake: { delegation: { stake: String(5 * L), voter: VAL, activationEpoch: String(FROM), deactivationEpoch: "18446744073709551615" } } } } } } }]);
+    if (b.method === "getProgramAccounts") return ok(gone ? [] : [{ pubkey: ACC, account: { lamports: 5 * L, data: { parsed: { info: { stake: { delegation: { stake: String(5 * L), voter: VAL, activationEpoch: String(FROM), deactivationEpoch: "18446744073709551615" } } } } } } }]);
     if (b.method === "getEpochInfo") return ok({ epoch: NOW, slotIndex: 0, slotsInEpoch: SLOTS });
     if (b.method === "getBlockTime") return ok(1_700_000_000);
-    if (b.method === "getSignaturesForAddress") return ok(b.params[0] === ACC ? sigs : []);
+    if (b.method === "getSignaturesForAddress") return ok(b.params[0] === ACC ? sigs : gone && b.params[0] === ME ? [{ signature: "stake", slot: FROM * SLOTS + 100, err: null, blockTime: 1_700_000_000 }] : []);
     if (b.method === "getInflationReward") return ok([reward(b.params[1].epoch)]);
-    if (b.method === "getTransaction") { const e = Number(b.params[0].slice(3)); return ok({ blockTime: 1_700_000_000 + e, slot: e * SLOTS + 500, meta: { err: null, fee: 5000, preBalances: [L, 5 * L], postBalances: [L - 25_000 - e, 5 * L + 20_000 + e] }, transaction: { message: { accountKeys: ["Autre", ACC], instructions: [{ programId: TIPS }] } } }); }
+    if (b.method === "getTransaction" && b.params[0] === "stake") return ok({ blockTime: 1_700_000_000, slot: FROM * SLOTS + 100, meta: { err: null, fee: 5000, preBalances: [6 * L, 0], postBalances: [L - 5000, 5 * L] }, transaction: { message: { accountKeys: [ME, ACC], instructions: [{ programId: "Stake11111111111111111111111111111111111111", parsed: { type: "initialize", info: { stakeAccount: ACC, authorized: { staker: ME, withdrawer: ME } } } }] } } });
+    if (b.method === "getTransaction") { const e = Number(b.params[0].slice(3)); return ok({ blockTime: 1_700_000_000 + e, slot: e * SLOTS + 500, meta: { err: null, fee: 5000, preBalances: [L, 5 * L], postBalances: [L - 25_000 - e, 5 * L + 20_000 + e] }, transaction: { message: { accountKeys: ["Autre", ACC], instructions: [{ programId: jito ? TIPS : "Autre1111" }] } } }); }
     return ok(null);
   };
   const rpcs = ["https://a.solana.com", "https://b.solana.com"];
@@ -51,4 +52,13 @@ test("mêmes résultats qu'en lisant tout, avec bien moins de demandes", async (
   assert.deepEqual(fast.list, slow.list); assert.equal(fast.r.cursor, slow.r.cursor);
   assert.ok((fast.calls.getTransaction ?? 0) <= 3, JSON.stringify(fast.calls)); assert.equal(fast.calls.getInflationReward ?? 0, 0);
   assert.ok(fast.calls.lots! <= 8, JSON.stringify(fast.calls));
+});
+test("ancien staking clôturé : ses primes sont calculées aussi", async () => {
+  const slow = await run(false, true), fast = await run(true, true);
+  assert.deepEqual(fast.list, slow.list); assert.ok(fast.list.filter((x) => /:mev/.test(x)).length === NOW - FROM - 1);
+  assert.ok((fast.calls.getTransaction ?? 0) <= 4, JSON.stringify(fast.calls)); assert.ok(slow.calls.getTransaction! > 40);
+});
+test("prime d'un autre programme que Jito : même classement, lue ou calculée", async () => {
+  const slow = await run(false, false, false), fast = await run(true, false, false);
+  assert.deepEqual(fast.list, slow.list); assert.ok(!slow.list.some((x) => /TRANSFER_IN/.test(x)));
 });

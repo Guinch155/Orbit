@@ -78,6 +78,7 @@ Codex : branche `codex/imports`, partie du dernier `main`. Une plateforme = un c
 
 ## Journal (le plus récent en haut, une ligne par passage)
 
+- 23/12/2026 · Claude : contrôle réel. Ethereum par Routescan : 6 comptes sur 8 entièrement justes (4 à 13 s), 2 écarts ; ETH sortis d'un compte intelligent (EIP-7702) ajoutés ensuite. Solana : 22 primes calculées sur 22 exactes ; lenteur restante = stakings clôturés, primes calculées là aussi. Ces deux corrections ne sont pas encore remesurées sur le vrai réseau.
 - 23/12/2026 · Claude : page Fiscalité refaite (montant, questions « À régler », lignes repliées ; guide une étape à la fois). Critères humains mesurés par `tests/e2e/taxux.mjs` (8 profils ; WIDTH=1280, SHOTS=1) : à garder verts à chaque modification de cette page.
 - 23/12/2026 · Claude : 3916-bis classé d'office à la demande du propriétaire (`classifyAccount`, platforms.ts ; société de l'année, champ `before`) ; la réponse de l'utilisateur reste prioritaire. Builds V1.38 suspendus par le propriétaire.
 - 23/12/2026 · Claude : clé gratuite des L2 sans quitter Orbit (`ui/free-key.tsx`, `free-key-core.ts`, commande native `copied_key`, `openUrl(…, "inAppBrowser")`). Un texte copié qui pourrait être un mot de passe n'est jamais envoyé sans accord. Kotlin et Rust pas encore compilés. Test `tests/e2e/freekey.mjs` (SIM_APP=1).

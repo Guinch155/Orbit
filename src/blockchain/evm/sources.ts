@@ -61,7 +61,7 @@ export function looksFake(contract: string, symbol?: string | null, name?: strin
 const rep = (contract: string, symbol?: string | null, name?: string | null) => (looksFake(contract, symbol, name) ? "scam" : "ok");
 
 // ───────────── Routescan (Ethereum, sans clé) ─────────────
-type EsRow = { blockNumber: string; timeStamp: string; hash: string; from: string; to: string; value: string; gasUsed?: string; gasPrice?: string; isError?: string; contractAddress?: string; tokenName?: string; tokenSymbol?: string; tokenDecimal?: string };
+type EsRow = { blockNumber: string; timeStamp: string; hash: string; from: string; to: string; value: string; gasUsed?: string; gasPrice?: string; isError?: string; type?: string; contractAddress?: string; tokenName?: string; tokenSymbol?: string; tokenDecimal?: string };
 const PAGE = 1000;
 
 /** Une liste entière, du bloc `since` + 1 à aujourd'hui. On avance par bloc : aucune limite de nombre de pages. */
@@ -101,7 +101,7 @@ async function routescanLists(fetchFn: FetchFn, address: string, since: number):
   return {
     txs: tx.map((x) => ({ ...at(x), hash: x.hash, value: x.value, fee: { value: (BigInt(x.gasUsed || "0") * BigInt(x.gasPrice || "0")).toString() }, status: x.isError === "1" ? "error" : "ok" })),
     tokens: tk.map((x) => ({ ...at(x), transaction_hash: x.hash, token: { address_hash: x.contractAddress, symbol: x.tokenSymbol, name: x.tokenName, decimals: x.tokenDecimal, type: "ERC-20", reputation: rep(x.contractAddress ?? "", x.tokenSymbol, x.tokenName) }, total: { value: x.value, decimals: x.tokenDecimal } })),
-    internals: it.filter((x) => !top.has(`${x.hash}|${x.from}|${x.to}|${x.value}`.toLowerCase())).map((x) => ({ ...at(x), transaction_hash: x.hash, value: x.value, success: x.isError !== "1" })),
+    internals: it.filter((x) => !top.has(`${x.hash}|${x.from}|${x.to}|${x.value}`.toLowerCase())).map((x) => ({ ...at(x), transaction_hash: x.hash, value: x.value, success: x.isError !== "1", type: x.type })),
   };
 }
 

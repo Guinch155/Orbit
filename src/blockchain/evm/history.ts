@@ -18,7 +18,7 @@ import { fallbackLists } from "./sources";
 type Page<T> = { items?: T[]; next_page_params?: Record<string, string | number> | null };
 export interface BsTx { /** type de transaction (126 : dépôt venu d'Ethereum sur Optimism, Base… ; 100 : sur Arbitrum) */ type?: number; hash: string; timestamp: string; block_number?: number; block?: number; from?: { hash?: string }; to?: { hash?: string } | null; value?: string; fee?: { value?: string }; status?: string; result?: string }
 export interface BsTokenTransfer { transaction_hash?: string; tx_hash?: string; timestamp: string; block_number?: number; from?: { hash?: string }; to?: { hash?: string }; token?: { address?: string; address_hash?: string; symbol?: string; name?: string; decimals?: string; type?: string; reputation?: string }; total?: { value?: string; decimals?: string } }
-export interface BsInternal { transaction_hash?: string; timestamp: string; block_number?: number; from?: { hash?: string }; to?: { hash?: string }; value?: string; success?: boolean }
+export interface BsInternal { transaction_hash?: string; timestamp: string; block_number?: number; from?: { hash?: string }; to?: { hash?: string }; value?: string; success?: boolean; /** call, create, delegatecall… */ type?: string }
 
 const WEI = 10n ** 18n;
 const lc = (s?: string | null) => (s ?? "").toLowerCase();
@@ -93,8 +93,12 @@ export async function readEvmHistory(fetchFn: FetchFn, base: string, network: st
   for (const t of internals) {
     const hash = t.transaction_hash;
     const v = t.value ? BigInt(t.value) : 0n;
-    if (!hash || v === 0n || t.success === false || lc(t.to?.hash) !== me || lc(t.from?.hash) === me) continue;
-    slot(hash, t.timestamp, blockOf(t)).ins.push({ asset: native, qty: Dec.from(v).div(Dec.from(WEI)), other: lc(t.from?.hash) });
+    if (!hash || v === 0n || t.success === false || /delegate|static|callcode/i.test(t.type ?? "")) continue; // delegatecall : montant affiché, rien ne bouge
+    const from = lc(t.from?.hash) === me, to = lc(t.to?.hash) === me, q = Dec.from(v).div(Dec.from(WEI));
+    if (from === to) continue;
+    // ETH envoyés par ton compte depuis un contrat : compte « intelligent » (EIP-7702, wallet à contrat), sinon le solde paraîtrait trop haut
+    if (from) slot(hash, t.timestamp, blockOf(t)).outs.push({ asset: native, qty: q, other: lc(t.to?.hash) });
+    else slot(hash, t.timestamp, blockOf(t)).ins.push({ asset: native, qty: q, other: lc(t.from?.hash) });
   }
 
   // curseur = dernier bloc VU, spam et transferts ignorés compris : avant, les tokens de spam reçus

@@ -18,7 +18,8 @@
 - **stETH** : les récompenses quotidiennes utilisent le même relais ; un échec est retenté à la synchro suivante, plus 12 heures après.
 - **Transactions multi-hop** : l'arrivée sur un réseau EVM est lue directement sur la blockchain si l'explorateur refuse.
 - **Dépôts d'Ethereum vers un L2** : les ETH reçus sur le L2 sont bien comptés.
-- **Solana** : les récompenses sont lues par groupes de 10 époques, et les primes sont calculées exactement d'après les soldes du staking, sans lire chaque transaction.
+- **Solana** : les récompenses sont lues par groupes de 10 époques, et les primes sont calculées exactement d'après les soldes du staking, sans lire chaque transaction, y compris pour tes stakings terminés.
+- **Ethereum** : les ETH envoyés par un compte « intelligent » (EIP-7702) sont comptés.
 
 ### Limites connues
 
