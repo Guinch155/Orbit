@@ -53,6 +53,18 @@ const pair = (d: number, shift: number) => [
   { ...tx("TRANSFER_OUT", "atom", String(10 + d), { timestamp: day(d, `${10 + shift}:00`) }), source: "import:binance", externalId: `binance:${day(d, `${10 + shift}:00`)}:atom:TRANSFER_OUT:${10 + d}` },
   { ...tx("TRANSFER_IN", "atom", String(10 + d), { timestamp: day(d, "10:06") }), source: "sync:cosmoshub", externalId: `c${d}` }];
 
+test("titre « Durée » (traduction de Binance) et heures locales : heures corrigées à l'import, sans doublon", async () => {
+  const app = new PortfolioApp({ repos: createMemoryRepositories(), priceProviders: () => [], fetchFn: async () => new Response("", { status: 503 }) });
+  const days = [1, 2, 3, 4, 5];
+  await app.repos.transactions.insertMany(days.flatMap((d) => pair(d, 2)).filter((t) => t.source !== "import:binance"));
+  const file = [["Identifiant utilisateur", "Durée", "Compte", "Opération", "Jeton", "Change", "Remarque"], ...days.map((d) => ["123456789", `2024-02-0${d} 12:00:00`, "Spot", "Withdraw", "ATOM", `-${10 + d}`, ""])];
+  // ancien import du même fichier, à la mauvaise heure et toujours actif
+  await app.repos.transactions.insertMany(parseBinance(normalizeBinanceStatement(file)!.grid, { walletId: "w", currency: "EUR", batchId: "old" }).transactions);
+  const r = await app.importBinance("releve.csv", file);
+  const b = (await app.transactions()).filter((t) => t.source === "import:binance");
+  assert.equal(r.inserted, 0); assert.equal(b.length, 5); assert.ok(b.every((t) => t.timestamp.includes("T10:00")));
+});
+
 test("décalage d'horloge : prouvé par au moins cinq mouvements concordants, sinon rien", () => {
   const five = [1, 2, 3, 4, 5].flatMap((d) => pair(d, 2)), bin = (l: typeof five) => l.filter((t) => t.source === "import:binance");
   assert.deepEqual(detectClockShift(bin(five), five), { hours: 2, matched: 5 });

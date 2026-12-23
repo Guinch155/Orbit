@@ -4839,7 +4839,11 @@ export class PortfolioApp {
     let parsed = read(norm.tzOffsetHours);
     // fuseau non annoncé : tes retraits et dépôts retrouvés sur la blockchain donnent le décalage exact
     const shift = norm.tzOffsetHours ? null : detectClockShift(parsed.transactions, await this.allTransactions());
-    if (shift) parsed = read(shift.hours);
+    if (shift) {
+      parsed = read(shift.hours);
+      // ancien import encore actif, à la mauvaise heure : remis à l'heure d'abord, sinon tout serait en double
+      await this.fixBinanceClock();
+    }
     await this.repos.imports.create(batchId, fileName, parsed.transactions.length, { binance: true });
     for (const a of new Set(parsed.transactions.flatMap((t) => [t.asset, t.counterAsset, t.feeAsset]).filter((x): x is string => !!x && !/^[A-Z]{3}$/.test(x)))) await this.repos.assets.ensure(a);
     const inserted = (await this.repos.transactions.insertMany(parsed.transactions)) + (await this.repos.transactions.reviveUndone(parsed.transactions, batchId));

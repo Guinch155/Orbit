@@ -357,7 +357,7 @@ const heading = (v: Cell) => String(v ?? "").trim().toLowerCase().normalize("NFD
 // Au-delà de ces signatures, demander un autre export plutôt que deviner par les valeurs.
 const ALIASES = [
   ["user id", "id utilisateur", "identifiant utilisateur", "id de l'utilisateur"],
-  ["utc time", "time", "heure utc", "temps utc", "heure", "temps", "date", "date et heure", "horodatage"],
+  ["utc time", "time", "heure utc", "temps utc", "heure", "temps", "date", "date et heure", "horodatage", "duree"],
   ["account", "compte"],
   ["operation", "type d'operation"],
   ["coin", "jeton", "token", "crypto", "piece", "monnaie", "actif", "cryptomonnaie"],
