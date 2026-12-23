@@ -30,6 +30,13 @@ class CopyArgs {
 }
 
 @InvokeArg
+class UpdateArgs {
+  var url: String = ""
+  var sha256: String = ""
+  var size: Long = 0
+}
+
+@InvokeArg
 class FinishArgs {
   var lang: String? = null
   var title: String = ""
@@ -205,6 +212,31 @@ class KeepAlivePlugin(private val activity: Activity) : Plugin(activity) {
         src.delete()
       }
     }.start()
+  }
+
+  /** Mise à jour d'Orbit : autorisation d'abord (avant de télécharger), puis fichier vérifié et installateur du système. */
+  @Command
+  fun installUpdate(invoke: Invoke) {
+    val args = invoke.parseArgs(UpdateArgs::class.java)
+    main.post {
+      try {
+        if (!OrbitUpdate.allowed(activity)) { invoke.resolve(JSObject().apply { put("state", "permission") }); return@post }
+        Thread {
+          try {
+            val apk = OrbitUpdate.download(activity, args.url, args.sha256, args.size)
+            main.post {
+              try { OrbitUpdate.open(activity, apk); invoke.resolve(JSObject().apply { put("state", "opened") }) }
+              catch (e: Exception) { invoke.reject(e.message ?: e.toString()) }
+            }
+          } catch (e: Exception) { invoke.reject(e.message ?: e.toString()) }
+        }.start()
+      } catch (e: Exception) { invoke.reject(e.message ?: e.toString()) }
+    }
+  }
+
+  @Command
+  fun updateProgress(invoke: Invoke) {
+    invoke.resolve(JSObject().apply { put("done", OrbitUpdate.done); put("total", OrbitUpdate.total) })
   }
 
   private fun stopService() {

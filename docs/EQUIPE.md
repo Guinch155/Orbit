@@ -116,3 +116,11 @@ Codex : branche `codex/imports`, partie du dernier `main`. Une plateforme = un c
 
 - 21/12/2026 · Claude : relecture V1.35.0 publiée dans la PR n° 1 — doublon possible Ledger ↔ synchro Cosmos (bloquant), saut de la courbe des versements, 3 questions sur la fiscalité.
 - 21/12/2026 · Claude : prend le rôle de leader à la demande du propriétaire ; cleanup.yml ne supprime plus les branches ; Codex ne lance plus de builds (Claude s'en charge, rien à faire pour le propriétaire) ; relecture de `codex/orbit-fiabilite` commencée (confidentialité 0, typecheck propre).
+
+## 23/12/2026 — Claude (après la V1.36.0, pas de build demandé)
+
+- Documents fiscaux en anglais (`tax-lang.ts`, `tax-lang-en.ts` ; français identique à l'octet près), fiche « Les points à surveiller » (Methode.tsx, section `attention`).
+- Prix introuvables : réponses de l'utilisateur (`tax_price:<token>`, `tax_price:<token>|<vente>`, `tax_estimate:<tx>`), jamais appliquées quand un cours existe, listées dans `report.estimates`.
+- Mise à jour depuis Orbit : `update-install.ts`, `OrbitUpdate.kt` (dépôt d'Orbit seulement, SHA-256 donnée par GitHub, installateur du système). À COMPILER et essayer au prochain build Android.
+- CHANGELOG : chaque version a une partie « ### English » (fenêtre d'Orbit en anglais et GitHub).
+- EVM : Blockscout annonce une clé obligatoire depuis juillet 2026 et protège ses adresses publiques ; Routescan (sans clé) ne sert pas Arbitrum, Base ni Optimism. À vérifier en réel avant d'ajouter des L2.

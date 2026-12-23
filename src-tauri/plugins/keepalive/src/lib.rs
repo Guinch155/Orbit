@@ -96,9 +96,50 @@ async fn copy_to_uri<R: Runtime>(app: AppHandle<R>, src: String, uri: String) ->
     }
 }
 
+#[derive(serde::Serialize)]
+struct Update {
+    url: String,
+    sha256: String,
+    size: u64,
+}
+
+/// Android : télécharge l'APK d'Orbit (dépôt GitHub d'Orbit seulement), vérifie son empreinte et ouvre
+/// l'installateur du système. Renvoie { state: "opened" | "permission" }. Ailleurs : indisponible.
+#[tauri::command]
+async fn install_update<R: Runtime>(app: AppHandle<R>, url: String, sha256: String, size: u64) -> Result<serde_json::Value, String> {
+    let args = Update { url, sha256, size };
+    #[cfg(target_os = "android")]
+    return app
+        .state::<Native<R>>()
+        .0
+        .run_mobile_plugin::<serde_json::Value>("installUpdate", args)
+        .map_err(|e| e.to_string());
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, args);
+        Err("installation directe : Android seulement".into())
+    }
+}
+
+/// Octets déjà téléchargés : { done, total }.
+#[tauri::command]
+async fn update_progress<R: Runtime>(app: AppHandle<R>) -> Result<serde_json::Value, String> {
+    #[cfg(target_os = "android")]
+    return app
+        .state::<Native<R>>()
+        .0
+        .run_mobile_plugin::<serde_json::Value>("updateProgress", ())
+        .map_err(|e| e.to_string());
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok(serde_json::json!({ "done": 0, "total": 0 }))
+    }
+}
+
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("keepalive")
-        .invoke_handler(tauri::generate_handler![start, stop, finish, copy_to_uri])
+        .invoke_handler(tauri::generate_handler![start, stop, finish, copy_to_uri, install_update, update_progress])
         .setup(|_app, _api| {
             #[cfg(target_os = "android")]
             {

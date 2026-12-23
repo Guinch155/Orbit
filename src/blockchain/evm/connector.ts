@@ -113,7 +113,11 @@ export class EvmConnector implements BlockchainConnector {
     return fetchJson<T>(post, cfg.rpc, "", { retries: 1 });
   }
 
+  /** L'indexeur n'a pas répondu à la dernière lecture : la liste des tokens est partielle. */
+  private tokensUnread = false;
+
   async getBalances(address: string): Promise<OnChainBalance[]> {
+    this.tokensUnread = false;
     const cfg = EVM_CHAINS[this.network]!;
     const out: OnChainBalance[] = [];
     // 1) ETH natif — 18 décimales = échelle native de Dec
@@ -157,7 +161,9 @@ export class EvmConnector implements BlockchainConnector {
           });
         }
       } catch {
-        /* indexeur indisponible : le filet de sécurité ci-dessous prend le relais */
+        // le filet de sécurité ci-dessous ne couvre que quelques tokens d'Ethereum : lecture signalée comme
+        // partielle (sinon les tokens d'Arbitrum ou de Base disparaissaient sans un mot)
+        this.tokensUnread = true;
       }
     }
 
@@ -194,6 +200,7 @@ export class EvmConnector implements BlockchainConnector {
     ctx.onProgress?.(`Lecture des soldes ${EVM_CHAINS[this.network]!.native.toUpperCase()} et des tokens…`);
     const balances = await this.getBalances(ctx.address);
     const cfg = EVM_CHAINS[this.network]!;
+    const partial = this.tokensUnread ? { balancesIncomplete: true, partialError: `${cfg.label} : liste des tokens illisible pour le moment` } : {};
     if (cfg.logsFrom) {
       // pas d'indexeur : journaux du RPC (Arc)
       try {
@@ -207,9 +214,9 @@ export class EvmConnector implements BlockchainConnector {
     // Historique (Blockscout, gratuit, sans clé) : uniquement les nouveaux blocs depuis la dernière synchro
     try {
       const h = await readEvmHistory(this.fetchFn, cfg.blockscout, this.network, ctx);
-      return { transactions: h.transactions, balances, cursor: h.cursor ?? ctx.cursor, unknownDenoms: [], tokens: h.tokens };
+      return { transactions: h.transactions, balances, cursor: h.cursor ?? ctx.cursor, unknownDenoms: [], tokens: h.tokens, ...partial };
     } catch (e) {
-      return { transactions: [], balances, cursor: ctx.cursor, unknownDenoms: [], historyError: `historique indisponible (${(e as Error).message})` };
+      return { transactions: [], balances, cursor: ctx.cursor, unknownDenoms: [], ...partial, historyError: `historique indisponible (${(e as Error).message})` };
     }
   }
 }

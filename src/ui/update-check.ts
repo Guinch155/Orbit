@@ -2,7 +2,7 @@
  * Nouvelle version d'Orbit ? Une petite requête à l'ouverture, à la fin d'une synchro et toutes les 3 h
  * (au plus une toutes les 5 minutes), et à la demande :
  * la dernière publication du dépôt GitHub d'Orbit. Rien n'est envoyé (aucune adresse, aucune
- * donnée) ; rien n'est téléchargé ni installé tout seul : Orbit le signale, tu choisis.
+ * donnée) ; rien n'est téléchargé ni installé tout seul : Orbit le signale, tu choisis (update-install.ts).
  */
 const ORBIT_VERSION: string = (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_ORBIT_VERSION || "";
 
@@ -15,7 +15,7 @@ export const MIN_GAP = 5 * 60_000;
 const RETRY_GAP = 60_000;
 export const UPDATE_EVENT = "orbit:update";
 
-export type UpdateInfo = { checked: number; latest: string | null; url: string; file: string | null; error?: string };
+export type UpdateInfo = { checked: number; latest: string | null; url: string; file: string | null; /** adresse, taille et empreinte du fichier de cet appareil */ fileUrl?: string; size?: number; sha256?: string; /** note de version (Markdown) */ notes?: string; error?: string };
 
 /** « v1.30.0 » / « 1.30 » → [1, 30, 0] */
 export function parseVersion(v: string): number[] | null {
@@ -70,16 +70,19 @@ export async function checkForUpdate(force = false, fetchFn?: Fetch, platform = 
   const f = fetchFn ?? await getFetch();
   try {
     let latest: string | null = null, url = RELEASES_PAGE, file: string | null = null, known = false;
+    let extra: Pick<UpdateInfo, "fileUrl" | "size" | "sha256" | "notes"> = {};
     try {
       // GitHub refuse toute requête sans « User-Agent » : le navigateur l'ajoute seul, pas le client
       // réseau de l'application (Android, PC) — on le donne toujours
       const r = await f(RELEASES_API, { headers: { Accept: "application/vnd.github+json", "User-Agent": "Orbit-update-check" } });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const j = await r.json() as { tag_name?: string; html_url?: string; assets?: { name: string }[] };
+      const j = await r.json() as { tag_name?: string; html_url?: string; body?: string; assets?: { name: string; browser_download_url?: string; size?: number; digest?: string }[] };
       if (!j.tag_name || !parseVersion(j.tag_name)) throw new Error("réponse inattendue");
       latest = j.tag_name.replace(/^v/, ""); url = j.html_url || RELEASES_PAGE;
       file = fileFor((j.assets ?? []).map((a) => a.name), platform);
       known = true;
+      const a = j.assets?.find((x) => x.name === file);
+      extra = { fileUrl: a?.browser_download_url, size: a?.size, sha256: /^sha256:([0-9a-f]{64})$/i.exec(a?.digest ?? "")?.[1]?.toLowerCase(), notes: j.body?.slice(0, 40_000) };
     } catch (apiErr) {
       // secours : la page « dernière version » redirige vers …/releases/tag/vX.Y.Z (sans limite de l'API)
       const r = await f(RELEASES_PAGE, { headers: { "User-Agent": "Orbit-update-check" } }).catch(() => null);
@@ -93,10 +96,10 @@ export async function checkForUpdate(force = false, fetchFn?: Fetch, platform = 
       // Une redirection ne prouve pas la présence du fichier ; ne jamais mélanger
       // la version précédente et l’URL d’une nouvelle release sans installateur.
       // Interface de GitHub momentanément indisponible : une version déjà vue avec son fichier reste annoncée.
-      if (!known && prev?.latest && prev.file && prev.latest === latest) file = prev.file;
+      if (!known && prev?.latest && prev.file && prev.latest === latest) { file = prev.file; extra = { fileUrl: prev.fileUrl, size: prev.size, sha256: prev.sha256, notes: prev.notes }; }
       else { latest = null; file = null; }
     }
-    const info: UpdateInfo = { checked: Date.now(), latest, url, file };
+    const info: UpdateInfo = { checked: Date.now(), latest, url, file, ...extra };
     store(info);
     return info;
   } catch (e) {

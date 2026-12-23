@@ -35,7 +35,7 @@ export interface TaxCessionInput {
   fees: Dec;
   /** Ligne 212 : valeur globale du portefeuille juste avant la cession (null = inconnue) */
   portfolioValue: Dec | null;
-  portfolioValueSource: "calculée" | "saisie" | "inconnue";
+  portfolioValueSource: "calculée" | "estimée" | "saisie" | "inconnue";
   missingPrices?: string[];
 }
 

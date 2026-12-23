@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissions de la fenêtre principale. Réseau : lecture de données publiques en https uniquement (nœuds Cosmos découverts automatiquement, explorateurs, indexeurs, prix). Disque : uniquement les dossiers d'Orbit (cache, données, Documents/Orbit-sauvegardes) et les fichiers ou dossiers que l'utilisateur choisit lui-même dans une fenêtre du système (sauvegarde, restauration, dossier Drive) — jamais le reste du disque. Ouverture : uniquement un PDF qu'Orbit vient d'enregistrer à l'emplacement choisi (récapitulatif fiscal à imprimer).",
+  "description": "Permissions de la fenêtre principale. Réseau : lecture de données publiques en https uniquement (nœuds Cosmos découverts automatiquement, explorateurs, indexeurs, prix). Disque : uniquement les dossiers d'Orbit (cache, données, Documents/Orbit-sauvegardes) et les fichiers ou dossiers que l'utilisateur choisit lui-même dans une fenêtre du système (sauvegarde, restauration, dossier Drive) — jamais le reste du disque. Ouverture : uniquement un PDF qu'Orbit vient d'enregistrer à l'emplacement choisi (récapitulatif fiscal à imprimer), ou l'installateur d'une nouvelle version d'Orbit téléchargé et vérifié par Orbit.",
   "windows": [
     "main"
   ],
@@ -18,6 +18,9 @@
       "allow": [
         {
           "path": "**/*.pdf"
+        },
+        {
+          "path": "$APPCACHE/mise-a-jour/*"
         }
       ]
     },

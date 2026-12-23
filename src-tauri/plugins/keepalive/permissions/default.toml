@@ -1,5 +1,5 @@
 "$schema" = "schemas/schema.json"
 
 [default]
-description = "Service qui garde la synchronisation active en arrière-plan, et copie d'une sauvegarde vers l'emplacement choisi (Android)."
-permissions = ["allow-start", "allow-stop", "allow-finish", "allow-copy-to-uri"]
+description = "Service qui garde la synchronisation active en arrière-plan, et copie d'une sauvegarde vers l'emplacement choisi, et mise à jour d'Orbit téléchargée depuis son dépôt puis confiée à l'installateur du système (Android)."
+permissions = ["allow-start", "allow-stop", "allow-finish", "allow-copy-to-uri", "allow-install-update", "allow-update-progress"]

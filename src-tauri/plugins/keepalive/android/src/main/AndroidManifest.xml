@@ -6,7 +6,19 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- mise à jour depuis Orbit : ouvre l'installateur du système, qui demande toujours ton accord -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <application>
+        <provider
+            android:name="app.orbit.keepalive.UpdateFileProvider"
+            android:authorities="${applicationId}.orbitupdate"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/orbit_update_paths" />
+        </provider>
         <service
             android:name="app.orbit.keepalive.KeepAliveService"
             android:exported="false"

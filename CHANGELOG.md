@@ -1,5 +1,30 @@
 # Changelog
 
+## À venir
+
+### Nouveautés
+
+- **Mise à jour depuis Orbit** : la nouvelle version se télécharge et s'installe sans passer par GitHub, avec la note de version dans une fenêtre d'Orbit. Le fichier est vérifié avant d'être ouvert. Sur Linux, Orbit l'enregistre où tu veux.
+- **Nouveautés affichées une fois** après chaque mise à jour, et relisibles dans Réglages.
+- **Prix introuvable** (token disparu, date trop ancienne) : Orbit propose le dernier cours connu, « Il ne valait plus rien », un prix à saisir, ou une estimation. Ton choix est noté dans le dossier fiscal et peut être annulé.
+- **Documents fiscaux en anglais** : rapport PDF, dossier complet et exports CSV suivent la langue d'Orbit. Les numéros de cases et les principaux noms français sont gardés, pour les retrouver sur impots.gouv.
+- **Fiche « Les points à surveiller »** (Comment Orbit calcule, et lien dans Fiscalité) : ce qu'Orbit ne peut pas deviner à ta place, pour le suivi et pour les impôts.
+- **Paiement ou don** : la transaction précise que, sans choix de ta part, c'est un simple transfert, sans impôt calculé.
+
+### Corrections
+
+- **Ethereum, Arbitrum, Base** : si la liste des tokens est illisible, Orbit garde les soldes précédents et le signale. Avant, des tokens pouvaient disparaître sans avertissement.
+- **Ethereum, Arbitrum, Base** : l'ETH reçu d'un contrat n'est plus oublié quand cette partie de l'historique est indisponible, et un très long historique n'est plus coupé.
+
+### English
+
+- **Update from within Orbit**: the new version downloads and installs without going through GitHub, with its release notes in an Orbit window. The file is checked before it is opened. On Linux, Orbit saves it where you choose.
+- **What's new** is shown once after each update, and stays available in Settings.
+- **Price that can't be found** (defunct token, date too old): Orbit offers the last known price, “It was worth nothing”, a price to enter, or an estimate. Your choice is recorded in the tax file and can be undone.
+- **Tax documents in English**: the PDF report, full folder and CSV exports follow Orbit's language, keeping the French box numbers.
+- **“Points to watch” sheet**: what Orbit can't guess for you, for tracking and for French taxes.
+- **Fixes for Ethereum, Arbitrum and Base**: tokens no longer vanish when the token list can't be read, and ETH received from a contract is no longer missed.
+
 ## V1.36.0 — Imports, fiscalité et calculs plus sûrs (23/12/2026)
 
 ### Nouveautés
