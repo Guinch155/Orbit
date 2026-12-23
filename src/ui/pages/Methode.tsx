@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useApp } from "../context";
 import { tr } from "../i18n";
 
@@ -311,6 +311,16 @@ export function Methode() {
   useEffect(() => {
     if (target) setTimeout(() => document.getElementById(`m-${target}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   }, [target]);
+  // grand écran : la coupure entre les deux colonnes tombe à la moitié de la hauteur totale (mesurée une fois, avant l'affichage)
+  const cols = useRef<HTMLDivElement>(null);
+  const [cut, setCut] = useState(Math.ceil(SECTIONS.length / 2));
+  useLayoutEffect(() => {
+    // hauteur du texte, sans l'étirement de la dernière fiche
+    const h = [...(cols.current?.querySelectorAll<HTMLElement>(".methode-section") ?? [])].map((e) => { const a = e.firstElementChild!.getBoundingClientRect().top, b = e.lastElementChild!.getBoundingClientRect().bottom; return b - a + 60; });
+    const total = h.reduce((a, b) => a + b, 0); let best = 1, gap = Infinity, sum = 0;
+    for (let i = 0; i < h.length - 1; i++) { sum += h[i]!; const d = Math.abs(total - 2 * sum); if (d < gap) { gap = d; best = i + 1; } }
+    if (h.length > 1) setCut(best);
+  }, []);
   return (
     <div className="page methode">
       <div className="page-head">
@@ -322,12 +332,16 @@ export function Methode() {
       <nav className="panel methode-toc" aria-label={tr("Sommaire")}>
         {SECTIONS.map((s) => <a key={s.id} href={`#/methode/${s.id}`}>{tr(s.title)}</a>)}
       </nav>
-      {SECTIONS.map((s) => (
-        <section key={s.id} id={`m-${s.id}`} className={"panel methode-section" + (s.id === target ? " on" : "")}>
-          <h2>{tr(s.title)}</h2>
-          {s.body}
-        </section>
-      ))}
+      <div className="methode-cols" ref={cols}>
+        {[SECTIONS.slice(0, cut), SECTIONS.slice(cut)].map((list, i) => <div key={i}>
+          {list.map((s) => (
+            <section key={s.id} id={`m-${s.id}`} className={"panel methode-section" + (s.id === target ? " on" : "")}>
+              <h2>{tr(s.title)}</h2>
+              {s.body}
+            </section>
+          ))}
+        </div>)}
+      </div>
     </div>
   );
 }

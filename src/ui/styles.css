@@ -2067,20 +2067,31 @@ body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #ma
 .two-cols > * { min-width: 0; }
 .two-cols > div:not(.tax-rows) > :first-child { margin-top: 0 !important; }
 @media (min-width: 1180px) { .two-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
-/* Wallets : groupes côte à côte sur grand écran, à la suite sinon */
-.wl-cols { display: flex; flex-direction: column; }
-.wl-col { display: contents; }
-.wl-cols .wl-group { margin-top: 26px; }
-.wl-cols .wl-group[style*="order: 0"] { margin-top: 0; }
+/* deux colonnes : les cadres du bas finissent sur la même ligne (le plus court s'étire) */
+@media (min-width: 1180px) {
+  .two-cols { align-items: stretch; }
+  .two-cols > div { display: flex; flex-direction: column; }
+  .two-cols > div > * { flex: none; }
+  .two-cols > div > :last-child:not(.advanced), .two-cols > div > .data-panel { flex: 1 0 auto; margin-bottom: 0; }
+  .two-cols .tax-ok { display: flex; align-items: center; gap: 8px; padding: 14px 20px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+  .two-cols .tax-ask { align-content: start; }
+  /* un détail ouvert allonge sa colonne : l'autre ne s'étire pas dans le vide */
+  .two-cols:has(> .tax-rows > [open]), .two-cols:has(> div > .advanced[open]) { align-items: start; }
+  /* Réglages : les deux clés côte à côte, sur toute la largeur */
+  .settings-page .my-keys { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 32px; }
+  .settings-page .my-keys > .row { border-top: 0; }
+  /* Fiscalité : les lignes se partagent la hauteur tant qu'aucune n'est ouverte */
+  .two-cols > .tax-rows { display: flex; flex-direction: column; }
+  .two-cols > .tax-rows:not(:has(> [open])) > .tax-row { flex: 1 0 52px; display: block; }
+  .two-cols > .tax-rows:not(:has(> [open])) > .tax-row > summary { height: 100%; box-sizing: border-box; }
+}
+/* Comment ça marche : deux colonnes, la coupure est choisie d'après la hauteur des fiches */
+.methode-cols { display: grid; gap: 0 16px; }
+.methode-cols > div { min-width: 0; }
 @media (min-width: 1500px) {
-  .wl-cols.many { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 32px; align-items: start; }
-  .wl-cols.many > .wl-col { display: block; min-width: 0; }
-  .wl-cols.many .wl-group:first-child { margin-top: 0; }
-  /* Comment ça marche : les fiches se suivent sur deux colonnes */
-  .methode { columns: 2; column-gap: 16px; }
-  .methode > .page-head, .methode > .methode-toc { column-span: all; }
-  .methode > .methode-section { break-inside: avoid; margin: 0 0 16px; }
-  .methode > .methode-toc { margin-bottom: 16px; }
+  .methode-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; }
+  .methode-cols > div { display: flex; flex-direction: column; }
+  .methode-cols > div > :last-child { flex: 1 0 auto; }
 }
 /* Import : « Repartir proprement » et « Tes imports » côte à côte */
 .page-head > .panel { flex: 1 1 460px; align-self: stretch; }

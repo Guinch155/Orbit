@@ -748,10 +748,6 @@ function WalletList(props: {
     { id: "__none__", name: gs.length ? tr("Sans groupe") : "", ws: bySort(list.filter((w) => !gs.some((g) => g.id === of[w.id]) && !closedAt(w.id))), kind: "none" as const },
     { id: "__closed__", name: tr("Comptes clôturés"), ws: bySort(list.filter((w) => closedAt(w.id))), kind: "closed" as const },
   ].filter((x) => x.ws.length);
-  // grand écran : groupes sur deux colonnes, la plus courte d'abord. D'après le nombre de wallets seulement : ouvrir un
-  // wallet ne fait jamais changer un groupe de colonne. Écran étroit : une colonne, dans l'ordre d'origine (`order`).
-  const columns: (typeof sections)[] = [[], []], heights = [0, 0];
-  for (const sec of sections) { const c = heights[0]! <= heights[1]! ? 0 : 1; columns[c]!.push(sec); heights[c] = heights[c]! + sec.ws.length + 1.5; }
   // déplacement d'un wallet DANS sa section : les places de la section dans l'ordre global sont
   // réattribuées dans le nouvel ordre (les autres sections ne bougent pas)
   const merge = (secOrder: string[]): string[] => {
@@ -811,10 +807,8 @@ function WalletList(props: {
           <button className="btn btn-sm" type="button" onClick={stopPicking}>{tr("Terminer")}</button>
         </form>
       )}
-      <div className={"wl-cols" + (sections.length > 1 ? " many" : "")}>
-      {columns.map((col, c) => <div className="wl-col" key={c}>
-      {col.map((sec) => (
-      <div key={sec.id} className={"wl-group" + (sec.kind === "closed" ? " closed" : "")} style={{ order: sections.indexOf(sec) }} data-reorder>
+      {sections.map((sec) => (
+      <div key={sec.id} className={"wl-group" + (sec.kind === "closed" ? " closed" : "")} data-reorder>
         {sec.ws.length > 0 && (
           <div className="wl-group-head">
             {picking && sec.kind !== "closed" && (() => { const n = sec.ws.filter((w) => picked.has(w.id)).length; return <input type="checkbox" className="wl-check" aria-label={tr("Cocher tout : {0}", sec.name || tr("Tes wallets"))} checked={n === sec.ws.length} ref={(el) => { if (el) el.indeterminate = n > 0 && n < sec.ws.length; }} onChange={() => flip(sec.ws.map((w) => w.id), n < sec.ws.length)} />; })()}
@@ -884,8 +878,6 @@ function WalletList(props: {
       })}
       </div>
       ))}
-      </div>)}
-      </div>
     </section>
   );
 }

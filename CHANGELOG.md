@@ -1,5 +1,19 @@
 # Changelog
 
+## À venir
+
+### Corrections
+
+- **Wallets sur ordinateur** : retour à une seule colonne, à la largeur commune.
+- **Pages sur deux colonnes** (Fiscalité, Réglages, Comment ça marche) : les cadres du bas finissent sur la même ligne.
+- **Réglages** : les clés gratuites sont côte à côte, sur toute la largeur.
+
+### English
+
+- **Wallets on desktop**: back to a single column, at the common width.
+- **Two-column pages** (Tax, Settings, How it works): the bottom boxes now end on the same line.
+- **Settings**: the free keys sit side by side, across the full width.
+
 ## V1.38.1 — Des notifications qui aident vraiment (23/12/2026)
 
 ### Nouveautés

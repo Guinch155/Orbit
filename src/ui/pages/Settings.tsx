@@ -115,11 +115,6 @@ export function Settings({ focus }: { focus?: string } = {}) {
 
       <LockSettings />
 
-      <section id="set-cles" className="panel" style={{ marginTop: 16 }}>
-        <h2 className="panel-title">{tr("Clés gratuites (L2 et Solana)")}</h2>
-        <p className="muted" style={{ fontSize: 13, margin: "0 0 10px" }}>{tr("Certains explorateurs demandent maintenant une clé personnelle gratuite. Elle permet seulement de lire des données publiques et reste sur cet appareil (et dans tes sauvegardes). Ethereum fonctionne sans clé.")}</p>
-        <KeyRows />
-      </section>
       </div><div>
       <section id="set-sauvegarde" className="panel data-panel" style={{ marginTop: 16 }}>
         <h2 className="panel-title">{tr("Tes données ")}<small><HowLink to="donnees" /></small></h2>
@@ -276,6 +271,11 @@ export function Settings({ focus }: { focus?: string } = {}) {
         </div>
       </details>
       </div></div>
+      <section id="set-cles" className="panel" style={{ marginTop: 16 }}>
+        <h2 className="panel-title">{tr("Clés gratuites (L2 et Solana)")}</h2>
+        <p className="muted" style={{ fontSize: 13, margin: "0 0 10px" }}>{tr("Certains explorateurs demandent maintenant une clé personnelle gratuite. Elle permet seulement de lire des données publiques et reste sur cet appareil (et dans tes sauvegardes). Ethereum fonctionne sans clé.")}</p>
+        <KeyRows />
+      </section>
 
       <p className="faint" style={{ fontSize: 13, marginTop: 24 }}>{tr("Orbit ")}{versionLabel()} · {demo ? tr("mode démo (données fictives, rien n'est enregistré)") : IN_APP ? tr("données enregistrées sur cet appareil") : tr("version HTML (données dans ce navigateur)")}{tr(" · aucune seed ni clé privée n'est jamais demandée.")}</p>
       {/* signature discrète : auteur et licence (fichier LICENSE du dépôt) */}
