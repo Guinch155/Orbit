@@ -143,6 +143,7 @@ export function App({ toasts, closeToast }: { toasts: Toast[]; closeToast?: (id:
         () => app.deepHistoryOnce(),
         () => app.archiveOutageRecheckOnce(),
         () => app.solanaHistoryOnce(),
+        () => app.sharedTxRepairOnce(),
         () => app.reimportLedgerOnce(),
         () => app.mergeLedgerDuplicates(),
         () => app.recordSnapshot(),

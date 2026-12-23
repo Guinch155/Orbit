@@ -359,7 +359,8 @@ export function parseCosmosTx(r: TxResponse, ctx: ParseContext): ParsedCosmosTx 
     const t = m["@type"];
     if ((t === MSG.delegate || t === MSG.undelegate || t === MSG.redelegate || t === MSG.cancelUnbond) && m.delegator_address === me) {
       const amount = m.amount as Coin;
-      const type: TxType = t === MSG.delegate ? "DELEGATE" : t === MSG.redelegate ? "REDELEGATE" : "UNDELEGATE";
+      // annuler un déstaking = remettre en staking : une délégation, jamais un second déstaking
+      const type: TxType = t === MSG.delegate || t === MSG.cancelUnbond ? "DELEGATE" : t === MSG.redelegate ? "REDELEGATE" : "UNDELEGATE";
       out.push(
         base(type, amount, {
           notes: `${t.split(".").pop()} → ${(m.validator_address ?? m.validator_dst_address ?? "") as string}`,
@@ -367,7 +368,8 @@ export function parseCosmosTx(r: TxResponse, ctx: ParseContext): ParsedCosmosTx 
       );
       // La délégation sort du solde « liquide » mais reste détenue.
       if (t === MSG.delegate) addTo(delta, amount.denom, BigInt(amount.amount));
-      if (t === MSG.cancelUnbond) addTo(delta, amount.denom, -BigInt(amount.amount));
+      // Annulation d'un déstaking : les tokens passent d'un compte du staking à l'autre, sans jamais
+      // toucher ton solde liquide — rien à compenser (avant : comptés comme une sortie du même montant).
     }
   }
 

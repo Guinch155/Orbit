@@ -3253,9 +3253,9 @@ export class PortfolioApp {
     // transactions déjà connues, relues : frais corrigés d'après la lecture actuelle (ex. compound
     // REStake : frais payés par le robot du validateur, comptés pour toi par d'anciennes versions)
     if (final.length > inserted) {
-      const known = new Map((await this.repos.transactions.all()).filter((t) => t.walletId === w.id && t.source.startsWith("sync:")).map((t) => [t.id, t]));
+      const known = new Map((await this.repos.transactions.all()).filter((t) => t.walletId === w.id && t.source.startsWith("sync:")).map((t) => [t.externalId ?? t.id, t]));
       for (const f of final) {
-        const o = known.get(f.id);
+        const o = known.get(f.externalId ?? f.id);
         if (!o) continue;
         const tag = /\[frais-tiers:[^\]]+\]/.exec(f.notes ?? "")?.[0];
         const addTag = !!tag && !(o.notes ?? "").includes(tag);
@@ -4097,6 +4097,24 @@ export class PortfolioApp {
       }
       if (n) this.changed();
     }
+    // 000b) annulation d'un déstaking (MsgCancelUnbondingDelegation) lue par une ancienne version : les tokens
+    //       restaient en staking, mais une sortie du même montant avait été comptée. La fausse sortie est retirée.
+    {
+      const act = await this.activeTransactions();
+      const cancels = act.filter((t) => t.type === "UNDELEGATE" && t.txHash && /^MsgCancelUnbondingDelegation\b/.test(t.notes ?? ""));
+      const left = new Map<string, Dec>(); // ce qui reste de la sortie (plusieurs annulations dans une transaction)
+      for (const c of cancels) {
+        await this.recUpdate({ ...c, type: "DELEGATE" });
+        const of = (t: Transaction) => left.get(t.id) ?? Dec.from(t.quantity);
+        const out = act.find((t) => t.type === "TRANSFER_OUT" && t.walletId === c.walletId && t.asset === c.asset && t.txHash === c.txHash && of(t).gte(c.quantity));
+        if (!out) continue;
+        const rest = of(out).sub(c.quantity);
+        left.set(out.id, rest);
+        if (rest.isPos()) await this.recUpdate({ ...out, quantity: rest.toString() });
+        else await this.recDelete(out.id);
+      }
+      if (cancels.length) this.changed();
+    }
     // 00) envois vers MES comptes d'exchange : par adresse de dépôt enregistrée, ou par
     //     association explicite d'un envoi → transfert interne (le token reste à moi)
     {
@@ -4194,6 +4212,26 @@ export class PortfolioApp {
       await this.repos.settings.set(`absorbed:${m.out.id}`, m.in.id);
     }
     if (matches.length) this.changed();
+    // 1b) envois entre deux de TES adresses du même réseau, lus avant l'ajout de l'une d'elles : l'autre lecture
+    //     ne note pas l'arrivée (« déjà représentée »), et l'envoi restait compté comme une sortie. Même
+    //     réseau seulement : dans une même transaction, l'arrivée est certaine.
+    {
+      const own = new Map((await this.repos.wallets.all()).filter((w) => w.address).map((w) => [`${w.network}|${w.address!.toLowerCase()}`, w.id]));
+      const net = new Map((await this.repos.wallets.all()).map((w) => [w.id, w.network]));
+      const act = await this.activeTransactions();
+      const legs = new Set(act.filter((t) => t.txHash && t.walletId && (t.type === "TRANSFER_IN" || t.type === "TRANSFER_OUT" || t.type === "INTERNAL_TRANSFER")).map((t) => `${t.txHash}|${t.walletId}|${t.asset}`));
+      let n = 0;
+      for (const t of act) {
+        if ((t.type !== "TRANSFER_OUT" && t.type !== "TRANSFER_IN") || t.counterWalletId || !t.walletId || !t.txHash || !t.source.startsWith("sync:") || (t.notes ?? "").includes("[swap")) continue;
+        const addr = t.type === "TRANSFER_OUT" ? destinationOf(t) : sourceOf(t);
+        const other = addr ? own.get(`${net.get(t.walletId)}|${addr}`) : undefined;
+        if (!other || other === t.walletId || legs.has(`${t.txHash}|${other}|${t.asset}`)) continue;
+        const [from, to] = t.type === "TRANSFER_OUT" ? [t.walletId, other] : [other, t.walletId];
+        await this.recUpdate({ ...t, type: "INTERNAL_TRANSFER", walletId: from, counterWalletId: to, status: "OK", reviewReason: null, notes: [t.notes, "[entre deux de tes wallets]"].filter(Boolean).join(" — ") });
+        n++;
+      }
+      if (n) this.changed();
+    }
     // 2) swaps cross-chain lancés depuis Keplr (départ d'un token, arrivée d'un autre)
     const stA = await this.settings();
     const arrivals = new Map<string, string>();
@@ -6290,6 +6328,35 @@ export class PortfolioApp {
       await this.repos.settings.set(`resync_needed:${w.id}`, "1"); n++;
     }
     await this.repos.settings.set("archive_outage_v1", "1");
+    return n;
+  }
+
+  /**
+   * Une fois : deux wallets du même réseau Cosmos partageaient l'identifiant d'une même transaction (robot
+   * REStake qui recompose les deux d'un coup) et la seconde lecture était perdue en partie. Le rapprochement est
+   * refait (annulations de déstaking, envois entre tes wallets), et la relecture de l'archive est PROPOSÉE pour
+   * les wallets concernés — jamais lancée seule. Seul ce qui manque sera ajouté.
+   */
+  async sharedTxRepairOnce(): Promise<number> {
+    if ((await this.settings()).shared_tx_v1 === "1") return 0;
+    const byNet = new Map<string, Wallet[]>();
+    for (const w of await this.repos.wallets.all()) if (w.address && w.syncCursor && COSMOS_CHAINS[w.network]) byNet.set(w.network, [...(byNet.get(w.network) ?? []), w]);
+    // trace de la perte : dans une transaction, la première opération gardée ne porte pas le numéro 0
+    const first = new Map<string, number>();
+    for (const t of await this.repos.transactions.all()) {
+      const m = t.walletId && t.txHash && t.source.startsWith("sync:") ? /:(\d+)$/.exec(t.id) : null;
+      if (m) { const k = `${t.walletId}|${t.txHash}`; first.set(k, Math.min(first.get(k) ?? Infinity, Number(m[1]))); }
+    }
+    const lost = new Set([...first].filter(([, i]) => i > 0).map(([k]) => k.split("|")[0]!));
+    let n = 0;
+    for (const list of byNet.values()) {
+      if (list.length < 2) continue;
+      const oldest = [...list].sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0]!;
+      for (const w of list) if (lost.has(w.id) || w.id !== oldest.id) { await this.repos.settings.set(`archive_reread:${w.id}`, "1"); n++; }
+    }
+    await this.rebuildReconciliation();
+    await this.repos.settings.set("shared_tx_v1", "1");
+    this.changed();
     return n;
   }
 

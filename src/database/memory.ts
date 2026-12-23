@@ -123,8 +123,14 @@ export function createMemoryRepositories(seed: { assets?: Asset[]; settings?: Pa
       async insertMany(list) {
         let n = 0;
         for (const t of list) {
-          if (txs.some((x) => x.id === t.id || (t.externalId && x.source === t.source && x.externalId === t.externalId))) continue;
-          txs.push({ ...t });
+          if (t.externalId && txs.some((x) => x.source === t.source && x.externalId === t.externalId)) continue;
+          const same = txs.find((x) => x.id === t.id);
+          // Une même transaction peut toucher DEUX de tes wallets (robot REStake qui recompose les deux, envoi
+          // de l'un à l'autre) : même identifiant, mais pas la même opération. Avant, la seconde était perdue.
+          if (same && !(t.walletId && t.externalId && t.source.startsWith("sync:") && same.source === t.source && same.walletId !== t.walletId && same.externalId !== t.externalId)) continue;
+          const id = same ? `${t.id}~${t.walletId}` : t.id;
+          if (same && txs.some((x) => x.id === id)) continue;
+          txs.push({ ...t, id });
           n++;
         }
         return n;

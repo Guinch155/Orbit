@@ -102,7 +102,7 @@ export function useAlerts() {
         id: `reread:${ids.slice().sort().join(",")}`, level: "info", pages: ["dashboard", "wallets"],
         text: ids.length > 1 ? tr("Relecture de l'historique ancien en attente pour {0} wallets : elle complète ce qui manque (peut durer longtemps ; tu peux l'arrêter à tout moment).", ids.length) : tr("Relecture de l'historique ancien en attente pour 1 wallet : elle complète ce qui manque (peut durer longtemps ; tu peux l'arrêter à tout moment)."),
         link: { label: "Voir", to: `wallets/w/${ids[0]}` },
-        action: { label: tr("Lancer la relecture"), run: async () => { void app.runScheduledRereads(); return tr("Relecture lancée"); } },
+        action: { label: tr("Lancer la relecture"), run: async () => { if (app.isSyncing()) return tr("Synchronisation déjà en cours"); void app.runScheduledRereads(); return tr("Relecture lancée"); } },
       });
     }
     // Chaînes arrêtées : dit clairement pourquoi des wallets ne sont plus lus (et ont été retirés)

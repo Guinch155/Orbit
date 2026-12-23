@@ -117,3 +117,13 @@ Limite de ce lot : une devise étrangère autre que le dollar, sans cours connu,
 - Sources : [impots.gouv.fr, comptes d'actifs numériques à l'étranger](https://www.impots.gouv.fr/actualite/modalites-de-declaration-des-comptes-dactifs-numeriques-detenus-letranger) ; [BOI-RPPM-PVBMC-30-20, § 20, 80, 100–110](https://bofip.impots.gouv.fr/bofip/11968-PGP.html/identifiant=BOI-RPPM-PVBMC-30-20-20190902). Compte ouvert, détenu, utilisé ou clos dans l'année : une déclaration par compte ; paiement : valeur réelle du bien/service ; don reçu : valeur retenue pour les DMTG ou valeur réelle à l'entrée ; don fait : fraction de capital antérieur retirée, hors cessions imposables.
 - Scénario de référence additionnel, entièrement fictif (`tests/tax-lot2.test.ts`) : achat 1 000 €, don reçu 500 € → PTA 1 500 € ; don fait 600 € sur VGP 3 000 € → fraction 300 € sans plus-value ni seuil 305 ; paiement l'année suivante 800 € sur VGP 2 400 € → 800 − (1 500 − 300) × 800 / 2 400 = 400 € de PV. Avant : pas de qualification sur les simples transferts, aucune ligne 2086. Après : une seule ligne 2086 pour le paiement. Le scénario de caractérisation existant, sans qualifications, reste inchangé.
 - Paramètres locaux `tax_operation:<id>` et `tax_account:<id>` persistés dans les sauvegardes ; aucune migration de schéma, aucun pays inféré, aucune valeur supposée. Les donations sont hors calcul des DMTG, à vérifier séparément. Ni soultes, ni foyer multiple, ni dérivés, ni réglage staking. Les qualifications ne modifient pas le moteur de suivi du portefeuille ; elles s'appliquent aux transactions prises en compte par le rapport fiscal.
+
+## Cosmos : tokens « sans origine » à tort (23/12/2026)
+Exemples inventés, tests `tests/shared-tx.test.ts`.
+| Cas | Avant → après |
+|---|---|
+| Déstaking de 500 ATOM annulé (`MsgCancelUnbondingDelegation`) | Sortie de 500 + écart de 500 « sans origine » → aucune sortie, délégation de 500 |
+| Robot REStake : 2 ATOM pour A et 3 pour B dans une transaction | Rewards de B perdus (même identifiant) → 2 et 3 gardés, sans doublon à la relecture |
+| Envoi de 40 ATOM de A vers B, lu avant l'ajout de B | Sortie de A + 40 « sans origine » sur B → transfert interne, coût conservé |
+
+Limite : deux wallets EVM ou Solana qui reçoivent dans la même transaction (distribution groupée) partagent encore leur identifiant.
