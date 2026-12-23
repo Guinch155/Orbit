@@ -43,6 +43,21 @@ const people = async (c: Chain, max: number) => {
   }
   return { head, list: [...out] };
 };
+/** le journal brut des transferts donne-t-il la même somme qu'Orbit ? (oui : le jeton lui-même ne s'explique pas ; non : lecture d'Orbit à revoir) */
+const nature = async (who: string, b: any, got: Dec): Promise<string> => {
+  const c = /0x[0-9a-f]{40}/i.exec(`${b.denom} ${b.assetId}`)?.[0];
+  const kind = String(b.assetId).includes("0x") ? "autre" : "connu";
+  if (!c) return `${kind}, journal illisible`;
+  try {
+    await wait(1200);
+    const j: any = await (await fetch(`https://api.routescan.io/v2/network/mainnet/evm/1/etherscan/api?module=account&action=tokentx&contractaddress=${c}&address=${who}&page=1&offset=1000&sort=asc`, { headers: UA, signal: AbortSignal.timeout(25000) })).json();
+    if (!Array.isArray(j.result)) return `${kind}, journal illisible`;
+    let raw = 0n, dec = 18; const me = who.toLowerCase();
+    for (const r of j.result) { dec = Number(r.tokenDecimal ?? 18); if (r.to?.toLowerCase() === me) raw += BigInt(r.value); if (r.from?.toLowerCase() === me) raw -= BigInt(r.value); }
+    const x = Number(raw) / 10 ** dec, y = got.toNumber();
+    return `${kind}, journal ${Math.abs(x - y) <= Math.max(Math.abs(x), Math.abs(y)) * 0.01 + 1e-9 ? "identique" : "différent"}`;
+  } catch { return `${kind}, journal illisible`; }
+};
 const pools = new Map<string, string[]>();
 pools.set("ethereum", (await people(N.ethereum!, 14)).list);
 // lecture réelle par Orbit : l'historique explique-t-il les soldes ?
@@ -61,18 +76,19 @@ for (const name of Object.keys(EVM_CHAINS).filter((x) => pools.has(x))) {
         if (t.type === "SWAP") add(t.counterAsset!, Dec.from(t.counterQuantity!));
         if (t.feeAmount) add(t.feeAsset!, Dec.from(t.feeAmount).neg());
       }
-      let good = 0, all = 0, natif = "oui"; const det: string[] = [];
+      let good = 0, all = 0, natif = "oui"; const det: string[] = [], nat: string[] = [];
       for (const b of r.balances) {
         if (b.meta?.spam) continue;
         const have = Dec.from(b.liquid), got = sum.get(b.assetId!) ?? Dec.ZERO, gap = have.sub(got);
         if (!have.isPos() && gap.abs().lt("0.0000001")) continue;
         all++;
         const pct = have.isPos() ? Math.min(999, Math.abs(gap.div(have).toNumber()) * 100) : 999, ok = pct < 1 || (b.denom === "wei" && gap.abs().lt("0.00002"));
-        if (ok) good++; else { if (b.denom === "wei") natif = "non"; det.push(`${b.denom === "wei" ? "natif" : "jeton"} ${gap.isPos() ? "manque" : "en trop"} ${pct >= 100 ? ">100" : pct.toFixed(0)} %`); }
+        if (ok) good++; else { if (b.denom === "wei") natif = "non"; det.push(`${b.denom === "wei" ? "natif" : "jeton"} ${gap.isPos() ? "manque" : "en trop"} ${pct >= 100 ? ">100" : pct.toFixed(0)} %`); if (b.denom !== "wei" && nat.length < 3) nat.push(await nature(a, b, got)); }
       }
       console.log(`lecture ${name} ${n} : ${r.transactions.length} mouvements, soldes expliqués ${good}/${all}, natif juste ${natif}, historique ${r.historyError ? "illisible" : "lu"}, jetons ${r.balancesIncomplete ? "partiels" : "complets"}, ${Math.round((Date.now() - t0) / 1000)} s`);
       if (r.historyError) console.log(`motif ${name} ${n} : ${/désordonnée/.test(r.historyError) ? "ordre" : /trop chargé/.test(r.historyError) ? "bloc" : /429|limit|rate/i.test(r.historyError) ? "débit" : /HTTP (\d{3})/.exec(r.historyError)?.[1] ?? "autre"}`);
       for (const d of det.slice(0, 4)) console.log(`écart ${name} ${n} : ${d}`);
+      for (const d of nat) console.log(`nature ${name} ${n} : ${d}`);
     } catch { console.log(`lecture ${name} ${n} : erreur`); }
     await wait(1500);
   }

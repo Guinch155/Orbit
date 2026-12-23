@@ -58,7 +58,7 @@ export function availableUpdate(current = ORBIT_VERSION): UpdateInfo | null {
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 const TAURI = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
-async function getFetch(): Promise<Fetch> {
+export async function getFetch(): Promise<Fetch> {
   if (TAURI) { const http = await import("@tauri-apps/plugin-http"); return (u, i) => http.fetch(u, i); }
   return (u, i) => fetch(u, i);
 }

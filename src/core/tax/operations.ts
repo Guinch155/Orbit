@@ -19,11 +19,11 @@ export function readTaxOperation(raw?: string): TaxOperation | null {
   } catch { return null; }
 }
 
-export type TaxAccount = { status: "unknown" | "foreign" | "other"; opened: string; closed: string };
+export type TaxAccount = { status: "unknown" | "foreign" | "other"; opened: string; closed: string; /** numéro de compte ou e-mail d'ouverture, demandé par le 3916-bis (reste sur l'appareil et dans les sauvegardes) */ ref?: string };
 export function validTaxAccount(a: TaxAccount): boolean {
   const validDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && Number(d.slice(0, 4)) >= 1900 &&
     !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d;
-  return ["unknown", "foreign", "other"].includes(a.status) &&
+  return ["unknown", "foreign", "other"].includes(a.status) && (a.ref === undefined || (typeof a.ref === "string" && a.ref.length <= 160)) &&
     (!a.opened || validDate(a.opened)) && (!a.closed || validDate(a.closed)) &&
     (!a.closed || !a.opened || a.closed >= a.opened);
 }

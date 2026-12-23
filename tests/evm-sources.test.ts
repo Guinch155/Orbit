@@ -102,3 +102,11 @@ test("multi-hop : transferts lus dans le reçu quand l'explorateur refuse", asyn
   };
   assert.deepEqual(await txTokenTransfers(f as never, "ethereum", H(9)), [{ from: { hash: BOB }, to: { hash: ME }, token: { address_hash: USDC, decimals: "6", symbol: "USDC" }, total: { value: "12", decimals: "6" } }]);
 });
+test("compte intelligent (EIP-7702) : ETH envoyés par un appel interne comptés, delegatecall ignoré, appel principal jamais doublé", async () => {
+  const f = routescan({
+    txlist: [row(10, 1, BOB, ME, 5n * E18), row(20, 2, ME, BOB, E18)],
+    txlistinternal: [row(20, 2, ME, BOB, E18, { type: "call" }), row(30, 3, ME, BOB, 2n * E18, { type: "call" }), row(30, 3, ME, BOB, 2n * E18, { type: "delegatecall" })],
+  });
+  const r = await new EvmConnector("ethereum", f as never).sync(ctx());
+  assert.deepEqual(r.transactions.filter((t) => t.type !== "FEE").map((t) => `${t.type}:${t.quantity}`).sort(), ["TRANSFER_IN:5", "TRANSFER_OUT:1", "TRANSFER_OUT:2"]);
+});

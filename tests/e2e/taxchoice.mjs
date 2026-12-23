@@ -13,12 +13,12 @@ await p.evaluate(async () => {
 });
 await p.reload(); await p.waitForTimeout(2500); await p.evaluate(() => { location.hash = "#/taxes"; }); await p.waitForTimeout(4000);
 if ((await p.locator("select").first().inputValue()) !== String(new Date().getFullYear())) { await p.locator("select").first().selectOption(String(new Date().getFullYear())); await p.waitForTimeout(2500); }
-const docs = () => p.getByRole("button", { name: /Imprimer le récapitulatif/ }).count();
-check("la question est posée", await p.getByText("Une question avant de continuer").count() === 1);
+const docs = () => p.getByRole("button", { name: /Mon rapport/ }).count();
+check("la question est posée", await p.getByText("Il manque ta réponse").count() === 1);
 check("aucune réponse cochée d'avance", await p.locator('.tax-choice[aria-pressed="true"]').count() === 0 && await p.locator(".tax-choice").count() === 2);
 check("pas de document avant la réponse", await docs() === 0);
 check("pas de débordement", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 await p.screenshot({ path: "/tmp/taxchoice.png", fullPage: true });
-await p.locator(".tax-choice").first().click(); await p.waitForTimeout(3000);
-check("réponse enregistrée, documents disponibles", await p.locator('.tax-choice[aria-pressed="true"]').count() === 1 && await docs() === 1 && await p.getByText("Une question avant de continuer").count() === 0);
+await p.locator(".tax-choice").first().click(); await p.waitForTimeout(3000); const row = p.locator(".tax-row", { hasText: "Rewards de staking" }); await row.locator("summary").first().click(); await p.waitForTimeout(300);
+check("réponse enregistrée, documents disponibles", await p.locator('.tax-choice[aria-pressed="true"]').count() === 1 && await docs() === 1 && await p.getByText("Il manque ta réponse").count() === 0);
 check("aucune erreur JavaScript", !errs.length); await b.close(); if (!ok) process.exitCode = 1;

@@ -2061,3 +2061,76 @@ body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #ma
 .free-key { display: grid; gap: 14px; }
 .free-key ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--muted); font-size: 14px; }
 .free-key .input { flex: 1 1 180px; min-width: 0; }
+
+/* Comptes de plateformes (3916-bis) */
+.tax-account { padding: 12px 0; border-top: 1px solid var(--line); }
+.tax-account-head { display: flex; gap: 12px; align-items: flex-start; }
+.tax-account-head .grow { flex: 1; min-width: 0; display: grid; gap: 2px; font-size: 13px; }
+.tax-account-head strong { font-size: 15px; }
+
+/* Fiscalité : une réponse, les questions, puis des lignes à ouvrir */
+.tax-page { max-width: 760px; }
+.tax-page > .page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tax-hero { margin-bottom: 14px; display: grid; gap: 6px; }
+.tax-hero .big-number { font-size: 34px; }
+.tax-hero p { margin: 0; }
+.tax-hero .tax-when { font-size: 13px; }
+.tax-hero .btn-row { margin-top: 8px; }
+.tax-ask { margin-bottom: 14px; display: grid; gap: 14px; border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.tax-ask .panel-title { margin: 0; }
+.tax-ask .tax-account { padding: 0; border: 0; }
+.tax-ok { margin: 0 0 14px; padding: 0 4px; }
+.tax-rows { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
+.tax-row + .tax-row { border-top: 1px solid var(--line); }
+.tax-row > summary { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 16px; cursor: pointer; list-style: none; font-weight: 500; }
+.tax-row > summary::-webkit-details-marker { display: none; }
+.tax-row > summary::after { content: "›"; flex: none; color: var(--faint); font-size: 20px; line-height: 1; }
+.tax-row[open] > summary::after { transform: rotate(90deg); }
+.tax-row-value { margin-left: auto; text-align: right; color: var(--muted); font-weight: 400; font-size: 14px; }
+.tax-row-body { padding: 0 16px 16px; display: grid; gap: 12px; }
+.tax-row-body > * { min-width: 0; margin: 0 !important; }
+.tax-row-body > p { font-size: 14px; }
+.tax-row-body > .btn { justify-self: start; }
+.tax-row-body > ul { padding-left: 18px; display: grid; gap: 8px; font-size: 14px; }
+.tax-row-body > .panel { padding: 0; border: 0; background: none; box-shadow: none; }
+.tax-row-body > .panel > .panel-title { display: none; }
+.tax-block { display: grid; gap: 10px; }
+.tax-block details > summary { cursor: pointer; }
+.tax-foot { font-size: 12px; margin-top: 14px; }
+.tax-block, .tax-row-body { grid-template-columns: minmax(0, 1fr); }
+.tax-block .kv { grid-template-columns: minmax(0, 1fr) auto; margin: 0; }
+.tax-row-body > .tax-sales { list-style: none; padding: 0; gap: 0; }
+.tax-sales li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; }
+.tax-sales li + li { border-top: 1px solid var(--line); }
+.tax-2086 > summary { cursor: pointer; font-size: 13px; }
+.tax-q { display: grid; gap: 6px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; }
+.tax-q > strong { font-size: 15px; }
+.tax-ask > .panel-title + .tax-q, .tax-ask > .panel-title + .tax-block { padding-top: 0; border: 0; }
+.tax-ask > .tax-account { padding-top: 14px; border-top: 1px solid var(--line); }
+.tax-ask > .panel-title + .tax-account { padding-top: 0; border: 0; }
+.tax-q details[open] { display: grid; gap: 8px; }
+.tax-q details .input { width: 150px; }
+.tax-q details .btn-row { justify-content: flex-start !important; }
+.tax-page details:not(.tax-row) > summary { min-height: 40px; display: flex; align-items: center; gap: 6px; list-style: none; cursor: pointer; }
+.tax-page details:not(.tax-row) > summary::-webkit-details-marker { display: none; }
+.tax-page details:not(.tax-row) > summary::before { content: "›"; font-size: 17px; line-height: 1; }
+.tax-page details:not(.tax-row)[open] > summary::before { transform: rotate(90deg); }
+.tax-guide { display: grid; gap: 12px; }
+.tax-guide .tg-title { margin: 0; font-size: 16px; }
+.tax-guide .tg-body > p { margin: 0 0 8px; }
+.tg-dots { display: flex; gap: 2px; margin: 0 -8px; }
+.tg-dot { all: unset; box-sizing: border-box; flex: 1; max-width: 48px; height: 40px; display: grid; place-items: center; cursor: pointer; }
+.tg-dot > span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font-size: 13px; color: var(--muted); background: var(--raised); }
+.tg-dot.done > span { color: var(--gain); }
+.tg-dot.on > span { color: var(--bg); background: var(--accent); font-weight: 600; }
+.tg-dot:focus-visible > span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tg-pager { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tg-pager .btn { min-width: 44px; }
+.tax-choice { align-content: start; }
+
+/* Fiche 3916-bis à copier */
+.tg-sheet { display: grid; gap: 2px; }
+.tg-ask { align-items: end; grid-template-columns: minmax(0, 1fr) auto !important; }
+.tg-ask .tg-label { display: grid; gap: 4px; }
+.tg-ask .tg-copy { grid-row: auto !important; grid-column: 2 !important; }
+.tax-account > details { margin-top: 4px; }

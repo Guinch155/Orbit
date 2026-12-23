@@ -9,7 +9,6 @@ import { explorerTxUrl } from "./explorers";
 import { makeZip, type ZipEntry } from "./zip";
 import { yearBounds, yearOf, monthKey } from "../core/dates";
 import { ratesFor, requireCompleteTax } from "../core/tax/france";
-import { PLATFORMS_3916_CHECKED } from "../core/tax/platforms";
 import { TAX_LABELS, TAX_ESTIMATE_LABELS } from "../core/tax/operations";
 import { PdfDoc } from "./pdf";
 
@@ -102,8 +101,8 @@ function taxPdf(x: Gathered): Uint8Array {
   }
   if (report.exchanges.length) {
     doc.p(t`${n}. Formulaire 3916-bis : un par compte, même sans vente, même clos dans l'année (et case 8UU). Ce qui compte est la société nommée dans tes conditions générales :`, { indent: 6 });
-    for (const e of report.exchanges) doc.p(t`• ${e.name} : ouverture ${e.opened || t("à compléter")}${e.closed ? t(", clôture ") + e.closed : ""}${e.platform?.entity ? t` — proposition : ${[e.platform.entity, e.platform.address, t(e.platform.country ?? "")].filter(Boolean).join(", ")}` : ""}${e.platform?.note ? `. ${t(e.platform.note)}` : ""}`, { indent: 10 });
-    doc.p(t`Propositions d'après le nom du compte (${t(PLATFORMS_3916_CHECKED)}) : vérifie la société, son adresse et son pays dans les documents du compte, et ajoute ton identifiant.`, { indent: 10 });
+    for (const e of report.exchanges) doc.p(t`• ${e.name} : ouverture ${e.opened || t("à compléter")}${e.closed ? t(", clôture ") + e.closed : ""}${e.platform?.listed ? t` — à choisir dans la liste du site : ${e.platform.listed.name}` : ""}${e.platform?.entity ? t` — proposition : ${[e.platform.entity, e.platform.address, t(e.platform.country ?? "")].filter(Boolean).join(", ")}` : ""}${e.platform?.note ? `. ${t(e.platform.note)}` : ""}`, { indent: 10 });
+    doc.p(t`Propositions d'après le nom du compte (liste vérifiée le ${day(report.platformsChecked)}) : vérifie la société, son adresse et son pays dans les documents du compte, et ajoute ton identifiant.`, { indent: 10 });
   }
   if (report.unclassifiedAccounts.length) doc.p(t`Comptes à vérifier : ${report.unclassifiedAccounts.map(e => e.name).join(", ")}. Liste 3916-bis non confirmée.`, { indent: 6 });
   if (report.giftsReceived.length || report.giftsOut.length) {
@@ -321,9 +320,9 @@ export async function buildTaxDossier(app: PortfolioApp, year: number, opts: Dos
   // 06 · comptes ouverts auprès de plateformes (formulaire 3916-bis)
   const accountRows = [...report.exchanges, ...report.unclassifiedAccounts].map((e) => {
     const own = all.filter(t => t.walletId === e.id || t.counterWalletId === e.id).map(t => t.timestamp).sort();
-    return [e.status === "foreign" ? tx("oui") : tx("à vérifier"), tx("Compte d'actifs numériques"), tx("Titulaire du compte"), e.platform?.entity ?? "", e.platform?.address ?? "", tx(e.platform?.country ?? ""), e.platform?.url ?? "", "", e.opened || (e.firstOperation ? tx`à compléter (au plus tard ${day(e.firstOperation)})` : tx("à compléter")), e.closed && e.closed <= `${year}-12-31` ? e.closed : "", tx("Privé"), e.name, own[own.length - 1] ? day(own[own.length - 1]!) : "", own.filter(x => yearOf(x) === year).length, [tx("Organisme et pays proposés d'après le nom : à confirmer dans les documents du compte"), tx(e.platform?.note ?? "")].filter(Boolean).join(". ")];
+    return [e.status === "foreign" ? tx("oui") : tx("à vérifier"), tx("Compte d'actifs numériques"), tx("Titulaire du compte"), e.platform?.listed ? `${e.platform.listed.name} (${e.platform.listed.code})` : "", e.platform?.entity ?? "", e.platform?.address ?? "", tx(e.platform?.country ?? ""), e.platform?.url ?? "", opts.anonymize ? "" : e.ref ?? "", e.opened || (e.firstOperation ? tx`à compléter (au plus tard ${day(e.firstOperation)})` : tx("à compléter")), e.closed && e.closed <= `${year}-12-31` ? e.closed : "", tx("Privé"), e.name, own[own.length - 1] ? day(own[own.length - 1]!) : "", own.filter(x => yearOf(x) === year).length, [tx("Organisme et pays proposés d'après le nom : à confirmer dans les documents du compte"), tx(e.platform?.note ?? "")].filter(Boolean).join(". ")];
   });
-  files.push({ name: tx`06_comptes-3916-bis-${Y}.csv`, data: csv([[tx("À déclarer ?"), tx("Nature du compte"), tx("Modalité de détention"), tx("Désignation de l'organisme gestionnaire"), tx("Adresse"), tx("Pays"), tx("URL du site"), tx("Numéro de compte"), tx("Date d'ouverture saisie"), tx("Date de clôture (si clos)"), tx("Usage"), tx("Plateforme (Orbit)"), tx("Dernière opération connue"), tx`Opérations en ${Y}`, tx("Note")], ...accountRows]) });
+  files.push({ name: tx`06_comptes-3916-bis-${Y}.csv`, data: csv([[tx("À déclarer ?"), tx("Nature du compte"), tx("Modalité de détention"), tx("Plateforme dans la liste du site (code)"), tx("Désignation de l'organisme gestionnaire"), tx("Adresse"), tx("Pays"), tx("URL du site"), tx("Numéro de compte"), tx("Date d'ouverture saisie"), tx("Date de clôture (si clos)"), tx("Usage"), tx("Plateforme (Orbit)"), tx("Dernière opération connue"), tx`Opérations en ${Y}`, tx("Note")], ...accountRows]) });
   files.push({ name: tx`11_dons-${Y}.csv`, data: csv([["Date", tx("Nature"), "Token", tx("Valeur en euros"), tx("Valeur globale du portefeuille"), tx("Fraction de capital retirée")],
     ...report.giftsReceived.map(g => [day(g.date), tx("Don reçu"), sym(g.asset), n2(g.value ? Dec.from(g.value) : null), "", ""]),
     ...report.giftsOut.map(g => [day(g.date), tx("Don fait"), sym(g.asset), n2(g.price), n2(g.portfolioValue), n2(g.fraction)])]) });

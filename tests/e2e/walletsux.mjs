@@ -1,6 +1,6 @@
 // Wallets (démo, fictif) : plus de « Tout synchroniser / Copier mes adresses / Exporter (.txt) » en haut ;
 // en-tête de section « N wallets » séparé du total, « Tous les tokens » par section ; clic sur l'adresse = copie.
-// Fiscalité : « Imprimer le récapitulatif » ouvre le rapport PDF (pas l'écran).
+// Fiscalité : « Mon rapport (PDF) » ouvre le rapport PDF (pas l'écran).
 import { chromium } from "playwright";
 import { rmSync } from "node:fs";
 const base = new URL("../../", import.meta.url).href + "dist-single/Orbit.html?demo";
@@ -37,7 +37,7 @@ await page.setViewportSize({ width: 1300, height: 900 });
 await page.goto(base + "#/taxes"); await page.waitForTimeout(3500);
 const pop = page.waitForEvent("popup", { timeout: 60000 }).catch(() => null);
 const dl = page.waitForEvent("download", { timeout: 60000 }).catch(() => null);
-await page.getByRole("button", { name: "Imprimer le récapitulatif" }).click();
+await page.getByRole("button", { name: "Mon rapport (PDF)" }).click();
 const first = await Promise.race([pop.then(async (p) => { if (!p) return null; await p.waitForTimeout(1500); return { kind: "onglet", url: p.url() }; }), dl.then((d) => d && { kind: "téléchargement", url: d.suggestedFilename() })]);
 console.log("impression :", first);
 ok = ok && !!first && (first.url.startsWith("blob:") || /\.pdf$/.test(first.url));
