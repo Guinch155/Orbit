@@ -84,7 +84,7 @@ for (const a of pool) {
   // compteurs anonymes : par méthode et par serveur, réponses et refus ; temps passé par étape
   const cnt = new Map<string, number>(), spent = new Map<string, number>(); let phase = "début", since = Date.now(), toRead = 0;
   const bump = (m: Map<string, number>, k: string, n = 1) => m.set(k, (m.get(k) ?? 0) + n);
-  const counted = async (u: any, init: any) => { let m = "jetons"; try { m = JSON.parse(init.body).method ?? "lot"; } catch { /* autre service */ } const h = SOLANA_RPC.findIndex((x) => String(u).startsWith(x)) + 1; const r = await fetch(u, init); bump(cnt, `${m} s${h} ${r.status === 429 ? "refus" : r.ok ? "ok" : "autre"}`); return r; };
+  const counted = async (u: any, init: any) => { let m = "jetons"; try { m = (Array.isArray(JSON.parse(init.body)) ? "groupe" : JSON.parse(init.body).method); } catch { /* autre service */ } const h = SOLANA_RPC.findIndex((x) => String(u).startsWith(x)) + 1; const r = await fetch(u, init); bump(cnt, `${m} s${h} ${r.status === 429 ? "refus" : r.ok ? "ok" : "autre"}`); return r; };
   const c = new SolanaConnector(counted as never);
   const onProgress = (t: string) => { const p = /ancien compte/.test(t) ? "anciens comptes" : /transactions lues/.test(t) ? "transactions" : /Rewards/.test(t) ? "récompenses" : "listes"; const q = /\/ (\d+) transactions lues/.exec(t); if (q) toRead = Math.max(toRead, Number(q[1])); bump(spent, phase, Date.now() - since); phase = p; since = Date.now(); };
   try {
@@ -97,6 +97,10 @@ for (const a of pool) {
     const x = check({ ...r, transactions: [...all.values()] }); if (!x.bad) good++;
     console.log(`wallet ${done} (${n} tx, ${k + 1} étape(s)) : ${x.line} · staké ${Dec.from(r.balances[0].staked).isPos() ? "oui" : "non"} · ${Math.round((Date.now() - t0) / 1000)} s`);
     bump(spent, phase, Date.now() - since);
+    // primes calculées d'après les soldes : comparées à leur vraie transaction
+    const tips = [...all.values()].filter((t: any) => /montant calculé/.test(t.notes ?? "")).sort(() => Math.random() - 0.5); let ok = 0, seen = 0, jito = 0;
+    for (const t of tips.slice(0, 8)) { const g = await rpc("getTransaction", [t.txHash, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "finalized" }]); await wait(1500); if (!g?.meta) continue; seen++; const raw = BigInt(Dec.from(t.quantity).mul("1000000000").toFixed(0)); if (g.meta.postBalances.some((b: number, i: number) => BigInt(b) - BigInt(g.meta.preBalances[i]) === raw)) ok++; if (g.transaction.message.instructions.some((x: any) => x.programId === "4R3gSG8BpU4t19KYj8CfnbtRpnT8gtk4dvTHxVRwc2r7")) jito++; }
+    console.log(`primes ${done} : calculées ${tips.length}, contrôlées ${seen}, justes ${ok}, jito ${jito}`);
     console.log(`mesure ${done} : comptes de staking ${r.balances[0].detail?.length ?? 0}, transactions à lire ${toRead}`);
     for (const [k, v] of spent) console.log(`mesure ${done} : ${k} ${Math.round(v / 1000)} s`);
     for (const [k, v] of [...cnt].sort()) console.log(`mesure ${done} : ${k} ${v} appels`);

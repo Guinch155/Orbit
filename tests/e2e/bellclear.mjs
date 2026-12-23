@@ -1,0 +1,38 @@
+// « Tout effacer » : les notifications glissent, la confirmation s'affiche, le panneau se ferme seul (téléphone).
+import { chromium } from "playwright";
+import { rmSync } from "node:fs";
+import assert from "node:assert/strict";
+rmSync("/tmp/pxbc", { recursive: true, force: true });
+const ctx = await chromium.launchPersistentContext("/tmp/pxbc", { locale: "fr-FR", viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
+const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
+const url = new URL("../../", import.meta.url).href + "dist-single/Orbit.html";
+await page.goto(url + "#/dashboard"); await page.waitForTimeout(2000);
+await page.evaluate(async () => { const { repos: r, app: a } = window.__portfoliox, now = new Date().toISOString();
+  await r.wallets.insert({ id: "o", name: "Exemple", network: "osmosis", address: "osmo1sk7h3cvpp0kdj63kczf0xmaf7k6ul8vurp7gsp", isOwned: true, createdAt: now, lastSync: now, syncCursor: "1" });
+  await r.transactions.insertMany([{ id: "1", walletId: "o", timestamp: "2023-07-01T10:00:00Z", type: "BUY", asset: "osmo", quantity: "200", fiatValue: "100", currency: "EUR", source: "sync:osmosis", externalId: "1", status: "OK" }, { id: "2", walletId: "o", timestamp: "2023-07-02T10:00:00Z", type: "TRANSFER_OUT", asset: "atom", quantity: "3", currency: "EUR", source: "sync:osmosis", externalId: "2", status: "OK" }]);
+  await r.balances.replaceForWallet("o", [{ asset_id: "osmo", liquid: "300", staked: "0", unbonding: "0", pending_rewards: "0" }]);
+  await a.setSetting("welcome_seen", "1"); await a.setSetting("onboarding_done", "1"); await a.setSetting("onboarding_active", ""); await window.__portfoliox.flush?.(); });
+await page.reload(); await page.waitForTimeout(5000);
+await page.locator("button.bell").click(); await page.waitForTimeout(400);
+const n = await page.locator(".bell-item").count(); assert.ok(n > 0, "des notifications à effacer");
+await page.evaluate(() => { window.__f = []; let p = performance.now(); const t = (x) => { window.__f.push(x - p); p = x; if (window.__f.length < 90) requestAnimationFrame(t); }; requestAnimationFrame(t); });
+await page.getByRole("button", { name: "Tout effacer" }).click();
+await page.waitForTimeout(160); await page.screenshot({ path: "/tmp/bc1.png" });
+await page.waitForTimeout(500); await page.screenshot({ path: "/tmp/bc2.png" });
+assert.equal(await page.locator(".bell-done strong").isVisible(), true);
+await page.waitForTimeout(1300);
+assert.equal(await page.locator(".bell-panel").count(), 0, "panneau fermé seul"); assert.equal(await page.locator(".bell-dim").count(), 0);
+assert.equal(await page.locator(".bell-count").count(), 0, "compteur vide");
+const f = await page.evaluate(() => window.__f); console.log(`${n} effacée(s) ; image la plus longue ${Math.round(Math.max(...f.slice(1)))} ms`);
+await page.evaluate(() => window.__portfoliox.flush?.()); await page.reload(); await page.waitForTimeout(4000);
+assert.equal(await page.locator(".bell-count").count(), 0, "toujours vides après rechargement");
+// réglage des clés : enregistrée malgré un service muet, champ masqué
+await page.goto(url + "#/settings"); await page.waitForTimeout(1200);
+const k = page.getByLabel("Blockscout : Arbitrum, Optimism, Scroll, Unichain"); await k.click(); await k.fill("cle-exemple");
+await page.locator(".field", { has: k }).getByRole("button", { name: "Enregistrer" }).click(); await page.waitForTimeout(1500);
+assert.equal(await page.evaluate(async () => (await window.__portfoliox.app.settings()).blockscout_api_key), "cle-exemple");
+assert.ok(!(await k.inputValue()).includes("cle"));
+await page.locator("#set-cles").scrollIntoViewIfNeeded(); await page.screenshot({ path: "/tmp/bc3.png" });
+assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "rien ne déborde");
+assert.deepEqual(errs, []); await ctx.close(); console.log("ok");

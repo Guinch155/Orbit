@@ -2,13 +2,14 @@
 //   npm run build:single   →   dist-single/PortfolioX.html
 import { build } from "esbuild";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { releaseNotes } from "./release-notes.mjs";
 
 // SIM_APP=1 : « application simulée » pour les tests (mêmes chemins de code que l'app Windows /
 // Android : __TAURI_INTERNALS__ présent, réseau par le « client natif », fenêtre Enregistrer sous)
 const SIM_APP = !!process.env.SIM_APP;
 const SIM_STUB = `export default {};
 export const fetch = (u, i) => window.fetch(u, i);
-export const openUrl = async (u) => { (window.__opened ||= []).push(String(u)); };
+export const openUrl = async (u, w) => { (window.__opened ||= []).push(w ? String(u) + " · " + w : String(u)); };
 export const save = async (o) => { window.__saveDialog = o; return window.__saveCancel ? null : "/sim/" + (o && o.defaultPath || "fichier"); };
 // petit système de fichiers en mémoire (tests des sauvegardes : rotation, disque plein…)
 const FS = (window.__fs ||= new Map());
@@ -21,6 +22,9 @@ const keep = async (p, d) => {
 export const writeFile = keep; export const writeTextFile = keep;
 export const join = async (...parts) => parts.join("/").split("/").filter((x, k) => x || k === 0).join("/");
 export const documentDir = async () => "/sim/Documents";
+export const appCacheDir = async () => "/sim/cache";
+export const openPath = async (p) => { (window.__openedPaths ||= []).push(String(p)); };
+export const invoke = async (c, a) => { (window.__invoked ||= []).push([c, a]); return window.__invokeSim ? window.__invokeSim(c, a) : undefined; };
 export const exists = async (p) => FS.has(p) || [...FS.keys()].some((k) => k.startsWith(p + "/")) || (window.__dirs ||= new Set()).has(p);
 export const mkdir = async (p) => { (window.__dirs ||= new Set()).add(p); };
 export const readDir = async (dir) => [...FS.keys()].filter((k) => k.startsWith(dir + "/") && !k.slice(dir.length + 1).includes("/")).map((k) => ({ name: k.slice(dir.length + 1), isFile: true, isDirectory: false }));
@@ -52,6 +56,7 @@ const r = await build({
     "import.meta.env.VITE_ORBIT_BUILD": JSON.stringify(new Date().toLocaleString("sv-SE", { timeZone: "Europe/Paris" }).slice(0, 16).replace(" ", "T")),
     // numéro de version : package.json (V1.0, V1.1…), montré avec la date
     "import.meta.env.VITE_ORBIT_VERSION": JSON.stringify(JSON.parse(readFileSync("package.json", "utf8")).version),
+    "import.meta.env.VITE_ORBIT_NOTES": JSON.stringify(releaseNotes(JSON.parse(readFileSync("package.json", "utf8")).version)),
     "import.meta.env.VITE_DEMO": JSON.stringify(process.env.DEMO ? "1" : ""),
   },
   logLevel: "warning",

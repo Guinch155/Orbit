@@ -1,6 +1,74 @@
 # Changelog
 
-## V1.36.0 — Imports de plateformes et versements (22/12/2026)
+## À venir
+
+### Nouveautés
+
+- **Vérification des nouvelles versions** : activée par défaut. Orbit interroge seulement GitHub, sans aucune donnée de ton portefeuille. Tu peux la couper dans Réglages ; si tu l'avais déjà refusée, ton choix est gardé.
+- **Optimism, Scroll et Unichain** : soldes et historique, comme Arbitrum et Base.
+- **Clés gratuites (Réglages)** : l'explorateur utilisé par Orbit refuse maintenant les lectures sans clé. Une clé Blockscout gratuite ouvre Arbitrum, Optimism, Scroll et Unichain ; une clé Alchemy gratuite ouvre Base et accélère Solana. Orbit te guide quand tu ajoutes un wallet concerné : sur Android, la page s'ouvre par-dessus l'application et la clé copiée est reconnue.
+- **« Tout effacer »** dans les notifications : elles glissent, « Tout est effacé » s'affiche, puis le panneau se ferme seul.
+
+### Corrections
+
+- **Ethereum** : une autre source gratuite, sans clé, prend le relais quand l'explorateur habituel refuse. Les quantités sont relues sur la blockchain.
+- **stETH** : les récompenses quotidiennes utilisent le même relais ; un échec est retenté à la synchro suivante, plus 12 heures après.
+- **Transactions multi-hop** : l'arrivée sur un réseau EVM est lue directement sur la blockchain si l'explorateur refuse.
+- **Dépôts d'Ethereum vers un L2** : les ETH reçus sur le L2 sont bien comptés.
+- **Solana** : les récompenses sont lues par groupes de 10 époques, et les primes sont calculées exactement d'après les soldes du staking, sans lire chaque transaction.
+
+### Limites connues
+
+- Base, Arbitrum, Optimism, Scroll et Unichain demandent une clé gratuite.
+- Un wallet Solana avec des centaines de transactions ordinaires reste long à lire sans clé.
+
+### English
+
+- **Checking for new versions** is now on by default. Orbit only contacts GitHub, with no portfolio data. You can turn it off in Settings.
+- **Optimism, Scroll and Unichain**: balances and history.
+- **Free keys (Settings)**: a free Blockscout key opens Arbitrum, Optimism, Scroll and Unichain; a free Alchemy key opens Base and speeds up Solana. Orbit guides you when you add such a wallet.
+- **Clear all** in notifications: they slide away, "All cleared" appears, then the panel closes by itself.
+- **Ethereum**: another free source takes over when the usual explorer refuses, with quantities read on chain. stETH rewards use it too.
+- **Multi-hop transactions**: arrivals on EVM networks are read on chain if the explorer refuses.
+- **Ethereum deposits to an L2**: the ETH received on the L2 is now counted.
+- **Solana**: rewards are read 10 epochs at a time, and tips are worked out exactly from staking balances.
+
+## V1.37.0 — Mise à jour depuis Orbit et relevés Binance corrigés (23/12/2026)
+
+### Nouveautés
+
+- **Mise à jour depuis Orbit** : la nouvelle version se télécharge et s'installe sans passer par GitHub, avec la note de version dans une fenêtre d'Orbit. Le fichier est vérifié avant d'être ouvert. Sur Linux, Orbit l'enregistre où tu veux.
+- **Nouveautés affichées une fois** après chaque mise à jour, et relisibles dans Réglages.
+- **Prix introuvable** (token disparu, date trop ancienne) : Orbit propose le dernier cours connu, « Il ne valait plus rien », un prix à saisir, ou une estimation. Ton choix est noté dans le dossier fiscal et peut être annulé.
+- **Documents fiscaux en anglais** : rapport PDF, dossier complet et exports CSV suivent la langue d'Orbit. Les numéros de cases et les principaux noms français sont gardés, pour les retrouver sur impots.gouv.
+- **Fiche « Les points à surveiller »** (Comment Orbit calcule, et lien dans Fiscalité) : ce qu'Orbit ne peut pas deviner à ta place, pour le suivi et pour les impôts.
+- **Paiement ou don** : la transaction précise que, sans choix de ta part, c'est un simple transfert, sans impôt calculé.
+
+### Corrections
+
+- **Relevé Binance avec marge** : une vente et le remboursement de prêt notés à la même seconde étaient mélangés, ce qui faussait l'échange et le prix d'achat. Un prêt remboursé ne change plus le prix de revient de tes tokens.
+- **Relevé Binance en CSV** : il est de nouveau reconnu quand Binance change le titre d'une colonne.
+- **Heures du relevé Binance** : quand le fichier n'indique pas son fuseau, Orbit retrouve le décalage en comparant tes retraits à la blockchain. Un relevé déjà importé se corrige en un appui, sans réimporter.
+- **Ethereum, Arbitrum, Base** : si la liste des tokens est illisible, Orbit garde les soldes précédents et le signale. Avant, des tokens pouvaient disparaître sans avertissement.
+- **Ethereum, Arbitrum, Base** : l'ETH reçu d'un contrat n'est plus oublié quand cette partie de l'historique est indisponible, et un très long historique n'est plus coupé.
+
+### Limites connues
+
+- Cette version s'installe encore à la main : la mise à jour depuis Orbit servira à partir de la suivante. Pense à activer la vérification des nouvelles versions dans Réglages.
+- Solana : un wallet avec beaucoup de staking peut demander plusieurs synchros.
+- Fiscalité : soultes, foyer avec plusieurs portefeuilles et régime des futures restent à vérifier avec un professionnel.
+
+### English
+
+- **Update from within Orbit**: the new version downloads and installs without going through GitHub, with its release notes in an Orbit window. The file is checked before it is opened. On Linux, Orbit saves it where you choose.
+- **What's new** is shown once after each update, and stays available in Settings.
+- **Price that can't be found** (defunct token, date too old): Orbit offers the last known price, “It was worth nothing”, a price to enter, or an estimate. Your choice is recorded in the tax file and can be undone.
+- **Tax documents in English**: the PDF report, full folder and CSV exports follow Orbit's language, keeping the French box numbers.
+- **“Points to watch” sheet**: what Orbit can't guess for you, for tracking and for French taxes.
+- **Binance statements**: margin sales are no longer mixed with loan repayments, CSV files with new column titles are recognized again, and wrong times can be fixed in one tap.
+- **Fixes for Ethereum, Arbitrum and Base**: tokens no longer vanish when the token list can't be read, and ETH received from a contract is no longer missed.
+
+## V1.36.0 — Imports, fiscalité et calculs plus sûrs (23/12/2026)
 
 ### Nouveautés
 
@@ -22,6 +90,11 @@
 - **Fiscalité, ventes rapprochées** : la valeur du portefeuille est calculée juste avant chaque vente, même à la même seconde.
 - **Fiscalité, montants** : une vente sans prix bloque l'export au lieu de compter 0 €. Les frais payés en crypto sont déduits, les dollars convertis en euros, et chaque point douteux est listé avec un lien pour le corriger.
 - **Fiscalité, staking** : l'estimation tient compte de l'abattement minimum de 305 €, et le texte rappelle que l'administration classe le staking en BNC. Orbit demande maintenant à chacun comment déclarer ses récompenses, au lieu de les compter à 0 € d'office. Un choix déjà fait est conservé.
+- **Opération ajoutée pendant un calcul** : Orbit pouvait garder l'ancien résultat, avec une quantité fausse jusqu'à la modification suivante. Le calcul repart maintenant avec toutes les opérations.
+- **« Formulaire détaillé »** (Ajouter une transaction) : le lien fermait la fenêtre sans rien ouvrir.
+- **Courbe « Évolution »** : après un zoom, l'infobulle pouvait afficher « NaN € ».
+- **Liens utiles sur téléphone** : le défilement est plus fluide, l'animation des planètes demande moins de travail.
+- **Navigation** : une page demandée juste après la fermeture d'une fenêtre pouvait être annulée. Elle s'ouvre maintenant toujours.
 - **Verrouillage (Android)** : après un refus, la demande du téléphone pouvait se rouvrir toute seule et le message d'explication disparaître.
 - **Nouvelle version** : elle n'est annoncée que lorsque le fichier pour ton appareil est publié.
 - **Fenêtre d'une transaction sur téléphone** : les champs de droite ne dépassent plus de l'écran et l'heure est visible.
@@ -36,7 +109,7 @@
 - **Exécutions identiques** : un ordre exécuté en plusieurs parts égales à la même seconde n'était compté qu'une fois dans les historiques d'échanges par paire. Chaque part compte maintenant, sans doublon si tu réimportes.
 - **Import annulé puis refait** : les valeurs du nouveau passage sont prises en compte.
 - **Solana, lecture complète** : le serveur public limite maintenant à une lecture par seconde environ. Orbit allait trop vite et abandonnait, donc la plupart des transactions manquaient. Il respecte ce rythme et va jusqu'au bout. La première lecture est plus longue : compte 1 à 2 minutes pour 100 transactions, davantage avec un long historique de staking.
-- **Solana, récompenses de staking** : plusieurs périodes sont lues à la fois sur plusieurs serveurs, au lieu d'une seule sur un seul. Le serveur le plus rapide ne sert que si ses réponses sont identiques à celles d'un serveur officiel.
+- **Solana, récompenses de staking** : plusieurs périodes sont lues à la fois sur plusieurs serveurs, au lieu d'une seule sur un seul. Le serveur le plus rapide ne sert que si ses réponses sont identiques à celles d'un serveur officiel. Le rythme de lecture s'adapte aux refus des serveurs.
 - **Solana** : les tokens reçus sur un compte déjà ouvert (retrait d'un exchange, ordre exécuté plus tard) n'apparaissaient pas. Un ancien staking terminé passait pour un envoi puis une réception. Le petit supplément en SOL d'un échange compte maintenant comme des frais. Tes adresses Solana sont relues en entier une fois, à la prochaine synchro.
 - **Première synchro d'une adresse Cosmos** : l'archive publique dispose de 30 minutes pour l'ancien historique, au lieu de 3. La lecture est enregistrée par étapes : si Orbit se ferme, il reprend à la dernière étape.
 - **Archive en panne** : à la synchro suivante, un serveur ordinaire pouvait faire croire l'ancien historique complet. Il reste maintenant « à lire » jusqu'au retour de l'archive.
@@ -48,6 +121,8 @@
 
 - Si tu avais saisi **tous** tes virements dans la V1.35, ouvre Mes versements et choisis « Liste complète ».
 - Pour corriger un relevé Binance PDF, Coinbase, SwissBorg ou Kraken déjà importé : annule cet import, puis refais-le.
+- **Solana avec beaucoup de staking** : la première lecture peut demander plusieurs synchros (parfois plus d'une heure en tout), car les serveurs publics gratuits sont très limités. Tant qu'elle n'est pas finie, Orbit l'indique et ton solde en SOL peut présenter un écart.
+- La fiscalité est une aide, pas un conseil : vérifie tes montants, surtout pour les dons, les paiements en crypto et les comptes étrangers.
 - Les nouveaux formats ont été testés avec des fichiers inventés : compare tes soldes après l'import.
 
 ## V1.35.0 — Versements, suivi Solana et sauvegardes (22/12/2026)
@@ -411,7 +486,6 @@
 
 ## V1.18.1 — Soutien facultatif, tips, ATOM + hATOM ensemble (10/12/2026)
 - Soutenir Orbit (facultatif) : un petit ♥ discret à côté de la version (bas du menu). Il ouvre les adresses de tips (ATOM ou hATOM sur Cosmos Hub, ETH ou stETH sur Ethereum) avec « Copier » et un QR code généré dans l'app, et le contact pour le support (Telegram). Aucune fenêtre ni rappel : Orbit reste gratuit.
-- Wallet de tips (Wallets → Modifier) : chaque réception venue de l'extérieur devient un « Tip reçu », à sa valeur du jour (prix de revient, jamais « argent versé ») ; Fiscalité → « Tips reçus » par année ; leur valeur entre dans le prix total d'acquisition (annexe 2086, case 220).
 - Page de l'ATOM : bloc « ATOM + hATOM ensemble » — ton exposition totale (hATOM converti au taux du moment), coût, valeur et gain additionnés. Un échange ATOM ↔ hATOM ne fait que déplacer le coût d'une ligne à l'autre.
 - Confidentialité du dépôt : exemples inventés partout ; tests sur les vraies données gardés sur la machine.
 

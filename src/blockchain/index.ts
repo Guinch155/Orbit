@@ -44,7 +44,7 @@ export function createConnector(network: string, fetchFn: FetchFn, denomStore?: 
   if (network === "bitcoin") return new BitcoinConnector(fetchFn);
   if (EVM_CHAINS[network]) return new EvmConnector(network, fetchFn);
   if (network === "theta") return new ThetaConnector(fetchFn);
-  if (network === "solana") return new SolanaConnector(fetchFn);
+  if (network === "solana") return new SolanaConnector(fetchFn, endpoints?.length ? endpoints : undefined);
   if (network === "hyperliquid") return new HyperliquidConnector(fetchFn);
   return null;
 }

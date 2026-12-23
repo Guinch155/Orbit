@@ -32,6 +32,34 @@ export function exchangeLoan(t: { notes?: string | null }): 1 | -1 | 0 {
   const n = t.notes ?? "";
   return n.includes("[emprunt Binance]") ? 1 : n.includes("[remboursement Binance]") ? -1 : 0;
 }
+/**
+ * Prêts d'exchange déjà remboursés : retirés du calcul (l'emprunt comme le remboursement). Un token
+ * emprunté puis rendu n'a jamais été à toi : entré à son cours et sorti au prix moyen, il emportait
+ * ou laissait une partie de TES euros. Ce qu'il a servi à acheter porte alors le coût de ce qui a
+ * réellement payé le remboursement. Reste seulement la part encore due (dette déduite à part).
+ */
+export function withoutSettledLoans(txs: Transaction[]): Transaction[] {
+  if (!txs.some((t) => exchangeLoan(t))) return txs;
+  const key = (t: Transaction) => `${t.walletId}|${t.asset}`;
+  const sums = new Map<string, { in: Dec; out: Dec }>();
+  for (const t of txs) {
+    const sign = exchangeLoan(t); if (!sign) continue;
+    const e = sums.get(key(t)) ?? { in: Dec.ZERO, out: Dec.ZERO };
+    sums.set(key(t), sign > 0 ? { ...e, in: e.in.add(t.quantity) } : { ...e, out: e.out.add(t.quantity) });
+  }
+  // part soldée, à retirer des emprunts les plus anciens et des premiers remboursements
+  const left = new Map([...sums].map(([k, e]) => { const q = e.in.lt(e.out) ? e.in : e.out; return [k, { in: q, out: q }] as [string, { in: Dec; out: Dec }]; }));
+  return txs.flatMap((t) => {
+    const sign = exchangeLoan(t); if (!sign) return [t];
+    const e = left.get(key(t))!, side = sign > 0 ? "in" : "out", q = Dec.from(t.quantity), gone = e[side].lt(q) ? e[side] : q;
+    e[side] = e[side].sub(gone);
+    const rest = q.sub(gone);
+    if (!rest.isPos()) return [];
+    if (gone.isZero()) return [t];
+    const part = rest.div(q);
+    return [{ ...t, quantity: rest.toString(), ...(t.fiatValue ? { fiatValue: Dec.from(t.fiatValue).mul(part).toString() } : {}) }];
+  });
+}
 const H = 3600_000;
 /**
  * Tolérance d'horloge : une réception on-chain peut apparaître jusqu'à 3 h AVANT la sortie
@@ -404,4 +432,30 @@ export function unmatchedCosmosEvents(fresh: Transaction[], imported: Transactio
     }
   }
   return fresh.filter((t) => !dropped.has(t.id));
+}
+
+/**
+ * Décalage d'horloge d'un relevé d'exchange dont le fuseau n'est pas écrit : comparaison des retraits et
+ * dépôts avec les mêmes mouvements sur la blockchain (heure sûre). Appliqué seulement s'il est
+ * flagrant : au moins 5 mouvements retrouvés, dont 80 % au même décalage.
+ */
+export function detectClockShift(statement: readonly Transaction[], all: readonly Transaction[]): { hours: number; matched: number } | null {
+  const chain = new Map<string, { t: number; q: number }[]>();
+  for (const t of all) if (t.source.startsWith("sync:") && !t.excluded && (IN_TYPES.has(t.type) || OUT_TYPES.has(t.type) || t.type === "INTERNAL_TRANSFER")) (chain.get(t.asset) ?? chain.set(t.asset, []).get(t.asset)!).push({ t: Date.parse(t.timestamp), q: Number(t.quantity) });
+  const votes = new Map<number, number>();
+  let found = 0;
+  for (const t of statement) {
+    if (exchangeLoan(t) || !(IN_TYPES.has(t.type) || OUT_TYPES.has(t.type) || t.type === "INTERNAL_TRANSFER")) continue;
+    const at = Date.parse(t.timestamp), q = Number(t.quantity);
+    if (!(q > 0)) continue;
+    // un seul candidat à ± 14 h : sans ambiguïté
+    const near = (chain.get(t.asset) ?? []).filter((c) => Math.abs(c.t - at) <= 14 * H && Math.abs(c.q - q) <= q * 0.02);
+    if (near.length !== 1) continue;
+    found++;
+    // l'exchange note l'opération jusqu'à 45 min avant ou après la blockchain : arrondi à l'heure
+    const hours = Math.round((at - near[0]!.t) / H) || 0;
+    votes.set(hours, (votes.get(hours) ?? 0) + 1);
+  }
+  const best = [...votes].sort((a, b) => b[1] - a[1])[0];
+  return best && best[0] !== 0 && best[1] >= 5 && best[1] >= found * 0.8 ? { hours: best[0], matched: best[1] } : null;
 }

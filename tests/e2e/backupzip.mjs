@@ -3,14 +3,14 @@
 import { chromium } from "playwright";
 import { rmSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-const OUT = "/tmp/claude-0/bz"; rmSync(OUT, { recursive: true, force: true }); mkdirSync(OUT, { recursive: true });
+const OUT = "/tmp/orbit-e2e-bz"; rmSync(OUT, { recursive: true, force: true }); mkdirSync(OUT, { recursive: true });
 const url = new URL("../../", import.meta.url).href + "dist-single/Orbit.html";
 const errs = [];
 async function fresh(dir) {
   rmSync(dir, { recursive: true, force: true });
   const ctx = await chromium.launchPersistentContext(dir, { locale: "fr-FR",  viewport: { width: 1280, height: 900 }, acceptDownloads: true });
   await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
-  const page = await ctx.newPage(); page.on("pageerror", (e) => errs.push(e.message));
+  const page = await ctx.newPage(); page.on("pageerror", (e) => errs.push(e.message)); page.on("dialog", (d) => d.accept().catch(() => {})); // « Sauvegarder maintenant ? »
   return { ctx, page };
 }
 // 1. Orbit avec un wallet, sauvegarde
@@ -70,7 +70,7 @@ for (const file of [zipPath, `${OUT}/recompresse.zip`]) {
   await page.goto(url); await page.waitForTimeout(1500);
   await page.evaluate(async () => { const a = window.__portfoliox.app; await a.setSetting("onboarding_done", "1"); await a.setSetting("onboarding_active", ""); });
   await page.waitForTimeout(600); await page.goto(url + "#/settings"); await page.evaluate(() => window.__portfoliox?.flush?.()).catch(() => {}); await page.reload(); await page.waitForTimeout(1500);
-  page.on("dialog", (d) => d.accept());
+
   await page.locator('button:has-text("Restaurer") + input[type=file]').setInputFiles(file);
   await page.locator(".restored-banner").waitFor({ timeout: 20000 });
   console.log(file.endsWith("recompresse.zip") ? "dossier recompressé :" : "dossier Orbit :", (await page.locator(".restored-banner").textContent()).replace(/\s+/g, " ").replace("✓", "").trim());
@@ -81,7 +81,7 @@ for (const file of [zipPath, `${OUT}/recompresse.zip`]) {
 await page.goto(url); await page.waitForTimeout(1500);
 await page.evaluate(async () => { const a = window.__portfoliox.app; await a.setSetting("onboarding_done", "1"); await a.setSetting("onboarding_active", ""); });
 await page.waitForTimeout(800); await page.goto(url + "#/dashboard"); await page.evaluate(() => window.__portfoliox?.flush?.()).catch(() => {}); await page.reload(); await page.waitForTimeout(1500);
-page.on("dialog", (d) => d.accept());
+
 const sep = execFileSync("bash", ["-c", `ls ${OUT}/Orbit-logiciel-*.html ${OUT}/Orbit-donnees-*.json`]).toString().trim().split("\n");
 const payload = sep.map((f) => ({ name: f.split("/").pop(), b64: readFileSync(f).toString("base64") }));
 await page.evaluate((files) => {

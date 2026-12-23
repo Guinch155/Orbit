@@ -10,6 +10,10 @@ import { UPDATE_EVENT, availableUpdate } from "./update-check";
 import { openUpdateDialog, updateText } from "./update-ui";
 import { lastBackupDone, BACKUP_DONE_EVENT } from "./auto-backup";
 import { openExternal } from "./open-external";
+import { openKeyDialog } from "./free-key";
+import { missingKey, type KeyKind } from "./free-key-core";
+import { EVM_CHAINS } from "../blockchain/evm/connector";
+import type { Wallet } from "../domain/types";
 
 /**
  * ALERTES — un seul endroit les calcule, chaque page n'affiche que les siennes.
@@ -81,6 +85,14 @@ export function useAlerts() {
         id: `exchange-gap:${acc.id}:${gaps.map((r) => `${r.symbol}=${r.gap!.toFixed(2)}`).join(",")}`, level: "warn", pages: ["dashboard", "wallets"],
         text: tr("{0} : le calcul d'Orbit diffère du solde que tu as relevé ({1}). Un mouvement manque ou est en trop : achat, retrait, frais…", acc.name, gaps.map((r) => `${r.gap!.isPos() ? "+" : "−"}${qty(r.gap!.abs())} ${r.symbol}`).join(", ")),
         link: { label: tr("Comprendre l'écart"), to: `wallets/w/${acc.id}/${encodeURIComponent(gaps[0]!.asset)}` },
+      });
+    }
+    {
+      const clock = await app.binanceClockShift().catch(orRecord("alerts:heures Binance", null));
+      if (clock) out.push({
+        id: `binance-clock:${clock.hours}`, level: "warn", pages: ["dashboard", "transactions"],
+        text: tr("Les heures de ton relevé Binance sont décalées de {0} h ({1} mouvements comparés à la blockchain). Orbit peut les corriger sans réimporter : montants et corrections ne changent pas.", Math.abs(clock.hours), clock.matched),
+        action: { label: tr("Corriger les heures"), run: async () => tr("{0} opérations remises à l'heure", await app.fixBinanceClock()) },
       });
     }
     // Relecture de l'historique ancien en attente : proposée, jamais lancée seule
@@ -208,6 +220,17 @@ export function useAlerts() {
     // nouvelle version d'Orbit (vérifiée une fois par jour, réglable dans Réglages)
     const up = s.update_check !== "0" ? availableUpdate() : null;
     if (up) out.push({ id: `update:${up.latest}`, level: "info", pages: ["dashboard"], text: updateText(up), link: { label: "Voir", to: "settings/version" }, action: { label: tr("Voir et installer"), run: () => openUpdateDialog() } });
+<<<<<<< HEAD
+=======
+    // réseaux (L2) illisibles sans clé gratuite : une seule notification, la clé s'ajoute sans quitter Orbit
+    {
+      const need = new Map<KeyKind, Wallet[]>();
+      for (const w of (await app.repos.wallets.all()).filter((x) => x.address && !s[`wallet_closed:${x.id}`])) { const k = missingKey(w.network, s); if (k) need.set(k, [...(need.get(k) ?? []), w]); }
+      const nets = [...new Set([...need.values()].flat().map((w) => EVM_CHAINS[w.network]!.label))];
+      if (nets.length) out.push({ id: `free-key:${nets.join(",")}`, level: "warn", pages: ["dashboard", "wallets"], text: tr("{0} : une clé gratuite est nécessaire pour lire ce réseau.", nets.join(", ")),
+        action: { label: tr("Obtenir la clé"), run: () => openKeyDialog([...need].map(([kind, l]) => ({ kind, wallets: l.map((w) => w.id) }))) } });
+    }
+>>>>>>> claude/suite
     void navigate;
     // une notification fermée ne revient pas ; elle ne réapparaît que si quelque chose de NOUVEAU
     // apparaît (un token de plus dans la liste, un nombre plus grand) — voir dismissedEnough()
@@ -287,9 +310,21 @@ export function NotificationBell() {
     await a.onDismiss?.();
     for (const [k, v] of dismissKeys(a.id, st)) await app.setSetting(k, v);
   };
-  // « Tout effacer » : toutes les notifications ET les messages récents, d'un coup
+  // « Tout effacer » : les notifications glissent, « Tout est effacé » s'affiche, puis le panneau se ferme. Les
+  // enregistrements attendent la fin du mouvement (ils relancent des calculs, qui le feraient saccader).
+  const [clearing, setClearing] = useState<"" | "out" | "leave">("");
+  const [doneAt, setDoneAt] = useState(12);
   const clearAll = async () => {
-    const all = list;
+    if (clearing) return;
+    const all = list, calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    // confirmation au milieu de la partie visible du panneau
+    setDoneAt(Math.max(12, ((document.querySelector(".bell-panel")?.clientHeight ?? 150) - 130) / 2));
+    setClearing("out");
+    await pause(calm ? 700 : 1050);
+    setClearing("leave");
+    if (!calm) await pause(240);
+    setOpen(false); setClearing("");
     setClosed((c) => new Set([...c, ...all.map((a) => a.id)]));
     clearToastLog();
     const st = await app.settings();
@@ -301,25 +336,27 @@ export function NotificationBell() {
       <button className={"bell" + (open ? " on" : "")} onClick={() => setOpen(!open)} aria-expanded={open} aria-label={tr("Notifications : {0}", list.length)} title={tr("Notifications")}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>
         <span>{tr("Notifications")}</span>
-        {list.length > 0 && <span className={"bell-count" + (urgent ? " urgent" : "")}>{list.length}</span>}
+        {list.length > 0 && !clearing && <span className={"bell-count" + (urgent ? " urgent" : "")}>{list.length}</span>}
       </button>
       {open && createPortal(
         <>
-        <div className="bell-dim" aria-hidden="true" onClick={() => setOpen(false)} />
-        <div className="bell-panel" role="dialog" aria-label={tr("Notifications")}>
+        <div className={"bell-dim" + (clearing === "leave" ? " leave" : "")} aria-hidden="true" onClick={() => setOpen(false)} />
+        <div className={"bell-panel" + (clearing ? " clearing" : "") + (clearing === "leave" ? " leave" : "")} role="dialog" aria-label={tr("Notifications")}>
+          {clearing && <div className="bell-done" role="status" style={{ top: doneAt }}><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" opacity="0.35" /><path className="bell-tick" pathLength={1} d="M7.5 12.4l3 3 6-6.6" /></svg><strong>{tr("Tout est effacé")}</strong></div>}
           <div className="bell-head">
             <strong>{tr("Notifications")}</strong>
             {(list.length > 0 || past.length > 0) && <button className="btn btn-sm" onClick={() => void clearAll()}>{tr("Tout effacer")}</button>}
             <button className="bell-x" aria-label={tr("Fermer")} onClick={() => setOpen(false)}>×</button>
           </div>
-          {list.length === 0 && !past.length ? <p className="muted" style={{ margin: 0, fontSize: 13 }}>{tr("Rien à signaler.")}</p> : list.map((a) => (
-            <div key={a.id} className={"bell-item" + (a.level === "error" ? " error" : "")}>
+          {list.length === 0 && !past.length ? <p className="muted" style={{ margin: 0, fontSize: 13 }}>{tr("Rien à signaler.")}</p> : list.map((a, i) => (
+            <div key={a.id} className={"bell-item" + (a.level === "error" ? " error" : "")} style={clearing ? { transitionDelay: `${Math.min(i, 7) * 35}ms` } : undefined}>
               <button className="bell-text" onClick={() => go(a)} disabled={!target(a)} title={target(a) ? tr("Aller régler ce point") : undefined}>{tr(a.text)}</button>
               <div className="btn-row" style={{ gap: 6 }}>
                 {a.action && <button className="btn btn-sm" disabled={busy === a.id} onClick={async () => {
                   setBusy(a.id);
                   try {
                     const r = await a.action!.run();
+                    if (a.id.startsWith("free-key:")) { setOpen(false); return; }
                     // toujours un retour visible : le résultat, et le sujet concerné à l'écran
                     toast(typeof r === "string" ? r : tr("{0} : fait", a.action!.label));
                     alerts.reload();

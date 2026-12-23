@@ -19,9 +19,7 @@ await page.waitForTimeout(800); await page.evaluate(async () => { const a = wind
 console.log("page :", page.url().split("#")[1], await page.evaluate(async () => { const s = await window.__portfoliox.app.settings(); return [s.onboarding_active, s.onboarding_done, s.onboarding_step]; }));
 // 1) wallet TAO par l'interface
 await page.locator("button:has-text('Ajouter un wallet')").first().click(); await page.waitForTimeout(400);
-await page.locator(".modal select").first().selectOption("bittensor");
-await page.locator(".modal input.input").first().fill("Wallet TAO");
-await page.locator(".modal input.mono").fill("5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY");
+await page.locator(".modal input.mono").first().fill("5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY"); await page.waitForTimeout(500); await page.locator(".modal select").first().selectOption("bittensor"); await page.locator(".modal label.field", { hasText: "Nom" }).locator("input").fill("Wallet TAO"); await page.waitForTimeout(400);
 await page.locator(".modal button:has-text('Ajouter')").last().click(); await page.waitForTimeout(1500);
 console.log("wallet TAO :", await page.evaluate(async () => { const w = (await window.__portfoliox.repos.wallets.all()).find((x) => x.network === "bittensor"); return w ? `${w.name} · actif ${(await window.__portfoliox.app.settings())[`exchange_active:${w.id}`]}` : "ABSENT"; }));
 // 2) opérations sur OKX par le formulaire
@@ -39,5 +37,8 @@ for (const [gq, ga, rq, ra] of [["600", "THETA", "2", "TAO"], ["200", "EUR", "0,
   await page.locator(".modal button:has-text('Ajouter')").last().click(); await page.waitForTimeout(1200);
 }
 await page.waitForTimeout(500);
-console.log("OKX :", (await okxPanel.locator("tbody").textContent()).replace(/\s+/g, " "));
+const t1 = Date.now(); let cell = "";
+while (Date.now() - t1 < 20000) { cell = (await okxPanel.locator("tbody").first().textContent()).replace(/\s+/g, " "); if (/TAO2,65/.test(cell)) break; await page.waitForTimeout(250); }
+console.log("OKX :", cell, "· après", Date.now() - t1, "ms");
+if (!/TAO2,65/.test(cell) || !/THETA400/.test(cell)) throw new Error("quantités du compte non mises à jour");
 console.log(errs.length ? errs : "aucune erreur JS"); await ctx.close();

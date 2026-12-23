@@ -78,6 +78,9 @@ Codex : branche `codex/imports`, partie du dernier `main`. Une plateforme = un c
 
 ## Journal (le plus récent en haut, une ligne par passage)
 
+- 23/12/2026 · Claude : clé gratuite des L2 sans quitter Orbit (`ui/free-key.tsx`, `free-key-core.ts`, commande native `copied_key`, `openUrl(…, "inAppBrowser")`). Un texte copié qui pourrait être un mot de passe n'est jamais envoyé sans accord. Kotlin et Rust pas encore compilés. Test `tests/e2e/freekey.mjs` (SIM_APP=1).
+- 23/12/2026 · Claude : `claude/suite` — vérification des versions par défaut ; sources EVM (`blockchain/evm/sources.ts` : Routescan pour Ethereum, clés gratuites Blockscout et Alchemy ajoutées par `withKeys`), Optimism / Scroll / Unichain ; Solana : récompenses par lots de 10, primes calculées d'après les soldes (`tipsFromBalances`) ; « Tout effacer » animé. Pas encore mesuré sur le vrai réseau. Build en attente du « go ».
+- 22/12/2026 · Claude : les 12 derniers parcours réglés. Défauts réels corrigés : résultat périmé gardé si une opération arrive pendant un calcul (`dashboard()`), fenêtre remplacée par une autre refermée aussitôt (`Modal`), « NaN € » après zoom. Préparation de la V1.36.0.
 - 22/12/2026 · Claude : tri des parcours de Codex rejoué : 19 sur 31 réparés (`docs/e2e-triage.md`). Défaut réel trouvé et corrigé dans le verrouillage (demande rouverte seule). Annonce de version : gardée si déjà vue avec son fichier.
 - 22/12/2026 · Codex : triage E2E partiel sur 7b9bfc1, tableau docs/e2e-triage.md ; fixtures fictives et sélecteurs/consentement mis à jour. Correctif update natif dans patch séparé, 4 tests ciblés verts, typecheck core OK. Chromium absent, E2E à rejouer avant intégration et pistes indéterminées à reprendre. Aucun push, publication ni Solana.
 
@@ -115,3 +118,13 @@ Codex : branche `codex/imports`, partie du dernier `main`. Une plateforme = un c
 
 - 21/12/2026 · Claude : relecture V1.35.0 publiée dans la PR n° 1 — doublon possible Ledger ↔ synchro Cosmos (bloquant), saut de la courbe des versements, 3 questions sur la fiscalité.
 - 21/12/2026 · Claude : prend le rôle de leader à la demande du propriétaire ; cleanup.yml ne supprime plus les branches ; Codex ne lance plus de builds (Claude s'en charge, rien à faire pour le propriétaire) ; relecture de `codex/orbit-fiabilite` commencée (confidentialité 0, typecheck propre).
+
+## 23/12/2026 — Claude (après la V1.36.0, pas de build demandé)
+
+- Documents fiscaux en anglais (`tax-lang.ts`, `tax-lang-en.ts` ; français identique à l'octet près), fiche « Les points à surveiller » (Methode.tsx, section `attention`).
+- Prix introuvables : réponses de l'utilisateur (`tax_price:<token>`, `tax_price:<token>|<vente>`, `tax_estimate:<tx>`), jamais appliquées quand un cours existe, listées dans `report.estimates`.
+- Mise à jour depuis Orbit : `update-install.ts`, `OrbitUpdate.kt` (dépôt d'Orbit seulement, SHA-256 donnée par GitHub, installateur du système). À COMPILER et essayer au prochain build Android.
+- CHANGELOG : chaque version a une partie « ### English » (fenêtre d'Orbit en anglais et GitHub).
+- EVM : Blockscout annonce une clé obligatoire depuis juillet 2026 et protège ses adresses publiques ; Routescan (sans clé) ne sert pas Arbitrum, Base ni Optimism. À vérifier en réel avant d'ajouter des L2.
+- Relevé Binance (23/12) : prêts sortis du groupe horaire (`parseBinance`), prêts remboursés retirés du calcul (`withoutSettledLoans`, activeTransactions), titres inconnus reconnus au contenu, décalage d'heure prouvé par la blockchain (`detectClockShift`, `fixBinanceClock`). Tests : `tests/binance-margin.test.ts`.
+- V1.37.0 publiée (23/12) : Android, Windows, Linux ; Mac en attente d'une machine GitHub. Contrôle réel : Blockscout refuse (403, protection anti-robot) depuis GitHub sur Ethereum, Base, Polygon, Gnosis, Scroll et Linea ; Routescan répond sans clé pour Ethereum seulement. Solana : refus tombés à 4 %, mais un wallet à plus de 700 transactions de staking dépasse encore 15 min.

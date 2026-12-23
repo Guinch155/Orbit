@@ -1,6 +1,7 @@
 import { aaveToken } from "../../core/aave";
 import { readEvmHistory } from "./history";
 import { readLogHistory } from "./log-history";
+import { fallbackHoldings } from "./sources";
 import { Dec } from "../../core/decimal/decimal";
 import {
   fetchJson,
@@ -44,11 +45,14 @@ export interface EvmChain {
   logsFrom?: number;
 }
 
-/** Réseaux EVM lus : soldes et historique complet par Blockscout (gratuit, sans clé). */
+/** Réseaux EVM lus : soldes et historique complet par Blockscout (clé gratuite) ou un relais, voir sources.ts. */
 export const EVM_CHAINS: Record<string, EvmChain> = {
   ethereum: { label: "Ethereum", chainId: 1, rpc: ["https://ethereum-rpc.publicnode.com"], native: "eth", blockscout: "https://eth.blockscout.com", platform: "ethereum", explorer: "https://etherscan.io" },
   arbitrum: { label: "Arbitrum", chainId: 42161, rpc: ["https://arbitrum-one-rpc.publicnode.com"], native: "eth", blockscout: "https://arbitrum.blockscout.com", platform: "arbitrum", explorer: "https://arbiscan.io" },
   base: { label: "Base", chainId: 8453, rpc: ["https://base-rpc.publicnode.com"], native: "eth", blockscout: "https://base.blockscout.com", platform: "base", explorer: "https://basescan.org" },
+  optimism: { label: "Optimism", chainId: 10, rpc: ["https://optimism-rpc.publicnode.com"], native: "eth", blockscout: "https://optimism.blockscout.com", platform: "optimism", explorer: "https://optimistic.etherscan.io" },
+  scroll: { label: "Scroll", chainId: 534352, rpc: ["https://scroll-rpc.publicnode.com"], native: "eth", blockscout: "https://scroll.blockscout.com", platform: "scroll", explorer: "https://scrollscan.com" },
+  unichain: { label: "Unichain", chainId: 130, rpc: ["https://unichain-rpc.publicnode.com"], native: "eth", blockscout: "https://unichain.blockscout.com", platform: "unichain", explorer: "https://uniscan.xyz" },
   // Arc (Circle) : gaz payé en USDC ; explorateur derrière une protection anti-robot, donc RPC seul
   // (bloc 21 000 000 ≈ ouverture publique du 16/09/2026)
   arc: { label: "Arc", chainId: 5042, rpc: ["https://rpc.mainnet.arc.io"], native: "usdc", blockscout: null, platform: "arc", explorer: "https://explorer.arc.io", logsFrom: 21_000_000 },
@@ -128,7 +132,8 @@ export class EvmConnector implements BlockchainConnector {
     const seen = new Set<string>();
     if (cfg.blockscout) {
       try {
-        const list = await fetchJson<BlockscoutBalance[]>(this.fetchFn, [cfg.blockscout], `/api/v2/addresses/${address}/token-balances`, { retries: 1 });
+        const list = await fetchJson<BlockscoutBalance[]>(this.fetchFn, [cfg.blockscout], `/api/v2/addresses/${address}/token-balances`, { retries: 1 })
+          .catch(async (e: Error) => this.fresh(address, await fallbackHoldings(this.fetchFn, this.network, address, e)));
         for (const b of list) {
           if (b.token.type && b.token.type !== "ERC-20") continue; // NFT ignorés
           const contract = (b.token.address_hash ?? b.token.address ?? "").toLowerCase();
@@ -194,6 +199,22 @@ export class EvmConnector implements BlockchainConnector {
       }
     }
     return out;
+  }
+
+  /**
+   * Quantités relues sur la blockchain : la liste d'un indexeur de secours peut dater (et ignore la croissance
+   * quotidienne du stETH). Nœud muet : quantité de l'indexeur.
+   */
+  private async fresh(address: string, list: BlockscoutBalance[]): Promise<BlockscoutBalance[]> {
+    const who = address.toLowerCase().replace(/^0x/, "").padStart(64, "0");
+    for (let i = 0; i < list.length; i += 40) {
+      const part = list.slice(i, i + 40);
+      try {
+        const res = await this.rpc<{ id: number; result?: string }[]>(part.map((b, id) => ({ jsonrpc: "2.0", id, method: "eth_call", params: [{ to: b.token.address_hash, data: "0x70a08231" + who }, "latest"] })));
+        for (const x of Array.isArray(res) ? res : []) if (part[x.id] && /^0x[0-9a-f]{64}$/i.test(x.result ?? "")) part[x.id]!.value = BigInt(x.result!).toString();
+      } catch { /* quantité de l'indexeur */ }
+    }
+    return list;
   }
 
   async sync(ctx: SyncContext): Promise<SyncResult> {

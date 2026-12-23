@@ -7,11 +7,15 @@ name: Version Mac
 
 on:
   workflow_dispatch:
+    inputs:
+      machine:
+        description: "Machine GitHub (macos-15, macos-15-intel ou macos-26 si l'une manque)"
+        default: macos-15
 
 jobs:
   macos:
     # Mac Intel : les Mac Apple Silicon de GitHub sont souvent saturés (tâche jamais prise) ; le .dmg reste universel
-    runs-on: macos-15
+    runs-on: ${{ inputs.machine || 'macos-15' }}
     permissions:
       contents: write
     steps:

@@ -44,42 +44,12 @@ const people = async (c: Chain, max: number) => {
   return { head, list: [...out] };
 };
 const pools = new Map<string, string[]>();
-for (const [name, c] of Object.entries(N)) {
-  const { head, list } = await people(c, 12);
-  pools.set(name, list);
-  const a = list[0];
-  console.log(`source ${name} · noeud : ${head ? "200 données" : "000 injoignable"} 0 ms`);
-  if (!a) continue;
-  const pad = "0x" + a.slice(2).toLowerCase().padStart(64, "0"), T = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
-  for (const span of [1000, 10000, 50000]) {
-    const r = await rpc(c.rpc, "eth_getLogs", [{ fromBlock: "0x" + (head - span).toString(16), toBlock: "0x" + head.toString(16), topics: [T, null, pad] }]);
-    console.log(`source ${name} · journaux-${span} : ${Array.isArray(r) ? "200 données" : "000 refus"} 0 ms`);
-    await wait(400);
-  }
-  if (c.scout) {
-    await probe(`${name}-blockscout`, "jetons", `${c.scout}/api/v2/addresses/${a}/token-balances`, (j) => Array.isArray(j)); await wait(500);
-    await probe(`${name}-blockscout`, "transactions", `${c.scout}/api/v2/addresses/${a}/transactions`, (j) => j.items?.length > 0); await wait(500);
-    await probe(`${name}-blockscout`, "transferts", `${c.scout}/api/v2/addresses/${a}/token-transfers?type=ERC-20`, (j) => Array.isArray(j.items)); await wait(500);
-    await probe(`${name}-blockscout`, "internes", `${c.scout}/api/v2/addresses/${a}/internal-transactions`, (j) => Array.isArray(j.items)); await wait(500);
-    await probe(`${name}-blockscout`, "etherscan", `${c.scout}/api?module=account&action=txlist&address=${a}&page=1&offset=10`, (j) => j.result?.length > 0); await wait(500);
-  }
-  const R = `https://api.routescan.io/v2/network/mainnet/evm/${c.id}`;
-  await probe(`${name}-routescan`, "transactions", `${R}/etherscan/api?module=account&action=txlist&address=${a}&page=1&offset=10&sort=desc`, (j) => j.result?.length > 0 && Array.isArray(j.result)); await wait(700);
-  await probe(`${name}-routescan`, "transferts", `${R}/etherscan/api?module=account&action=tokentx&address=${a}&page=1&offset=10&sort=desc`, (j) => Array.isArray(j.result)); await wait(700);
-  await probe(`${name}-routescan`, "internes", `${R}/etherscan/api?module=account&action=txlistinternal&address=${a}&page=1&offset=10&sort=desc`, (j) => Array.isArray(j.result)); await wait(700);
-  await probe(`${name}-routescan`, "jetons", `${R}/address/${a}/erc20-holdings?limit=50`, (j) => Array.isArray(j.items)); await wait(700);
-}
-// rafale sur l'indexeur actuel : combien de lectures d'affilée avant un refus ?
-for (const name of ["ethereum", "arbitrum", "base"]) {
-  const l = pools.get(name)!; let ok = 0, refus = 0;
-  for (let k = 0; k < 40 && l.length; k++) { try { const r = await fetch(`${N[name]!.scout}/api/v2/addresses/${l[k % l.length]}/transactions`, { headers: UA, signal: AbortSignal.timeout(15000) }); if (r.ok) ok++; else refus++; await r.text(); } catch { refus++; } }
-  console.log(`rafale ${name} : ok ${ok}, refus ${refus}`);
-}
+pools.set("ethereum", (await people(N.ethereum!, 14)).list);
 // lecture réelle par Orbit : l'historique explique-t-il les soldes ?
 for (const name of Object.keys(EVM_CHAINS).filter((x) => pools.has(x))) {
   let n = 0;
   for (const a of pools.get(name)!) {
-    if (n >= 5) break;
+    if (n >= 8) break;
     n++;
     const t0 = Date.now();
     try {
@@ -101,6 +71,7 @@ for (const name of Object.keys(EVM_CHAINS).filter((x) => pools.has(x))) {
         if (ok) good++; else { if (b.denom === "wei") natif = "non"; det.push(`${b.denom === "wei" ? "natif" : "jeton"} ${gap.isPos() ? "manque" : "en trop"} ${pct >= 100 ? ">100" : pct.toFixed(0)} %`); }
       }
       console.log(`lecture ${name} ${n} : ${r.transactions.length} mouvements, soldes expliqués ${good}/${all}, natif juste ${natif}, historique ${r.historyError ? "illisible" : "lu"}, jetons ${r.balancesIncomplete ? "partiels" : "complets"}, ${Math.round((Date.now() - t0) / 1000)} s`);
+      if (r.historyError) console.log(`motif ${name} ${n} : ${/désordonnée/.test(r.historyError) ? "ordre" : /trop chargé/.test(r.historyError) ? "bloc" : /429|limit|rate/i.test(r.historyError) ? "débit" : /HTTP (\d{3})/.exec(r.historyError)?.[1] ?? "autre"}`);
       for (const d of det.slice(0, 4)) console.log(`écart ${name} ${n} : ${d}`);
     } catch { console.log(`lecture ${name} ${n} : erreur`); }
     await wait(1500);

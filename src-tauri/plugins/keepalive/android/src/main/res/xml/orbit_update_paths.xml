@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- seul ce dossier peut être confié à l'installateur -->
+    <cache-path name="mise_a_jour" path="mise-a-jour/" />
+</paths>

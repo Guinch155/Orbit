@@ -1,5 +1,9 @@
 import { syncSummary } from "./sync-summary";
 import { UpdateDialog, useUpdateChecker } from "./update-ui";
+<<<<<<< HEAD
+=======
+import { KeyDialog } from "./free-key";
+>>>>>>> claude/suite
 import { lockNow, useLockConfig } from "./app-lock";
 import { PriceDot } from "./price-dot";
 import { useSwipeDrawer, afterHistorySettles } from "./swipe-drawer";
@@ -252,6 +256,10 @@ export function App({ toasts, closeToast }: { toasts: Toast[]; closeToast?: (id:
       <GuideFooterGlobal />
       <Notepad />
       <UpdateDialog />
+<<<<<<< HEAD
+=======
+      <KeyDialog />
+>>>>>>> claude/suite
       <div className="toasts" role="status" aria-live="polite">
         {toasts.map((t) => (
           <div key={t.id} className={"toast" + (t.error ? " error" : "")} onClick={() => closeToast?.(t.id)}>

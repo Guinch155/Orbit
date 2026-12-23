@@ -62,6 +62,12 @@ const FRAGMENTS: [RegExp, string][] = [
   [/ injoignable \(réessai dans 2 min\)/g, " unreachable (retrying in 2 min)"],
   [/\binjoignable \(/g, "unreachable ("],
   [/ — normal depuis la migration vers le Cosmos Hub/g, " — expected since the migration to the Cosmos Hub"],
+  [/(\S+) demande une clé (\S+) gratuite \(Réglages → Clés gratuites\)/g, "$1 needs a free $2 key (Settings → Free keys)"],
+  [/historique indisponible \(/g, "history unavailable ("],
+  [/Soldes précédents conservés\./g, "Previous balances kept."],
+  [/liste des tokens illisible pour le moment/g, "token list unreadable for now"],
+  [/Rewards de staking Solana : (\d+) \/ (\d+) époques…/g, "Solana staking rewards: $1 / $2 epochs…"],
+  [/Prime versée avec le staking \(montant calculé d'après le solde du compte de staking\)/g, "Tip paid with staking (amount worked out from the staking account's balance)"],
   // synchro : résultats
   [/(\d+) nouvelle\(s\) transaction\(s\)/g, "$1 new transaction(s)"],
   [/(\d+) antérieure\(s\) à ton solde d'ouverture \(visibles, hors calcul\)/g, "$1 before your opening balance (shown, not counted)"],

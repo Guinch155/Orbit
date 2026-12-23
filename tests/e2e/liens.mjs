@@ -15,8 +15,8 @@ await page.waitForTimeout(1500); await page.goto(url + "#/liens"); await page.wa
 const names = async () => (await page.locator(".planet strong").allTextContents()).join(" · ");
 console.log("départ :", await names());
 await page.getByRole("button", { name: "+ Ajouter un lien" }).click();
-await page.locator(".link-add input").nth(0).fill("Hydro");
-await page.locator(".link-add input").nth(1).fill("app.hydro.markets");
+await page.locator(".link-add input").nth(1).fill("Hydro");
+await page.locator(".link-add input").nth(0).fill("app.hydro.markets");
 await page.locator(".link-add button[type=submit]").click(); await page.waitForTimeout(1200);
 console.log("après ajout :", await names());
 // glisser Hydro (dernière) sur la première planète : elles échangent leur place
