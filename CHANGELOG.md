@@ -1,6 +1,6 @@
 # Changelog
 
-## À venir
+## V1.38.2 — Affichage aligné (23/12/2026)
 
 ### Corrections
 
