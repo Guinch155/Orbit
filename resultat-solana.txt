@@ -1,4 +1,118 @@
 Diagnostic Solana — comptes publics aléatoires, résultat anonymisé.
+source ethereum · noeud : 200 données 0 ms
+source ethereum · journaux-1000 : 000 refus 0 ms
+source ethereum · journaux-10000 : 000 refus 0 ms
+source ethereum · journaux-50000 : 000 refus 0 ms
+source ethereum-blockscout · jetons : 403 html 68 ms
+source ethereum-blockscout · transactions : 403 html 34 ms
+source ethereum-blockscout · transferts : 403 html 33 ms
+source ethereum-blockscout · internes : 403 html 28 ms
+source ethereum-blockscout · etherscan : 403 html 23 ms
+source ethereum-routescan · transactions : 200 données 2084 ms
+source ethereum-routescan · transferts : 200 données 1452 ms
+source ethereum-routescan · internes : 200 données 807 ms
+source ethereum-routescan · jetons : 200 données 438 ms
+source arbitrum · noeud : 200 données 0 ms
+source base · noeud : 200 données 0 ms
+source base · journaux-1000 : 000 refus 0 ms
+source base · journaux-10000 : 000 refus 0 ms
+source base · journaux-50000 : 000 refus 0 ms
+source base-blockscout · jetons : 403 html 60 ms
+source base-blockscout · transactions : 403 html 23 ms
+source base-blockscout · transferts : 403 html 21 ms
+source base-blockscout · internes : 403 html 25 ms
+source base-blockscout · etherscan : 403 html 17 ms
+source base-routescan · transactions : 200 refus 89 ms
+source base-routescan · transferts : 200 refus 77 ms
+source base-routescan · internes : 200 refus 74 ms
+source base-routescan · jetons : 400 refus 71 ms
+source optimism · noeud : 200 données 0 ms
+source polygon · noeud : 200 données 0 ms
+source polygon · journaux-1000 : 000 refus 0 ms
+source polygon · journaux-10000 : 000 refus 0 ms
+source polygon · journaux-50000 : 000 refus 0 ms
+source polygon-blockscout · jetons : 403 html 63 ms
+source polygon-blockscout · transactions : 403 html 17 ms
+source polygon-blockscout · transferts : 403 html 15 ms
+source polygon-blockscout · internes : 403 html 21 ms
+source polygon-blockscout · etherscan : 403 html 16 ms
+source polygon-routescan · transactions : 200 refus 102 ms
+source polygon-routescan · transferts : 200 refus 74 ms
+source polygon-routescan · internes : 200 refus 60 ms
+source polygon-routescan · jetons : 400 refus 59 ms
+source bnb · noeud : 200 données 0 ms
+source bnb · journaux-1000 : 000 refus 0 ms
+source bnb · journaux-10000 : 000 refus 0 ms
+source bnb · journaux-50000 : 000 refus 0 ms
+source bnb-routescan · transactions : 200 refus 95 ms
+source bnb-routescan · transferts : 200 refus 63 ms
+source bnb-routescan · internes : 200 refus 152 ms
+source bnb-routescan · jetons : 400 refus 67 ms
+source avalanche · noeud : 200 données 0 ms
+source gnosis · noeud : 200 données 0 ms
+source gnosis · journaux-1000 : 000 refus 0 ms
+source gnosis · journaux-10000 : 000 refus 0 ms
+source gnosis · journaux-50000 : 000 refus 0 ms
+source gnosis-blockscout · jetons : 403 html 253 ms
+source gnosis-blockscout · transactions : 403 html 121 ms
+source gnosis-blockscout · transferts : 403 html 133 ms
+source gnosis-blockscout · internes : 403 html 123 ms
+source gnosis-blockscout · etherscan : 403 html 116 ms
+source gnosis-routescan · transactions : 200 refus 78 ms
+source gnosis-routescan · transferts : 200 refus 66 ms
+source gnosis-routescan · internes : 200 refus 258 ms
+source gnosis-routescan · jetons : 400 refus 79 ms
+source scroll · noeud : 200 données 0 ms
+source scroll · journaux-1000 : 000 refus 0 ms
+source scroll · journaux-10000 : 000 refus 0 ms
+source scroll · journaux-50000 : 000 refus 0 ms
+source scroll-blockscout · jetons : 403 html 209 ms
+source scroll-blockscout · transactions : 403 html 128 ms
+source scroll-blockscout · transferts : 403 html 128 ms
+source scroll-blockscout · internes : 403 html 118 ms
+source scroll-blockscout · etherscan : 403 html 127 ms
+source scroll-routescan · transactions : 200 refus 89 ms
+source scroll-routescan · transferts : 200 refus 76 ms
+source scroll-routescan · internes : 200 refus 64 ms
+source scroll-routescan · jetons : 400 refus 83 ms
+source linea · noeud : 200 données 0 ms
+source linea · journaux-1000 : 000 refus 0 ms
+source linea · journaux-10000 : 000 refus 0 ms
+source linea · journaux-50000 : 000 refus 0 ms
+source linea-blockscout · jetons : 403 html 105 ms
+source linea-blockscout · transactions : 403 html 47 ms
+source linea-blockscout · transferts : 403 html 42 ms
+source linea-blockscout · internes : 403 html 44 ms
+source linea-blockscout · etherscan : 403 html 45 ms
+source linea-routescan · transactions : 200 refus 77 ms
+source linea-routescan · transferts : 200 refus 56 ms
+source linea-routescan · internes : 200 refus 69 ms
+source linea-routescan · jetons : 400 refus 144 ms
+source unichain · noeud : 200 données 0 ms
+source mantle · noeud : 200 données 0 ms
+rafale ethereum : ok 0, refus 40
+rafale arbitrum : ok 0, refus 0
+rafale base : ok 0, refus 40
+lecture ethereum 1 : 0 mouvements, soldes expliqués 0/1, natif juste non, historique illisible, jetons partiels, 0 s
+écart ethereum 1 : natif manque >100 %
+lecture ethereum 2 : 0 mouvements, soldes expliqués 0/1, natif juste non, historique illisible, jetons partiels, 0 s
+écart ethereum 2 : natif manque >100 %
+lecture ethereum 3 : 0 mouvements, soldes expliqués 0/1, natif juste non, historique illisible, jetons partiels, 0 s
+écart ethereum 3 : natif manque >100 %
+lecture ethereum 4 : 0 mouvements, soldes expliqués 0/1, natif juste non, historique illisible, jetons partiels, 0 s
+écart ethereum 4 : natif manque >100 %
+lecture ethereum 5 : 0 mouvements, soldes expliqués 0/3, natif juste non, historique illisible, jetons partiels, 0 s
+écart ethereum 5 : natif manque >100 %
+écart ethereum 5 : jeton manque >100 %
+écart ethereum 5 : jeton manque >100 %
+lecture base 1 : 0 mouvements, soldes expliqués 0/1, natif juste non, historique illisible, jetons partiels, 0 s
+écart base 1 : natif manque >100 %
+lecture base 2 : 0 mouvements, soldes expliqués 0/1, natif juste non, historique illisible, jetons partiels, 0 s
+écart base 2 : natif manque >100 %
+lecture base 3 : 0 mouvements, soldes expliqués 0/1, natif juste non, historique illisible, jetons partiels, 0 s
+écart base 3 : natif manque >100 %
+lecture base 4 : 0 mouvements, soldes expliqués 0/0, natif juste oui, historique illisible, jetons partiels, 0 s
+lecture base 5 : 0 mouvements, soldes expliqués 1/1, natif juste oui, historique illisible, jetons partiels, 0 s
 serveur 1 · getProgramAccounts : 200 répond
 serveur 1 · getTokenAccountsByOwner : 200 répond
 serveur 1 · getInflationReward : 200 répond
@@ -8,72 +122,66 @@ serveur 2 · getInflationReward : 200 répond
 serveur 3 · getProgramAccounts : 403 refuse
 serveur 3 · getTokenAccountsByOwner : 403 refuse
 serveur 3 · getInflationReward : 200 répond
-wallets candidats : 6
-sonde : 60 transactions
-sonde serveur 9 unité : ok 0, vide 0, refus 0, autre 30, durée 6 s
-sonde serveur 8 unité : ok 5, vide 0, refus 25, autre 0, durée 6 s
-sonde serveur 4 unité : ok 0, vide 0, refus 0, autre 30, durée 6 s
-sonde serveur 11 unité : ok 0, vide 0, refus 0, autre 30, durée 6 s
-sonde serveur 5 unité : ok 0, vide 0, refus 30, autre 0, durée 6 s
-sonde serveur 1 unité : ok 5, vide 0, refus 25, autre 0, durée 6 s
-sonde serveur 6 unité : ok 0, vide 0, refus 0, autre 30, durée 6 s
-sonde serveur 2 unité : ok 5, vide 0, refus 25, autre 0, durée 6 s
-sonde serveur 3 unité : ok 0, vide 30, refus 0, autre 0, durée 6 s
-sonde serveur 10 unité : ok 0, vide 0, refus 0, autre 30, durée 6 s
-sonde serveur 7 unité : ok 0, vide 12, refus 18, autre 0, durée 9 s
-sonde serveur 9 lot : ok 0, vide 0, refus 0, autre 60, durée 0 s
-sonde serveur 9 récompenses : ok 0, vide 0, refus 0, autre 10, durée 0 s
-sonde serveur 4 lot : ok 0, vide 0, refus 0, autre 60, durée 0 s
-sonde serveur 8 lot : ok 0, vide 0, refus 60, autre 0, durée 0 s
-sonde serveur 4 récompenses : ok 0, vide 0, refus 0, autre 10, durée 0 s
-sonde serveur 8 récompenses : ok 0, vide 0, refus 10, autre 0, durée 0 s
-sonde serveur 6 lot : ok 0, vide 0, refus 0, autre 60, durée 0 s
-sonde serveur 6 récompenses : ok 0, vide 0, refus 0, autre 10, durée 0 s
-sonde serveur 2 lot : ok 0, vide 0, refus 60, autre 0, durée 0 s
-sonde serveur 11 lot : ok 0, vide 0, refus 0, autre 60, durée 0 s
-sonde serveur 5 lot : ok 0, vide 0, refus 60, autre 0, durée 0 s
-sonde serveur 11 récompenses : ok 0, vide 0, refus 0, autre 10, durée 0 s
-sonde serveur 5 récompenses : ok 0, vide 0, refus 10, autre 0, durée 0 s
-sonde serveur 3 lot : ok 0, vide 0, refus 0, autre 60, durée 0 s
-sonde serveur 3 récompenses : ok 0, vide 0, refus 0, autre 10, durée 0 s
-sonde serveur 10 lot : ok 0, vide 0, refus 0, autre 60, durée 0 s
-sonde serveur 10 récompenses : ok 0, vide 0, refus 0, autre 10, durée 0 s
-sonde serveur 1 lot : ok 2, vide 0, refus 58, autre 0, durée 0 s
-sonde serveur 7 lot : ok 0, vide 0, refus 60, autre 0, durée 0 s
-sonde serveur 7 récompenses : ok 0, vide 0, refus 10, autre 0, durée 0 s
-sonde serveur 1 récompenses : ok 10, vide 0, refus 0, autre 0, durée 0 s
-sonde serveur 2 récompenses : ok 10, vide 0, refus 0, autre 0, durée 0 s
-Échantillon 1 : 120 signatures, 5 étape(s), soldes expliqués 2/3, reçus 18, envoyés 2, échanges 0, rewards 458, staké oui, durée 1229 s, lecture incomplète
-  écart SOL : manque 23 %
-mesure 1 : comptes de staking 0, transactions à lire 1854
+wallets candidats : 35
+Échantillon 1 : 10 signatures, 3 étape(s), soldes expliqués 1/1, reçus 3, envoyés 0, échanges 0, rewards 386, staké oui, durée 617 s
+mesure 1 : comptes de staking 0, transactions à lire 204
 mesure 1 : début 0 s
-mesure 1 : listes 224 s
-mesure 1 : transactions 1005 s
-mesure 1 : getBalance s1 ok 4 appels
-mesure 1 : getEpochInfo s1 ok 4 appels
-mesure 1 : getProgramAccounts s1 ok 8 appels
-mesure 1 : getSignaturesForAddress s1 ok 32 appels
-mesure 1 : getTokenAccountsByOwner s1 ok 8 appels
-mesure 1 : getTransaction s1 ok 281 appels
-mesure 1 : getTransaction s1 refus 34 appels
-mesure 1 : getTransaction s2 ok 271 appels
-mesure 1 : getTransaction s2 refus 37 appels
-mesure 1 : jetons s0 ok 1 appels
-Échantillon 2 : 84 signatures, 5 étape(s), soldes expliqués 1/2, reçus 5, envoyés 2, échanges 0, rewards 508, staké oui, durée 1397 s, lecture incomplète
-  écart SOL : en trop 27 %
-mesure 2 : comptes de staking 0, transactions à lire 2863
+mesure 1 : listes 36 s
+mesure 1 : transactions 248 s
+mesure 1 : récompenses 333 s
+mesure 1 : getBalance s1 ok 3 appels
+mesure 1 : getBlockTime s1 ok 66 appels
+mesure 1 : getBlockTime s2 ok 23 appels
+mesure 1 : getBlockTime s3 ok 43 appels
+mesure 1 : getEpochInfo s1 ok 3 appels
+mesure 1 : getInflationReward s1 ok 63 appels
+mesure 1 : getInflationReward s1 refus 1 appels
+mesure 1 : getInflationReward s2 ok 27 appels
+mesure 1 : getInflationReward s2 refus 2 appels
+mesure 1 : getInflationReward s3 ok 90 appels
+mesure 1 : getProgramAccounts s1 ok 6 appels
+mesure 1 : getSignaturesForAddress s1 ok 12 appels
+mesure 1 : getTokenAccountsByOwner s1 ok 6 appels
+mesure 1 : getTransaction s1 ok 101 appels
+mesure 1 : getTransaction s1 refus 6 appels
+mesure 1 : getTransaction s2 ok 103 appels
+mesure 1 : getTransaction s2 refus 5 appels
+Échantillon 2 : 44 signatures, 5 étape(s), soldes expliqués 0/1, reçus 7, envoyés 0, échanges 0, rewards 757, staké oui, durée 1045 s, lecture incomplète
+  écart SOL : manque 34 %
+mesure 2 : comptes de staking 0, transactions à lire 1273
 mesure 2 : début 0 s
-mesure 2 : listes 426 s
+mesure 2 : listes 73 s
 mesure 2 : transactions 971 s
 mesure 2 : getBalance s1 ok 4 appels
 mesure 2 : getEpochInfo s1 ok 4 appels
 mesure 2 : getProgramAccounts s1 ok 8 appels
 mesure 2 : getSignaturesForAddress s1 ok 48 appels
 mesure 2 : getTokenAccountsByOwner s1 ok 8 appels
-mesure 2 : getTransaction s1 ok 273 appels
-mesure 2 : getTransaction s1 refus 15 appels
-mesure 2 : getTransaction s2 ok 269 appels
-mesure 2 : getTransaction s2 refus 16 appels
-mesure 2 : jetons s0 ok 1 appels
-BILAN : tous les soldes expliqués 0/2
+mesure 2 : getTransaction s1 ok 416 appels
+mesure 2 : getTransaction s1 refus 18 appels
+mesure 2 : getTransaction s2 ok 417 appels
+mesure 2 : getTransaction s2 refus 20 appels
+Échantillon 3 : 70 signatures, 5 étape(s), soldes expliqués 0/1, reçus 30, envoyés 0, échanges 0, rewards 386, staké oui, durée 1209 s, lecture incomplète
+  écart SOL : manque 1 %
+mesure 3 : comptes de staking 0, transactions à lire 777
+mesure 3 : début 0 s
+mesure 3 : listes 242 s
+mesure 3 : transactions 945 s
+mesure 3 : récompenses 21 s
+mesure 3 : getBalance s1 ok 4 appels
+mesure 3 : getBlockTime s1 ok 2 appels
+mesure 3 : getBlockTime s2 ok 1 appels
+mesure 3 : getBlockTime s3 ok 1 appels
+mesure 3 : getEpochInfo s1 ok 4 appels
+mesure 3 : getInflationReward s1 ok 3 appels
+mesure 3 : getInflationReward s2 ok 1 appels
+mesure 3 : getInflationReward s3 ok 4 appels
+mesure 3 : getProgramAccounts s1 ok 8 appels
+mesure 3 : getSignaturesForAddress s1 ok 76 appels
+mesure 3 : getTokenAccountsByOwner s1 ok 8 appels
+mesure 3 : getTransaction s1 ok 376 appels
+mesure 3 : getTransaction s1 refus 19 appels
+mesure 3 : getTransaction s2 ok 406 appels
+mesure 3 : getTransaction s2 refus 12 appels
+BILAN : tous les soldes expliqués 1/3
 Code de sortie : 0
