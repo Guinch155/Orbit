@@ -1,6 +1,6 @@
 # Changelog
 
-## À venir
+## V1.38.3 — ATOM sans origine (23/12/2026)
 
 ### Corrections
 
