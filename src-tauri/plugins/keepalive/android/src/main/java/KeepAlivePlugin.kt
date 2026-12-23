@@ -37,6 +37,12 @@ class UpdateArgs {
 }
 
 @InvokeArg
+class CopiedKeyArgs {
+  var kind: String = ""
+  var since: Long = 0
+}
+
+@InvokeArg
 class FinishArgs {
   var lang: String? = null
   var title: String = ""
@@ -237,6 +243,31 @@ class KeepAlivePlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun updateProgress(invoke: Invoke) {
     invoke.resolve(JSObject().apply { put("done", OrbitUpdate.done); put("total", OrbitUpdate.total) })
+  }
+
+  /** Dernière copie déjà examinée : Android annonce chaque lecture, une seule par copie. */
+  private var seenClip = 0L
+
+  /** Clé gratuite copiée depuis `since` ; tout autre texte est ignoré et ne quitte pas cette fonction. */
+  @Command
+  fun copiedKey(invoke: Invoke) {
+    val args = invoke.parseArgs(CopiedKeyArgs::class.java)
+    main.post {
+      var text = ""
+      try {
+        val board = activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        val about = board.primaryClipDescription
+        // date de la copie : Android 8 et plus ; avant, l'utilisateur colle lui-même
+        val at = if (about != null && Build.VERSION.SDK_INT >= 26) about.timestamp else 0L
+        if (at >= args.since && at != seenClip) {
+          seenClip = at
+          val clip = board.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.trim() ?: ""
+          val shape = if (args.kind == "blockscout") Regex("proapi_[A-Za-z0-9_-]{8,100}") else Regex("(https://[a-z0-9-]+\\.g\\.alchemy\\.com/v2/)?[A-Za-z0-9_-]{20,64}")
+          if (shape.matches(clip)) text = clip
+        }
+      } catch (e: Exception) { /* presse-papiers indisponible : à coller à la main */ }
+      invoke.resolve(JSObject().apply { put("text", text) })
+    }
   }
 
   private fun stopService() {

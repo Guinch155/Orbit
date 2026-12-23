@@ -10,6 +10,10 @@ import { UPDATE_EVENT, availableUpdate } from "./update-check";
 import { openUpdateDialog, updateText } from "./update-ui";
 import { lastBackupDone, BACKUP_DONE_EVENT } from "./auto-backup";
 import { openExternal } from "./open-external";
+import { openKeyDialog } from "./free-key";
+import { missingKey, type KeyKind } from "./free-key-core";
+import { EVM_CHAINS } from "../blockchain/evm/connector";
+import type { Wallet } from "../domain/types";
 
 /**
  * ALERTES — un seul endroit les calcule, chaque page n'affiche que les siennes.
@@ -216,6 +220,14 @@ export function useAlerts() {
     // nouvelle version d'Orbit (vérifiée une fois par jour, réglable dans Réglages)
     const up = s.update_check !== "0" ? availableUpdate() : null;
     if (up) out.push({ id: `update:${up.latest}`, level: "info", pages: ["dashboard"], text: updateText(up), link: { label: "Voir", to: "settings/version" }, action: { label: tr("Voir et installer"), run: () => openUpdateDialog() } });
+    // réseaux (L2) illisibles sans clé gratuite : une seule notification, la clé s'ajoute sans quitter Orbit
+    {
+      const need = new Map<KeyKind, Wallet[]>();
+      for (const w of (await app.repos.wallets.all()).filter((x) => x.address && !s[`wallet_closed:${x.id}`])) { const k = missingKey(w.network, s); if (k) need.set(k, [...(need.get(k) ?? []), w]); }
+      const nets = [...new Set([...need.values()].flat().map((w) => EVM_CHAINS[w.network]!.label))];
+      if (nets.length) out.push({ id: `free-key:${nets.join(",")}`, level: "warn", pages: ["dashboard", "wallets"], text: tr("{0} : une clé gratuite est nécessaire pour lire ce réseau.", nets.join(", ")),
+        action: { label: tr("Obtenir la clé"), run: () => openKeyDialog([...need].map(([kind, l]) => ({ kind, wallets: l.map((w) => w.id) }))) } });
+    }
     void navigate;
     // une notification fermée ne revient pas ; elle ne réapparaît que si quelque chose de NOUVEAU
     // apparaît (un token de plus dans la liste, un nombre plus grand) — voir dismissedEnough()
@@ -341,6 +353,7 @@ export function NotificationBell() {
                   setBusy(a.id);
                   try {
                     const r = await a.action!.run();
+                    if (a.id.startsWith("free-key:")) { setOpen(false); return; }
                     // toujours un retour visible : le résultat, et le sujet concerné à l'écran
                     toast(typeof r === "string" ? r : tr("{0} : fait", a.action!.label));
                     alerts.reload();

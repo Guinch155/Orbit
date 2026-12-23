@@ -9,7 +9,7 @@ import { releaseNotes } from "./release-notes.mjs";
 const SIM_APP = !!process.env.SIM_APP;
 const SIM_STUB = `export default {};
 export const fetch = (u, i) => window.fetch(u, i);
-export const openUrl = async (u) => { (window.__opened ||= []).push(String(u)); };
+export const openUrl = async (u, w) => { (window.__opened ||= []).push(w ? String(u) + " · " + w : String(u)); };
 export const save = async (o) => { window.__saveDialog = o; return window.__saveCancel ? null : "/sim/" + (o && o.defaultPath || "fichier"); };
 // petit système de fichiers en mémoire (tests des sauvegardes : rotation, disque plein…)
 const FS = (window.__fs ||= new Map());

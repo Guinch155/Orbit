@@ -137,9 +137,33 @@ async fn update_progress<R: Runtime>(app: AppHandle<R>) -> Result<serde_json::Va
     }
 }
 
+#[derive(serde::Serialize)]
+struct CopiedKey {
+    kind: String,
+    since: i64,
+}
+
+/// Android : clé gratuite (Blockscout, Alchemy) copiée APRÈS `since` (ms) — { text }, vide si ce qui est copié ne
+/// ressemble pas à une clé. Rien d'autre n'est jamais transmis à la page. Ailleurs : toujours vide.
+#[tauri::command]
+async fn copied_key<R: Runtime>(app: AppHandle<R>, kind: String, since: i64) -> Result<serde_json::Value, String> {
+    let args = CopiedKey { kind, since };
+    #[cfg(target_os = "android")]
+    return app
+        .state::<Native<R>>()
+        .0
+        .run_mobile_plugin::<serde_json::Value>("copiedKey", args)
+        .map_err(|e| e.to_string());
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, args);
+        Ok(serde_json::json!({ "text": "" }))
+    }
+}
+
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("keepalive")
-        .invoke_handler(tauri::generate_handler![start, stop, finish, copy_to_uri, install_update, update_progress])
+        .invoke_handler(tauri::generate_handler![start, stop, finish, copy_to_uri, install_update, update_progress, copied_key])
         .setup(|_app, _api| {
             #[cfg(target_os = "android")]
             {

@@ -14,6 +14,19 @@
     "fs:allow-write-file",
     "opener:default",
     {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        {
+          "url": "https://dev.blockscout.com/",
+          "app": "inAppBrowser"
+        },
+        {
+          "url": "https://dashboard.alchemy.com/",
+          "app": "inAppBrowser"
+        }
+      ]
+    },
+    {
       "identifier": "opener:allow-open-path",
       "allow": [
         {

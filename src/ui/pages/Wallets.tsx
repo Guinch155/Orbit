@@ -1,3 +1,5 @@
+import { missingKey, type KeyKind } from "../free-key-core";
+import { openKeyDialog } from "../free-key";
 import { syncSummary } from "../sync-summary";
 import { TokenPicker } from "../token-picker";
 import { RestakeChip } from "../restake";
@@ -155,6 +157,7 @@ export function Wallets({ diagnostic, focus, focusAsset, addAddress }: { diagnos
                 {statuses.data?.[w.id] && (
                   <div className={"notice " + (statuses.data[w.id]!.ok ? "info" : "error")} style={{ margin: "0 0 12px", fontSize: 13 }}>
                     <span>{statuses.data[w.id]!.ok ? tr("Dernière synchro réussie") : tr("Dernière synchro échouée")} ({relative(statuses.data[w.id]!.at)}) : {tr(statuses.data[w.id]!.message)}</span>
+                    {(() => { const k = settings.data && missingKey(w.network, settings.data); return k ? <button className="btn btn-sm btn-primary" style={{ marginTop: 8 }} onClick={() => openKeyDialog([{ kind: k, wallets: [w.id] }])}>{tr("Obtenir la clé gratuite")}</button> : null; })()}
                   </div>
                 )}
                 {!(!w.address || w.network === "bittensor") && <WalletTokens walletId={w.id} network={w.network} address={w.address} bal={bal} showAll={showAll} />}
@@ -490,6 +493,7 @@ function AddWallet({ onClose, initial = "" }: { onClose: () => void; initial?: s
   async function save() {
     setErr(null);
     setBusy(true);
+    const added: Wallet[] = [];
     try {
       if (exchange) {
         if (!name.trim()) throw new Error(tr("Donne un nom à ce compte (par exemple OKX)."));
@@ -500,12 +504,16 @@ function AddWallet({ onClose, initial = "" }: { onClose: () => void; initial?: s
       }
       if (unknown) {
         if (!manualNet) throw new Error(tr("Choisis le réseau de cette adresse."));
-        await app.addWallet({ name, network: manualNet, address: address.trim(), isOwned: owned });
+        added.push(await app.addWallet({ name, network: manualNet, address: address.trim(), isOwned: owned }));
       } else {
         const sel = fresh.filter((c) => picked[c.network]);
         if (!sel.length) throw new Error(tr("Coche au moins une chaîne."));
-        for (const c of sel) await app.addWallet({ name: name.trim() ? (sel.length > 1 ? `${name.trim()} · ${c.label}` : name.trim()) : "", network: c.network, address: c.address, isOwned: owned });
+        for (const c of sel) added.push(await app.addWallet({ name: name.trim() ? (sel.length > 1 ? `${name.trim()} · ${c.label}` : name.trim()) : "", network: c.network, address: c.address, isOwned: owned }));
       }
+      // réseau lisible seulement avec une clé gratuite : expliqué tout de suite, dans Orbit
+      const st = await app.settings(), need = new Map<KeyKind, string[]>();
+      for (const w of added) { const k = missingKey(w.network, st); if (k) need.set(k, [...(need.get(k) ?? []), w.id]); }
+      if (need.size) { onClose(); return openKeyDialog([...need].map(([kind, wallets]) => ({ kind, wallets }))); }
       toast(tr("{0} wallet(s) ajouté(s) — lance « Synchroniser » (barre latérale) pour lire leur historique", Math.max(1, n)));
       onClose();
     } catch (e) {

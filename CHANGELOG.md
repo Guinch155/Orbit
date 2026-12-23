@@ -6,7 +6,7 @@
 
 - **Vérification des nouvelles versions** : activée par défaut. Orbit interroge seulement GitHub, sans aucune donnée de ton portefeuille. Tu peux la couper dans Réglages ; si tu l'avais déjà refusée, ton choix est gardé.
 - **Optimism, Scroll et Unichain** : soldes et historique, comme Arbitrum et Base.
-- **Clés gratuites (Réglages)** : l'explorateur utilisé par Orbit refuse maintenant les lectures sans clé. Une clé Blockscout gratuite ouvre Arbitrum, Optimism, Scroll et Unichain ; une clé Alchemy gratuite ouvre Base et accélère Solana. Orbit vérifie la clé quand tu l'enregistres.
+- **Clés gratuites (Réglages)** : l'explorateur utilisé par Orbit refuse maintenant les lectures sans clé. Une clé Blockscout gratuite ouvre Arbitrum, Optimism, Scroll et Unichain ; une clé Alchemy gratuite ouvre Base et accélère Solana. Orbit te guide quand tu ajoutes un wallet concerné : sur Android, la page s'ouvre par-dessus l'application et la clé copiée est reconnue.
 - **« Tout effacer »** dans les notifications : elles glissent, « Tout est effacé » s'affiche, puis le panneau se ferme seul.
 
 ### Corrections
@@ -26,7 +26,7 @@
 
 - **Checking for new versions** is now on by default. Orbit only contacts GitHub, with no portfolio data. You can turn it off in Settings.
 - **Optimism, Scroll and Unichain**: balances and history.
-- **Free keys (Settings)**: a free Blockscout key opens Arbitrum, Optimism, Scroll and Unichain; a free Alchemy key opens Base and speeds up Solana.
+- **Free keys (Settings)**: a free Blockscout key opens Arbitrum, Optimism, Scroll and Unichain; a free Alchemy key opens Base and speeds up Solana. Orbit guides you when you add such a wallet.
 - **Clear all** in notifications: they slide away, "All cleared" appears, then the panel closes by itself.
 - **Ethereum**: another free source takes over when the usual explorer refuses, with quantities read on chain. stETH rewards use it too.
 - **Multi-hop transactions**: arrivals on EVM networks are read on chain if the explorer refuses.

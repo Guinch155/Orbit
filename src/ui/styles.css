@@ -2056,3 +2056,8 @@ body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #ma
 @keyframes bell-done { from { opacity: 0; transform: translate3d(0, 10px, 0); } to { opacity: 1; transform: none; } }
 @keyframes bell-tick { to { stroke-dashoffset: 0; } }
 @media (prefers-reduced-motion: reduce) { .bell-tick { stroke-dashoffset: 0; } }
+
+/* Clé gratuite (L2, Solana) */
+.free-key { display: grid; gap: 14px; }
+.free-key ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--muted); font-size: 14px; }
+.free-key .input { flex: 1 1 180px; min-width: 0; }

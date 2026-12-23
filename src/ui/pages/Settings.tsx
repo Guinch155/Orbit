@@ -18,6 +18,7 @@ import { tr, locale, applyLang, lang } from "../i18n";
 import { applyTheme, dimOf, imageToDataUrl, tfOf, type ThemeSettings } from "../theme";
 import { WallEditor } from "../wall-editor";
 import { LockSettings } from "../app-lock";
+import { openKeyDialog } from "../free-key";
 import { UpdateStatus } from "../update-ui";
 
 function download(name: string, content: string, type: string) {
@@ -115,9 +116,9 @@ export function Settings({ focus }: { focus?: string } = {}) {
 
       <section id="set-cles" className="panel" style={{ marginTop: 16 }}>
         <h2 className="panel-title">{tr("Clés gratuites (L2 et Solana)")}</h2>
-        <p className="muted" style={{ fontSize: 13, margin: "0 0 10px" }}>{tr("Certains explorateurs demandent maintenant une clé personnelle, gratuite et sans carte bancaire. Elle permet seulement de lire des données publiques et reste sur cet appareil (et dans tes sauvegardes). Ethereum fonctionne sans clé.")}</p>
-        <FreeKey id="blockscout_api_key" label={tr("Blockscout : Arbitrum, Optimism, Scroll, Unichain")} site="https://dev.blockscout.com" />
-        <FreeKey id="alchemy_api_key" label={tr("Alchemy : Base, et lecture de Solana plus rapide")} site="https://dashboard.alchemy.com" />
+        <p className="muted" style={{ fontSize: 13, margin: "0 0 10px" }}>{tr("Certains explorateurs demandent maintenant une clé personnelle gratuite. Elle permet seulement de lire des données publiques et reste sur cet appareil (et dans tes sauvegardes). Ethereum fonctionne sans clé.")}</p>
+        <FreeKey id="blockscout_api_key" label={tr("Blockscout : Arbitrum, Optimism, Scroll, Unichain")} />
+        <FreeKey id="alchemy_api_key" label={tr("Alchemy : Base, et lecture de Solana plus rapide")} />
       </section>
       <section id="set-sauvegarde" className="panel data-panel" style={{ marginTop: 16 }}>
         <h2 className="panel-title">{tr("Tes données ")}<small><HowLink to="donnees" /></small></h2>
@@ -353,7 +354,7 @@ function ArchiveNodes() {
 }
 
 /** Clé gratuite d'un explorateur : enregistrée puis essayée tout de suite. */
-function FreeKey({ id, label, site }: { id: "blockscout_api_key" | "alchemy_api_key"; label: string; site: string }) {
+function FreeKey({ id, label }: { id: "blockscout_api_key" | "alchemy_api_key"; label: string }) {
   const { app, toast } = useApp();
   const s = useData(() => app.settings());
   const [key, setKey] = useState<string | null>(null);
@@ -371,9 +372,9 @@ function FreeKey({ id, label, site }: { id: "blockscout_api_key" | "alchemy_api_
     <div className="field" style={{ marginBottom: 12 }}>
       <span>{label}{saved && key === null ? " ✓" : ""}</span>
       <div className="btn-row">
-        <input className="input mono" type="password" autoComplete="off" aria-label={label} value={key ?? (saved ? "••••••••••••" : "")} onFocus={() => key === null && setKey("")} onChange={(e) => setKey(e.target.value)} />
+        <input className="input mono" type="password" autoComplete="off" aria-label={label} spellCheck={false} value={key ?? (saved ? "••••••••••••" : "")} onFocus={() => key === null && setKey("")} onChange={(e) => setKey(e.target.value)} />
         <button className="btn" disabled={key === null || busy} onClick={() => void save()}>{busy ? "…" : tr("Enregistrer")}</button>
-        <a className="btn" href={site} target="_blank" rel="noreferrer">{tr("Obtenir une clé")}</a>
+        <button className="btn" onClick={() => openKeyDialog([{ kind: id === "alchemy_api_key" ? "alchemy" : "blockscout" }])}>{tr("Obtenir une clé")}</button>
       </div>
     </div>
   );
