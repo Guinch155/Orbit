@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       partie:
-        description: "ethereum (rapide) ou tout"
+        description: "cosmos (serveurs seulement), ethereum (rapide) ou tout"
         default: tout
   push:
     branches: ['claude/diag-solana']
@@ -37,8 +37,9 @@ jobs:
           raw=$(mktemp)
           trap 'rm -f "$raw"' EXIT
           rc=0
-          timeout 18m npx --no-install tsx scripts/diag-evm.mts >"$raw" 2>&1 || true
-          if [[ "$PARTIE" != ethereum ]]; then timeout 50m npx --no-install tsx scripts/diag-solana.mts >>"$raw" 2>&1 || rc=$?; fi
+          if [[ "$PARTIE" == cosmos ]]; then timeout 25m npx --no-install tsx scripts/diag-cosmos403.mts >"$raw" 2>&1 || rc=$?
+          else timeout 18m npx --no-install tsx scripts/diag-evm.mts >"$raw" 2>&1 || true; fi
+          if [[ "$PARTIE" != ethereum && "$PARTIE" != cosmos ]]; then timeout 50m npx --no-install tsx scripts/diag-solana.mts >>"$raw" 2>&1 || rc=$?; fi
           python3 - "$raw" "$rc" <<'PY'
           import base64, os, re, sys
           lines = ["Diagnostic Solana — comptes publics aléatoires, résultat anonymisé."]
@@ -70,6 +71,9 @@ jobs:
                   lines.append(s)
                   continue
               if re.fullmatch(r"primes \d+ : calculées \d+, contrôlées \d+, justes \d+, jito \d+|nature [a-z]+ \d+ : (?:connu|autre|weth|steth|intérêts), journal (?:identique|différent|illisible)|motif [a-z]+ \d+ : (?:ordre|bloc|débit|autre|\d{3})", s):
+                  lines.append(s)
+                  continue
+              if re.fullmatch(r"cosmos [a-z]+ : \d+ serveurs, expéditeur d'essai (?:trouvé|absent)|cosmos [a-z]+ [a-z0-9.\-/]{4,80} : (?:[a-z]{4,12} (?:\d{3}|err)[+\-]?(?:, )?)+", s) and not re.search(r"1[02-9ac-hj-np-z]{38}", s):
                   lines.append(s)
                   continue
               if re.fullmatch(r"BILAN : tous les soldes expliqués \d+/\d+", s):
