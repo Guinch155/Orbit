@@ -2,6 +2,7 @@ import { Dec } from "../../core/decimal/decimal";
 import type { Transaction } from "../../domain/types";
 import { fetchJson, type FetchFn, type SyncContext } from "../common/connector";
 import { knownToken, tokenAssetId, EVM_CHAINS } from "./connector";
+import { fallbackLists } from "./sources";
 
 /**
  * HISTORIQUE EVM (Ethereum, Arbitrum, Base…) via l'explorateur public Blockscout,
@@ -15,9 +16,9 @@ import { knownToken, tokenAssetId, EVM_CHAINS } from "./connector";
  */
 
 type Page<T> = { items?: T[]; next_page_params?: Record<string, string | number> | null };
-interface BsTx { hash: string; timestamp: string; block_number?: number; block?: number; from?: { hash?: string }; to?: { hash?: string } | null; value?: string; fee?: { value?: string }; status?: string; result?: string }
-interface BsTokenTransfer { transaction_hash?: string; tx_hash?: string; timestamp: string; block_number?: number; from?: { hash?: string }; to?: { hash?: string }; token?: { address?: string; address_hash?: string; symbol?: string; decimals?: string; type?: string; reputation?: string }; total?: { value?: string; decimals?: string } }
-interface BsInternal { transaction_hash?: string; timestamp: string; block_number?: number; from?: { hash?: string }; to?: { hash?: string }; value?: string; success?: boolean }
+export interface BsTx { /** type de transaction (126 : dépôt venu d'Ethereum sur Optimism, Base… ; 100 : sur Arbitrum) */ type?: number; hash: string; timestamp: string; block_number?: number; block?: number; from?: { hash?: string }; to?: { hash?: string } | null; value?: string; fee?: { value?: string }; status?: string; result?: string }
+export interface BsTokenTransfer { transaction_hash?: string; tx_hash?: string; timestamp: string; block_number?: number; from?: { hash?: string }; to?: { hash?: string }; token?: { address?: string; address_hash?: string; symbol?: string; name?: string; decimals?: string; type?: string; reputation?: string }; total?: { value?: string; decimals?: string } }
+export interface BsInternal { transaction_hash?: string; timestamp: string; block_number?: number; from?: { hash?: string }; to?: { hash?: string }; value?: string; success?: boolean }
 
 const WEI = 10n ** 18n;
 const lc = (s?: string | null) => (s ?? "").toLowerCase();
@@ -45,11 +46,11 @@ export async function readEvmHistory(fetchFn: FetchFn, base: string, network: st
   const since = Number(ctx.cursor ?? 0) || 0;
   const native = EVM_CHAINS[network]?.native ?? "eth";
   ctx.onProgress?.("Historique : transactions…");
-  const [txs, tokens, internals] = await Promise.all([
+  const { txs, tokens, internals } = await Promise.all([
     pages<BsTx>(fetchFn, base, `/api/v2/addresses/${ctx.address}/transactions`, since),
     pages<BsTokenTransfer>(fetchFn, base, `/api/v2/addresses/${ctx.address}/token-transfers?type=ERC-20`, since),
     pages<BsInternal>(fetchFn, base, `/api/v2/addresses/${ctx.address}/internal-transactions`, since), // en échec : tout est relu plus tard, sinon l'ETH reçu d'un contrat serait perdu
-  ]);
+  ]).then(([txs, tokens, internals]) => ({ txs, tokens, internals }), (e: Error) => fallbackLists(fetchFn, network, ctx.address, since, e));
 
   // Regroupement par transaction : ce qui sort, ce qui entre, les frais payés
   const byHash: TxGroups = new Map();
@@ -67,7 +68,9 @@ export async function readEvmHistory(fetchFn: FetchFn, base: string, network: st
     const v = t.value ? BigInt(t.value) : 0n;
     if (v > 0n) {
       const q = Dec.from(v).div(Dec.from(WEI));
-      if (lc(t.from?.hash) === me) e.outs.push({ asset: native, qty: q, other: lc(t.to?.hash) });
+      // dépôt venu d'Ethereum : l'expéditeur affiché est toi, mais les ETH sont créés à l'arrivée — une réception seule
+      const minted = (t.type === 126 || t.type === 100) && lc(t.from?.hash) === me;
+      if (lc(t.from?.hash) === me && !minted) e.outs.push({ asset: native, qty: q, other: lc(t.to?.hash) });
       if (lc(t.to?.hash) === me) e.ins.push({ asset: native, qty: q, other: lc(t.from?.hash) });
     }
   }

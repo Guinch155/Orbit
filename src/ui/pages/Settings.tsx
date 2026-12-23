@@ -113,6 +113,12 @@ export function Settings({ focus }: { focus?: string } = {}) {
 
       <LockSettings />
 
+      <section id="set-cles" className="panel" style={{ marginTop: 16 }}>
+        <h2 className="panel-title">{tr("Clés gratuites (L2 et Solana)")}</h2>
+        <p className="muted" style={{ fontSize: 13, margin: "0 0 10px" }}>{tr("Certains explorateurs demandent maintenant une clé personnelle, gratuite et sans carte bancaire. Elle permet seulement de lire des données publiques et reste sur cet appareil (et dans tes sauvegardes). Ethereum fonctionne sans clé.")}</p>
+        <FreeKey id="blockscout_api_key" label={tr("Blockscout : Arbitrum, Optimism, Scroll, Unichain")} site="https://dev.blockscout.com" />
+        <FreeKey id="alchemy_api_key" label={tr("Alchemy : Base, et lecture de Solana plus rapide")} site="https://dashboard.alchemy.com" />
+      </section>
       <section id="set-sauvegarde" className="panel data-panel" style={{ marginTop: 16 }}>
         <h2 className="panel-title">{tr("Tes données ")}<small><HowLink to="donnees" /></small></h2>
         {!browserRepos() ? (
@@ -343,5 +349,32 @@ function ArchiveNodes() {
         ))}
       </div>
     </>
+  );
+}
+
+/** Clé gratuite d'un explorateur : enregistrée puis essayée tout de suite. */
+function FreeKey({ id, label, site }: { id: "blockscout_api_key" | "alchemy_api_key"; label: string; site: string }) {
+  const { app, toast } = useApp();
+  const s = useData(() => app.settings());
+  const [key, setKey] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const saved = !!s.data?.[id];
+  const save = async () => {
+    setBusy(true);
+    try {
+      const r = await app.setFreeKey(id, key ?? "");
+      setKey(null); s.reload();
+      toast(r === "removed" ? tr("Clé supprimée") : r === "ok" ? tr("Clé enregistrée et vérifiée") : r === "refused" ? tr("Clé refusée par le service : vérifie que tu l'as copiée en entier") : tr("Clé enregistrée, mais le service ne répond pas pour le moment"), r === "refused");
+    } finally { setBusy(false); }
+  };
+  return (
+    <div className="field" style={{ marginBottom: 12 }}>
+      <span>{label}{saved && key === null ? " ✓" : ""}</span>
+      <div className="btn-row">
+        <input className="input mono" type="password" autoComplete="off" aria-label={label} value={key ?? (saved ? "••••••••••••" : "")} onFocus={() => key === null && setKey("")} onChange={(e) => setKey(e.target.value)} />
+        <button className="btn" disabled={key === null || busy} onClick={() => void save()}>{busy ? "…" : tr("Enregistrer")}</button>
+        <a className="btn" href={site} target="_blank" rel="noreferrer">{tr("Obtenir une clé")}</a>
+      </div>
+    </div>
   );
 }

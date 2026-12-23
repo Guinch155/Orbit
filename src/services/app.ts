@@ -18,7 +18,8 @@ import { skipRoute, type SkipRoute } from "../blockchain/skip";
 import { squidRoute } from "../blockchain/squid";
 import { crossChainRoute } from "../blockchain/xchain";
 import { llamaPriceId } from "../prices/defillama";
-import { splAssetId, KNOWN_SPL } from "../blockchain/solana/connector";
+import { SOLANA_RPC, splAssetId, KNOWN_SPL } from "../blockchain/solana/connector";
+import { withKeys, ALCHEMY_BASE, ALCHEMY_SOLANA } from "../blockchain/evm/sources";
 import { EVM_CHAINS, knownToken, tokenAssetId } from "../blockchain/evm/connector";
 import { readStargazeNfts, readEvmNfts, pool, resolveStargazeSlug, censusCw721, fetchNftMeta, type NftMeta, type Cw721Census, type NftItem, type StargazeReadInfo } from "../blockchain/nft";
 import { rankEndpoints, registryRestEndpoints, crossVerify, secondSource, diagnoseNode, RANK_TTL_MS, RANK_VERSION, type NodeRanking } from "../blockchain/cosmos/node-scout";
@@ -209,8 +210,11 @@ export class PortfolioApp {
   private listeners = new Set<() => void>();
   readonly repos: Repos;
 
-  constructor(private deps: AppDeps) {
+  private deps: AppDeps;
+  constructor(deps: AppDeps) {
     this.repos = deps.repos;
+    // clés gratuites de l'utilisateur, ajoutées au dernier moment (L2, Solana)
+    this.deps = { ...deps, fetchFn: withKeys(deps.fetchFn, async () => { const s = await this.repos.settings.all(); return { blockscout: s.blockscout_api_key, alchemy: s.alchemy_api_key }; }) };
   }
 
   private now() {
@@ -294,6 +298,20 @@ export class PortfolioApp {
    * calcul. Les enregistrer ne doit PAS vider les caches ni tout recalculer (c'était la cause des
    * petits gels après avoir déplacé un bloc ou changé de vue, surtout sur téléphone).
    */
+  /** Enregistre une clé gratuite et l'essaie ; refusée = pas gardée. */
+  async setFreeKey(id: "blockscout_api_key" | "alchemy_api_key", value: string): Promise<"ok" | "refused" | "silent" | "removed"> {
+    const v = value.trim(), old = (await this.settings())[id] ?? "";
+    await this.setSetting(id, v);
+    if (!v) return "removed";
+    let status = 0;
+    try {
+      status = (id === "blockscout_api_key" ? await this.deps.fetchFn("https://optimism.blockscout.com/api/v2/stats")
+        : await this.deps.fetchFn(ALCHEMY_BASE, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_blockNumber", params: [] }) })).status;
+    } catch { /* service muet */ }
+    if ([400, 401, 403].includes(status)) { await this.setSetting(id, old); return "refused"; }
+    await this.repos.settings.set("evm_siblings_at", "0"); // tes adresses sont cherchées sur les réseaux devenus lisibles
+    return status >= 200 && status < 300 ? "ok" : "silent";
+  }
   private static UI_ONLY = /^(rewards_view|rewards_token|home_order|wallet_order|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all|wallet_sort|welcome_seen|lock_wanted|update_check|contribution_mode|contribution_base|contributions|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*|theme|wallpaper_custom|wallpaper_dim|wallpaper_tf)$/;
   /** `silent` : l'écran qui enregistre affiche déjà la nouvelle valeur, inutile de prévenir les autres. */
   async setSetting(key: string, value: string, opts: { silent?: boolean } = {}) {
@@ -1741,10 +1759,15 @@ export class PortfolioApp {
     if (this.now() - cache.at > 12 * 3600_000) {
       try {
         for (let page = 0; page < 10; page++) {
-          const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 20_000);
-          const r = await this.deps.fetchFn(`https://eth.blockscout.com/api?module=logs&action=getLogs&address=${STETH}&topic0=${TOPIC}&fromBlock=${cache.last + 1}&toBlock=latest`, { signal: ctrl.signal } as never).finally(() => clearTimeout(tm));
-          const j = r.ok ? ((await r.json()) as { result?: { timeStamp: string; blockNumber: string; data: string }[] | string }) : null;
-          const rows = Array.isArray(j?.result) ? j!.result : [];
+          let rows: { timeStamp: string; blockNumber: string; data: string }[] | null = null;
+          // Blockscout refuse les lectures sans clé : Routescan (gratuit) prend le relais
+          for (const base of ["https://eth.blockscout.com/api", "https://api.routescan.io/v2/network/mainnet/evm/1/etherscan/api"]) {
+            const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 20_000);
+            const r = await this.deps.fetchFn(`${base}?module=logs&action=getLogs&address=${STETH}&topic0=${TOPIC}&fromBlock=${cache.last + 1}&toBlock=${base.includes("routescan") ? 999999999 : "latest"}`, { signal: ctrl.signal } as never).catch(() => null).finally(() => clearTimeout(tm));
+            const j = r?.ok ? ((await r.json().catch(() => null)) as { result?: typeof rows | string } | null) : null;
+            if (Array.isArray(j?.result)) { rows = j!.result; break; }
+          }
+          if (!rows) throw new Error("rebases du stETH illisibles pour le moment"); // retenté à la prochaine synchro, pas dans 12 h
           for (const x of rows) {
             const w = (x.data.slice(2).match(/.{64}/g) ?? []).map((h) => BigInt("0x" + h));
             if (w.length < 5 || !w[1] || !w[2] || !w[3] || !w[4]) continue;
@@ -3122,7 +3145,7 @@ export class PortfolioApp {
     const pendingOld = !!Number((s[`deep_from:${w.id}`] ?? "").split("|")[0]) || !/^(\[\])?$/.test(s[`deep_gaps:${w.id}`] ?? "");
     const everyday = chain && !firstRead && !archiveOnly && !pendingOld && w.lastSync ? everydayNodes(ranking?.probes ?? [], w.lastSync, new Set(knownArchives), this.now()) : [];
     const endpoints = chain ? (archiveOnly && archives.length ? archives : [...new Set([...everyday, ...archiveFirst, ...(ranking?.endpoints.slice(0, 4) ?? []), ...chain.restEndpoints])]) : undefined;
-    const c = createConnector(w.network, this.deps.fetchFn, store, endpoints);
+    const c = createConnector(w.network, this.deps.fetchFn, store, w.network === "solana" && s.alchemy_api_key?.trim() ? [ALCHEMY_SOLANA, ...SOLANA_RPC] : endpoints);
     if (!c) throw new Error(`Réseau non supporté : ${w.network}`);
     // l'archive ne sert qu'à l'historique ; soldes, noms de tokens, staking… se lisent sur les serveurs ordinaires
     const ordinary = chain ? ordinaryFirst([...(ranking?.endpoints ?? []), ...chain.restEndpoints, ...(endpoints ?? [])], w.network) : [];

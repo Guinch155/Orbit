@@ -2756,4 +2756,13 @@ export const EN: Record<string, string> = {
   "Les heures de ton relevé Binance sont décalées de {0} h ({1} mouvements comparés à la blockchain). Orbit peut les corriger sans réimporter : montants et corrections ne changent pas.": "The times in your Binance statement are off by {0} h ({1} movements compared with the blockchain). Orbit can fix them without re-importing: amounts and corrections don't change.",
   "Corriger les heures": "Fix the times",
   "{0} opérations remises à l'heure": "{0} operations set to the right time",
+  "Tout est effacé": "All cleared",
+  "Clés gratuites (L2 et Solana)": "Free keys (L2s and Solana)",
+  "Certains explorateurs demandent maintenant une clé personnelle, gratuite et sans carte bancaire. Elle permet seulement de lire des données publiques et reste sur cet appareil (et dans tes sauvegardes). Ethereum fonctionne sans clé.": "Some explorers now ask for a personal key, free and without a bank card. It only reads public data and stays on this device (and in your backups). Ethereum works without a key.",
+  "Blockscout : Arbitrum, Optimism, Scroll, Unichain": "Blockscout: Arbitrum, Optimism, Scroll, Unichain",
+  "Alchemy : Base, et lecture de Solana plus rapide": "Alchemy: Base, and faster Solana reading",
+  "Clé enregistrée et vérifiée": "Key saved and checked",
+  "Clé refusée par le service : vérifie que tu l'as copiée en entier": "Key refused by the service: check that you copied all of it",
+  "Clé enregistrée, mais le service ne répond pas pour le moment": "Key saved, but the service isn't responding right now",
+  "Obtenir une clé": "Get a key",
 };

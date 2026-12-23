@@ -1,5 +1,6 @@
 import { orRecord } from "../services/errors";
 import type { FetchFn } from "./common/connector";
+import { txTokenTransfers } from "./evm/sources";
 import { EVM_CHAINS } from "./evm/connector";
 import { SOLANA_RPC } from "./solana/connector";
 
@@ -80,14 +81,11 @@ export async function skipRoute(rawFetch: FetchFn, chainId: string, txHash: stri
   // arrivée sur un réseau EVM : qui a reçu les tokens ? (dernier transfert de ce token dans les transactions d'arrivée)
   const network = out.release ? EVM_CHAIN_IDS[out.release.chainId] : undefined;
   if (out.release && network && /^0x[0-9a-fA-F]{40}$/.test(out.release.denom)) {
-    const base = { ethereum: "https://eth.blockscout.com", arbitrum: "https://arbitrum.blockscout.com", base: "https://base.blockscout.com" }[network]!;
     for (const h of receiveTxHashes.filter((x) => x.startsWith("0x"))) {
       try {
-        const r = await fetchFn(`${base}/api/v2/transactions/${h.toLowerCase()}/token-transfers`);
-        if (!r.ok) continue;
-        const items = ((await r.json()) as { items?: { from?: { hash?: string }; to?: { hash?: string }; token?: { address?: string; address_hash?: string; symbol?: string; decimals?: string }; total?: { value?: string; decimals?: string } }[] }).items ?? [];
+        const items = await txTokenTransfers(fetchFn, network, h);
         // jamais l'adresse nulle (tokens brûlés par un pont : CCTP, Axelar…)
-        const hits = items.filter((i) => (i.token?.address_hash ?? i.token?.address ?? "").toLowerCase() === out.release!.denom.toLowerCase() && i.total?.value === out.release!.amount && !/^0x0{40}$/i.test(i.to?.hash ?? ""));
+        const hits = items.filter((i) => (i.token.address_hash ?? "").toLowerCase() === out.release!.denom.toLowerCase() && i.total?.value === out.release!.amount && !/^0x0{40}$/i.test(i.to?.hash ?? ""));
         // bout de la chaîne : le destinataire qui ne renvoie pas ces tokens plus loin dans la même transaction
         const senders = new Set(hits.map((i) => (i.from?.hash ?? "").toLowerCase()));
         const last = hits.find((i) => !senders.has((i.to?.hash ?? "").toLowerCase())) ?? hits[hits.length - 1];

@@ -1,4 +1,6 @@
 import type { FetchFn } from "./common/connector";
+import { EVM_CHAINS } from "./evm/connector";
+import { txTokenTransfers } from "./evm/sources";
 import { EVM_CHAIN_IDS, type SkipRoute } from "./skip";
 
 /**
@@ -14,8 +16,7 @@ import { EVM_CHAIN_IDS, type SkipRoute } from "./skip";
 
 type Ev = { type: string; attributes: { key: string; value: string }[] };
 const attr = (e: Ev | undefined, k: string) => e?.attributes.find((a) => a.key === k)?.value;
-const NETWORK_OF_AXELAR: Record<string, string> = { ethereum: "1", arbitrum: "42161", base: "8453" };
-const BLOCKSCOUT: Record<string, string> = { ethereum: "https://eth.blockscout.com", arbitrum: "https://arbitrum.blockscout.com", base: "https://base.blockscout.com" };
+const NETWORK_OF_AXELAR: Record<string, string> = { ethereum: "1", arbitrum: "42161", base: "8453", optimism: "10", scroll: "534352" };
 
 async function getJson<T>(fetchFn: FetchFn, url: string, init?: RequestInit): Promise<T | null> {
   // 15 s au plus : un serveur qui ne répond pas ne bloque jamais la synchro
@@ -118,16 +119,15 @@ export async function squidRoute(fetchFn: FetchFn, srcRest: string[], restForPre
   if (!gmp || !exec) return { receiveTxHashes: [], destChainId: chainId!, destDenom: null, state: status.includes("error") ? "error" : "pending", release: null };
   const route: SkipRoute = { receiveTxHashes: [exec], destChainId: chainId!, destDenom: null, state: status.includes("error") ? "error" : "success", release: null };
   // 4) ce que l'adresse de destination a reçu : un token, sinon de l'ETH natif
-  const base = BLOCKSCOUT[network]!;
-  const tt = await getJson<{ items?: { from?: { hash?: string }; to?: { hash?: string }; token?: { address_hash?: string; address?: string; symbol?: string; decimals?: string }; total?: { value?: string; decimals?: string } }[] }>(fetchFn, `${base}/api/v2/transactions/${exec}/token-transfers`);
-  const tok = (tt?.items ?? []).filter((i) => candidates.includes((i.to?.hash ?? "").toLowerCase())).pop();
+  const tt = await txTokenTransfers(fetchFn, network, exec).catch(() => []);
+  const tok = tt.filter((i) => candidates.includes((i.to?.hash ?? "").toLowerCase())).pop();
   if (tok?.total?.value) {
-    route.release = { chainId: chainId!, denom: tok.token?.address_hash ?? tok.token?.address ?? "", amount: tok.total.value };
+    route.release = { chainId: chainId!, denom: tok.token?.address_hash ?? "", amount: tok.total.value };
     route.releaseTo = tok.to!.hash!; route.releaseNetwork = network;
     route.releaseDecimals = Number(tok.total.decimals ?? tok.token?.decimals ?? "") || null; route.releaseSymbol = tok.token?.symbol ?? null;
     return route;
   }
-  const it = await getJson<{ items?: { to?: { hash?: string }; value?: string; success?: boolean }[] }>(fetchFn, `${base}/api/v2/transactions/${exec}/internal-transactions`);
+  const it = await getJson<{ items?: { to?: { hash?: string }; value?: string; success?: boolean }[] }>(fetchFn, `${EVM_CHAINS[network]!.blockscout}/api/v2/transactions/${exec}/internal-transactions`);
   const eth = (it?.items ?? []).filter((i) => i.success !== false && candidates.includes((i.to?.hash ?? "").toLowerCase()) && BigInt(i.value ?? "0") > 0n).pop();
   if (eth) {
     route.release = { chainId: chainId!, denom: "native", amount: eth.value! };

@@ -5,10 +5,33 @@
 ### Nouveautés
 
 - **Vérification des nouvelles versions** : activée par défaut. Orbit interroge seulement GitHub, sans aucune donnée de ton portefeuille. Tu peux la couper dans Réglages ; si tu l'avais déjà refusée, ton choix est gardé.
+- **Optimism, Scroll et Unichain** : soldes et historique, comme Arbitrum et Base.
+- **Clés gratuites (Réglages)** : l'explorateur utilisé par Orbit refuse maintenant les lectures sans clé. Une clé Blockscout gratuite ouvre Arbitrum, Optimism, Scroll et Unichain ; une clé Alchemy gratuite ouvre Base et accélère Solana. Orbit vérifie la clé quand tu l'enregistres.
+- **« Tout effacer »** dans les notifications : elles glissent, « Tout est effacé » s'affiche, puis le panneau se ferme seul.
+
+### Corrections
+
+- **Ethereum** : une autre source gratuite, sans clé, prend le relais quand l'explorateur habituel refuse. Les quantités sont relues sur la blockchain.
+- **stETH** : les récompenses quotidiennes utilisent le même relais ; un échec est retenté à la synchro suivante, plus 12 heures après.
+- **Transactions multi-hop** : l'arrivée sur un réseau EVM est lue directement sur la blockchain si l'explorateur refuse.
+- **Dépôts d'Ethereum vers un L2** : les ETH reçus sur le L2 sont bien comptés.
+- **Solana** : les récompenses sont lues par groupes de 10 époques, et les primes sont calculées exactement d'après les soldes du staking, sans lire chaque transaction.
+
+### Limites connues
+
+- Base, Arbitrum, Optimism, Scroll et Unichain demandent une clé gratuite.
+- Un wallet Solana avec des centaines de transactions ordinaires reste long à lire sans clé.
 
 ### English
 
 - **Checking for new versions** is now on by default. Orbit only contacts GitHub, with no portfolio data. You can turn it off in Settings.
+- **Optimism, Scroll and Unichain**: balances and history.
+- **Free keys (Settings)**: a free Blockscout key opens Arbitrum, Optimism, Scroll and Unichain; a free Alchemy key opens Base and speeds up Solana.
+- **Clear all** in notifications: they slide away, "All cleared" appears, then the panel closes by itself.
+- **Ethereum**: another free source takes over when the usual explorer refuses, with quantities read on chain. stETH rewards use it too.
+- **Multi-hop transactions**: arrivals on EVM networks are read on chain if the explorer refuses.
+- **Ethereum deposits to an L2**: the ETH received on the L2 is now counted.
+- **Solana**: rewards are read 10 epochs at a time, and tips are worked out exactly from staking balances.
 
 ## V1.37.0 — Mise à jour depuis Orbit et relevés Binance corrigés (23/12/2026)
 

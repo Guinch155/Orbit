@@ -2039,3 +2039,20 @@ body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #ma
 .release-notes ul { margin: 0; padding-left: 18px; }
 .release-notes li, .release-notes p { font-size: 14px; line-height: 1.55; margin-bottom: 6px; overflow-wrap: anywhere; }
 .update-progress { width: 100%; height: 8px; accent-color: var(--accent); }
+
+/* « Tout effacer » : glissement et fondu seulement (transform, opacity) — aucun recalcul de mise en page */
+.bell-item, .bell-past, .bell-head { transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.26s ease-out; }
+.bell-panel.clearing { overflow: hidden; pointer-events: none; min-height: 150px; }
+.bell-panel.clearing .bell-item, .bell-panel.clearing .bell-past { transform: translate3d(48px, 0, 0); opacity: 0; }
+.bell-panel.clearing .bell-head { opacity: 0; }
+.bell-done { position: sticky; top: 0; height: 0; z-index: 2; color: var(--accent); }
+.bell-done > * { position: absolute; left: 50%; animation: bell-done 0.34s 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.bell-done > svg { top: 12px; margin-left: -22px; }
+.bell-done > strong { top: 68px; width: 240px; margin-left: -120px; text-align: center; font-size: 15px; color: var(--text); }
+.bell-tick { stroke-dasharray: 1; stroke-dashoffset: 1; animation: bell-tick 0.3s 0.42s ease-out forwards; }
+.bell-panel, .bell-dim { transition: transform 0.24s cubic-bezier(0.4, 0, 1, 1), opacity 0.22s ease-in; }
+.bell-panel.leave { transform: translate3d(0, -14px, 0) scale(0.97); opacity: 0; }
+.bell-dim.leave { opacity: 0; }
+@keyframes bell-done { from { opacity: 0; transform: translate3d(0, 10px, 0); } to { opacity: 1; transform: none; } }
+@keyframes bell-tick { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .bell-tick { stroke-dashoffset: 0; } }
