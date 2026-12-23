@@ -7,21 +7,21 @@ import { memoryDb } from "./sqlite-driver";
 import { createRepositories } from "../src/database/repositories";
 
 // Arc : pas d'indexeur public → historique reconstruit par eth_getLogs (tranches de 10 000 blocs).
-// Données réelles du 07/12/2026 : 104,304123 USDC reçus puis renvoyés 6 s plus tard (relais).
-const ME = "0xfb7b5655d8d09940a1dc5211bd27359fea169251";
-const SRC = "0xfd4d6a9e4801f3cb9d66750783e66cd09bf955cd", DST = "0x580d5468df7eee199f6645ce706affb3c2943e1c", RELAY = "0x699dde24eeff8773ae99575b773b7dfe49458728";
+// Exemple inventé : 120,5 USDC reçus puis renvoyés quelques secondes plus tard par un relais.
+const ME = "0x1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b";
+const SRC = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", DST = "0xcccccccccccccccccccccccccccccccccccccccc", RELAY = "0xdddddddddddddddddddddddddddddddddddddddd";
 const EMIT = "0xfffffffffffffffffffffffffffffffffffffffe", USDC = "0x3600000000000000000000000000000000000000", EURC = "0xbef5f6d51cb62b58e6a8f77868681825c6fe21c1";
 const T = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const pad = (a: string) => "0x" + a.slice(2).padStart(64, "0");
 const word = (n: bigint) => "0x" + n.toString(16).padStart(64, "0");
 const LATEST = 35_200_000;
 const log = (block: number, addr: string, hash: string, from: string, to: string, v: bigint, i: number) => ({ address: addr, topics: [T, pad(from), pad(to)], data: word(v), blockNumber: "0x" + block.toString(16), transactionHash: hash, logIndex: "0x" + i.toString(16) });
-const H_IN = "0x06043bcb8df500988783ce97a851122e4fce305f74f7f5b45fc5cb1b15bca287", H_OUT = "0x9683ed8455a077f31cf84e0656cf963314b2275c4ac5886f0a1fc338d9037473", H_EUR = "0x" + "e".repeat(64), H_NEW = "0x" + "a".repeat(64);
+const H_IN = "0x1111111111111111111111111111111111111111111111111111111111111111", H_OUT = "0x2222222222222222222222222222222222222222222222222222222222222222", H_EUR = "0x" + "e".repeat(64), H_NEW = "0x" + "a".repeat(64);
 let LOGS = [
-  log(35_186_656, EMIT, H_IN, SRC, ME, 104_304_123n * 10n ** 12n, 1),
-  log(35_186_656, USDC, H_IN, SRC, ME, 104_304_123n, 2), // doublon ERC-20 du même mouvement
-  log(35_186_668, EMIT, H_OUT, ME, DST, 104_304_123n * 10n ** 12n, 3),
-  log(35_186_668, USDC, H_OUT, ME, DST, 104_304_123n, 4),
+  log(35_180_100, EMIT, H_IN, SRC, ME, 120_500_000n * 10n ** 12n, 1),
+  log(35_180_100, USDC, H_IN, SRC, ME, 120_500_000n, 2), // doublon ERC-20 du même mouvement
+  log(35_180_112, EMIT, H_OUT, ME, DST, 120_500_000n * 10n ** 12n, 3),
+  log(35_180_112, USDC, H_OUT, ME, DST, 120_500_000n, 4),
   log(22_000_000, EURC, H_EUR, SRC, ME, 50_000_000n, 1), // ancien : EURC reçus en septembre
   log(22_000_001, "0x" + "7".repeat(40), "0x" + "7".repeat(64), ME, DST, 0n, 1), // empoisonnement (0)
 ];
@@ -56,13 +56,13 @@ describe("Arc (Circle) : soldes et historique par les journaux du RPC", () => {
 
   test("première synchro : tout l'historique, USDC compté une fois, EURC ancien retrouvé, spam ignoré", async () => {
     const c = new EvmConnector("arc", fetchFn);
-    const r = await c.sync({ walletId: "w", address: "0xFB7b5655d8d09940a1Dc5211BD27359fEA169251", cursor: null, ownedAddresses: new Map(), currency: "EUR", deepBudgetMs: 600_000 });
+    const r = await c.sync({ walletId: "w", address: "0x1A2b3C4d5E6f1A2b3C4d5E6f1A2b3C4d5E6f1A2b", cursor: null, ownedAddresses: new Map(), currency: "EUR", deepBudgetMs: 600_000 });
     assert.equal(r.historyError, undefined);
     const usdc = r.transactions.filter((t) => t.asset === "usdc");
-    assert.deepEqual(usdc.map((t) => [t.type, t.quantity]).sort(), [["TRANSFER_IN", "104.304123"], ["TRANSFER_OUT", "104.304123"]]);
+    assert.deepEqual(usdc.map((t) => [t.type, t.quantity]).sort(), [["TRANSFER_IN", "120.5"], ["TRANSFER_OUT", "120.5"]]);
     const out = usdc.find((t) => t.type === "TRANSFER_OUT")!;
     assert.equal(out.feeAmount ?? null, null, "payée par un relais : pas de frais pour toi");
-    assert.match(out.notes ?? "", /Vers 0x580d/);
+    assert.match(out.notes ?? "", /Vers 0xcccc/);
     assert.equal(out.timestamp.slice(0, 10), "2026-12-07");
     assert.deepEqual(r.transactions.filter((t) => t.asset === "eurc").map((t) => [t.type, t.quantity]), [["TRANSFER_IN", "50"]]);
     assert.equal(r.transactions.length, 3);
@@ -95,10 +95,10 @@ describe("Arc (Circle) : soldes et historique par les journaux du RPC", () => {
     latest = LATEST;
     LOGS = LOGS.filter((l) => l.transactionHash !== H_NEW);
     const app = new PortfolioApp({ repos: createRepositories(memoryDb()), fetchFn: fetchFn as never, priceProviders: () => [] });
-    const w = await app.addWallet({ name: "Arc", network: "arc", address: "0xFB7b5655d8d09940a1Dc5211BD27359fEA169251" });
+    const w = await app.addWallet({ name: "Arc", network: "arc", address: "0x1A2b3C4d5E6f1A2b3C4d5E6f1A2b3C4d5E6f1A2b" });
     await app.syncWallet(w.id);
     const got = (await app.transactions()).filter((t) => t.walletId === w.id && t.source === "sync:arc");
-    assert.deepEqual(got.map((t) => `${t.type}:${t.asset}:${t.quantity}`).sort(), ["TRANSFER_IN:eurc:50", "TRANSFER_IN:usdc:104.304123", "TRANSFER_OUT:usdc:104.304123"]);
+    assert.deepEqual(got.map((t) => `${t.type}:${t.asset}:${t.quantity}`).sort(), ["TRANSFER_IN:eurc:50", "TRANSFER_IN:usdc:120.5", "TRANSFER_OUT:usdc:120.5"]);
     assert.equal((await app.settings())[`deep_from:${w.id}`] ?? "", "", "tout le passé lu");
     await app.syncWallet(w.id);
     assert.equal((await app.transactions()).filter((t) => t.walletId === w.id && t.source === "sync:arc").length, 3);

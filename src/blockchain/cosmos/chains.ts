@@ -60,7 +60,7 @@ interface ChainDef {
 
 export const CHAIN_DEFS: ChainDef[] = [
   // ── Même clé que le Cosmos Hub (coin type 118) ──
-  { network: "cosmoshub", registry: "cosmoshub", name: "Cosmos Hub", chainId: "cosmoshub-4", prefix: "cosmos", denom: "uatom", exponent: 6, asset: "atom", symbol: "ATOM", assetName: "Cosmos Hub", coingecko: "cosmos", coinType: 118, publicnode: "cosmos", mintscan: "cosmos" },
+  { network: "cosmoshub", registry: "cosmoshub", name: "Cosmos Hub", chainId: "cosmoshub-4", prefix: "cosmos", denom: "uatom", exponent: 6, asset: "atom", symbol: "ATOM", assetName: "Cosmos Hub", coingecko: "cosmos", coinType: 118, publicnode: "cosmos", mintscan: "cosmos", rest: ["https://cosmoshub-api.bryanlabs.net"] },
   { network: "osmosis", registry: "osmosis", name: "Osmosis", chainId: "osmosis-1", prefix: "osmo", denom: "uosmo", exponent: 6, asset: "osmo", symbol: "OSMO", assetName: "Osmosis", coingecko: "osmosis", coinType: 118, publicnode: "osmosis", mintscan: "osmosis" },
   { network: "neutron", registry: "neutron", name: "Neutron", chainId: "neutron-1", prefix: "neutron", denom: "untrn", exponent: 6, asset: "ntrn", symbol: "NTRN", assetName: "Neutron", coingecko: "neutron-3", coinType: 118, publicnode: "neutron", mintscan: "neutron", rest: ["https://rest.neutron.solva.solutions", "https://neutron-api.polkachu.com", "https://api.neutron.citizenweb3.com", "https://rest.lavenderfive.com:443/neutron"] },
   { network: "stride", registry: "stride", name: "Stride", chainId: "stride-1", prefix: "stride", denom: "ustrd", exponent: 6, asset: "strd", symbol: "STRD", assetName: "Stride", coingecko: "stride", coinType: 118, publicnode: "stride", mintscan: "stride", rest: ["https://stride-api.polkachu.com", "https://rest.lavenderfive.com:443/stride"] },

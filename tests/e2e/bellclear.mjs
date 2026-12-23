@@ -27,12 +27,19 @@ assert.equal(await page.locator(".bell-count").count(), 0, "compteur vide");
 const f = await page.evaluate(() => window.__f); console.log(`${n} effacée(s) ; image la plus longue ${Math.round(Math.max(...f.slice(1)))} ms`);
 await page.evaluate(() => window.__portfoliox.flush?.()); await page.reload(); await page.waitForTimeout(4000);
 assert.equal(await page.locator(".bell-count").count(), 0, "toujours vides après rechargement");
-// réglage des clés : enregistrée malgré un service muet, champ masqué
+// clés gratuites : le bouton « Clés » de Wallets montre l'état, copie la clé et propose le site ; même liste dans Réglages
+await page.goto(url + "#/wallets"); await page.waitForTimeout(1200);
+await page.getByRole("button", { name: "Clés", exact: true }).click(); await page.waitForTimeout(400);
+const row = page.locator('[data-key="blockscout"]'); assert.match(await row.innerText(), /Pas encore de clé/);
+await row.getByRole("button", { name: "Obtenir une clé" }).click(); await page.waitForTimeout(400);
+await page.getByPlaceholder("Coller la clé").fill("cle-exemple"); await page.getByRole("button", { name: "Enregistrer" }).click(); await page.waitForTimeout(1500);
+assert.equal(await page.evaluate(async () => (await window.__portfoliox.app.settings()).blockscout_api_key), "cle-exemple", "gardée malgré un service muet");
+await page.getByRole("button", { name: /Fermer|Plus tard/ }).last().click(); await page.waitForTimeout(500);
+await page.getByRole("button", { name: "Clés", exact: true }).click(); await page.waitForTimeout(400);
+const txt = await row.innerText(); assert.match(txt, /finit par mple/); assert.ok(!txt.includes("cle-exemple"), "clé jamais affichée en entier"); assert.equal(await row.getByRole("button", { name: "Ouvrir le site" }).count(), 1);
+await page.evaluate(() => { navigator.clipboard.writeText = async (x) => { window.__copied = x; }; }); await row.getByRole("button", { name: "Copier" }).click(); await page.waitForTimeout(200);
+assert.equal(await page.evaluate(() => window.__copied), "cle-exemple", "clé enregistrée retrouvable"); await page.screenshot({ path: "/tmp/bc4.png" });
 await page.goto(url + "#/settings"); await page.waitForTimeout(1200);
-const k = page.getByLabel("Blockscout : Arbitrum, Optimism, Scroll, Unichain"); await k.click(); await k.fill("cle-exemple");
-await page.locator(".field", { has: k }).getByRole("button", { name: "Enregistrer" }).click(); await page.waitForTimeout(1500);
-assert.equal(await page.evaluate(async () => (await window.__portfoliox.app.settings()).blockscout_api_key), "cle-exemple");
-assert.ok(!(await k.inputValue()).includes("cle"));
 await page.locator("#set-cles").scrollIntoViewIfNeeded(); await page.screenshot({ path: "/tmp/bc3.png" });
 assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "rien ne déborde");
 assert.deepEqual(errs, []); await ctx.close(); console.log("ok");

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { EvmConnector } from "../src/blockchain/evm/connector";
 import { withKeys, looksFake, txTokenTransfers } from "../src/blockchain/evm/sources";
 import { PortfolioApp } from "../src/services/app";
+import { simplifyTokenName } from "../src/services/tokens";
 import { memoryDb } from "./sqlite-driver";
 import { createRepositories } from "../src/database/repositories";
 import { resetCircuitBreaker, setRetryDelayScale } from "../src/blockchain/common/connector";
@@ -157,4 +158,33 @@ test("indexeur en retard : la dernière demi-heure est relue, l'opération vue �
   const done = ["SWAP:eth:1>usdc:5", "SWAP:usdc:2>eth:0.5", "TRANSFER_IN:eth:2"];
   assert.deepEqual(await sync(), done);
   assert.deepEqual(await sync(), done, "relu une troisième fois : rien ne change");
+});
+
+test("token reçu puis renvoyé : son vrai nom, jamais l'identifiant interne", async () => {
+  const mame = { contractAddress: "0x" + "c".repeat(40), tokenSymbol: "MAME", tokenName: "Mame", tokenDecimal: "18" };
+  const app = new PortfolioApp({ repos: createRepositories(memoryDb()), fetchFn: routescan({ tokentx: [row(10, 1, BOB, ME, E18, mame), row(12, 2, ME, BOB, E18, mame)] }) as never, priceProviders: () => [] });
+  const w = await app.addWallet({ name: "Ledger", network: "ethereum", address: ME }); await app.syncWallet(w.id);
+  const a = (await app.repos.assets.all()).find((x) => x.id === "erc20:mame:cccccc")!;
+  assert.equal(a.symbol, "MAME"); assert.equal(a.name, "Mame");
+  assert.equal(simplifyTokenName({ id: "erc20:mame:cccccc", symbol: "ERC20:MAME:CCCCCC", name: "ERC20:MAME:CCCCCC" }).symbol, "MAME", "fiche déjà enregistrée par une ancienne version");
+});
+
+test("échange récent déjà relié à son arrivée sur un autre réseau : la relecture ne défait rien", async () => {
+  const at = { timeStamp: String(Math.floor(Date.now() / 1000) - 300) };
+  const app = new PortfolioApp({ repos: createRepositories(memoryDb()), fetchFn: routescan({ txlist: [row(90, 2, ME, BOB, E18, at)] }) as never, priceProviders: () => [] });
+  const w = await app.addWallet({ name: "Ledger", network: "ethereum", address: ME }); await app.syncWallet(w.id);
+  const o = (await app.repos.transactions.all()).find((t) => t.asset === "eth")!;
+  await app.repos.transactions.update({ ...o, type: "SWAP", counterAsset: "atom", counterQuantity: "1000", counterWalletId: null });
+  await app.syncWallet(w.id);
+  const t = (await app.repos.transactions.all()).find((x) => x.id === o.id)!;
+  assert.deepEqual([t.type, t.counterAsset, t.counterQuantity], ["SWAP", "atom", "1000"]);
+});
+test("tokens suspects masqués : plus signalés, plus comptés", async () => {
+  const junk = { contractAddress: "0x" + "d".repeat(40), tokenSymbol: "JUNK", tokenName: "Junk", tokenDecimal: "18" };
+  const app = new PortfolioApp({ repos: createRepositories(memoryDb()), fetchFn: routescan({ tokentx: [row(10, 1, BOB, ME, E18, junk)] }) as never, priceProviders: () => [] });
+  const w = await app.addWallet({ name: "Ledger", network: "ethereum", address: ME }); await app.syncWallet(w.id);
+  await app.repos.balances.replaceForWallet(w.id, [{ asset_id: "erc20:junk:dddddd", liquid: "1", staked: "0", unbonding: "0", pending_rewards: "0" }] as never); (app as any).changed();
+  const spam = await app.suspectedSpam((await app.dashboard()).report); assert.deepEqual(spam, ["erc20:junk:dddddd"]);
+  await app.setAssetsHidden(spam, true);
+  assert.deepEqual(await app.suspectedSpam((await app.dashboard()).report), []);
 });

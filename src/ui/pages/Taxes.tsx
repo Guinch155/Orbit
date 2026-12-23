@@ -107,6 +107,7 @@ export function Taxes() {
         </select>
       </div>
 
+      <div className="two-cols"><div>
       <section className="panel hero tax-hero">
         <span className="muted">{tr("Impôt estimé sur tes cryptos en {0}", year)}</span>
         {ready ? <div className={"big-number" + (total.isPos() ? "" : " gain")}>{money(total, currency)}</div> : <div className="big-number" style={{ fontSize: 24 }}>{tr("Il manque ta réponse")}</div>}
@@ -133,6 +134,7 @@ export function Taxes() {
         {review > 0 && <div><p style={{ margin: "0 0 8px" }}>{tr("{0} opération(s) qu'Orbit n'a pas pu reconnaître.", review)}</p><ReviewWizard year={year} /></div>}
       </section> : <p className="tax-ok"><span className="gain">✓</span> {minor ? tr("Calcul complet. {0} détail(s) à vérifier plus bas.", minor) : tr("Calcul complet, rien à régler.")}</p>}
 
+      </div>
       <div className="tax-rows">
         {ready && <Row title={tr("Déclarer pas à pas")} value={ph.step === 0 ? tr("au printemps {0}", year + 1) : tr("chaque case à recopier")} open={guide} id="tax-guide"><DeclarationGuide g={{
           year, totalCessions: d.totalCessions, lines: d.lines, exempt: d.exempt, net: d.net, pfu: d.pfu, bareme, tmi,
@@ -221,7 +223,7 @@ export function Taxes() {
         </Row>}
         {ready && <Row title={tr("Documents")} value={tr("PDF, dossier complet")}><DossierPanel year={year} />
           <button className="btn btn-sm" onClick={() => void save(tr("orbit-transactions-{0}.csv", new Date().toISOString().slice(0, 10)), () => app.exportCsv(undefined, lang()))}>{tr("Exporter mes transactions (CSV)")}</button></Row>}
-      </div>
+      </div></div>
 
       <p className="faint tax-foot">{tr("Règles françaises. Estimation, pas un conseil fiscal.")} <HowLink to="fiscalite" /> · <HowLink to="attention" label="Les points à surveiller" /> · <a href={LINKS.faq} onClick={(e) => { e.preventDefault(); void openExternal(LINKS.faq); }}>{tr("page officielle")}</a></p>
     </div>
@@ -280,9 +282,12 @@ function TaxAccountRow({ a, year }: { year: number; a: TaxAccount & { id: string
   const text = a.status === "foreign" ? (who && a.auto ? tr("À déclarer : compte étranger ({0}).", who) : tr("À déclarer : compte étranger."))
     : a.status === "other" ? (a.selfCustody ? tr("Rien à déclarer : c'est un wallet que tu contrôles.") : who && a.auto ? tr("Rien à déclarer : société française ({0}).", who) : tr("Rien à déclarer."))
     : binance ? tr("Quelle société est nommée dans tes conditions générales Binance ?") : tr("Où est la société qui tient ce compte ? C'est écrit dans ses conditions générales.");
+  // compte fermé dans l'année : il faut encore le déclarer une dernière fois s'il est étranger
+  const last = a.closed.slice(0, 4) === String(year) && a.status !== "other"
+    ? (a.status === "foreign" ? tr("Clôturé le {0} : {1} est la dernière année où le déclarer.", fiscalDate(a.closed), year) : tr("Clôturé le {0} : s'il est étranger, déclare-le encore pour {1}, puis plus jamais.", fiscalDate(a.closed), year)) : null;
   return <div className="tax-account">
     <div className="tax-account-head">
-      <span className="grow"><strong>{a.name}</strong><span className="muted">{text}</span></span>
+      <span className="grow"><strong>{a.name}</strong><span className="muted">{text}</span>{last && <span className="tax-last">{last}</span>}</span>
       {a.status !== "unknown" && !edit && <button className="btn btn-sm no-print" aria-label={tr("Modifier {0}", a.name)} onClick={() => { setDraft(now); setEdit(true); }}>{tr("Modifier")}</button>}
     </div>
     {a.status === "unknown" && <div className="btn-row no-print" style={{ marginTop: 8 }}>

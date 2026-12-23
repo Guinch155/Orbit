@@ -1,4 +1,5 @@
 import { syncSummary } from "./sync-summary";
+import { useSyncing } from "./sync-state";
 import { UpdateDialog, useUpdateChecker } from "./update-ui";
 import { KeyDialog } from "./free-key";
 import { lockNow, useLockConfig } from "./app-lock";
@@ -263,14 +264,6 @@ export function App({ toasts, closeToast }: { toasts: Toast[]; closeToast?: (id:
       </div>
     </div>
   );
-}
-
-/** Vrai pendant une synchro ; ne change qu'au début et à la fin (pas à chaque étape). */
-function useSyncing(): boolean {
-  const { app } = useApp();
-  const [running, setRunning] = useState(app.progress.running);
-  useEffect(() => app.onProgress((p) => setRunning((r) => (r === p.running ? r : p.running))), [app]);
-  return running;
 }
 
 /**

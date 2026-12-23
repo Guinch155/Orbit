@@ -62,7 +62,7 @@ export function useAlerts() {
       const big = [...miss].filter(([x, q]) => (worth(x, q) ?? Dec.ZERO).gte(dust));
       if (big.length) out.push({
         id: `missing-cost:${big.map(([x]) => x).join(",")}`, level: "warn", pages: ["dashboard", "portfolio"],
-        text: tr("Origine à justifier : {0}, arrivés sans achat retrouvé (coût d'acquisition inconnu).", big.map(([x, q]) => `${qty(q)} ${sym(x)}`).join(", ")),
+        text: tr("Origine à justifier : {0}, arrivés sans achat retrouvé (coût d'acquisition inconnu).", big.map(([x, q]) => `${qty(q)} ${sym(x)}`).join(", ")) + " " + tr("Touche un token pour voir quoi faire."),
         links: assetLinks(big.map(([x]) => x), sym),
       });
       // Écarts non expliqués : reste calculé sur un exchange d'après le relevé
@@ -354,6 +354,8 @@ export function NotificationBell() {
                   try {
                     const r = await a.action!.run();
                     if (a.id.startsWith("free-key:")) { setOpen(false); return; }
+                    // tokens masqués : la notification part tout de suite, sans attendre le nouveau calcul du portefeuille
+                    if (a.id.startsWith("spam:")) { setClosed((c) => new Set([...c, a.id])); toast(tr("Tokens masqués : ils ne comptent plus nulle part.")); alerts.reload(); return; }
                     // toujours un retour visible : le résultat, et le sujet concerné à l'écran
                     toast(typeof r === "string" ? r : tr("{0} : fait", a.action!.label));
                     alerts.reload();

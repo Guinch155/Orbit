@@ -203,6 +203,9 @@ export function vaultDepositSymbol(depositSymbol: string, shareSymbol: string): 
   return m ? m[1]!.toUpperCase() : depositSymbol;
 }
 
+/** Historique vraiment non lu (serveur en panne ou qui refuse) ; une lecture par étapes ou une clé à ajouter n'est pas un échec. */
+const unreadHistory = (e: string | undefined): boolean => !!e && !/à relire|à compléter|demande une clé|^Soldes précédents conservés/.test(e);
+
 export class PortfolioApp {
   private cache: { version: number; txs: Transaction[] } | null = null;
   private version = 0;
@@ -2883,6 +2886,30 @@ export class PortfolioApp {
   }
 
   /**
+   * D'où vient un coût manquant, compte par compte, et ce qui peut le résoudre :
+   * `history` = solde présent mais historique incomplet (relecture utile) ; `received` = réception précise, modifiable ; `other` = origine inconnue.
+   */
+  async missingCostWhere(asset: string): Promise<{ walletId: string | null; wallet: string; quantity: Dec; kind: "history" | "received" | "other"; pending: boolean; reread: string | null; txId: string | null; date: string }[]> {
+    const d = await this.dashboard(), s = await this.settings(), names = new Map([...(await this.repos.wallets.all()), ...(await this.repos.wallets.archived())].map((w) => [w.id, w.name]));
+    const adj = new Set(d.adjustments.map((t) => t.id)), nets = new Map((await this.repos.wallets.all()).map((w) => [w.id, w.network]));
+    return [...(await this.activeTransactions()), ...d.adjustments]
+      .filter((t) => t.asset === asset && (t.type === "TRANSFER_IN" || t.type === "DEPOSIT") && (t.notes ?? "").includes("[coût manquant]") && Dec.from(t.quantity).isPos())
+      .map((t) => {
+        const kind = (t.notes ?? "").includes("[écart non expliqué]") && ARCHIVE_REST[nets.get(t.walletId ?? "") ?? ""] ? "history" as const : adj.has(t.id) ? "other" as const : "received" as const;
+        const at = Number(s[`archive_reread_at:${t.walletId}`] || "0");
+        return { walletId: t.walletId, wallet: names.get(t.walletId ?? "") ?? "", quantity: Dec.from(t.quantity), kind, pending: s[`archive_reread:${t.walletId}`] === "1", reread: at ? new Date(at).toISOString() : null, txId: adj.has(t.id) ? null : t.id, date: t.timestamp };
+      })
+      .sort((a, b) => b.quantity.cmp(a.quantity));
+  }
+  /** Relit l'ancien historique de ces wallets (téléchargement d'abord, remplacement ensuite). */
+  async rereadWallets(ids: readonly string[]): Promise<void> {
+    for (const id of ids) await this.repos.settings.set(`archive_reread:${id}`, "1");
+    this.changed();
+    // seulement ceux-là : l'ancien historique d'Arc (très lent) attend sa propre relecture
+    await this.syncAll(undefined, undefined, [...ids], { archiveOnly: true, origin: "reread" });
+  }
+
+  /**
    * Nolus : leases d'un wallet, gardés tels que lus (réglage `nolus_leases:<wallet>`, JSON) pour
    * relier les transactions (apport, remboursements, retour à la fermeture) et pour l'affichage.
    * Crée aussi les fiches « SOL · lease Nolus » et « dette USDC · Nolus », cotées comme leur token.
@@ -3018,7 +3045,7 @@ export class PortfolioApp {
       if (r.ignoredSpam) parts.push(`${r.ignoredSpam} token(s) reçu(s) sans ton action ignoré(s) (spam)`);
       if (r.unpriced) parts.push(`${r.unpriced} sans prix`);
       if (r.partialError) parts.push(r.partialError);
-      await this.repos.settings.set(`sync_status:${walletId}`, JSON.stringify({ at, ok: true, message: parts.join(" · ") } satisfies SyncStatus));
+      await this.repos.settings.set(`sync_status:${walletId}`, JSON.stringify({ at, ok: !unreadHistory(r.historyError), message: parts.join(" · ") } satisfies SyncStatus));
       // historique lu ou non : sans historique, l'absence d'arrivée d'un token ne prouve rien
       await this.repos.settings.set(`history_unread:${walletId}`, r.historyError ? "1" : "");
       const okNet = (await this.repos.wallets.all()).find((x) => x.id === walletId)?.network;
@@ -3258,7 +3285,13 @@ export class PortfolioApp {
         await this.repos.settings.set(deepKey, `${res.deepFrom}|${reached}`);
       } else if (s[deepKey]) await this.repos.settings.set(deepKey, "");
     }
-    await this.repos.wallets.markSynced(w.id, res.cursor);
+    // relecture complète qui a échoué : l'ancien point de reprise est gardé (avant, il était perdu et tout repartait de zéro),
+    // et la relecture reste proposée au lieu de passer pour faite pendant 7 jours
+    await this.repos.wallets.markSynced(w.id, wipe && res.historyError && !res.cursor ? w.syncCursor : res.cursor);
+    if (archiveOnly && !logsChain && res.historyError) {
+      await this.repos.settings.set(`archive_reread:${w.id}`, "1");
+      await this.repos.settings.set(`archive_reread_at:${w.id}`, "");
+    }
     this.changed();
     void this.valueInBackground(final.filter((t) => !t.fiatValue));
     // Seconde source : soldes et transactions récentes confirmés par un nœud d'un autre
@@ -3613,7 +3646,8 @@ export class PortfolioApp {
       // 5 wallets à la fois : des chaînes différentes, donc des serveurs différents
       // File d'attente (et non liste figée) : un wallet demandé pendant la synchro passe en tête
       // premières lectures (longues) après les mises à jour courtes, et jamais sur tous les créneaux
-      const long = new Set((await this.repos.wallets.all()).filter((w) => !w.syncCursor && !!COSMOS_CHAINS[w.network]).map((w) => w.id));
+      // (Arc : le plus lent de tous, une lecture par seconde : toujours en dernier)
+      const long = new Set((await this.repos.wallets.all()).filter((w) => (!w.syncCursor && !!COSMOS_CHAINS[w.network]) || !!EVM_CHAINS[w.network]?.logsFrom).map((w) => w.id));
       this.syncQueue = list.map((w) => w.id).sort((a, b) => Number(long.has(a)) - Number(long.has(b)));
       this.queueOpen = true;
       const byId = new Map(list.map((w) => [w.id, w]));
@@ -3649,10 +3683,12 @@ export class PortfolioApp {
             { finalize: false, archiveOnly },
           ), stopped]);
           // historique non lu (serveur indisponible…) : dit clairement, jamais un « 0 nouvelle » trompeur
-          const msg = r.historyError ? `soldes à jour, historique non lu (${r.historyError.slice(0, 120)}) · ${took()}` : `${r.inserted} nouvelle(s) transaction(s)${r.partialError ? ` · ${r.partialError}` : ""} · ${took()}`;
+          const unread = unreadHistory(r.historyError);
+          const msg = r.historyError ? `soldes à jour, historique non lu (${unread ? explainNetworkError(new Error(r.historyError)).replace(/\.$/, "") : r.historyError.slice(0, 120)}) · ${took()}` : `${r.inserted} nouvelle(s) transaction(s)${r.partialError ? ` · ${r.partialError}` : ""} · ${took()}`;
           await this.repos.settings.set(`sync_ms:${w.id}`, String(Date.now() - t0));
-          this.setWalletProgress(w.id, { status: "done", step: "Terminé", message: msg });
-          results.push({ wallet: w.name, ok: true, message: msg });
+          // jamais « ✓ » quand l'historique n'a pas pu être lu
+          this.setWalletProgress(w.id, unread ? { status: "error", step: "Historique non lu", message: msg } : { status: "done", step: "Terminé", message: msg });
+          results.push({ wallet: w.name, ok: !unread, message: msg });
         } catch (e) {
           if (this.stoppedByUser(w.id) && !tooLong) {
             // arrêtée à ta demande : rien d'enregistré comme échec, la reprise se fera au même point
@@ -5339,9 +5375,11 @@ export class PortfolioApp {
     const all = new Map((await this.repos.assets.all()).map((a) => [a.id, a]));
     for (const t of tokens) {
       const prev = all.get(t.assetId) ?? null;
+      // fiche créée d'avance avec l'identifiant pour tout nom (« ERC20:ABC:1A2B3C ») : le vrai nom la remplace
+      const named = (x?: string | null) => (x && !(t.assetId.includes(":") && x === t.assetId.toUpperCase()) ? x : null);
       if (prev?.coingeckoId && prev.contractAddress) continue;
       const known = knownToken(network, t.contract)?.coingeckoId ?? KNOWN_SPL[t.contract]?.coingeckoId ?? null;
-      await this.repos.assets.upsert({ id: t.assetId, symbol: prev?.symbol || t.symbol, name: prev?.name || t.name, network: prev?.network ?? network, contractAddress: t.contract, coingeckoId: prev?.coingeckoId || known || llamaPriceId(network, t.contract), decimals: t.decimals });
+      await this.repos.assets.upsert({ id: t.assetId, symbol: named(prev?.symbol) || t.symbol, name: named(prev?.name) || t.name, network: prev?.network ?? network, contractAddress: t.contract, coingeckoId: prev?.coingeckoId || known || llamaPriceId(network, t.contract), decimals: t.decimals });
     }
   }
 
@@ -5355,6 +5393,8 @@ export class PortfolioApp {
       if (o.walletId !== walletId || o.source !== `sync:${network}` || !o.txHash || !hashes.has(o.txHash)) continue;
       const f = now.get(o.id);
       if (!f) { await this.repos.transactions.softDelete(o.id); continue; }
+      // déjà reliée par Orbit ou qualifiée par toi (échange entre deux réseaux, transfert interne, paiement…) : on n'y touche plus
+      if (o.type !== f.type) continue;
       if (o.asset === f.asset && Dec.from(o.quantity).eq(f.quantity) && (o.counterAsset ?? null) === (f.counterAsset ?? null) && Dec.from(o.counterQuantity ?? "0").eq(f.counterQuantity ?? "0")) continue;
       await this.repos.transactions.update({ ...o, asset: f.asset, quantity: f.quantity, counterAsset: f.counterAsset ?? null, counterQuantity: f.counterQuantity ?? null, fiatValue: null, priceAtTransaction: null });
     }
@@ -5733,7 +5773,9 @@ export class PortfolioApp {
     for (const t of txs) for (const id of [t.walletId, t.counterWalletId]) if (id && !(firstOf.get(id)! <= t.timestamp)) firstOf.set(id, t.timestamp);
     const accountCandidates = wallets.filter(w => w.network === "manual" && !w.address).map(w => {
       const said = readTaxAccount(s[`tax_account:${w.id}`]), guess = classifyAccount(w.name, year, platforms), auto = said.status === "unknown" && guess.status !== "unknown";
-      return { id: w.id, name: w.name, ...said, ...(auto ? { status: guess.status, closed: said.closed || (s[`wallet_closed:${w.id}`] ?? "") } : {}),
+      return { id: w.id, name: w.name, ...said, ...(auto ? { status: guess.status } : {}),
+        /** la clôture indiquée dans Wallets vaut aussi ici : dernière année à déclarer, puis plus rien */
+        closed: said.closed || (s[`wallet_closed:${w.id}`] ?? "").slice(0, 10),
         /** classé par Orbit, modifiable */ auto, platform: guess.platform, selfCustody: isSelfCustody(w.name), firstOperation: firstOf.get(w.id) ?? null };
     });
     // sans date d'ouverture, un compte classé d'office ne compte pas pour les années d'avant sa première opération

@@ -12,7 +12,7 @@ export const openKeyDialog = (list: Ask[]) => { window.dispatchEvent(new CustomE
 
 const ANDROID = IN_APP && /android/i.test(navigator.userAgent);
 /** Page du service, par-dessus Orbit sur téléphone (navigateur intégré), dans le navigateur sur ordinateur. */
-async function openSite(kind: KeyKind) {
+export async function openSite(kind: KeyKind) {
   const url = KEY_SITE[kind];
   if (!IN_APP) { window.open(url, "_blank", "noopener,noreferrer"); return; }
   const { openUrl } = await import("@tauri-apps/plugin-opener");

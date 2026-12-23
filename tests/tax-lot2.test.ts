@@ -132,3 +132,15 @@ test("3916-bis : numéro de compte gardé, sauvegardé, absent du dossier aux ad
   assert.ok(!(await text(true)).includes("exemple@test.fr")); assert.ok((await text(false)).includes("exemple@test.fr"));
   const old = createMemoryRepositories(); old.load(parseBackupJson(await exportBackup(repos)) as MemoryState); assert.equal((await make(old).taxReport(2025)).exchanges[0]!.ref, "exemple@test.fr");
 });
+
+test("compte clôturé dans Wallets : encore demandé l'année de la clôture, plus jamais ensuite", async () => {
+  const app = make();
+  const b = await app.addWallet({ name: "Binance", network: "manual", address: "" });
+  await app.setWalletClosed(b.id, "2025-11-10");
+  const y = await app.taxReport(2025);
+  assert.deepEqual(y.unclassifiedAccounts.map((e) => [e.id, e.closed]), [[b.id, "2025-11-10"]]);
+  assert.equal((await app.taxReport(2026)).unclassifiedAccounts.length, 0);
+  await app.setTaxAccount(b.id, { status: "foreign", opened: "2022-01-01", closed: "" });
+  assert.deepEqual((await app.taxReport(2025)).exchanges.map((e) => e.closed), ["2025-11-10"]);
+  assert.equal((await app.taxReport(2026)).exchanges.length, 0);
+});

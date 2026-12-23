@@ -361,7 +361,7 @@ export function Import() {
   return (
     <div className="page">
       <div className="page-head">
-        <div>
+        <div style={{ flex: "1 0 100%" }}>
           <h1 className="page-title">{tr("Importer un relevé (Excel, CSV ou PDF)")}</h1>
           <p className="page-sub"><button className="link-btn" onClick={() => navigate("transactions")}>{tr("← Transactions")}</button>{tr(" · Tes données existantes ne sont jamais écrasées. Chaque import peut être annulé. Tes saisies : Transactions → filtre « Saisies ».")}</p>
         </div>

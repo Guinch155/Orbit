@@ -79,21 +79,22 @@ const toNum = (s: string) => {
 /** destination « un wallet à moi, non suivi » (choix du formulaire) */
 const MINE = "__mine__";
 
-export function TxForm({ initial, wallets, onClose }: { initial?: Transaction; wallets: Wallet[]; onClose: () => void }) {
+/** `draft` : nouvelle opération déjà remplie en partie (rien n'est modifié tant que tu n'as pas validé). */
+export function TxForm({ initial, draft, wallets, onClose }: { initial?: Transaction; draft?: Pick<Transaction, "type" | "asset" | "quantity" | "walletId">; wallets: Wallet[]; onClose: () => void }) {
   const { app, toast } = useApp();
   // Saisie toujours en euros (monnaie de tes achats et de ta fiscalité), quelle que soit l'unité d'affichage
   const [currency, setCurrency] = useState<FiatCurrency>(initial?.currency ?? "EUR");
   const [d, setD] = useState<Draft>(() => ({
-    type: initial?.type ?? "BUY",
-    asset: initial?.asset ?? "",
-    quantity: initial?.quantity ?? "",
+    type: initial?.type ?? draft?.type ?? "BUY",
+    asset: initial?.asset ?? draft?.asset ?? "",
+    quantity: initial?.quantity ?? draft?.quantity ?? "",
     price: initial?.priceAtTransaction ?? "",
     total: initial?.fiatValue ?? "",
     date: toLocalInput(initial?.timestamp ?? new Date().toISOString()),
     fee: initial?.feeAmount ?? "",
     feeValue: initial?.feeValue ?? "",
     feeAsset: initial?.feeAsset ?? currency,
-    walletId: initial?.walletId ?? wallets[0]?.id ?? "",
+    walletId: initial?.walletId ?? draft?.walletId ?? wallets[0]?.id ?? "",
     counterWalletId: initial?.counterWalletId ?? "",
     counterAsset: initial?.counterAsset ?? "",
     counterQuantity: initial?.counterQuantity ?? "",

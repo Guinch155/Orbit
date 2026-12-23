@@ -2,7 +2,7 @@
  * Téléphone : les tableaux s'affichent en fiches (une ligne = une fiche, chaque valeur sous le
  * titre de sa colonne), pour que tout tienne dans la largeur de l'écran — défilement vertical
  * seulement. Ici : on recopie le titre de chaque colonne sur ses cellules (data-label), lu par
- * la feuille de style en dessous de 760 px. Rien ne change sur ordinateur.
+ * la feuille de style en dessous de 1060 px (téléphone, tablette). Rien ne change sur un écran plus large.
  */
 function label(table: HTMLTableElement) {
   const head = table.tHead?.rows[0];

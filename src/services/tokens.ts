@@ -17,6 +17,11 @@ export function simplifyTokenName(asset: Pick<Asset, "id" | "symbol" | "name">, 
 }
 function simplifyTokenNameImpl(asset: Pick<Asset, "id" | "symbol" | "name">, vaultLabel?: string | null): { symbol: string; name: string } {
   const id = asset.id;
+  // token d'Ethereum ou d'un L2 dont la fiche n'a encore que l'identifiant (« ERC20:ABC:1A2B3C ») : son symbole suffit
+  if (id.startsWith("erc20:") && (!asset.symbol || asset.symbol === id.toUpperCase())) {
+    const real = id.split(":")[1]!.toUpperCase();
+    return { symbol: real, name: asset.name && asset.name !== id.toUpperCase() ? asset.name : real };
+  }
   if (id.startsWith("unknown:")) {
     const d = id.slice(8);
     const short = d.startsWith("ibc/") ? `IBC ${d.slice(4, 10)}…` : d.length > 18 ? `${d.slice(0, 15)}…` : d;

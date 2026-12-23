@@ -1,15 +1,42 @@
 # Changelog
 
-## À venir
+## V1.38.1 — Des notifications qui aident vraiment (23/12/2026)
+
+### Nouveautés
+
+- **Tokens sans prix d'achat** : la page du token dit sur quel compte ils se trouvent, pourquoi leur origine manque, et propose le bon bouton : relire l'ancien historique, importer un relevé, ajouter une adresse ou indiquer le prix.
+- **Clés gratuites** : bouton « Clés » dans Wallets pour retrouver tes clés, les copier, les remplacer ou retourner sur le site qui les donne.
+- **Compte clôturé** : la date indiquée dans Wallets est reprise dans Fiscalité, avec un rappel : un compte étranger fermé dans l'année se déclare encore une fois, la dernière.
+- **Une seule largeur sur ordinateur** : tous les onglets s'alignent sur le Tableau de bord. Fiscalité et Réglages passent sur deux colonnes.
 
 ### Corrections
 
 - **Fiscalité, « Précision du calcul »** : les tokens concernés sont nommés, avec un lien vers leur page. Une copie de token dont l'origine n'est pas prouvée est comptée à zéro et expliquée, sans être présentée comme un point à vérifier. Les tout petits montants ne sont plus signalés.
+- **« Tout masquer »** (tokens suspects) : la notification disparaît tout de suite.
+- **Ethereum et L2** : un échange récent déjà relié à son arrivée sur un autre réseau n'est plus modifié par la synchro suivante.
+- **Tokens Ethereum et L2** : leur vrai nom s'affiche partout, jamais un identifiant interne.
+- **Relecture de l'ancien historique refusée par le serveur** : elle s'affiche comme un échec, avec un message clair, et reste proposée. Avant, elle passait pour réussie et Orbit perdait son point de reprise.
+- **Messages d'erreur** : plus de lien technique, qui montrait l'adresse du wallet même en mode discret.
+- **Cosmos Hub** : un serveur public de plus est essayé pour l'historique ; Orbit vérifie lui-même jusqu'où il remonte.
+- **Affichage** : aucun texte ne sort de son cadre et plus aucun tableau ne défile sur le côté, du petit téléphone au grand écran.
+- **Arc** : sa lecture, très lente, passe toujours en dernier et ne retient plus les autres wallets.
 - **Scroll** : Orbit prévient que Blockscout arrête ce réseau le 6 janvier 2027.
 
 ### English
 
 - **Tax page, “Calculation accuracy”**: the tokens involved are named and linked. A token copy whose origin can't be proven counts as zero and is explained, without being listed as something to check.
+- **Tokens without a purchase price**: the token page says which account holds them, why the origin is missing, and offers the right button.
+- **Free keys**: a “Keys” button in Wallets to find, copy or replace your keys, or go back to the site that issued them.
+- **Closed accounts**: the date set in Wallets is used on the Tax page, with a reminder: a foreign account closed during the year must be declared one last time.
+- **One width on desktop**: every tab now lines up with the Dashboard. Tax and Settings use two columns.
+- **“Hide all”** (suspicious tokens): the notification goes away at once.
+- **Ethereum and L2s**: a recent swap already matched to its arrival on another network is no longer altered by the next sync.
+- **Ethereum and L2 tokens**: their real name is shown everywhere, never an internal identifier.
+- **Old history re-read refused by the server**: now shown as a failure with a clear message, and still offered. Before, it looked successful and Orbit lost its resume point.
+- **Error messages**: no more technical links, which showed the wallet address even in private mode.
+- **Cosmos Hub**: one more public server is tried for history; Orbit checks by itself how far back it goes.
+- **Display**: no text leaves its box and no table scrolls sideways, from small phones to large screens.
+- **Arc**: its very slow read now always goes last, so it no longer holds up other wallets.
 - **Scroll**: Orbit warns that Blockscout stops serving this network on January 6, 2027.
 
 ## V1.38.0 — Fiscalité simplifiée, Ethereum et L2 de retour (23/12/2026)

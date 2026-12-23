@@ -37,7 +37,8 @@ export interface PriceStore {
 
 /** Traduit une erreur réseau en explication compréhensible. */
 export function explainNetworkError(e: unknown): string {
-  const m = e instanceof Error ? e.message : String(e);
+  // le chemin de la requête contient souvent une adresse, et ne dit rien à personne : seul le code est gardé
+  const m = (e instanceof Error ? e.message : String(e)).replace(/(HTTP \d{3}) sur \/\S*/g, "$1");
   // application (Tauri) : « error sending request for url (…) » = pas de réseau, ou serveur injoignable
   if (/error sending request|dns error|connection (refused|reset|closed)|tcp connect|no route to host|network is unreachable/i.test(m)) {
     return "Connexion impossible (réseau coupé, appli mise en arrière-plan, ou serveur injoignable).";

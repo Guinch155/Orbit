@@ -88,7 +88,8 @@ a { color: var(--accent); text-decoration: none; }
 .sidebar-foot { margin-top: auto; padding: 12px 10px 0; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); display: grid; gap: 8px; }
 
 .main { overflow-y: auto; }
-.page { max-width: 1240px; margin: 0 auto; padding: 28px 32px 64px; }
+/* une seule largeur pour tous les onglets (celle du Tableau de bord) : rien ne saute en changeant de page. Exception : Liens (.page-full) */
+.page { max-width: 1720px; margin: 0 auto; padding: 28px 32px 64px; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
 .page-title { font: 600 24px/1.2 var(--font-display); letter-spacing: -0.01em; margin: 0; }
 .page-sub { color: var(--muted); margin: 4px 0 0; }
@@ -165,17 +166,8 @@ tr.clickable { cursor: pointer; }
 .asset-sub { color: var(--muted); font-size: 12px; }
 /* Texte trop long : il ne déborde jamais de sa case, un mini curseur
    horizontal (glisser, molette + Maj, ou pavé tactile) dévoile la suite. */
-.scroll-x, .asset-name, .asset-sub, .row .grow, .timeline-day {
-  display: block; min-width: 0; max-width: 100%;
-  overflow-x: auto; overflow-y: hidden; white-space: nowrap;
-  scrollbar-width: thin; scrollbar-color: var(--line) transparent;
-  overscroll-behavior-x: contain;
-}
-.asset-name, .asset-sub { max-width: 280px; }
-.scroll-x::-webkit-scrollbar, .asset-name::-webkit-scrollbar, .asset-sub::-webkit-scrollbar, .row .grow::-webkit-scrollbar { height: 4px; }
-.scroll-x::-webkit-scrollbar-thumb, .asset-name::-webkit-scrollbar-thumb, .asset-sub::-webkit-scrollbar-thumb, .row .grow::-webkit-scrollbar-thumb { background: var(--line); border-radius: 2px; }
-.scroll-x::-webkit-scrollbar-track, .asset-name::-webkit-scrollbar-track, .asset-sub::-webkit-scrollbar-track, .row .grow::-webkit-scrollbar-track { background: transparent; }
-td .scroll-x { max-width: 340px; }
+/* textes longs : ils passent à la ligne, jamais de défilement sur le côté */
+.scroll-x, .asset-name, .asset-sub, .row .grow, .timeline-day { white-space: normal; overflow-wrap: anywhere; max-width: 100%; min-width: 0; }
 .group-row td { padding-top: 16px; padding-bottom: 6px; font-size: 12px; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); }
 .kv dd { min-width: 0; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
 .kv dd::-webkit-scrollbar { display: none; }
@@ -1162,7 +1154,7 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
 .dash-kpis .result-split { margin-top: 6px; padding-top: 6px; font-size: 12px; }
 .stk-line { font-size: 12.5px; margin-top: 2px; }
 /* le dashboard remplit l'écran : la courbe prend la hauteur libre, les deux cadres du bas ont la même hauteur */
-.dash-page { min-height: 100%; display: flex; flex-direction: column; padding-bottom: 28px; max-width: 1720px; }
+.dash-page { min-height: 100%; display: flex; flex-direction: column; padding-bottom: 28px; }
 .dash-page .page-head { margin-bottom: 16px; }
 .dash-chart { display: flex; flex-direction: column; }
 /* ACCUEIL : widgets dans une colonne, réordonnables (appui long / poignée ⠿) */
@@ -1307,7 +1299,7 @@ html.app-android { --sat: max(env(safe-area-inset-top, 0px), 38px); --sab: max(e
 @media (prefers-reduced-motion: reduce) { .drawer, .drawer-veil { transition: none; } }
 
 /* Téléphone : tableaux en fiches, tout dans la largeur de l'écran (défilement vertical seulement) */
-@media (max-width: 760px) {
+@media (max-width: 1060px) {
   /* clip (et non hidden) : la page reste défilée par le navigateur lui-même (défilement racine, le plus fluide
      sur Android) au lieu de faire du <body> une zone défilante à part */
   html, body { overflow-x: clip; }
@@ -1364,7 +1356,7 @@ html.app-android { --sat: max(env(safe-area-inset-top, 0px), 38px); --sab: max(e
 .toast > span:first-child { min-width: 0; flex: 1; }
 
 /* Téléphone · transactions : fiche compacte en 3 lignes — type + date / montant + valeur / wallet, hash + frais */
-@media (max-width: 760px) {
+@media (max-width: 1060px) {
   .main .explorer-table tbody > tr { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "chk type when" "chk amt val" "chk wallet hash" "chk fee fee"; gap: 3px 10px; padding: 11px 2px; align-items: center; }
   .main .explorer-table tbody > tr > td::before { display: none !important; }
   .main .explorer-table td.tx-chk { grid-area: chk; align-self: start; }
@@ -1475,7 +1467,7 @@ html.app-android { --sat: max(env(safe-area-inset-top, 0px), 38px); --sab: max(e
 tr.selected > td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .portfolio-table input[type="checkbox"], .stk-table input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
 @media (max-width: 760px) { .select-bar { top: calc(64px + var(--sat, 0px)); } }
-@media (max-width: 760px) {
+@media (max-width: 1060px) {
   .stk-table tr.stk-tr, .portfolio-table tbody tr { position: relative; }
   .stk-table td.sel-cell, .portfolio-table td.sel-cell { grid-area: auto !important; grid-column: auto !important; position: absolute !important; top: 10px; right: 0; width: auto !important; padding: 4px !important; background: none !important; border: 0 !important; z-index: 2; }
   .stk-table td.sel-cell::before, .portfolio-table td.sel-cell::before { content: none !important; display: none !important; }
@@ -2067,9 +2059,33 @@ body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #ma
 .tax-account-head { display: flex; gap: 12px; align-items: flex-start; }
 .tax-account-head .grow { flex: 1; min-width: 0; display: grid; gap: 2px; font-size: 13px; }
 .tax-account-head strong { font-size: 15px; }
+.tax-last { color: var(--warn, #e0b35a); }
 
 /* Fiscalité : une réponse, les questions, puis des lignes à ouvrir */
-.tax-page { max-width: 760px; }
+/* grand écran : deux colonnes, sinon lignes et champs seraient étirés sur toute la largeur */
+.two-cols { display: grid; gap: 14px 16px; align-items: start; }
+.two-cols > * { min-width: 0; }
+.two-cols > div:not(.tax-rows) > :first-child { margin-top: 0 !important; }
+@media (min-width: 1180px) { .two-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+/* Wallets : groupes côte à côte sur grand écran, à la suite sinon */
+.wl-cols { display: flex; flex-direction: column; }
+.wl-col { display: contents; }
+.wl-cols .wl-group { margin-top: 26px; }
+.wl-cols .wl-group[style*="order: 0"] { margin-top: 0; }
+@media (min-width: 1500px) {
+  .wl-cols.many { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 32px; align-items: start; }
+  .wl-cols.many > .wl-col { display: block; min-width: 0; }
+  .wl-cols.many .wl-group:first-child { margin-top: 0; }
+  /* Comment ça marche : les fiches se suivent sur deux colonnes */
+  .methode { columns: 2; column-gap: 16px; }
+  .methode > .page-head, .methode > .methode-toc { column-span: all; }
+  .methode > .methode-section { break-inside: avoid; margin: 0 0 16px; }
+  .methode > .methode-toc { margin-bottom: 16px; }
+}
+/* Import : « Repartir proprement » et « Tes imports » côte à côte */
+.page-head > .panel { flex: 1 1 460px; align-self: stretch; }
+/* textes longs : jamais plus d'une centaine de signes par ligne */
+.methode-section p, .methode-section li, .guide p, .guide li { max-width: 100ch; }
 .tax-page > .page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .tax-hero { margin-bottom: 14px; display: grid; gap: 6px; }
 .tax-hero .big-number { font-size: 34px; }
@@ -2134,3 +2150,24 @@ body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #ma
 .tg-ask .tg-label { display: grid; gap: 4px; }
 .tg-ask .tg-copy { grid-row: auto !important; grid-column: 2 !important; }
 .tax-account > details { margin-top: 4px; }
+
+/* ── Aucun texte hors de son cadre, aucun défilement sur le côté (contrôle : tests/e2e/overflow.mjs) ── */
+/* même un texte sans aucun espace (lien, adresse, nom de fichier) se coupe à la ligne */
+.shell, .modal, .toast { overflow-wrap: break-word; }
+.notice, .notice > *, .main p, .main li, .main dd, .modal p, .modal li, .bell-item { overflow-wrap: anywhere; min-width: 0; }
+.address-text { overflow: visible; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
+.main td:not(.right) { white-space: normal; overflow-wrap: break-word; }
+.main td.tx-hash, .main td.tx-when { white-space: nowrap; }
+@media (min-width: 1061px) and (max-width: 1500px) { .explorer-table th, .explorer-table td { padding-left: 8px; padding-right: 8px; } .explorer-table th:first-child, .explorer-table td:first-child { padding-left: 0; } .explorer-table th:last-child, .explorer-table td:last-child { padding-right: 0; } }
+/* annexe 2086 : une case par ligne, les cessions côte à côte et à la ligne quand il y en a beaucoup */
+.main .tax-2086 table, .main .tax-2086 tbody { display: block; }
+.main .tax-2086 thead { display: none; }
+.main .tax-2086 tbody > tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px 14px; padding: 10px 0; border-top: 1px solid var(--line); }
+.main .tax-2086 tbody > tr > td { display: block; padding: 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; min-width: 0; grid-column: auto; }
+.main .tax-2086 tbody > tr > td:first-child, .main .tax-2086 tbody > tr > td[colspan] { grid-column: 1 / -1; }
+.main .tax-2086 tbody > tr > td[data-label]:not(:first-child):not([data-label=""])::before { content: attr(data-label); display: block; font-size: 11px; color: var(--faint); }
+@media (max-width: 760px) { .dash-kpis .hero-value, .dash-kpis .big-number { white-space: normal; overflow-wrap: anywhere; } }
+@media (max-width: 365px) { .dash-kpis .hero-value, .dash-kpis .big-number { font-size: 17px; } }
+/* petit téléphone : le menu « Affichage » prend la largeur du bloc */
+@media (max-width: 480px) { details.menu { position: static; } .menu-panel { left: 12px; right: 12px; top: auto; min-width: 0; margin-top: 6px; } }
+@media (max-width: 365px) { .main .explorer-table .type-badge { font-size: 12px; padding: 3px 8px; white-space: normal; } .main .explorer-table td.tx-type { min-width: 0; } }

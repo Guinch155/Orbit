@@ -32,7 +32,7 @@ export interface NodeRanking {
 
 export const RANK_TTL_MS = 7 * 86400000;
 /** Version de la méthode de sondage : un classement plus ancien est refait (2 : sondage par tranches de blocs). */
-export const RANK_VERSION = 3;
+export const RANK_VERSION = 4; // 4 : serveur BryanLabs ajouté (Cosmos Hub)
 const PROBE_TIMEOUT_MS = 6000;
 const host = (u: string) => {
   try { return new URL(u).host; } catch { return u; }
