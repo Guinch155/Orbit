@@ -3,11 +3,12 @@ import { taxDoc, type DocLang } from "./tax-lang";
 import { HYDRO_MARK, HATOM_LOGO } from "./hydro-logo";
 import { orRecord, recentErrors, recordError } from "./errors";
 import { Dec } from "../core/decimal/decimal";
-import { computePortfolio, valuate, type PortfolioReport } from "../core/portfolio-engine/valuation";
-import { computeHistory, dailyPoints, rangeStart, timeWeightedReturn, type HistoryPoint, type Range } from "../core/performance-engine/performance";
+import { computePortfolio, replay, valuate, type PortfolioReport } from "../core/portfolio-engine/valuation";
+import { dailyPoints, historySteps, rangeStart, timeWeightedReturn, type HistoryPoint, type Range } from "../core/performance-engine/performance";
 import type { CostBasisMethod } from "../core/cost-basis-engine/cost-basis";
 import type { FiatCurrency, Transaction, Wallet } from "../domain/types";
 import type { Repositories, Settings } from "../database/repositories";
+import type { PriceMemory } from "../database/memory";
 import { createConnector, NETWORKS, COMPUTED_NETWORKS, validateComputedAddress, isSolanaAddress, type FetchFn, type OnChainBalance } from "../blockchain/index";
 import { CosmosConnector, mapLimit, knownFactoryExponent } from "../blockchain/cosmos/connector";
 import { CoinGeckoProvider, PriceEngine, explainNetworkError, priceStatus, type QuotedPrice, type PriceProvider } from "../prices/price-engine";
@@ -65,6 +66,8 @@ export interface AppDeps {
   coingeckoApiKey?: string;
   /** Fournisseurs de prix (par défaut : CoinGecko). */
   priceProviders?: (settings: Settings) => PriceProvider[];
+  /** Rend la main à l'écran (appui, défilement) au milieu d'un long calcul. Absent dans les tests. */
+  breathe?: () => Promise<void>;
 }
 
 export interface VaultMeta {
@@ -250,11 +253,21 @@ export class PortfolioApp {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
   }
+  /** Un cours a changé, pas tes opérations : l'historique déjà lu et trié est gardé, seules les valeurs sont refaites. */
+  private pricesMoved() {
+    const same = this.memoVersion === this.version, read = this.cache?.version === this.version;
+    if (same) for (const k of [...this.memos.keys()]) { if (!k.startsWith("tx:")) this.memos.delete(k); } else this.memos.clear();
+    const named = this.symCache?.v === this.version;
+    this.version++; // pas dataVersion : tes données n'ont pas bougé
+    if (read) this.cache!.version = this.version;
+    if (named) this.symCache!.v = this.version;
+    this.memoVersion = this.version;
+    this.scheduleNotify();
+  }
   /** Invalide les caches après toute écriture : seul déclencheur de recalcul. */
   private changed() {
-    // Toute modification (sync, import, token réaffiché…) relance la valorisation des vaults
-    this.lastVaultUpdate = 0;
     this.version++;
+    this.dataVersion++;
     this.cache = null;
     this.reportCache = null;
     // Les calculs voient TOUJOURS les données à jour (caches vidés ci-dessus) ;
@@ -263,6 +276,9 @@ export class PortfolioApp {
     // 300 ms) : des centaines de modifications d'affilée (rapprochements après une
     // restauration, un import…) déclenchaient sinon des centaines de recalculs de l'écran,
     // et le navigateur finissait par déclarer la page figée.
+    this.scheduleNotify();
+  }
+  private scheduleNotify() {
     if (this.notifyTimer) return;
     const gap = this.progress.running ? 5000 : 300;
     const wait = Math.max(0, gap - (Date.now() - this.lastNotify));
@@ -273,6 +289,7 @@ export class PortfolioApp {
    * plusieurs blocs de la page qui demandent la même chose reçoivent le même résultat
    * (avant, chacun recalculait de son côté à chaque rafraîchissement).
    */
+  private dataVersion = 0;
   private memoVersion = -1;
   private memos = new Map<string, Promise<unknown>>();
   private memo<T>(key: string, fn: () => Promise<T>): Promise<T> {
@@ -283,6 +300,39 @@ export class PortfolioApp {
     this.memos.set(key, p);
     p.catch(() => this.memos.delete(key));
     return p;
+  }
+  /** Ce qui ne dépend que des opérations (clés « tx: ») : gardé quand seul un cours change. */
+  private txFacts() {
+    return this.memo("tx:facts", async () => {
+      const txs = await this.activeTransactions(), ids = new Set<string>(), named = new Set<string>(), alone = new Set<string>();
+      for (const t of txs) {
+        const plain = t.type === "TRANSFER_IN" || t.type === "AIRDROP" || t.type === "OTHER";
+        for (const a of [t.asset, t.counterAsset]) if (a) { ids.add(a); named.add(a); if (!plain) alone.add(a); }
+        if (t.feeAsset) ids.add(t.feeAsset);
+      }
+      return { txs, /** tokens de l'historique, frais compris */ ids: [...ids], named: [...named], /** tokens avec autre chose que des réceptions */ active: alone,
+        needsReview: txs.filter((t) => t.status === "NEEDS_REVIEW").length, loans: txs.filter((t) => exchangeLoan(t)), trades: txs.filter((t) => (t.type === "BUY" || t.type === "SELL") && t.fiatValue),
+        deposits: txs.filter((t) => t.type === "DEPOSIT" && t.investedOverride) };
+    });
+  }
+  /** Opérations déjà rejouées : un nouveau cours ne change que la valorisation, pas les quantités ni les coûts. */
+  private replayed = new Map<"base" | "full" | "scope", { facts: unknown; sig: string; at: number; ledger: PortfolioLedger }>();
+  private replayOnce(slot: "base" | "full" | "scope", facts: unknown, opts: ReturnType<PortfolioApp["engineOpts"]>, extra: readonly Transaction[], txs: () => Transaction[]): PortfolioLedger {
+    const now = this.now(), recent = now - 10 * 60_000;
+    // les ajustements sont datés de l'instant du calcul : cette date-là ne compte pas dans la comparaison
+    const sig = JSON.stringify([opts, [...(opts.rewardsFirst ?? [])], [...(opts.rewardFunded ?? [])], extra.map((t) => (Date.parse(t.timestamp) > recent ? { ...t, timestamp: "" } : t))]);
+    const hit = this.replayed.get(slot);
+    if (hit && hit.facts === facts && hit.sig === sig && (!extra.length || now - hit.at < 5 * 60_000)) return hit.ledger;
+    const ledger = replay(txs(), opts);
+    this.replayed.set(slot, { facts, sig, at: now, ledger });
+    return ledger;
+  }
+  private breath = 0;
+  /** À placer entre deux étapes lourdes : au plus 40 ms d'affilée sans que l'écran puisse répondre. */
+  private async screenFirst(): Promise<void> {
+    if (!this.deps.breathe || performance.now() - this.breath < 40) return;
+    await this.deps.breathe();
+    this.breath = performance.now();
   }
   private notifyTimer: ReturnType<typeof setTimeout> | null = null;
   private lastNotify = 0;
@@ -295,6 +345,36 @@ export class PortfolioApp {
 
   async settings(): Promise<Settings> {
     return this.repos.settings.all();
+  }
+  /** Tous les cours par token, triés, prêts à calculer (gardés en mémoire d'un calcul à l'autre). */
+  private async priceLists(currency: string, from?: string): Promise<Map<string, { t: number; p: Dec }[]>> {
+    const store = this.repos.prices as Partial<Pick<PriceMemory, "timeline">>;
+    if (store.timeline) return store.timeline(currency, from);
+    const out = new Map<string, { t: number; p: Dec }[]>();
+    for (const r of await this.repos.prices.series(currency as FiatCurrency, from ?? "1970-01-01T00:00:00.000Z")) (out.get(r.asset_id) ?? out.set(r.asset_id, []).get(r.asset_id)!).push({ t: Date.parse(r.timestamp), p: Dec.from(r.price) });
+    return out;
+  }
+  /**
+   * Allège les cours enregistrés, une fois par jour au plus : un cours par minute et par token finissait par ralentir
+   * tous les calculs. Les cours utiles à une opération (avant et après) sont gardés, comme ceux du début et de la fin
+   * de chaque jour : courbe, valeurs passées et impôts restent identiques.
+   */
+  async thinPricesDaily(): Promise<number> {
+    const store = this.repos.prices as Partial<Pick<PriceMemory, "thin">>;
+    const s = await this.settings(), day = new Date(this.now()).toISOString().slice(0, 10);
+    if (!store.thin || s.prices_thinned === day || this.progress.running) return 0;
+    const all: number[] = [], own = new Map<string, Set<number>>();
+    for (const t of await this.repos.transactions.all()) {
+      const at = Date.parse(t.timestamp);
+      for (const a of [t.asset, t.counterAsset, t.feeAsset]) if (a) (own.get(a) ?? own.set(a, new Set()).get(a)!).add(at);
+      // cession (ou envoi qui peut le devenir) : la valeur de TOUT le portefeuille à cet instant sert à l'impôt
+      if (t.type === "SELL" || t.type === "TRANSFER_OUT" || t.type === "WITHDRAWAL") all.push(at);
+    }
+    // ouvertures et fermetures de leases, gardées dans les réglages
+    for (const v of Object.values(s)) if (v && v.includes("edAt\"")) for (const m of v.matchAll(/"(?:opened|closed)At":"([^"]+)"/g)) { const at = Date.parse(m[1]!); if (Number.isFinite(at)) all.push(at); }
+    const gone = await store.thin((asset) => [...new Set([...all, ...(own.get(asset) ?? [])])].sort((a, b) => a - b), this.now());
+    await this.repos.settings.set("prices_thinned", day);
+    return gone;
   }
   /**
    * Réglages purement d'affichage (ordre des blocs, vue choisie, guide…) : ils ne changent aucun
@@ -429,7 +509,7 @@ export class PortfolioApp {
   async activeTransactions(): Promise<Transaction[]> {
     // Liste gardée tant que les données ne changent pas (demandée par presque tous les
     // blocs de chaque page) ; chaque appelant reçoit sa propre copie.
-    return (await this.memo("activeTransactions", () => this.activeTransactionsImpl())).slice();
+    return (await this.memo("tx:active", () => this.activeTransactionsImpl())).slice();
   }
   private async activeTransactionsImpl(): Promise<Transaction[]> {
     const hidden = await this.hiddenAssets();
@@ -538,14 +618,13 @@ export class PortfolioApp {
    * uniquement reçus d'adresses inconnues (ou de type factory).
    */
   async suspectedSpam(report: PortfolioReport): Promise<string[]> {
-    const txs = await this.activeTransactions();
+    const facts = await this.txFacts(), named = new Set(facts.named);
     return report.positions
       .filter((p) => !p.price && p.quantity.isPos() && p.costBasis.isZero())
       // Une part de vault ou de pool peut valoir de l'argent : jamais classée spam d'office
       .filter((p) => !looksLikeShare(p.asset))
       .filter((p) => {
-        const mine = txs.filter((t) => t.asset === p.asset || t.counterAsset === p.asset);
-        return mine.length > 0 && mine.every((t) => t.type === "TRANSFER_IN" || t.type === "AIRDROP" || t.type === "OTHER");
+        return named.has(p.asset) && !facts.active.has(p.asset);
       })
       .map((p) => p.asset);
   }
@@ -611,6 +690,25 @@ export class PortfolioApp {
   // ─────────────────────────── Vaults (parts de vault) ─────────────────
 
   private lastVaultUpdate = 0;
+  /** parts de vault déjà interrogées depuis l'ouverture : une nouvelle est lue sans attendre */
+  private vaultsAsked = new Set<string>();
+  /** Parts détenues : soldes lus, ou quantité calculée. */
+  private async heldShares(): Promise<Set<string>> {
+    const held = new Set((await this.repos.balances.all()).filter((b) => b.asset_id.startsWith("tf:") && Number(b.liquid) + Number(b.staked) + Number(b.unbonding) > 0).map((b) => b.asset_id));
+    for (const p of this.reportCache?.report.positions ?? []) if (p.asset.startsWith("tf:") && p.quantity.isPos()) held.add(p.asset);
+    return held;
+  }
+  /** Le token déposé vient de changer de prix : la part suit (dernière valeur lue sur le contrat), sans réseau. */
+  private async repriceVaults(ids: string[]): Promise<void> {
+    const s = await this.settings(), at = new Date(this.now()).toISOString(), rows = [];
+    for (const id of ids) {
+      const raw = id.startsWith("tf:") ? s[`vault_meta:${id}`] : undefined;
+      if (!raw) continue;
+      const m = JSON.parse(raw) as VaultMeta, dep = await this.repos.prices.latest(m.depositAsset, s.currency);
+      if (dep && m.underlyingPerShare) rows.push({ asset_id: id, timestamp: at, price: Dec.from(m.underlyingPerShare).mul(dep.price).toString(), currency: s.currency, source: "vault" });
+    }
+    if (rows.length) await this.repos.prices.save(rows);
+  }
 
   /** Dernier échec de valorisation d'un vault (null si OK). */
   async vaultError(assetId: string): Promise<{ at: string; contract: string; message: string } | null> {
@@ -651,12 +749,17 @@ export class PortfolioApp {
    * Le prix obtenu est enregistré comme n'importe quel prix (source « vault »).
    */
   async updateVaultPrices(force = false): Promise<number> {
-    if (!force && this.now() - this.lastVaultUpdate < 5 * 60_000) return 0;
     const s = await this.settings();
-    const txs = await this.activeTransactions();
-    const ids = [...new Set(txs.flatMap((t) => [t.asset, t.counterAsset]).filter((a): a is string => !!a && a.startsWith("tf:")))];
+    const seen = (await this.txFacts()).named.filter((a) => a.startsWith("tf:"));
+    if (seen.length === 0) return 0;
+    // Détenue : toutes les 5 min, et tout de suite quand elle apparaît. Vidée depuis : une seule lecture (son nom et son
+    // token), jamais ensuite — avant, tous les contrats croisés un jour étaient relus à chaque nouveau prix.
+    const held = await this.heldShares(), due = force || this.now() - this.lastVaultUpdate >= 5 * 60_000;
+    const failedLately = (id: string) => { const e = s[`vault_error:${id}`]; return !!e && this.now() - Date.parse((JSON.parse(e) as { at: string }).at) < 86400_000; };
+    const ids = seen.filter((id) => (held.has(id) ? due || !this.vaultsAsked.has(id) : !this.vaultsAsked.has(id) && !s[`vault_meta:${id}`] && !failedLately(id)));
     if (ids.length === 0) return 0;
-    this.lastVaultUpdate = this.now();
+    for (const id of ids) this.vaultsAsked.add(id);
+    if (due) this.lastVaultUpdate = this.now();
     const pe = await this.priceEngine();
     let updated = 0;
     for (const net of Object.keys(COSMOS_CHAINS)) {
@@ -709,7 +812,7 @@ export class PortfolioApp {
     // valeur des parts de vault : attendue 3 s au plus (réseau ; une chaîne en pause ne bloque
     // jamais l'affichage) ; arrivée plus tard, elle relance l'affichage
     let vaultLate = false;
-    const vaults = this.updateVaultPrices(opts.refreshPrices).then((n) => { if (n && vaultLate) { this.reportCache = null; this.version++; this.notify(); } return n; }).catch(orRecord("app.ts:487", 0));
+    const vaults = this.updateVaultPrices(opts.refreshPrices).then((n) => { if (n && vaultLate) { this.reportCache = null; this.pricesMoved(); } return n; }).catch(orRecord("app.ts:487", 0));
     await Promise.race([vaults, new Promise((r) => setTimeout(r, 3000))]);
     vaultLate = true;
     void this.refreshLogos().catch(orRecord("app.ts:488", 0));
@@ -720,7 +823,8 @@ export class PortfolioApp {
     const txs = await this.activeTransactions();
     // Prix des tokens de l'historique ET de ceux vus on-chain (même sans transaction connue)
     const onChain = (await this.repos.balances.all()).map((b) => b.asset_id);
-    const assetIds = [...new Set([...txs.flatMap((t) => [t.asset, t.counterAsset, t.feeAsset].filter((x): x is string => !!x)), ...onChain])];
+    const facts = await this.txFacts();
+    const assetIds = [...new Set([...facts.ids, ...onChain])];
     const pe = await this.priceEngine();
     // Jamais bloquant : prix connus tout de suite, actualisation en arrière-plan
     const prices = await pe.current(assetIds, opts.refreshPrices, !opts.refreshPrices);
@@ -735,10 +839,13 @@ export class PortfolioApp {
       else {
         const p = (async () => {
           const opts = this.engineOpts(s);
-          let report = computePortfolio(txs, priceMap, opts);
+          let report = valuate(this.replayOnce("base", facts, opts, [], () => txs), priceMap);
+          const complete = (slot: "full" | "scope", extra: Transaction[]) => valuate(this.replayOnce(slot, facts, opts, extra, () => [...txs, ...spreadEstimatedRewards(extra, txs, this.now())]), priceMap);
+          await this.screenFirst();
           // Les soldes on-chain font foi : l'historique est complété par des
           // ajustements pour que tous les onglets affichent les mêmes quantités.
           let adjustments = s.onchain_truth === "0" ? [] : await this.balanceAdjustments(report, priceMap);
+          await this.screenFirst();
           // Airdrops de genèse (datés dans le passé) : valeur au cours du jour de la réception
           const missingPrices: { assetId: string; iso: string }[] = [];
           for (const t of adjustments) {
@@ -752,7 +859,7 @@ export class PortfolioApp {
             this.airdropPricing = true;
             void this.priceEngine().then((pe) => pe.prefetch(missingPrices)).then(() => this.changed()).catch(orRecord("app.ts:521", undefined));
           }
-          if (adjustments.length) report = computePortfolio([...txs, ...spreadEstimatedRewards(adjustments, txs, this.now())], priceMap, opts);
+          if (adjustments.length) report = complete("full", adjustments);
           // Périmètre : seules tes adresses publiques comptent comme « détenu ».
           // Ce que les imports laissent ailleurs (Binance, adresses non ajoutées)
           // sort du portefeuille à son prix d'achat : ni gain ni perte inventés.
@@ -760,7 +867,8 @@ export class PortfolioApp {
             const exits = await this.outOfScopeExits(report);
             if (exits.length) {
               adjustments = [...adjustments, ...exits];
-              report = computePortfolio([...txs, ...spreadEstimatedRewards(adjustments, txs, this.now())], priceMap, opts);
+              await this.screenFirst();
+              report = complete("scope", adjustments);
             }
           }
           this.reportCache = { key, report, adjustments };
@@ -770,6 +878,7 @@ export class PortfolioApp {
         try { rc = await p; } finally { if (this.reportBuilding?.p === p) this.reportBuilding = null; }
       }
     }
+    await this.screenFirst();
     const wallets = await this.repos.wallets.all();
     const lastSync = wallets.map((w) => w.lastSync).filter((x): x is string => !!x).sort().pop() ?? null;
     const assets = await this.repos.assets.all();
@@ -778,10 +887,10 @@ export class PortfolioApp {
     const eur = (t: Transaction) => (t.feeAsset === accounting && t.feeAmount ? Dec.from(t.feeAmount) : Dec.ZERO);
     // Seuls les achats / ventes payés en euros comptent (un relevé en dollars ne doit pas s'additionner tel quel)
     const inEur = (t: Transaction) => (t.currency ?? accounting) === accounting;
-    const buys = txs.filter((t) => t.type === "BUY" && t.fiatValue && inEur(t));
-    const sells = txs.filter((t) => t.type === "SELL" && !isPerpPnl(t) && t.fiatValue && inEur(t));
+    const buys = facts.trades.filter((t) => t.type === "BUY" && t.fiatValue && inEur(t));
+    const sells = facts.trades.filter((t) => t.type === "SELL" && !isPerpPnl(t) && t.fiatValue && inEur(t));
     const fiatIn = Dec.sum(buys.map((t) => Dec.from(t.fiatValue!).add(eur(t))))
-      .add(Dec.sum(txs.filter((t) => t.type === "DEPOSIT" && t.investedOverride).map((t) => Dec.from(t.investedOverride!))));
+      .add(Dec.sum(facts.deposits.map((t) => Dec.from(t.investedOverride!))));
     const fiatOut = Dec.sum(sells.map((t) => Dec.from(t.fiatValue!).sub(eur(t))));
     // Détail par source : fichier importé, ou type de saisie
     const batches = new Map((await this.repos.imports.all()).map((b) => [b.id, b.file_name]));
@@ -796,7 +905,7 @@ export class PortfolioApp {
       groups.set(k, gr);
     }
     const others = new Map<string, number>();
-    for (const t of txs) if ((t.type === "BUY" || t.type === "SELL") && t.fiatValue && !inEur(t)) others.set(t.currency, (others.get(t.currency) ?? 0) + 1);
+    for (const t of facts.trades) if (!inEur(t)) others.set(t.currency, (others.get(t.currency) ?? 0) + 1);
     const versed = fiatIn.sub(fiatOut);
     const outOfScope = this.outOfScopeCost({ adjustments: rc.adjustments, report: rep });
     // Emprunts Aave (jetons de dette lus on-chain, intérêts compris) : déduits de ta valeur
@@ -817,7 +926,7 @@ export class PortfolioApp {
     // importées (indépendant du nombre de relevés, de leur ordre et d'un réimport ; un import annulé ne compte plus)
     {
       const owed = new Map<string, Dec>();
-      for (const t of txs) {
+      for (const t of facts.loans) {
         const sign = exchangeLoan(t);
         if (!sign || !t.walletId || s[`exchange_active:${t.walletId}`] !== "1") continue;
         const k = `${t.walletId}|${t.asset}`;
@@ -845,9 +954,9 @@ export class PortfolioApp {
       adjustments: rc.adjustments,
       global,
       prices,
-      needsReview: txs.filter((t) => t.status === "NEEDS_REVIEW").length,
+      needsReview: facts.needsReview,
       lastSync,
-      symbols: await this.tokenSymbols(assets, txs.flatMap((t) => [t.asset, t.counterAsset]).filter((x): x is string => !!x)),
+      symbols: await this.tokenSymbols(assets, facts.named),
     };
   }
 
@@ -879,9 +988,7 @@ export class PortfolioApp {
     const d = await this.dashboard();
     const names = new Map((await this.repos.wallets.all()).map((w) => [w.id, w.name]));
     // même règle de prix que la courbe : le dernier cours connu avant la date
-    const series = await this.repos.prices.series(s.currency, "1970-01-01T00:00:00.000Z");
-    const byAsset = new Map<string, { t: number; p: Dec }[]>();
-    for (const r of series) (byAsset.get(r.asset_id) ?? byAsset.set(r.asset_id, []).get(r.asset_id)!).push({ t: Date.parse(r.timestamp), p: Dec.from(r.price) });
+    const byAsset = await this.priceLists(s.currency);
     this.aliasLeasePrices(byAsset, all.map((t) => t.asset));
     const rows = [];
     let total = Dec.ZERO;
@@ -987,9 +1094,7 @@ export class PortfolioApp {
       await pe.prefetch(reqs, opts.onProgress, "chart").catch(orRecord("app.ts:667", undefined));
     }
     // Index des prix en mémoire pour un calcul rapide
-    const rows = await this.repos.prices.series(s.currency, new Date(Date.parse(from) - 2 * 86400000).toISOString());
-    const byAsset = new Map<string, { t: number; p: Dec }[]>();
-    for (const r of rows) (byAsset.get(r.asset_id) ?? byAsset.set(r.asset_id, []).get(r.asset_id)!).push({ t: Date.parse(r.timestamp), p: Dec.from(r.price) });
+    const byAsset = await this.priceLists(s.currency, new Date(Date.parse(from) - 2 * 86400000).toISOString());
     const all = [...(await this.historyInputs(txs)), ...(await this.closedLeaseEntries())];
     this.aliasLeasePrices(byAsset, all.map((t) => t.asset));
     const priceAt = (a: string, iso: string) => nearestBefore(byAsset.get(a), Date.parse(iso));
@@ -1002,7 +1107,11 @@ export class PortfolioApp {
     // (sortie de suivi) quitte la courbe — datée au moment des retraits concernés, des
     // plus récents aux plus anciens, et non aujourd'hui (pas de falaise en fin de courbe).
     const eo = this.engineOpts(s);
-    const series = computeHistory(all, points, priceAt, eo.method, eo.swapMode, undefined, eo.rewardsFirst);
+    await this.screenFirst();
+    const steps = historySteps(all, points, priceAt, eo.method, eo.swapMode, undefined, eo.rewardsFirst);
+    let step = steps.next();
+    while (!step.done) { await this.screenFirst(); step = steps.next(); }
+    const series = step.value;
     // leases Nolus : la dette (capital emprunté) est déduite de chaque point, comme de la valeur du jour
     const leases = (await this.allNolusLeases()).filter((l) => l.openedAt);
     if (leases.length) for (const p of series) p.value = p.value.sub(this.leaseDebtAt(leases, p.timestamp, priceAt));
@@ -1208,16 +1317,14 @@ export class PortfolioApp {
     let startIdx = 0;
     pts.forEach((p, i) => { if (p[0] <= from) startIdx = i; });
     const seg = pts.slice(startIdx).filter((p) => p[0] <= to);
-    const bal = (at: number) => {
+    const mine = txs.filter((t) => t.asset === assetId || t.counterAsset === assetId || t.feeAsset === assetId).map((t) => {
       let q = Dec.ZERO;
-      for (const t of txs) {
-        if (Date.parse(t.timestamp) > at) continue;
-        if (t.asset === assetId) q = ["TRANSFER_IN", "BUY", "STAKING_REWARD", "AIRDROP", "INCOME", "DEPOSIT"].includes(t.type) ? q.add(t.quantity) : q.sub(t.quantity);
-        if (t.counterAsset === assetId && t.counterQuantity) q = q.add(t.counterQuantity);
-        if (t.feeAsset === assetId && t.feeAmount) q = q.sub(t.feeAmount);
-      }
-      return q.isNeg() ? Dec.ZERO : q;
-    };
+      if (t.asset === assetId) q = ["TRANSFER_IN", "BUY", "STAKING_REWARD", "AIRDROP", "INCOME", "DEPOSIT"].includes(t.type) ? q.add(t.quantity) : q.sub(t.quantity);
+      if (t.counterAsset === assetId && t.counterQuantity) q = q.add(t.counterQuantity);
+      if (t.feeAsset === assetId && t.feeAmount) q = q.sub(t.feeAmount);
+      return { at: Date.parse(t.timestamp), q };
+    });
+    const bal = (at: number) => { const q = Dec.sum(mine.filter((m) => m.at <= at).map((m) => m.q)); return q.isNeg() ? Dec.ZERO : q; };
     let gain = Dec.ZERO, peak = seg[0]?.[1] ?? current;
     for (let i = 1; i < seg.length; i++) {
       // le taux ne fait que monter (sauf slashing) : un échange payé un peu cher ne crée pas de « perte »
@@ -1237,6 +1344,7 @@ export class PortfolioApp {
 
   private async stakingIncomeImpl() {
     const [transactions, balances, d] = await Promise.all([this.activeTransactions(), this.repos.balances.all(), this.dashboard()]);
+    await this.screenFirst();
     const x = aggregateStakingIncome({ transactions, balances, now: this.now(), rebasing: REBASING });
     const { pendingQuantities, ...rest } = x;
     // tokens accumulés grâce au staking (ce que tu gardes vraiment : des tokens, pas des euros),
@@ -1255,6 +1363,7 @@ export class PortfolioApp {
       const now = (asset: string, q: Dec) => { const p = d.prices.get(asset)?.price; return p ? q.mul(p) : Dec.ZERO; };
       return [...m].filter(([asset, e]) => e.value.gte("0.01") || now(asset, e.quantity).gte("0.01")).map(([asset, e]) => ({ asset, symbol: d.symbols.get(asset) ?? asset.toUpperCase(), ...e })).sort((a, b) => b.value.cmp(a.value) || b.quantity.cmp(a.quantity));
     };
+    await this.screenFirst();
     // tokens reçus mois par mois (quantités exactes, sans arrondi) : affichés au survol des barres
     const perMonth = new Map<string, Map<string, Dec>>();
     for (const t of transactions) {
@@ -1276,8 +1385,9 @@ export class PortfolioApp {
       if (!q.isPos()) continue;
       lstThisMonth.push({ asset, symbol: d.symbols.get(asset) ?? asset, quantity: q, underlying: m.depositAsset, underlyingSymbol: d.symbols.get(m.depositAsset) ?? m.depositAsset.toUpperCase(), worth: (d.prices.get(m.depositAsset)?.price ?? Dec.ZERO).mul(q) });
     }
+    await this.screenFirst();
     // vue « gagnés » : chaque claim réparti sur les mois où il s'est accumulé
-    const earned = earnedByMonth(transactions);
+    const earned = await this.memo("tx:earned", async () => earnedByMonth(transactions));
     const seriesEarned = rest.series.map((p) => ({ month: p.month, value: earned.get(p.month)?.value ?? Dec.ZERO }));
     const monthTokensEarned = new Map([...earned].map(([k, e]) => [k, [...e.tokens].filter(([, q]) => q.isPos()).map(([asset, quantity]) => ({ asset, symbol: d.symbols.get(asset) ?? asset.toUpperCase(), quantity: quantity.round(6) }))]));
     // Tokens gagnés en staking, mois par mois, d'après la chaîne : versés dans le mois + à réclamer à la
@@ -1292,6 +1402,7 @@ export class PortfolioApp {
       .filter((e) => e.worth.gte("0.01") || !priceOf(e.asset).isPos())
       .sort((p, q) => q.worth.cmp(p.worth))]));
     const earnedNow = tokensByMonth.get(month) ?? [];
+    await this.screenFirst();
     // les plus gros versements de chaque mois (par token) : pour voir d'où vient un mois élevé
     const wname = new Map((await this.repos.wallets.all()).map((w) => [w.id, w.name]));
     const bigClaims = new Map<string, { asset: string; quantity: Dec; timestamp: string; wallet: string }[]>();
@@ -1489,12 +1600,14 @@ export class PortfolioApp {
    * existent déjà dans un autre. Pour chaque paire : le wallet à garder (le plus ancien
    * avec une adresse, sinon le plus fourni) et le doublon.
    */
-  async findDuplicateWallets(): Promise<{ keep: { id: string; name: string }; dup: { id: string; name: string }; reason: string; shared: number; onlyInDup: number }[]> {
+  findDuplicateWallets() { return this.memo("tx:duplicates", () => this.duplicateWalletsImpl()); }
+  private async duplicateWalletsImpl(): Promise<{ keep: { id: string; name: string }; dup: { id: string; name: string }; reason: string; shared: number; onlyInDup: number }[]> {
     const wallets = await this.repos.wallets.all();
     const act = await this.activeTransactions();
     const keyOf = (t: Transaction) => (t.txHash ? `h:${t.txHash.toUpperCase()}|${t.type}|${t.asset}` : t.externalId ? `e:${t.source}|${t.externalId}` : null);
     const sets = new Map<string, Set<string>>();
-    for (const w of wallets) sets.set(w.id, new Set(act.filter((t) => t.walletId === w.id).map(keyOf).filter(Boolean) as string[]));
+    for (const w of wallets) sets.set(w.id, new Set());
+    for (const t of act) { const own = t.walletId ? sets.get(t.walletId) : undefined, k = own && keyOf(t); if (k) own!.add(k); }
     const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
     const out: { keep: { id: string; name: string }; dup: { id: string; name: string }; reason: string; shared: number; onlyInDup: number }[] = [];
     const used = new Set<string>();
@@ -5547,7 +5660,7 @@ export class PortfolioApp {
       const now = await pe.current(ids, true);
       this.lastPriceRefresh = this.now();
       const changed = ids.some((id) => now.get(id)?.price?.toString() !== before.get(id));
-      if (changed) this.changed();
+      if (changed) { await this.repriceVaults(ids); this.pricesMoved(); }
       return changed;
     } catch {
       return false;
@@ -5640,10 +5753,12 @@ export class PortfolioApp {
   private taxCache = new Map<string, { at: number; p: Promise<Awaited<ReturnType<PortfolioApp["taxReportImpl"]>>> }>();
   async taxReport(year: number, opts: { fetchMissing?: boolean; rewardsMode?: "zero" | "income"; extraCession?: { date: string; price: Dec; fees: Dec; portfolioValue: Dec } } = {}) {
     if (opts.extraCession) return this.taxReportImpl(year, opts); // simulation : jamais mémorisée
-    const key = `${this.version}|${year}|${opts.rewardsMode ?? ""}|${opts.fetchMissing ? 1 : 0}`;
+    // un cours du moment ne change rien à l'impôt (seuls comptent ceux d'avant chaque opération) : calcul gardé
+    const past = (this.repos.prices as Partial<Pick<PriceMemory, "pastRevision">>).pastRevision?.(), data = past === undefined ? `v${this.version}` : `d${this.dataVersion}.${past}`;
+    const key = `${data}|${year}|${opts.rewardsMode ?? ""}|${opts.fetchMissing ? 1 : 0}`;
     const hit = this.taxCache.get(key);
-    if (hit && this.now() - hit.at < 60_000) return hit.p;
-    for (const [k] of this.taxCache) if (!k.startsWith(`${this.version}|`)) this.taxCache.delete(k);
+    if (hit && this.now() - hit.at < (past === undefined ? 60_000 : 10 * 60_000)) return hit.p;
+    for (const [k] of this.taxCache) if (!k.startsWith(`${data}|`)) this.taxCache.delete(k);
     const p = this.taxReportImpl(year, opts);
     this.taxCache.set(key, { at: this.now(), p });
     p.catch(() => this.taxCache.delete(key));
@@ -5667,12 +5782,12 @@ export class PortfolioApp {
       const pe = await this.priceEngine("EUR");
       await pe.prefetch([...assets.flatMap(a => sells.map(t => ({ assetId: a, iso: t.timestamp }))), ...relevant.filter(t => t.feeAsset && t.feeAmount && !t.feeValue).map(t => ({ assetId: t.feeAsset!, iso: t.timestamp })), ...relevant.filter(t => t.currency === "USD" && t.fiatValue).map(t => ({ assetId: "usdc", iso: t.timestamp }))]).catch(orRecord("app.ts:tax", undefined));
     }
-    const rows = await this.repos.prices.series("EUR", relevant.length ? new Date(Date.parse(relevant[0]!.timestamp) - 86400000).toISOString() : new Date(this.now()).toISOString());
-    const byAsset = new Map<string, { t: number; p: Dec }[]>();
-    for (const r of rows) (byAsset.get(r.asset_id) ?? byAsset.set(r.asset_id, []).get(r.asset_id)!).push({ t: Date.parse(r.timestamp), p: Dec.from(r.price) });
+    await this.screenFirst();
+    const byAsset = await this.priceLists("EUR", relevant.length ? new Date(Date.parse(relevant[0]!.timestamp) - 86400000).toISOString() : new Date(this.now()).toISOString());
     this.aliasLeasePrices(byAsset, leaseAdj.map(t => t.asset));
     const days = new Map<string, Map<string, { t: number; p: Dec }[]>>();
     for (const [asset, list] of byAsset) {
+      await this.screenFirst();
       const m = new Map<string, { t: number; p: Dec }[]>();
       for (const item of list) {
         const day = taxDay(item.t);
@@ -5728,7 +5843,9 @@ export class PortfolioApp {
     const eo = this.engineOpts(s);
     const ledger = new PortfolioLedger(eo.method, eo.swapMode, eo.rewardsFirst);
     // Même ordre que le moteur, photo avant CHAQUE vente, y compris au même instant.
+    let turn = 0;
     for (const t of held) {
+      if (++turn % 200 === 0) await this.screenFirst();
       if (yearOf(t.timestamp) > year) break;
       // une réception ou un envoi à vérifier ne change ni un prix d'achat ni un prix de vente : compté ailleurs, sans bloquer
       const op = actual.has(t.id) ? operations.get(t.id) : undefined;
@@ -5786,12 +5903,14 @@ export class PortfolioApp {
     const blocking = sells.length || opts.extraCession ? inputIssues
       : inputIssues.filter(i => operations.has(i.txId) || i.reason === "Mouvement fiscal qualifié mais hors calcul");
     const invalidFrom = blocking.map(i => i.date).sort()[0];
+    await this.screenFirst();
     const result = computeFrenchTax(acquisitions, cessions, year, invalidFrom);
     const symbols = new Map((await this.repos.assets.all()).map(a => [a.id, a.symbol]));
     const missingValuations = cessions.filter(c => (!c.portfolioValue?.isPos() || c.portfolioValue.lt(c.price)) && yearOf(c.date) <= year)
       .sort((a, b) => a.date.localeCompare(b.date))
       .map(c => ({ txId: c.txId, date: c.date, contradictory: c.portfolioValue !== null && c.portfolioValue.lt(c.price), assets: (c.missingPrices ?? []).map(a => symbols.get(a) || a),
         prices: (c.missingPrices ?? []).map(a => { const k = lastKnown(a, c.date); return { asset: a, symbol: symbols.get(a) || a, last: k ? { price: k.p, date: new Date(k.t).toISOString() } : null }; }) }));
+    await this.screenFirst();
     // achat ou vente sans prix : la réponse possible, avec le montant qu'elle donnerait
     const byId = new Map(relevant.map(t => [t.id, t]));
     const issueChoices = new Map<string, { value: "zero" | "market"; amount: Dec }>();
@@ -5802,6 +5921,7 @@ export class PortfolioApp {
       const m = t.type === "SELL" && !eur(t)?.isPos() ? price(t.asset, t.timestamp) : null;
       if (m?.isPos()) issueChoices.set(t.id, { value: "market", amount: Dec.from(t.quantity).mul(m).round(2) });
     }
+    await this.screenFirst();
     const inYear = (t: Transaction) => yearOf(t.timestamp) === year;
     const rewards = txs.filter((t) => inYear(t) && isReward(t));
     // Revenus de l'année (rewards reçus), détaillés par token et par mois : la base à déclarer en
@@ -5841,6 +5961,7 @@ export class PortfolioApp {
       /** estimation : base × (tranche marginale + prélèvements sociaux) */
       estimate: (tmi: number) => (rewardsMode === "income" ? taxableBase.mul(Dec.from(tmi).div(100).add(ratesFor(year).ps)).round(2) : Dec.ZERO),
     };
+    await this.screenFirst();
     const wallets = [...await this.repos.wallets.all(), ...await this.repos.wallets.archived()];
     const platforms = platformList(s.platforms_3916);
     // Comptes de plateformes : la réponse de l'utilisateur d'abord, sinon le classement du catalogue (société de l'année)
@@ -6017,8 +6138,8 @@ export class PortfolioApp {
     if (isos.length === 0) return [];
     const pe = await this.priceEngine();
     await pe.prefetch(isos.map((iso) => ({ assetId: asset, iso }))).catch(orRecord("app.ts:2672", undefined));
-    const rows = await this.repos.prices.series(s.currency, new Date(Math.min(...isos.map((i) => Date.parse(i))) - 3 * 86400000).toISOString());
-    const list = rows.filter((r) => r.asset_id === asset).map((r) => ({ t: Date.parse(r.timestamp), p: Dec.from(r.price) }));
+    const rows = await this.repos.prices.series(s.currency, new Date(Math.min(...isos.map((i) => Date.parse(i))) - 3 * 86400000).toISOString(), asset);
+    const list = rows.map((r) => ({ t: Date.parse(r.timestamp), p: Dec.from(r.price) }));
     const current = (await this.displayRates())[unit];
     return isos.map((iso) => {
       const p = nearestBefore(list, Date.parse(iso));

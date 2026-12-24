@@ -27,6 +27,13 @@ const PARTS = ["txs", "wallets", "assets", "denoms", "prices", "snapshots", "set
 type Part = (typeof PARTS)[number];
 const partKey = (p: Part) => `v2:${p}`;
 const V2_MARK = "v2:version";
+/**
+ * Cours ajoutés depuis la dernière écriture complète des prix. Un cours arrive chaque minute : réécrire à chaque fois
+ * toute la base (des centaines de milliers de lignes) figeait l'écran. Elle n'est réécrite en entier qu'après un
+ * allègement ou quelques milliers d'ajouts. Une ancienne version d'Orbit ignore cette entrée (cours récents relus).
+ */
+const PRICE_LOG = "v2:pricesNew";
+type PriceRows = MemoryState["prices"];
 /** Table du dépôt → parties de l'état qu'elle modifie. Inconnue : tout. */
 const REPO_PARTS: Record<string, Part[]> = {
   transactions: ["txs"], wallets: ["wallets"], assets: ["assets", "denoms"], prices: ["prices"],
@@ -34,7 +41,7 @@ const REPO_PARTS: Record<string, Part[]> = {
 };
 
 const fallbackKey = DB + ":" + KEY;
-type Saved = { state: MemoryState; v2: boolean; revision: number };
+type Saved = { state: MemoryState; v2: boolean; revision: number; priceLog?: PriceRows };
 let revision = 1;
 let promoteFallback = false;
 
@@ -45,12 +52,14 @@ async function readIndexed(): Promise<Saved | null> {
     const st = t.objectStore("kv");
     const mark = st.get(V2_MARK);
     const parts = PARTS.map((p) => st.get(partKey(p)));
-    const old = st.get(KEY);
+    const old = st.get(KEY), log = st.get(PRICE_LOG);
     t.oncomplete = () => {
       if (mark.result) {
         const o: Record<string, unknown> = { version: 1 };
         PARTS.forEach((p, i) => { o[p] = parts[i]!.result ?? (p === "settings" ? {} : []); });
-        res({ state: o as unknown as MemoryState, v2: true, revision: Number(mark.result) });
+        const priceLog = (Array.isArray(log.result) ? log.result : []) as PriceRows;
+        if (priceLog.length) o.prices = (o.prices as PriceRows).concat(priceLog);
+        res({ state: o as unknown as MemoryState, v2: true, revision: Number(mark.result), priceLog });
       } else res(old.result ? { state: old.result as MemoryState, v2: false, revision: 0 } : null);
     };
     t.onerror = t.onabort = () => rej(t.error);
@@ -78,8 +87,9 @@ async function readState(): Promise<Saved | null> {
   return fallback && promoteFallback ? { state: fallback, v2: false, revision: rev } : primary;
 }
 /** Enregistre les parties données (toutes par défaut) en une seule transaction (tout ou rien). */
-async function writeParts(s: MemoryState, parts: readonly Part[] = PARTS): Promise<void> {
-  if (promoteFallback) parts = PARTS;
+async function writeParts(s: MemoryState, parts: readonly Part[] = PARTS, light?: { log: PriceRows | null; full: () => MemoryState }): Promise<void> {
+  // `light` : les cours ne sont pas dans `s` (seuls leurs ajouts sont écrits). Dès que TOUT doit être écrit, on relit tout.
+  if (promoteFallback) { parts = PARTS; if (light) { s = light.full(); light = undefined; } }
   const next = revision = Math.max(Date.now(), revision + 1);
   const put = async (clone: boolean) => {
     const db = await idb();
@@ -90,7 +100,9 @@ async function writeParts(s: MemoryState, parts: readonly Part[] = PARTS): Promi
         for (const p of parts) {
           const value = s[p];
           st.put(clone ? JSON.parse(JSON.stringify(value)) : value, partKey(p));
+          if (p === "prices") st.put([], PRICE_LOG); // fondus dans la base
         }
+        if (light?.log) st.put(clone ? JSON.parse(JSON.stringify(light.log)) : light.log, PRICE_LOG);
         st.put(next, V2_MARK);
         if (parts.length === PARTS.length) st.delete(KEY);
       } catch (error) {
@@ -109,7 +121,7 @@ async function writeParts(s: MemoryState, parts: readonly Part[] = PARTS): Promi
     catch (e) { if ((e as Error)?.name === "DataCloneError") await put(true); else throw e; }
   } catch (e) {
     try {
-      localStorage.setItem(fallbackKey, JSON.stringify({ ...s, fallbackRevision: next }));
+      localStorage.setItem(fallbackKey, JSON.stringify({ ...(light ? light.full() : s), fallbackRevision: next }));
       promoteFallback = true;
       return;
     }
@@ -134,12 +146,13 @@ const exclusive = new WeakMap<PersistableRepos, (fn: () => Promise<void>, reset?
  * la sauvegarde. (L'inverse — lister les écritures — faisait oublier chaque
  * nouvelle opération : annulation d'import, restauration, resynchronisation…)
  */
-const READS = new Set(["all", "get", "page", "latest", "nearest", "range", "series", "denoms", "findByAddress", "existingExternalIds", "needsReviewCount", "count", "list"]);
+const READS = new Set(["all", "get", "page", "latest", "nearest", "range", "series", "denoms", "timeline", "findByAddress", "existingExternalIds", "needsReviewCount", "count", "list"]);
 
 export async function openBrowserRepositories(seed: Asset[]): Promise<{ repos: PersistableRepos; flush: () => Promise<void> }> {
   const repos = createMemoryRepositories({ assets: seed });
   const saved = await readState();
   if (saved) repos.load(saved.state);
+  if (saved?.v2) repos.pricesLoaded(saved.priceLog ?? []);
   let dirty = false;
   // parties modifiées depuis le dernier enregistrement (ancien format lu : tout, une fois)
   const dirtyParts = new Set<Part>(saved && !saved.v2 ? PARTS : []);
@@ -152,12 +165,19 @@ export async function openBrowserRepositories(seed: Asset[]): Promise<{ repos: P
     if (replacing) return;
     if (dirty) {
       dirty = false;
-      const parts = PARTS.filter((p) => dirtyParts.has(p));
+      let parts: Part[] = PARTS.filter((p) => dirtyParts.has(p));
+      if (!parts.length) parts = [...PARTS];
       dirtyParts.clear();
-      const state = repos.dump();
-      writing = writing.catch(() => undefined).then(() => writeParts(state, parts.length ? parts : PARTS)).catch((e) => {
+      // cours : seulement les ajouts, quand la base déjà enregistrée suffit
+      const log = parts.includes("prices") && parts.length < PARTS.length ? repos.pricesSince() : null;
+      const full = parts.includes("prices") && !log;
+      const state = repos.dump({ prices: full });
+      if (full) repos.pricesSaved(true);
+      const write = log ? parts.filter((p) => p !== "prices") : parts;
+      writing = writing.catch(() => undefined).then(() => writeParts(state, write, full ? undefined : { log, full: () => repos.dump() })).catch((e) => {
+        if (full) repos.pricesSaved(false);
         // échec (disque plein…) : ces parties restent à enregistrer au prochain essai
-        for (const p of parts.length ? parts : PARTS) dirtyParts.add(p);
+        for (const p of parts) dirtyParts.add(p);
         dirty = true;
         throw e;
       });
@@ -333,6 +353,7 @@ export async function importBackup(repos: PersistableRepos, text: string, extraS
     const verified = await readState();
     if (!verified || verified.revision !== expected) throw new Error("Impossible de confirmer la restauration.");
     repos.load(verified.state);
+    if (verified.v2) repos.pricesLoaded(verified.priceLog ?? []);
   };
   const run = exclusive.get(repos);
   if (run) await run(restore);

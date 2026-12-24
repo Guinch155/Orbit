@@ -43,13 +43,18 @@ function parisMidnight(y: number, m: number, d = 1): number {
   return guess - offset;
 }
 
+/** Date ISO en temps universel : Paris a une ou deux heures d'avance, donc même mois jusqu'au 27 inclus (aucun calcul). */
+const plain = (at: unknown): at is string => typeof at === "string" && at.length > 19 && at[4] === "-" && at[at.length - 1] === "Z" && at[10] === "T" && at.slice(8, 10) < "28";
+
 /** Année civile d'un instant, à l'heure de Paris. */
 export function yearOf(at: Date | number | string): number {
+  if (plain(at)) return Number(at.slice(0, 4));
   return parisParts(ms(at)).y;
 }
 
 /** Clé de mois « AAAA-MM » d'un instant, à l'heure de Paris. */
 export function monthKey(at: Date | number | string): string {
+  if (plain(at)) return at.slice(0, 7);
   const p = parisParts(ms(at));
   return `${p.y}-${String(p.m).padStart(2, "0")}`;
 }

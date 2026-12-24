@@ -11,6 +11,7 @@ import { createDemoApp } from "../services/demo";
 import { noteBuild } from "./backup-guard";
 import { tr, locale } from "./i18n";
 import { applyBootTheme } from "./theme";
+import { letScreenBreathe } from "./breathe";
 import { AppLock } from "./app-lock";
 // dernier thème connu (sombre, clair ou image perso) appliqué avant tout le reste
 applyBootTheme();
@@ -43,6 +44,7 @@ async function boot() {
       fetchFn: (url, init) => http.fetch(url, init),
       coingeckoApiKey: import.meta.env.VITE_COINGECKO_API_KEY || undefined,
       log: (m) => console.info("[orbit]", m),
+      breathe: letScreenBreathe,
     });
     (window as unknown as { __portfoliox?: unknown }).__portfoliox = { repos, app, flush };
     // Le test de démarrage vérifie la présence de l’interface, sans journaliser son contenu.
@@ -90,7 +92,7 @@ async function boot() {
         recordError("main.tsx : données embarquées illisibles", e);
       }
     }
-    app = new PortfolioApp({ repos, fetchFn: (url, init) => fetch(url, init), coingeckoApiKey: import.meta.env.VITE_COINGECKO_API_KEY || undefined });
+    app = new PortfolioApp({ repos, fetchFn: (url, init) => fetch(url, init), coingeckoApiKey: import.meta.env.VITE_COINGECKO_API_KEY || undefined, breathe: letScreenBreathe });
     (window as unknown as { __portfoliox?: unknown }).__portfoliox = { repos, app, flush };
   }
   // application Android : marges pour la barre d'état et la barre de gestes (affichage bord à bord)

@@ -74,6 +74,7 @@ const now = new Date(input.now);
     const q = rebasing.has(b.asset_id) ? Dec.from(b.liquid).add(b.staked) : Dec.from(b.staked).add(b.unbonding);
     if (q.isPos()) base.set(b.asset_id, (base.get(b.asset_id) ?? Dec.ZERO).add(q));
   }
+  const stakeMoves = input.transactions.filter((t) => t.type === "DELEGATE" || t.type === "UNDELEGATE"); // une fois pour tous les tokens
   const perAsset = [...per].map(([asset, r]) => {
     const b = base.get(asset) ?? Dec.ZERO;
     // La période rémunérée se termine au dernier versement observé.
@@ -90,7 +91,7 @@ const now = new Date(input.now);
     // compter dès le début ferait paraître le rendement bien plus bas qu'il n'est).
     // Sans aucune délégation dans l'historique : ancienne estimation (aujourd'hui − moitié des rewards).
     const end = r.last12 ?? input.now;
-    const avg = timeWeightedStake(input.transactions, asset, r.aprWallets, aprBase, end - spanDays * 86400000, end, input.now)
+    const avg = timeWeightedStake(stakeMoves, asset, r.aprWallets, aprBase, end - spanDays * 86400000, end, input.now)
       ?? Dec.max(aprBase.sub(r.aprQty.div(2)), Dec.ZERO);
     const measurable = r.n12 >= 3 && r.first12 !== null && r.last12 !== null && r.last12 - r.first12 >= 25 * 86400000 && !!wallets;
     const apr = measurable && avg.isPos() && r.aprQty.isPos() ? r.aprQty.div(avg).mul(365).div(Math.round(spanDays)) : null;

@@ -1,3 +1,4 @@
+import { touchedWithin } from "./breathe";
 import { applyTheme, type ThemeSettings } from "./theme";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { PortfolioApp } from "../services/app";
@@ -136,6 +137,34 @@ function cacheKey(load: () => unknown, deps: unknown[]): string | null {
   try { return String(load) + "\u0000" + JSON.stringify(deps); } catch { return null; }
 }
 
+/**
+ * Recalculs de fond (un prix, une synchro) : un par un, chacun dans sa propre tâche. Lancés ensemble, ils
+ * s'enchaînaient sans jamais rendre la main : un appui ou un défilement attendait la fin du dernier.
+ * Doigt posé ou tout juste levé : on patiente (au plus 1,5 s), l'écran passe d'abord.
+ */
+/** place de chaque bloc : gardée quand son calcul est redemandé (sinon, pendant une synchro, le dernier n'aurait jamais son tour) */
+type Slot = { run: (() => void) | null };
+const waiting = new Set<Slot>();
+let pumping = false, waitingSince = 0;
+function pump() {
+  const now = performance.now();
+  if (touchedWithin(250) && now - waitingSince < 1500) { setTimeout(pump, 60); return; }
+  const next = waiting.values().next().value;
+  if (!next) { pumping = false; return; }
+  waiting.delete(next);
+  waitingSince = now;
+  const run = next.run;
+  next.run = null;
+  run?.();
+  setTimeout(pump, 0);
+}
+function whenIdle(slot: Slot, run: () => void): () => void {
+  slot.run = run;
+  waiting.add(slot);
+  if (!pumping) { pumping = true; waitingSince = performance.now(); setTimeout(pump, 0); }
+  return () => { slot.run = null; };
+}
+
 export function useData<T>(load: () => Promise<T>, deps: unknown[] = [], opts: { heavy?: boolean } = {}): { data: T | null; error: Error | null; loading: boolean; reload: () => void } {
   const { version, app } = useApp();
   // clé recalculée seulement quand les dépendances changent (et non à chaque affichage :
@@ -149,13 +178,19 @@ export function useData<T>(load: () => Promise<T>, deps: unknown[] = [], opts: {
   // est déjà relancé (pendant une synchro, les mises à jour sont continues).
   const seq = useRef(0);
   const shown = useRef(0);
+  const slot = useRef<Slot>({ run: null });
+  const lastRun = useRef<unknown[] | null>(null);
+  const runKey = useMemo(() => [nonce], [nonce, ...deps]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (opts.heavy && state.data !== null && app.progress.running) return; // recalcul à la fin de la synchro
     const mine = ++seq.current;
     // autre élément affiché (ex. autre token) dont un résultat est connu : montré tout de suite
     const known = key && lastResults.has(key) ? (lastResults.get(key) as T) : undefined;
-    setState((s) => ({ ...s, ...(known !== undefined ? { data: known } : {}), loading: true }));
-    load().then(
+    // Même écran, seules les données ont bougé : à son tour, sans figer l'écran.
+    const background = lastRun.current === runKey && state.data !== null;
+    lastRun.current = runKey;
+    if (!background) setState((s) => ({ ...s, ...(known !== undefined ? { data: known } : {}), loading: true }));
+    const run = () => void load().then(
       (data) => {
         if (mine < shown.current) return; // un résultat plus récent est déjà affiché
         shown.current = mine;
@@ -164,6 +199,8 @@ export function useData<T>(load: () => Promise<T>, deps: unknown[] = [], opts: {
       },
       (error: Error) => mine === seq.current && setState((s) => ({ data: s.data, error, loading: false })),
     );
+    if (background) return whenIdle(slot.current, run);
+    run();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version, nonce, ...deps]);
   return { ...state, reload: () => setNonce((n) => n + 1) };

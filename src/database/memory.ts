@@ -1,5 +1,7 @@
 import type { Asset, Transaction, Wallet } from "../domain/types";
 import type { Repos } from "../services/app";
+import { Dec } from "../core/decimal/decimal";
+import { thinPrices } from "../prices/thin";
 import { fallbackWalletName } from "../blockchain/wallet-label";
 
 /** Wallet dont on a effacé le nom : réseau + adresse abrégée à l'affichage (le nom enregistré reste vide). */
@@ -24,7 +26,23 @@ export interface MemoryState {
   balances: unknown[];
 }
 
-export type PersistableRepos = Repos & { dump(): MemoryState; load(s: MemoryState): void };
+/** Au-delà, la base de cours est réécrite en entier (une fois) plutôt que ses seuls ajouts. */
+const PRICE_LOG_MAX = 4000;
+/** Lectures rapides des cours, propres au stockage en mémoire. */
+export interface PriceMemory {
+  timeline(currency: string, from?: string): Promise<Map<string, { t: number; p: Dec }[]>>;
+  pastRevision(): number;
+  thin(instants: (asset: string) => readonly number[], now: number): Promise<number>;
+}
+export type PersistableRepos = Repos & {
+  /** `prices: false` : cours laissés vides (enregistrés à part, voir browser-store) */
+  dump(opts?: { prices?: boolean }): MemoryState;
+  load(s: MemoryState): void;
+  pricesSince(): PriceRow[] | null;
+  pricesSaved(full: boolean): void;
+  /** cours relus du disque : `log` = ajouts pas encore fondus dans la base */
+  pricesLoaded(log: PriceRow[]): void;
+};
 
 export function createMemoryRepositories(seed: { assets?: Asset[]; settings?: Partial<Settings> } = {}): PersistableRepos {
   const seedAssets = seed.assets ?? [];
@@ -60,16 +78,24 @@ export function createMemoryRepositories(seed: { assets?: Asset[]; settings?: Pa
   // index des prix, partagé avec dump/load
   const priceIdx = new Map<string, Map<string, PriceRow>>();
   const priceSorted = new Map<string, PriceRow[]>();
+  const parsed = new Map<string, { t: number; p: Dec }[]>();
+  // cours ajoutés depuis le dernier enregistrement complet ; `priceFull` : tout doit être réécrit
+  let priceNew: PriceRow[] = [], priceFull = true;
+  let priceLast = "", pricePast = 0; // dernier instant coté ; nombre de cours PASSÉS ajoutés
 
   return {
-    dump(): MemoryState {
+    /** Cours ajoutés depuis le dernier enregistrement complet (null : tout doit être réécrit). */
+    pricesSince: () => (priceFull || priceNew.length > PRICE_LOG_MAX ? null : priceNew.slice()),
+    pricesSaved: (full: boolean) => { priceFull = !full; if (full) priceNew = []; },
+    pricesLoaded: (log: PriceRow[]) => { priceFull = false; priceNew = log.slice(); },
+    dump(opts: { prices?: boolean } = {}): MemoryState {
       return {
         version: 1,
         txs: txs.slice(), // copie de la liste : l'enregistrement en cours ne voit pas les écritures suivantes
         wallets,
         assets: [...assets.values()],
         denoms: [...denoms.entries()],
-        prices: [...priceIdx.values()].flatMap((m) => [...m.values()]),
+        prices: opts.prices === false ? [] : [...priceIdx.values()].flatMap((m) => [...m.values()]),
         snapshots,
         settings,
         batches,
@@ -91,7 +117,7 @@ export function createMemoryRepositories(seed: { assets?: Asset[]; settings?: Pa
       denoms.clear();
       for (const [k, v] of st.denoms) denoms.set(k, v as { assetId: string; exponent: number });
       priceIdx.clear();
-      priceSorted.clear();
+      priceSorted.clear(); parsed.clear(); priceNew = []; priceFull = true; priceLast = ""; pricePast++;
       for (const r of st.prices) {
         const k = `${r.asset_id}|${r.currency}`;
         (priceIdx.get(k) ?? priceIdx.set(k, new Map()).get(k)!).set(`${r.timestamp}|${r.source}`, r);
@@ -300,9 +326,44 @@ export function createMemoryRepositories(seed: { assets?: Asset[]; settings?: Pa
         async save(rows: PriceRow[]) {
           for (const r of rows) {
             const k = `${r.asset_id}|${r.currency}`;
-            (idx.get(k) ?? idx.set(k, new Map()).get(k)!).set(`${r.timestamp}|${r.source}`, r);
-            sorted.delete(k);
+            const m = idx.get(k) ?? idx.set(k, new Map()).get(k)!, id = `${r.timestamp}|${r.source}`;
+            // cours plus récent que tous les autres (cas de chaque actualisation) : ajouté au bout, sans tout retrier
+            const l = sorted.get(k), last = l?.[l.length - 1];
+            if (l && !m.has(id) && (!last || last.timestamp < r.timestamp)) { l.push(r); parsed.get(k)?.push({ t: Date.parse(r.timestamp), p: Dec.from(r.price) }); }
+            else { sorted.delete(k); parsed.delete(k); }
+            m.set(id, r);
+            if (r.timestamp < priceLast) pricePast++; else priceLast = r.timestamp;
+            priceNew.push(r);
           }
+        },
+        /** Change quand un cours PASSÉ est ajouté : un cours du moment, lui, ne peut rien changer aux années closes. */
+        pastRevision: () => pricePast,
+        /** Cours par token, prêts à calculer et gardés d'un calcul à l'autre (chaque calcul relisait toutes les lignes). */
+        async timeline(c: string, from = "") {
+          const out = new Map<string, { t: number; p: Dec }[]>(), t0 = from ? Date.parse(from) : -Infinity;
+          for (const k of [...idx.keys()].sort()) {
+            if (!k.endsWith("|" + c)) continue;
+            let l = parsed.get(k);
+            if (!l) { l = list(k).map((r) => ({ t: Date.parse(r.timestamp), p: Dec.from(r.price) })); parsed.set(k, l); }
+            let lo = 0, hi = l.length;
+            while (lo < hi) { const mid = (lo + hi) >> 1; if (l[mid]!.t < t0) lo = mid + 1; else hi = mid; }
+            if (lo < l.length) out.set(k.slice(0, -c.length - 1), l.slice(lo));
+          }
+          return out;
+        },
+        /** Retire les cours devenus inutiles (`thin.ts`) ; `instants` : dates utiles par token. */
+        async thin(instants: (asset: string) => readonly number[], now: number) {
+          let gone = 0;
+          for (const [k, m] of idx) {
+            const l = list(k), kept = thinPrices(l, instants(k.slice(0, k.lastIndexOf("|"))), now);
+            if (kept === l) continue;
+            gone += l.length - kept.length;
+            m.clear();
+            for (const r of kept) m.set(`${r.timestamp}|${r.source}`, r);
+            sorted.set(k, kept); parsed.delete(k);
+          }
+          if (gone) priceFull = true;
+          return gone;
         },
         async latest(a: string, c: string) {
           const l = list(`${a}|${c}`);

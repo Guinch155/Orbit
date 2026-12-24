@@ -29,7 +29,15 @@ export interface HistoryPoint {
 
 export type HistoricalPriceFn = (asset: string, timestamp: string) => Dec | null;
 
-export function computeHistory(
+export function computeHistory(...args: Parameters<typeof historySteps>): HistoryPoint[] {
+  const steps = historySteps(...args);
+  let s = steps.next();
+  while (!s.done) s = steps.next();
+  return s.value;
+}
+
+/** Même calcul, en petites étapes : l'appelant peut rendre la main à l'écran entre deux. */
+export function* historySteps(
   transactions: readonly Transaction[],
   points: readonly string[],
   priceAt: HistoricalPriceFn,
@@ -38,12 +46,13 @@ export function computeHistory(
   /** wallets à NE PAS compter dans la valeur (ex. retraits partis vers une adresse inconnue) */
   excludeWallet?: (walletId: string) => boolean,
   rewardsFirst?: ReadonlySet<string>,
-): HistoryPoint[] {
+): Generator<void, HistoryPoint[]> {
   const txs = sortTransactions(transactions);
   const ledger = new PortfolioLedger(method, swapMode, rewardsFirst ?? new Set());
   const out: HistoryPoint[] = [];
   let i = 0;
   for (const ts of [...points].sort()) {
+    if (out.length % 25 === 24) yield;
     while (i < txs.length && txs[i]!.timestamp <= ts) ledger.apply(txs[i++]!);
     const prices = new Map<string, Dec | null>();
     for (const asset of ledger.assets.keys()) prices.set(asset, priceAt(asset, ts));

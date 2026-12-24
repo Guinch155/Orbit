@@ -1,5 +1,19 @@
 # Changelog
 
+## À venir
+
+### Corrections
+
+- **Rapidité des appuis et du défilement** : à chaque nouveau prix (toutes les minutes), Orbit relisait et recalculait tout d'un bloc, et l'écran ne répondait plus pendant ce temps. Mesuré sur un téléphone simulé avec un gros portefeuille : le plus long blocage passe de 3,5 s à 0,2 s, et l'ouverture de 12 s à 4 s.
+- **Prix enregistrés** : Orbit gardait un prix par minute et par token, sans jamais trier. Il allège maintenant cette liste une fois par jour, en gardant les prix utiles à tes opérations, à la courbe et aux impôts : les résultats ne changent pas.
+- **Vaults** : seuls ceux que tu détiens encore sont relus. Avant, tous ceux croisés un jour l'étaient à chaque nouveau prix.
+
+### English
+
+- **Faster taps and scrolling**: with every new price (every minute), Orbit read and recalculated everything in one go, and the screen stopped responding meanwhile. Measured on a simulated phone with a large portfolio: the longest freeze drops from 3.5 s to 0.2 s, and opening from 12 s to 4 s.
+- **Stored prices**: Orbit kept one price per minute and per token, forever. It now trims this list once a day, keeping the prices your operations, the chart and taxes rely on: results do not change.
+- **Vaults**: only the ones you still hold are read again. Before, every vault ever seen was read with each new price.
+
 ## V1.39.0 — Wallets au doigt, enregistrement instantané (24/12/2026)
 
 ### Nouveautés

@@ -213,14 +213,18 @@ export interface ComputeOptions {
   until?: string;
 }
 
+/** Rejoue les opérations. Les cours n'y entrent pas : le résultat peut être valorisé plusieurs fois (`valuate`). */
+export function replay(transactions: readonly Transaction[], opts: ComputeOptions = {}): PortfolioLedger {
+  const ledger = new PortfolioLedger(opts.method ?? "AVERAGE_COST", opts.swapMode ?? "market", opts.rewardsFirst ?? new Set(), opts.rewardFunded ?? new Map());
+  ledger.applyAll(opts.until ? transactions.filter((t) => t.timestamp <= opts.until!) : transactions);
+  return ledger;
+}
+
 /** Point d'entrée principal du moteur. Pur, sans I/O. */
 export function computePortfolio(
   transactions: readonly Transaction[],
   prices: PriceMap,
   opts: ComputeOptions = {},
 ): PortfolioReport {
-  const ledger = new PortfolioLedger(opts.method ?? "AVERAGE_COST", opts.swapMode ?? "market", opts.rewardsFirst ?? new Set(), opts.rewardFunded ?? new Map());
-  const txs = opts.until ? transactions.filter((t) => t.timestamp <= opts.until!) : transactions;
-  ledger.applyAll(txs);
-  return valuate(ledger, prices);
+  return valuate(replay(transactions, opts), prices);
 }
