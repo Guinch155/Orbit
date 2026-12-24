@@ -1,6 +1,6 @@
 # Changelog
 
-## À venir
+## V1.40.0 — Une clé gratuite, tous ses réseaux (24/12/2026)
 
 ### Nouveautés
 

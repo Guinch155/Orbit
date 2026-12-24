@@ -1,7 +1,7 @@
 {
   "name": "orbit",
   "private": true,
-  "version": "1.39.3",
+  "version": "1.40.0",
   "license": "SEE LICENSE IN LICENSE.md",
   "type": "module",
   "description": "Orbit — suivi de portefeuille crypto local-first (Windows, Android, navigateur)",
