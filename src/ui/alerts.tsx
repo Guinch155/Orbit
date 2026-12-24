@@ -11,7 +11,7 @@ import { openUpdateDialog, updateText } from "./update-ui";
 import { lastBackupDone, BACKUP_DONE_EVENT } from "./auto-backup";
 import { openExternal } from "./open-external";
 import { openKeyDialog } from "./free-key";
-import { missingKey, type KeyKind } from "./free-key-core";
+import { keyClosed, missingKey, netLabel, type KeyKind } from "./free-key-core";
 import { EVM_CHAINS } from "../blockchain/evm/connector";
 import type { Wallet } from "../domain/types";
 
@@ -37,7 +37,7 @@ export interface Alert {
   onDismiss?: () => Promise<unknown> | void;
 }
 
-const assetLinks = (ids: string[], sym: (a: string) => string) => ids.slice(0, 4).map((x) => ({ label: sym(x), to: `asset/${encodeURIComponent(x)}` }));
+const assetLinks = (ids: string[], sym: (a: string) => string) => ids.slice(0, 12).map((x) => ({ label: sym(x), to: `asset/${encodeURIComponent(x)}` }));
 
 export function useAlerts() {
   const { app, navigate } = useApp();
@@ -228,6 +228,14 @@ export function useAlerts() {
       if (nets.length) out.push({ id: `free-key:${nets.join(",")}`, level: "warn", pages: ["dashboard", "wallets"], text: tr("{0} : une clé gratuite est nécessaire pour lire ce réseau.", nets.join(", ")),
         action: { label: tr("Obtenir la clé"), run: () => openKeyDialog([...need].map(([kind, l]) => ({ kind, wallets: l.map((w) => w.id) }))) } });
     }
+    // clé enregistrée, mais réseau pas activé chez Alchemy (constaté à la dernière synchro) : la marche à suivre, en un appui
+    {
+      const shut: Wallet[] = [];
+      for (const w of (await app.repos.wallets.all()).filter((x) => x.address && !s[`wallet_closed:${x.id}`])) if (keyClosed(s, await app.syncStatus(w.id))) shut.push(w);
+      const nets = [...new Set(shut.map((w) => netLabel(w.network)))].join(", ");
+      if (shut.length) out.push({ id: `key-closed:${nets}`, level: "warn", pages: ["dashboard", "wallets"], text: tr("{0} : ta clé Alchemy ne donne pas encore accès à ce réseau, la lecture est incomplète.", nets),
+        action: { label: tr("Activer {0} sur ma clé", nets), run: () => openKeyDialog([{ kind: "alchemy", check: true, wallets: shut.map((w) => w.id) }]) } });
+    }
     void navigate;
     // une notification fermée ne revient pas ; elle ne réapparaît que si quelque chose de NOUVEAU
     // apparaît (un token de plus dans la liste, un nombre plus grand) — voir dismissedEnough()
@@ -353,7 +361,7 @@ export function NotificationBell() {
                   setBusy(a.id);
                   try {
                     const r = await a.action!.run();
-                    if (a.id.startsWith("free-key:")) { setOpen(false); return; }
+                    if (/^(free-key|key-closed):/.test(a.id)) { setOpen(false); return; }
                     // tokens masqués : la notification part tout de suite, sans attendre le nouveau calcul du portefeuille
                     if (a.id.startsWith("spam:")) { setClosed((c) => new Set([...c, a.id])); toast(tr("Tokens masqués : ils ne comptent plus nulle part.")); alerts.reload(); return; }
                     // toujours un retour visible : le résultat, et le sujet concerné à l'écran

@@ -1838,6 +1838,7 @@ html { -webkit-tap-highlight-color: transparent; }
 /* panneau des notifications : rien ne déborde à droite (de longs textes cachaient « Tout effacer » et la croix) */
 .bell-panel { overflow-x: hidden; box-sizing: border-box; }
 .bell-panel > * { min-width: 0; max-width: 100%; }
+.bell-panel > .bell-head { max-width: none; } /* ses marges négatives le font aller d'un bord à l'autre */
 .bell-item, .bell-item > * { min-width: 0; }
 .bell-item, .bell-past-item { overflow-wrap: anywhere; word-break: break-word; }
 

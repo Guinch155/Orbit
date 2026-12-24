@@ -65,7 +65,7 @@ test("historique : réception, échange, stake (frais seuls), spam ignoré, envo
   const rw = t.filter((x) => x.type === "STAKING_REWARD");
   assert.deepEqual(rw.map((x) => x.quantity), ["0.001", "0.001"]);
   assert.equal(rw[0]!.timestamp, new Date(1736100000 * 1000).toISOString());
-  assert.equal(r.cursor, "s5|A|E9");
+  assert.equal(r.cursor, "s5|A|E9|S6FnSMzsaK6airocUiUMiXxF2m7pfrHZm3xNCuWH4fxiz");
 });
 
 const syncDemo = (read: typeof fetchFn) => new SolanaConnector(read as never, ["rpc-a", "rpc-b"])
@@ -85,7 +85,7 @@ test("Solana · le second nœud retrouve le stake, les tokens, les rewards et le
   assert.equal(r.balances.find(b => b.assetId === "sol")?.staked, "0.5");
   assert.ok(r.balances.some(b => b.assetId === "usdc"));
   assert.ok(r.transactions.some(t => t.type === "SWAP"));
-  assert.equal(r.cursor, "s5|A|E9");
+  assert.equal(r.cursor, "s5|A|E9|S6FnSMzsaK6airocUiUMiXxF2m7pfrHZm3xNCuWH4fxiz");
 });
 
 test("Solana · une ancienne signature manquante ne cache pas les échanges suivants", async () => {
@@ -108,7 +108,7 @@ test("Solana · réponse de staking illisible, solde signalé et aucun faux envo
   assert.ok(r.balancesIncomplete);
   assert.match(r.historyError!, /staking/);
   assert.ok(!r.transactions.some(t => t.txHash === "s3"));
-  assert.equal(r.cursor, "s2|A|H"); // comptes pas listés : repris depuis le début
+  assert.equal(r.cursor, "s2|A|H|S"); // comptes pas listés : repris depuis le début
 });
 
 // ─── Réceptions invisibles et anciens stakings (adresses et montants inventés) ───
@@ -138,7 +138,7 @@ test("Solana · tokens reçus sur un compte déjà ouvert : visibles, y compris 
   const r = await run(f);
   assert.equal(r.historyError, undefined);
   assert.deepEqual(r.transactions.map((t) => `${t.txHash} ${t.type} ${t.asset} ${t.quantity}`).sort(), ["r1 TRANSFER_IN usdc 100", "r2 TRANSFER_IN jup 70", "v1 SWAP jup 70"]);
-  assert.equal(r.cursor, "v1|A");
+  assert.equal(r.cursor, "v1|A|S");
   // synchro suivante : seulement les nouveautés, pour le wallet comme pour ses comptes de tokens
   seen.length = 0; await run(f, "v1|A|E9");
   assert.deepEqual(seen.slice(0, 2), [[ME, "v1"], [ATA, "v1"]]);

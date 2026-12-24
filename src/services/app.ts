@@ -3149,8 +3149,8 @@ export class PortfolioApp {
   }
 
   /** « Soldes précédents conservés » : le dire, plutôt que « soldes à jour ». */
-  private balancesWord(e: string) { return /Soldes précédents conservés/.test(e) ? "soldes précédents conservés" : "soldes à jour"; }
-  private withoutKept(e: string) { return e.replace(/\s*Soldes précédents conservés\.?/, "").trim(); }
+  private balancesWord(e: string) { return /Soldes précédents conservés/.test(e) ? "soldes précédents conservés" : /Ancien solde SOL/.test(e) ? "tokens à jour, ancien solde SOL conservé" : "soldes à jour"; }
+  private withoutKept(e: string) { return e.replace(/\s*(Soldes précédents conservés|Ancien solde SOL conservé)\.?/g, "").trim(); }
   /** Historique lu, il en reste une partie (serveurs saturés, lecture par étapes) : pas une panne. */
   private partlyRead(e: string) { return !this.withoutKept(e) || /à relire|à compléter/.test(e); }
   async syncWallet(walletId: string, onProgress?: (m: string) => void, signal?: AbortSignal, opts: { finalize?: boolean; archiveOnly?: boolean } = { finalize: true }) {
@@ -3373,9 +3373,13 @@ export class PortfolioApp {
     // attendu (quelques secondes au plus) : le statut est à jour dès la fin de la synchro
     if (chain && endpoints?.length) await this.readRestake(w.id, w.address, ordinary).catch(orRecord("app.ts:readRestake", undefined));
     // déstakings en cours (quantité + date de retour), rangés à part pour le suivi du staking
-    const keepBalances = res.balancesIncomplete && (await this.repos.balances.all()).some(b => b.wallet_id === w.id);
+    const before = res.balancesIncomplete ? (await this.repos.balances.all()).filter((b) => b.wallet_id === w.id) : [];
+    // Une seule partie manque (staking Solana) : elle seule garde son solde précédent. Avant, les tokens bien lus étaient jetés avec.
+    const held = res.keepAssets ? before.filter((b) => res.keepAssets!.includes(b.asset_id)) : [];
+    const keepBalances = before.length > 0 && !res.keepAssets;
+    if (held.length) res.historyError = [res.historyError, "Ancien solde SOL conservé."].filter(Boolean).join(" ");
     if (keepBalances) res.historyError = [res.historyError, "Soldes précédents conservés."].filter(Boolean).join(" ");
-    if (!keepBalances) await this.repos.settings.set(`unbonding:${w.id}`, JSON.stringify(res.balances.filter((b) => b.assetId && b.unbondingEntries?.length).flatMap((b) => b.unbondingEntries!.map((e) => ({ asset: b.assetId, ...e })))));
+    if (!keepBalances && !held.length) await this.repos.settings.set(`unbonding:${w.id}`, JSON.stringify(res.balances.filter((b) => b.assetId && b.unbondingEntries?.length).flatMap((b) => b.unbondingEntries!.map((e) => ({ asset: b.assetId, ...e })))));
 
     // Les prix historiques sont récupérés ENSUITE, en arrière-plan : la limite de
     // requêtes de CoinGecko ne ralentit plus la synchronisation.
@@ -3435,7 +3439,7 @@ export class PortfolioApp {
     await this.applyTokenMeta(w.network, res.balances);
     if (res.tokens?.length) await this.applyHistoryTokens(w.network, res.tokens);
     if (res.nolusLeases) await this.saveNolusLeases(w.id, res.nolusLeases);
-    if (!keepBalances) await this.repos.balances.replaceForWallet(w.id, aggregateBalances(res.balances));
+    if (!keepBalances) await this.repos.balances.replaceForWallet(w.id, [...aggregateBalances(res.balances).filter((b) => !held.some((x) => x.asset_id === b.asset_id)), ...held.map(({ wallet_id: _w, updated_at: _u, ...b }) => b)]);
     await this.logPending().catch(orRecord("app.ts:pending_log", undefined));
     // progression notée APRÈS les transactions : une fermeture entre les deux fait relire (sans doublon) ; l'inverse
     // oublierait des blocs pour toujours
@@ -3450,6 +3454,7 @@ export class PortfolioApp {
     // relecture complète qui a échoué : l'ancien point de reprise est gardé (avant, il était perdu et tout repartait de zéro),
     // et la relecture reste proposée au lieu de passer pour faite pendant 7 jours
     await this.repos.wallets.markSynced(w.id, wipe && res.historyError && !res.cursor ? w.syncCursor : res.cursor);
+    if (res.stakeUnread !== undefined && (s[`stake_unread:${w.id}`] === "1") !== res.stakeUnread) await this.repos.settings.set(`stake_unread:${w.id}`, res.stakeUnread ? "1" : "");
     if (s[holeKey] === "1" && w.network === "solana") await this.repos.settings.set(holeKey, "");
     if (archiveOnly && !logsChain && res.historyError) {
       await this.repos.settings.set(`archive_reread:${w.id}`, "1");

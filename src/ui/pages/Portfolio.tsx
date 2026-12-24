@@ -268,6 +268,7 @@ export function AssetPage({ id }: { id: string }) {
   const wallets = useData(() => app.repos.wallets.all());
   const balances = useData(() => app.repos.balances.all());
   const archivedW = useData(() => app.repos.wallets.archived());
+  const st_ = useData(() => app.settings());
   const allPts = series.data ?? [];
   const period = usePeriodWindow(allPts.map((x) => x.timestamp), `asset:${id}`);
   if (!dash.data) return <PageSkeleton label={tr("Chargement…")} />;
@@ -318,7 +319,7 @@ export function AssetPage({ id }: { id: string }) {
                 <div className="grow">
                   <div style={{ fontWeight: 600 }}>{wname(w.walletId)}</div>
                   {archivedW.data?.some((x) => x.id === w.walletId) && <div className="faint" style={{ fontSize: 12 }} title={tr("Un wallet archivé n'est plus synchronisé : son historique est figé. Pour le mettre à jour, rajoute son adresse dans Wallets (il revient avec son historique), puis « Relire tout l'historique ».")}>{tr("wallet archivé, plus synchronisé")}{w.quantity.isNeg() ? tr(" : historique incomplet (négatif)") : ""}</div>}
-                  {b && <div className="muted" style={{ fontSize: 13 }}>{tr("on-chain : ")}{qty(Dec.from(b.liquid))}{tr(" disponibles · ")}{qty(Dec.from(b.staked))}{tr(" stakés")}{Dec.from(b.unbonding).isPos() ? tr(" · {0} en unbonding", qty(Dec.from(b.unbonding))) : ""}</div>}
+                  {b && <div className="muted" style={{ fontSize: 13 }}>{tr("on-chain : ")}{qty(Dec.from(b.liquid))}{tr(" disponibles · ")}{id === "sol" && st_.data?.[`stake_unread:${w.walletId}`] === "1" && !Dec.from(b.staked).isPos() ? tr("staking pas encore lu") : <>{qty(Dec.from(b.staked))}{tr(" stakés")}</>}{Dec.from(b.unbonding).isPos() ? tr(" · {0} en unbonding", qty(Dec.from(b.unbonding))) : ""}</div>}
                 </div>
                 {/* un compte ne peut pas être en négatif : affiché 0, l'écart (achats non saisis) en clair */}
                 {w.quantity.isNeg()

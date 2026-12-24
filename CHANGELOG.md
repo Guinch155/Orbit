@@ -1,5 +1,28 @@
 # Changelog
 
+## À venir
+
+### Corrections
+
+- **Solana, staking enfin lu** : les serveurs refusent souvent de donner la liste des comptes de staking, même avec une clé. Orbit les retrouve maintenant dans l'historique du wallet, puis lit chacun directement.
+- **Solana, tokens gardés** : quand seul le staking manquait, les tokens bien lus étaient jetés. Ils sont maintenant enregistrés.
+- **Solana, « Transaction … not found »** : un serveur qui ne trouvait plus la dernière transaction lue bloquait toute la suite de l'historique. Orbit reprend désormais au bon endroit.
+- **Staking pas encore lu** : c'est écrit ainsi sur la page du SOL, au lieu de « 0 staké ».
+- **Notifications** : quand ta clé Alchemy n'ouvre pas un réseau, la cloche le dit et propose de l'activer. « Origine à justifier » a un bouton pour chaque token cité (avant : les quatre premiers). L'en-tête de la fenêtre va d'un bord à l'autre.
+
+### Limite connue
+
+- **Staking Solana** : si les serveurs refusent la liste, un compte de staking ouvert à ton nom par quelqu'un d'autre, sans que ton wallet y participe, peut manquer.
+
+### English
+
+- **Solana, staking read at last**: servers often refuse to list staking accounts, even with a key. Orbit now finds them in the wallet's history, then reads each one directly.
+- **Solana, tokens kept**: when only staking was missing, tokens that had been read were thrown away. They are now saved.
+- **Solana, "Transaction … not found"**: a server that could no longer find the last transaction read blocked the rest of the history. Orbit now resumes at the right place.
+- **Staking not read yet**: the SOL page now says so, instead of "0 staked".
+- **Known limit**: if servers refuse the list, a staking account opened in your name by someone else, without your wallet taking part, may be missing.
+- **Notifications**: when your Alchemy key does not open a network, the bell says so and offers to enable it. "Origin to justify" has a button for every token listed (previously the first four). The panel header now spans the full width.
+
 ## V1.40.1 — Clé Alchemy : les réseaux à activer (24/12/2026)
 
 ### Corrections

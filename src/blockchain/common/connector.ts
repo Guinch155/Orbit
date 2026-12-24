@@ -85,6 +85,10 @@ export interface SyncResult {
   historyError?: string;
   /** Ne pas remplacer un solde déjà connu par une lecture partielle. */
   balancesIncomplete?: boolean;
+  /** Lecture partielle : seuls ces tokens gardent leur solde précédent, les autres soldes lus sont bons. */
+  keepAssets?: string[];
+  /** Staking illisible cette fois : l'interface dit « pas encore lu », jamais « 0 staké ». */
+  stakeUnread?: boolean;
   /** Source annexe indisponible (ex. comptes de trading dYdX) : l'historique de la chaîne, lui, est
    *  complet — la progression est enregistrée, seule cette partie manque (signalée). */
   partialError?: string;

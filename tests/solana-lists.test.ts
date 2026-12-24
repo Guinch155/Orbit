@@ -40,9 +40,9 @@ test("listes refusées : anciens soldes à garder, raison dite, et la réception
   st.deny = new Set(LISTING);
   const r = await sync("a1|A|E9");
   assert.equal(r.balancesIncomplete, true);
-  assert.match(r.historyError!, /staking et tokens à compléter \(accès refusé\)/);
+  assert.match(r.historyError!, /· tokens à compléter \(accès refusé\)/); // staking : établi d'après l'historique
   assert.deepEqual(r.transactions.map((t) => t.txHash), ["a2"]);
-  assert.equal(r.cursor, "a2|A|Ha1|E9"); // le repère avance, le trou est retenu
+  assert.equal(r.cursor, "a2|A|Ha1|E9|S"); // le repère avance, le trou est retenu
   const again = await sync(r.cursor); // toujours refusées : le point de reprise ne bouge pas
   assert.equal(readCursor(again.cursor).hole, "a1");
   st.deny.clear(); st.detail.length = 0;

@@ -2842,6 +2842,8 @@ export const EN: Record<string, string> = {
   "Obtenir une clé": "Get a key",
   "Une clé gratuite pour {0}": "A free key for {0}",
   "Essayer avec une clé gratuite": "Try with a free key",
+  "{0} : ta clé Alchemy ne donne pas encore accès à ce réseau, la lecture est incomplète.": "{0}: your Alchemy key does not give access to this network yet, so the read is incomplete.",
+  "staking pas encore lu": "staking not read yet",
   "Activer {0} sur ma clé": "Enable {0} on my key",
   "Vérifier mes réseaux": "Check my networks",
   "Active {0} sur ta clé": "Enable {0} on your key",

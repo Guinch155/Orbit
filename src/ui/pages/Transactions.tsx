@@ -153,8 +153,8 @@ export function Transactions({ reviewOnly }: { reviewOnly?: boolean }) {
   const ago = (iso: string) => {
     const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
     if (s < 3600) return tr("il y a {0} min", Math.max(1, Math.round(s / 60)));
-    if (s < 86400) return `il y a ${Math.round(s / 3600)} h`;
-    if (s < 86400 * 45) return `il y a ${Math.round(s / 86400)} j`;
+    if (s < 86400) return tr("il y a {0} h", Math.round(s / 3600));
+    if (s < 86400 * 45) return tr("il y a {0} j", Math.round(s / 86400));
     return date(iso);
   };
 

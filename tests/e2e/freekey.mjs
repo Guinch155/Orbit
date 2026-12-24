@@ -66,6 +66,12 @@ await page.evaluate(async (k) => { const a = window.__portfoliox.app; await a.se
   const w = (await a.repos.wallets.all()).find((x) => x.network === "solana"); await a.repos.wallets.markSynced(w.id, null); await a.setSetting("sync_status:" + w.id, JSON.stringify({ at: new Date().toISOString(), ok: true, message: "soldes précédents conservés ; lecture incomplète (Solana · staking et tokens à compléter (clé Alchemy sans accès à Solana))" })); await window.__portfoliox.flush?.(); }, KEY); await page.waitForTimeout(4000);
 await page.goto("about:blank"); await page.goto(url + "#/wallets"); await page.waitForTimeout(2500); await page.getByText("Exemple Solana").first().click(); await page.waitForTimeout(700);
 await page.screenshot({ path: "/tmp/fk5.png" });
+// la cloche le dit aussi, et ouvre la même marche à suivre
+await page.locator("button.bell").click(); await page.waitForTimeout(500);
+{ const h = await page.locator(".bell-head").boundingBox(), b = await page.locator(".bell-panel").boundingBox(); assert.ok(Math.abs(h.x + h.width - (b.x + b.width)) <= 3, "en-tête d'un bord à l'autre"); }
+await page.screenshot({ path: "/tmp/fk8.png" });
+await page.locator(".bell-item", { hasText: "ne donne pas encore accès" }).getByRole("button", { name: "Activer Solana sur ma clé" }).click(); await page.waitForTimeout(1200);
+assert.match(await d.textContent(), /Active Solana sur ta clé/); await d.getByRole("button", { name: "Plus tard" }).click(); await page.waitForTimeout(500);
 await page.getByRole("button", { name: "Activer Solana sur ma clé" }).click(); await page.waitForTimeout(1200);
 assert.match(await d.textContent(), /Active Solana sur ta clé.*Endpoints.*Solana Mainnet/); await page.screenshot({ path: "/tmp/fk6.png" });
 await d.getByRole("button", { name: "C'est fait, vérifier" }).click(); await page.waitForTimeout(900); assert.match(await d.textContent(), /Active Solana/, "toujours fermé : toujours dit");
