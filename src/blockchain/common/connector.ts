@@ -63,6 +63,10 @@ export interface SyncContext {
    * on insiste (nouveaux essais espacés) avant de reporter la suite à la synchro suivante.
    */
   patientDeep?: boolean;
+  /** Étape suivante de la même synchro (Solana) : les listes de comptes déjà obtenues ne sont pas redemandées. */
+  nextStep?: boolean;
+  /** Transactions déjà enregistrées pour ce wallet (Solana, reprise de comptes pas listés). */
+  known?: ReadonlySet<string>;
   /** Tranches de blocs que l'archive a refusées lors des lectures précédentes : réessayées. */
   gaps?: [number, number][];
 }

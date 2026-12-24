@@ -3134,6 +3134,11 @@ export class PortfolioApp {
     return { ...priceStatus, refreshing: this.priceRefreshing };
   }
 
+  /** « Soldes précédents conservés » : le dire, plutôt que « soldes à jour ». */
+  private balancesWord(e: string) { return /Soldes précédents conservés/.test(e) ? "soldes précédents conservés" : "soldes à jour"; }
+  private withoutKept(e: string) { return e.replace(/\s*Soldes précédents conservés\.?/, "").trim(); }
+  /** Historique lu, il en reste une partie (serveurs saturés, lecture par étapes) : pas une panne. */
+  private partlyRead(e: string) { return !this.withoutKept(e) || /à relire|à compléter/.test(e); }
   async syncWallet(walletId: string, onProgress?: (m: string) => void, signal?: AbortSignal, opts: { finalize?: boolean; archiveOnly?: boolean } = { finalize: true }) {
     const at = new Date(this.now()).toISOString();
     const net = (await this.repos.wallets.all()).find((x) => x.id === walletId)?.network ?? "";
@@ -3154,7 +3159,7 @@ export class PortfolioApp {
           const at0 = await cursor();
           if (!at0 || at0 === from) break; // plus aucun progrès : la suite à la prochaine synchro
           from = at0;
-          const x = await this.syncWalletInner(walletId, onProgress, signal);
+          const x = await this.syncWalletInner(walletId, onProgress, signal, false, true);
           r.inserted += x.inserted; r.skipped += x.skipped; r.unpriced = x.unpriced; r.historyError = x.historyError; r.partialError = x.partialError;
         }
       }
@@ -3178,7 +3183,7 @@ export class PortfolioApp {
         await this.autoClassify().catch(orRecord("app.ts:1137", 0));
       }
       const parts = r.historyError
-        ? [`soldes à jour ; historique des transactions indisponible sur ce serveur (${explainNetworkError(new Error(r.historyError)).replace(/\.$/, "")})`]
+        ? [`${this.balancesWord(r.historyError)} ; ${this.partlyRead(r.historyError) ? "lecture incomplète" : "historique des transactions indisponible sur ce serveur"} (${explainNetworkError(new Error(this.withoutKept(r.historyError) || "suite à la prochaine synchro")).replace(/\.$/, "")})`]
         : [`${r.inserted} nouvelle(s) transaction(s)`];
       if (r.skipped) parts.push(`${r.skipped} antérieure(s) à ton solde d'ouverture (visibles, hors calcul)`);
       if (r.ignoredSpam) parts.push(`${r.ignoredSpam} token(s) reçu(s) sans ton action ignoré(s) (spam)`);
@@ -3340,7 +3345,11 @@ export class PortfolioApp {
     const deepFrom = wipe ? undefined : Number((s[deepKey] ?? "").split("|")[0]) || undefined;
     const gapsKey = `deep_gaps:${w.id}`;
     const gaps = wipe ? [] : (() => { try { return JSON.parse(s[gapsKey] || "[]") as [number, number][]; } catch { return []; } })();
-    const res = await c.sync({ walletId: w.id, address: w.address, cursor: wipe ? null : w.syncCursor, ownedAddresses: owned, currency: s.currency as FiatCurrency, onProgress, signal, trackUnsolicited: s.track_unsolicited === "1", perpHistory, perpSince: w.network === "dydx" && !wipe ? (await this.repos.transactions.all()).filter((t) => t.walletId === w.id && t.source === "dydx:pnl").reduce<string | null>((m, t) => (!m || t.timestamp > m ? t.timestamp : m), null) : null, deepFrom, gaps, deepBudgetMs: archiveOnly ? 2 * 3600_000 : wipe && w.network === "solana" && w.syncCursor ? 40 * 60_000 : this.deepStageMs, patientDeep: !!chain && (firstRead || archiveOnly || resuming) });
+    // Solana : comptes de tokens et de stake à relister depuis le début, une fois (voir solanaHoleOnce)
+    const holeKey = `solana_hole:${w.id}`, relist = w.network === "solana" && !wipe && s[holeKey] === "1" && !!w.syncCursor?.includes("|A") && !/\|H/.test(w.syncCursor);
+    const from = wipe ? null : relist ? `${w.syncCursor}|H` : w.syncCursor;
+    const known = w.network === "solana" && from?.includes("|H") ? new Set((await this.repos.transactions.all()).filter((t) => t.walletId === w.id && t.txHash).map((t) => t.txHash!)) : undefined;
+    const res = await c.sync({ walletId: w.id, address: w.address, cursor: from, known, ownedAddresses: owned, currency: s.currency as FiatCurrency, onProgress, signal, trackUnsolicited: s.track_unsolicited === "1", perpHistory, perpSince: w.network === "dydx" && !wipe ? (await this.repos.transactions.all()).filter((t) => t.walletId === w.id && t.source === "dydx:pnl").reduce<string | null>((m, t) => (!m || t.timestamp > m ? t.timestamp : m), null) : null, deepFrom, gaps, deepBudgetMs: archiveOnly ? 2 * 3600_000 : wipe && w.network === "solana" && w.syncCursor ? 40 * 60_000 : this.deepStageMs, patientDeep: !!chain && (firstRead || archiveOnly || resuming), nextStep: resuming });
     // arrêtée pendant la lecture : rien n'est enregistré (ni transactions ni curseur) — la synchro
     // suivante reprendra au même point
     if (signal?.aborted) throw new Error("Synchronisation arrêtée");
@@ -3427,6 +3436,7 @@ export class PortfolioApp {
     // relecture complète qui a échoué : l'ancien point de reprise est gardé (avant, il était perdu et tout repartait de zéro),
     // et la relecture reste proposée au lieu de passer pour faite pendant 7 jours
     await this.repos.wallets.markSynced(w.id, wipe && res.historyError && !res.cursor ? w.syncCursor : res.cursor);
+    if (s[holeKey] === "1" && w.network === "solana") await this.repos.settings.set(holeKey, "");
     if (archiveOnly && !logsChain && res.historyError) {
       await this.repos.settings.set(`archive_reread:${w.id}`, "1");
       await this.repos.settings.set(`archive_reread_at:${w.id}`, "");
@@ -3841,7 +3851,8 @@ export class PortfolioApp {
           ), stopped]);
           // historique non lu (serveur indisponible…) : dit clairement, jamais un « 0 nouvelle » trompeur
           const unread = unreadHistory(r.historyError);
-          const msg = r.historyError ? `soldes à jour, historique non lu (${unread ? explainNetworkError(new Error(r.historyError)).replace(/\.$/, "") : r.historyError.slice(0, 120)})${r.rescued ? ` · ${r.rescued} opération(s) retrouvée(s) sur les serveurs ordinaires` : ""} · ${took()}` : `${r.inserted} nouvelle(s) transaction(s)${r.partialError ? ` · ${r.partialError}` : ""} · ${took()}`;
+          const why = this.withoutKept(r.historyError ?? "") || "suite à la prochaine synchro";
+          const msg = r.historyError ? `${this.balancesWord(r.historyError)}, ${this.partlyRead(r.historyError) ? "lecture incomplète" : "historique non lu"} (${unread ? explainNetworkError(new Error(why)).replace(/\.$/, "") : why.slice(0, 160)})${r.rescued ? ` · ${r.rescued} opération(s) retrouvée(s) sur les serveurs ordinaires` : ""} · ${took()}` : `${r.inserted} nouvelle(s) transaction(s)${r.partialError ? ` · ${r.partialError}` : ""} · ${took()}`;
           await this.repos.settings.set(`sync_ms:${w.id}`, String(Date.now() - t0));
           // jamais « ✓ » quand l'historique n'a pas pu être lu
           this.setWalletProgress(w.id, unread ? { status: "error", step: "Historique non lu", message: msg } : { status: "done", step: "Terminé", message: msg });
@@ -6486,6 +6497,20 @@ export class PortfolioApp {
     let n = 0;
     for (const w of await this.repos.wallets.all()) if (w.network === "solana" && w.address && w.syncCursor) { await this.repos.settings.set(`resync_needed:${w.id}`, "1"); n++; }
     await this.repos.settings.set("solana_history_v2", "1");
+    return n;
+  }
+
+  /**
+   * Une fois : quand la liste des comptes de tokens ou de stake ne répondait pas, le repère avançait quand même et ce
+   * que ces comptes avaient reçu n'était plus jamais lu. Ils sont relistés depuis le début à la prochaine synchro ;
+   * les transactions déjà enregistrées ne sont pas relues.
+   */
+  async solanaHoleOnce(): Promise<number> {
+    const s = await this.settings();
+    if (s.solana_hole_v1 === "1") return 0;
+    let n = 0;
+    for (const w of await this.repos.wallets.all()) if (w.network === "solana" && w.address && w.syncCursor) { await this.repos.settings.set(`solana_hole:${w.id}`, "1"); n++; }
+    await this.repos.settings.set("solana_hole_v1", "1");
     return n;
   }
 

@@ -108,7 +108,7 @@ test("Solana · réponse de staking illisible, solde signalé et aucun faux envo
   assert.ok(r.balancesIncomplete);
   assert.match(r.historyError!, /staking/);
   assert.ok(!r.transactions.some(t => t.txHash === "s3"));
-  assert.equal(r.cursor, "s2|A");
+  assert.equal(r.cursor, "s2|A|H"); // comptes pas listés : repris depuis le début
 });
 
 // ─── Réceptions invisibles et anciens stakings (adresses et montants inventés) ───

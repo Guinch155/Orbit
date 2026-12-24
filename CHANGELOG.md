@@ -1,16 +1,20 @@
 # Changelog
 
-## V1.39.3 — Doublons après une synchro (24/12/2026)
+## V1.39.3 — Doublons et lecture de Solana (24/12/2026)
 
 ### Corrections
 
 - **Opération comptée deux fois** : une réception importée d'un fichier, puis rattachée à un retrait d'exchange, pouvait être ajoutée une seconde fois par la synchro. Orbit corrigeait la quantité, mais le prix de revient pouvait être légèrement faux. Elle compte maintenant une seule fois, et les cas existants sont réparés à la prochaine synchro.
 - **Encadré « doublon probable »** : il n'apparaît plus une fraction de seconde pendant une synchro. Il ne montre que les doublons qui restent quand tout est terminé.
+- **Solana, mouvements sautés** : quand la liste des tokens ou du staking ne répondait pas, Orbit pouvait ne jamais relire les tokens reçus pendant ce temps. Il retient maintenant ce qu'il reste à lire. Une vérification unique se fait à la prochaine synchro, qui peut durer quelques minutes de plus.
+- **Solana, serveurs saturés** : moins de demandes répétées, un second essai dans la même synchro, et un message qui dit ce qui manque et pourquoi. Les soldes précédents sont gardés.
 
 ### English
 
 - **Operation counted twice**: a deposit imported from a file, then linked to an exchange withdrawal, could be added a second time by the sync. Orbit corrected the quantity, but the cost basis could be slightly off. It now counts once, and existing cases are repaired at the next sync.
 - **"Likely duplicate" box**: it no longer flashes during a sync. It only shows duplicates that remain once everything is finished.
+- **Solana, skipped movements**: when the token or staking list did not respond, Orbit could never read again the tokens received in the meantime. It now remembers what is left to read. A one-time check runs at the next sync, which may take a few minutes longer.
+- **Solana, busy servers**: fewer repeated requests, a second try within the same sync, and a message that says what is missing and why. Previous balances are kept.
 
 ## V1.39.2 — Impôts, Android et licence (24/12/2026)
 
