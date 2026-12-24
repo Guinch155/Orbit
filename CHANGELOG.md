@@ -1,6 +1,6 @@
 # Changelog
 
-## À venir
+## V1.40.2 — Solana : staking, tokens et historique mieux lus (24/12/2026)
 
 ### Corrections
 
