@@ -1,5 +1,15 @@
 # Changelog
 
+## À venir
+
+### Corrections
+
+- **Fiscalité** : quand un prix ancien manquant était retrouvé, le calcul pouvait garder l'ancien résultat jusqu'à 10 minutes (V1.39.1 seulement). Il est maintenant refait tout de suite.
+
+### English
+
+- **Taxes**: when a missing past price was found, the calculation could keep the previous result for up to 10 minutes (V1.39.1 only). It is now redone right away.
+
 ## V1.39.1 — Appuis et défilement sans attente (24/12/2026)
 
 ### Corrections

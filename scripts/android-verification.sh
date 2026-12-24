@@ -5,6 +5,17 @@ if [[ "${ORBIT_TEST_PACKAGE:-}" == app.portfoliox.desktop.essai ]]; then
   adb shell wm size 1080x2280
   adb shell wm density 360
 fi
+# Téléphone virtuel tout neuf : ses services Google redémarrent une à deux fois et Android ferme alors toute app qui en
+# dépend (« depends on provider … »). On attend qu'ils n'aient pas bougé depuis 40 s (3 min 30 au plus).
+last="" same=0
+for _ in $(seq 1 21); do
+  now="$(adb shell pidof com.google.android.gms.persistent com.google.android.gms 2>/dev/null | tr -d '\r' || true)"
+  if [[ -n "$now" && "$now" == "$last" ]]; then same=$((same + 1)); else same=0; fi
+  last="$now"
+  [[ "$same" -ge 4 ]] && break
+  sleep 10
+done
+echo "services Google du téléphone virtuel : $([[ "$same" -ge 4 ]] && echo stables || echo "encore en mouvement")"
 for phase in smoke restore; do
   if [[ "${ORBIT_TEST_PACKAGE:-}" == app.portfoliox.desktop.essai ]]; then
     log="$RUNNER_TEMP/$phase.txt"
