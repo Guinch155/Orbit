@@ -79,6 +79,13 @@ adb shell input swipe 160 520 160 200 400; sleep 1.5
 tap_text "C'est parti" || tap_text "Let's go" || tap_text "Let’s go" || true
 sleep 1
 for _ in 1 2 3 4 5 6; do { tap_text "Restaurer ma sauvegarde" || tap_text "Restore my backup"; } && { OK=1; break; }; adb shell input swipe 160 600 160 265 400; sleep 2.5; done  # la page doit avoir fini de défiler
+# même précaution que plus haut : dire si Orbit s'est fermé (échec) ou si l'émulateur est revenu à son accueil (Orbit remis devant, un seul essai de plus)
+if [ -z "$OK" ] && dump && ! grep -q "package=\"$PKG\"" verif/ui-restore.xml; then
+  adb shell pidof "$PKG" >/dev/null || { why; echo "ÉCHEC : Orbit s'est fermé pendant le guide"; exit 1; }
+  echo "Orbit tourne mais n'est plus à l'écran (guide) : remis devant"
+  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 8; dismiss
+  for _ in 1 2 3 4 5 6; do { tap_text "Restaurer ma sauvegarde" || tap_text "Restore my backup"; } && { OK=1; break; }; adb shell input swipe 160 520 160 200 400; sleep 2.5; done
+fi
 [ -z "$OK" ] && { describe "bouton introuvable"; echo "ÉCHEC : bouton « Restaurer ma sauvegarde » introuvable"; exit 1; }
 sleep 5; dismiss; describe sélecteur; shot 1-selecteur
 # 2. le fichier dans le sélecteur d'Android (récents, sinon Téléchargements)
