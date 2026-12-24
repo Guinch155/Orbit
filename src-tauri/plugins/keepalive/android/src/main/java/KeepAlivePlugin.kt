@@ -151,7 +151,7 @@ class KeepAlivePlugin(private val activity: Activity) : Plugin(activity) {
       if (KeepAliveService.running) KeepAliveService.update(activity, title, text, args.done, args.total, language)
       else {
         pagePriority(true)
-        ContextCompat.startForegroundService(activity, Intent(activity, KeepAliveService::class.java)
+        KeepAliveService.launch(activity, Intent(activity, KeepAliveService::class.java)
           .putExtra(KeepAliveService.EXTRA_LANG, language)
           .putExtra(KeepAliveService.EXTRA_TITLE, title)
           .putExtra(KeepAliveService.EXTRA_TEXT, text)
@@ -273,7 +273,7 @@ class KeepAlivePlugin(private val activity: Activity) : Plugin(activity) {
   private fun stopService() {
     holding = false
     main.removeCallbacks(awake)
-    activity.stopService(Intent(activity, KeepAliveService::class.java))
+    KeepAliveService.halt(activity)
     pagePriority(false)
     releasePage()
   }

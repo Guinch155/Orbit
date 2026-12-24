@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 
 /**
  * Service de premier plan « synchronisation de données » (synchro, sauvegarde, restauration) : tant qu'il tourne, Android ne gèle
@@ -31,6 +32,29 @@ class KeepAliveService : Service() {
     @Volatile
     var running = false
       private set
+
+    /**
+     * Android ferme Orbit si un service demandé est arrêté avant d'avoir affiché sa notification (« did not then call
+     * startForeground »). Tâche très courte : la fin arrivait parfois avant ce démarrage. Un arrêt demandé pendant
+     * qu'un démarrage est en route attend donc que celui-ci soit fini.
+     */
+    private val lock = Any()
+    private var starting = 0
+    private var stopWanted = false
+
+    fun launch(context: Context, intent: Intent) {
+      synchronized(lock) { starting++; stopWanted = false }
+      try { ContextCompat.startForegroundService(context, intent) }
+      catch (e: Exception) { synchronized(lock) { starting-- }; throw e }
+    }
+
+    fun halt(context: Context) {
+      synchronized(lock) {
+        running = false // une tâche lancée juste après redémarre le service, au lieu d'écrire sur celui qui s'arrête
+        if (starting > 0) { stopWanted = true; return }
+      }
+      context.stopService(Intent(context, KeepAliveService::class.java))
+    }
 
     /** Le réglage Orbit prime sur la langue du système. */
     fun language(context: Context, requested: String?): String =
@@ -114,7 +138,13 @@ class KeepAliveService : Service() {
     val n = notification(this, title, text, intent?.getIntExtra(EXTRA_DONE, 0) ?: 0, intent?.getIntExtra(EXTRA_TOTAL, 0) ?: 0, lang)
     if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
     else startForeground(ID, n)
-    running = true
+    val stopNow = synchronized(lock) {
+      if (starting > 0) starting--
+      running = !stopWanted
+      stopWanted && starting == 0
+    }
+    // `startId` : ne s'arrête pas si une autre tâche vient d'être lancée
+    if (stopNow) { stopSelf(startId); return START_NOT_STICKY }
     if (wake == null) {
       wake = getSystemService(PowerManager::class.java)
         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "orbit:sync")
