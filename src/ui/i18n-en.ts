@@ -533,6 +533,7 @@ export const EN: Record<string, string> = {
   "Dossier {0} téléchargé ({1} fichiers)": "{0} folder downloaded ({1} files)",
   "Double-clic pour l'ouvrir. La version est écrite dans le nom du fichier,": "Double-click to open it. The version is written in the file name,",
   "Doublon : « {0} » fait double emploi avec « {1} » ({2}, {3} transaction{4} en commun).": "Duplicate: “{0}” duplicates “{1}” ({2}, {3} transaction{4} in common).",
+  "Rien à supprimer : Orbit a déjà réglé ce doublon.": "Nothing to delete: Orbit has already sorted out this duplicate.",
   "Doublon supprimé (récupérable via l'export)": "Duplicate deleted (recoverable through the export)",
   "Déclaration des revenus {0} passée. Un oubli ? Le service de correction en ligne ouvre généralement d'août à décembre {1}.": "{0} income declaration done. Forgot something? The online correction service usually opens from August to December {1}.",
   "Déclarer mes dépôts": "Declare my deposits",

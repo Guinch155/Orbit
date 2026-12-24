@@ -380,6 +380,22 @@ export function matchOrphanDeposits(txs: readonly Transaction[], windowHours = 7
   return res;
 }
 
+/**
+ * Lignes synchronisées déjà présentes dans un fichier importé : même wallet, même transaction, même type, mêmes tokens,
+ * mêmes quantités. Une ligne importée n'en couvre qu'une seule (deux réceptions identiques dans une transaction restent deux).
+ */
+export function readTwice(txs: readonly Transaction[]): Transaction[] {
+  const key = (t: Transaction) => [t.walletId, t.txHash, t.type, t.asset, Dec.from(t.quantity).toString(), t.counterAsset ?? "", Dec.from(t.counterQuantity ?? "0").toString()].join("|");
+  const imported = new Map<string, number>(), hashes = new Set<string>();
+  for (const t of txs) if (t.txHash && t.walletId && t.source.startsWith("import:")) hashes.add(t.txHash.toLowerCase());
+  if (!hashes.size) return [];
+  // Solana : majuscules et minuscules comptent ; ailleurs la même signature peut être écrite des deux façons
+  const norm = (t: Transaction) => (/^(0x)?[0-9a-f]{64}$/i.test(t.txHash!) ? { ...t, txHash: t.txHash!.toLowerCase() } : t);
+  const near = txs.filter((t) => t.txHash && t.walletId && hashes.has(t.txHash.toLowerCase()));
+  for (const t of near) if (t.source.startsWith("import:")) { const k = key(norm(t)); imported.set(k, (imported.get(k) ?? 0) + 1); }
+  return near.filter((t) => { if (!t.source.startsWith("sync:")) return false; const k = key(norm(t)), left = imported.get(k) ?? 0; if (!left) return false; imported.set(k, left - 1); return true; });
+}
+
 /** Dans Cosmos, une transaction signée peut produire plusieurs mouvements.
  * Consommer chaque correspondance une seule fois, uniquement dans le wallet concerné. */
 export function unmatchedCosmosEvents(fresh: Transaction[], imported: Transaction[]): Transaction[] {

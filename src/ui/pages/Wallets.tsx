@@ -364,7 +364,7 @@ function Duplicates() {
               <span className="muted"> · {date(duplicate.timestamp)} · {tr(reason)}</span>
               <div className="muted" style={{ fontSize: 12 }}>{tr("Sources : ")}{keep.source}{tr(" et ")}{duplicate.source}{duplicate.fiatValue ? ` · ${money(Dec.from(duplicate.fiatValue), currency)}` : ""}</div>
             </div>
-            <button className="btn btn-sm" onClick={async () => { if (!confirm(tr("Supprimer ce doublon ?"))) return; await app.deleteTransaction(duplicate.id); toast(tr("Doublon supprimé (récupérable via l'export)")); }}>{tr("Supprimer le doublon")}</button>
+            <button className="btn btn-sm" onClick={async () => { if (!confirm(tr("Supprimer ce doublon ?"))) return; const done = await app.deleteDuplicate(duplicate.id); toast(done ? tr("Doublon supprimé (récupérable via l'export)") : tr("Rien à supprimer : Orbit a déjà réglé ce doublon.")); }}>{tr("Supprimer le doublon")}</button>
           </div>
         ))}
       </div>

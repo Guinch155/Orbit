@@ -38,7 +38,7 @@ import { classifyAccount, isSelfCustody, platformList } from "../core/tax/platfo
 import { computeFrenchTax, requireCompleteTax, ratesFor, parseTaxPortfolioValue, type TaxCessionInput } from "../core/tax/france";
 import { BinanceKlinesProvider } from "../prices/binance-klines";
 import { DefiLlamaProvider } from "../prices/defillama";
-import { unmatchedCosmosEvents, matchTransfers, toInternal, matchCrossChainSwaps, toCrossSwap, coveredReceptions, relinkParked, estimateSwapFromIntent, refineEstimatedSwaps, matchPurchaseDeliveries, matchValueSwaps, matchOrphanDeposits, exchangeLoan, withoutSettledLoans, detectClockShift } from "./reconcile";
+import { unmatchedCosmosEvents, readTwice, matchTransfers, toInternal, matchCrossChainSwaps, toCrossSwap, coveredReceptions, relinkParked, estimateSwapFromIntent, refineEstimatedSwaps, matchPurchaseDeliveries, matchValueSwaps, matchOrphanDeposits, exchangeLoan, withoutSettledLoans, detectClockShift } from "./reconcile";
 import { readIntent, decodeEvents } from "../blockchain/cosmos/tx-parser";
 import { sameKeyChains, ethKeyChains, CHAIN_DEFS, MINTSCAN_SLUGS } from "../blockchain/cosmos/chains";
 import { convertPrefix, bech32Decode, bech32Encode } from "../blockchain/cosmos/bech32";
@@ -1507,6 +1507,13 @@ export class PortfolioApp {
     this.changed();
   }
 
+  /** Supprime un doublon probable, seulement s'il en est encore un ; tout est ensuite rapproché de nouveau. */
+  async deleteDuplicate(id: string): Promise<boolean> {
+    if (!(await this.possibleDuplicates()).some((d) => d.duplicate.id === id)) return false;
+    await this.deleteTransaction(id);
+    await this.rebuildReconciliation();
+    return true;
+  }
   async deleteTransaction(id: string): Promise<void> {
     await this.repos.transactions.softDelete(id);
     this.changed();
@@ -1600,7 +1607,7 @@ export class PortfolioApp {
    * existent déjà dans un autre. Pour chaque paire : le wallet à garder (le plus ancien
    * avec une adresse, sinon le plus fourni) et le doublon.
    */
-  findDuplicateWallets() { return this.memo("tx:duplicates", () => this.duplicateWalletsImpl()); }
+  async findDuplicateWallets() { await this.settled(); return this.memo("tx:duplicates", () => this.duplicateWalletsImpl()); }
   private async duplicateWalletsImpl(): Promise<{ keep: { id: string; name: string }; dup: { id: string; name: string }; reason: string; shared: number; onlyInDup: number }[]> {
     const wallets = await this.repos.wallets.all();
     const act = await this.activeTransactions();
@@ -4175,6 +4182,10 @@ export class PortfolioApp {
    * ou même jour + token + quantité + type venant de deux sources (import et synchro).
    */
   async possibleDuplicates(): Promise<{ keep: Transaction; duplicate: Transaction; reason: string }[]> {
+    // Pendant une synchro, puis pendant le rapprochement, l'historique est provisoire : des doublons qu'Orbit
+    // va régler seul y apparaissent un instant. On ne montre que ce qui reste une fois tout fini.
+    await this.settled();
+    if (this.progress.running) return [];
     const out: { keep: Transaction; duplicate: Transaction; reason: string }[] = [];
     const seen = new Map<string, Transaction>();
     for (const t of await this.activeTransactions()) {
@@ -4246,6 +4257,14 @@ export class PortfolioApp {
         n++;
       }
       if (n) this.changed();
+    }
+    // 000a) opération importée d'un fichier PUIS relue par la synchro : une fois l'import rattaché à un retrait
+    //       d'exchange, la synchro ne le voyait plus et ajoutait la même opération une seconde fois. La ligne
+    //       importée est gardée (règle habituelle), la relecture est écartée.
+    {
+      const twice = readTwice(await this.activeTransactions());
+      for (const t of twice) await this.recDelete(t.id);
+      if (twice.length) this.changed();
     }
     // 000b) annulation d'un déstaking (MsgCancelUnbondingDelegation) lue par une ancienne version : les tokens
     //       restaient en staking, mais une sortie du même montant avait été comptée. La fausse sortie est retirée.

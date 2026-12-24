@@ -127,3 +127,15 @@ Exemples inventés, tests `tests/shared-tx.test.ts`.
 | Envoi de 40 ATOM de A vers B, lu avant l'ajout de B | Sortie de A + 40 « sans origine » sur B → transfert interne, coût conservé |
 
 Limite : deux wallets EVM ou Solana qui reçoivent dans la même transaction (distribution groupée) partagent encore leur identifiant.
+
+## Réception importée puis relue par la synchro (24/12/2026, après V1.39.2)
+
+Exemple inventé : 50 ATOM achetés 200 € sur un exchange, retirés vers un wallet, réception présente dans un fichier importé puis relue par la synchro.
+
+| | Avant | Après |
+|---|---|---|
+| Réceptions comptées | 2 (transfert interne + synchro) | 1 (transfert interne) |
+| Quantité affichée | 50 (ramenée au solde réel par un ajustement) | 50 |
+| Coût d'acquisition | faussé : l'ajustement emportait une part du coût | 200 € |
+
+Règle 000a de `reconcileTransfersInner` (`readTwice`) : même wallet, même transaction, même type, mêmes tokens et mêmes quantités ; une ligne importée n'en couvre qu'une. Contrôle : `tests/read-twice.test.ts`.

@@ -1,5 +1,17 @@
 # Changelog
 
+## À venir
+
+### Corrections
+
+- **Opération comptée deux fois** : une réception importée d'un fichier, puis rattachée à un retrait d'exchange, pouvait être ajoutée une seconde fois par la synchro. Orbit corrigeait la quantité, mais le prix de revient pouvait être légèrement faux. Elle compte maintenant une seule fois, et les cas existants sont réparés à la prochaine synchro.
+- **Encadré « doublon probable »** : il n'apparaît plus une fraction de seconde pendant une synchro. Il ne montre que les doublons qui restent quand tout est terminé.
+
+### English
+
+- **Operation counted twice**: a deposit imported from a file, then linked to an exchange withdrawal, could be added a second time by the sync. Orbit corrected the quantity, but the cost basis could be slightly off. It now counts once, and existing cases are repaired at the next sync.
+- **"Likely duplicate" box**: it no longer flashes during a sync. It only shows duplicates that remain once everything is finished.
+
 ## V1.39.2 — Impôts, Android et licence (24/12/2026)
 
 ### Corrections
