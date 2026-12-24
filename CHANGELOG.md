@@ -7,10 +7,15 @@
 - **Fiscalité** : quand un prix ancien manquant était retrouvé, le calcul pouvait garder l'ancien résultat jusqu'à 10 minutes (V1.39.1 seulement). Il est maintenant refait tout de suite.
 - **Android** : Orbit pouvait se fermer tout seul à la fin d'une tâche très courte (restauration, sauvegarde ou synchro), quand elle finissait avant l'affichage de sa notification.
 
+### Licence
+
+- **Code toujours public et vérifiable, gratuit pour un usage non commercial.** Nouvelle règle à partir de cette version : interdit de diffuser une copie d'Orbit où une fonction payante serait débloquée. Orbit n'a aujourd'hui aucune fonction payante. Les règles sont affichées en bas des Réglages.
+
 ### English
 
 - **Taxes**: when a missing past price was found, the calculation could keep the previous result for up to 10 minutes (V1.39.1 only). It is now redone right away.
 - **Android**: Orbit could close by itself at the end of a very short task (restore, backup or sync), when it finished before its notification appeared.
+- **License**: the code stays public and verifiable, free for noncommercial use. New rule from this version: a copy of Orbit with an unlocked paid feature may not be distributed. Orbit has no paid feature today. The rules are shown at the bottom of Settings.
 
 ## V1.39.1 — Appuis et défilement sans attente (24/12/2026)
 

@@ -9,6 +9,7 @@ import { RestoreButton } from "../restore-button";
 import { AutoBackupPanel } from "../auto-backup-panel";
 import { startGuide } from "./Guide";
 import { HowLink } from "./Methode";
+import { openExternal } from "../open-external";
 import { CapitalBefore, ResetUndo } from "./Performance";
 import { useApp, useData } from "../context";
 import { Segmented, Spinner } from "../components";
@@ -277,10 +278,30 @@ export function Settings({ focus }: { focus?: string } = {}) {
         <KeyRows />
       </section>
 
+      <LicencePanel />
       <p className="faint" style={{ fontSize: 13, marginTop: 24 }}>{tr("Orbit ")}{versionLabel()} · {demo ? tr("mode démo (données fictives, rien n'est enregistré)") : IN_APP ? tr("données enregistrées sur cet appareil") : tr("version HTML (données dans ce navigateur)")}{tr(" · aucune seed ni clé privée n'est jamais demandée.")}</p>
-      {/* signature discrète : auteur et licence (fichier LICENSE du dépôt) */}
-      <p className="faint credit">{tr("Conçu et développé par Guinch · © 2026 · licence PolyForm Noncommercial : usage personnel libre, usage commercial sur accord de l'auteur.")}</p>
+      <p className="faint credit">{tr("Conçu et développé par Guinch · © 2026")}</p>
     </div>
+  );
+}
+
+const REPO = "https://github.com/Guinch155/Orbit";
+/** Licence, en clair et bien visible en bas des Réglages (texte complet : LICENSE.md du dépôt). */
+function LicencePanel() {
+  return (
+    <section id="set-licence" className="panel licence-panel" style={{ marginTop: 16 }}>
+      <h2 className="panel-title">{tr("Licence")}</h2>
+      <p style={{ margin: "0 0 10px" }}><strong>{tr("Code public et vérifiable, gratuit pour un usage non commercial.")}</strong></p>
+      <ul>
+        <li><strong>{tr("Permis :")}</strong> {tr("utiliser Orbit, lire et vérifier son code, le modifier pour toi et le partager sans but commercial.")}</li>
+        <li><strong>{tr("Sur accord de l'auteur :")}</strong> {tr("tout usage commercial, comme vendre Orbit ou l'intégrer à un service payant.")}</li>
+        <li><strong>{tr("Interdit :")}</strong> {tr("diffuser une copie d'Orbit où une fonction payante est débloquée, ou un outil pour la débloquer. Aujourd'hui, Orbit n'a aucune fonction payante.")}</li>
+      </ul>
+      <div className="licence-actions">
+        <button className="btn btn-sm" onClick={() => void openExternal(`${REPO}/blob/main/LICENSE.md`)}>{tr("Lire la licence complète")}</button>
+        <button className="btn btn-sm" onClick={() => void openExternal(REPO)}>{tr("Voir le code")}</button>
+      </div>
+    </section>
   );
 }
 

@@ -1,5 +1,36 @@
 Required Notice: Copyright (c) 2026 Guinch — Orbit (https://github.com/Guinch155/Orbit)
 Required Notice: Usage commercial uniquement avec l'accord écrit de l'auteur — contact : Telegram @Guinch_Roze
+Required Notice: Conditions supplémentaires : copie débloquée interdite de redistribution — https://github.com/Guinch155/Orbit/blob/main/LICENSE.md
+
+# Licence d'Orbit 1.0
+
+*English version [below](#additional-terms-english).*
+
+Orbit est distribué sous la **licence PolyForm Noncommercial 1.0.0**, reproduite plus bas sans aucune modification, **complétée par les conditions suivantes**. Ces conditions sont des obligations au même titre que le reste de la licence ; en cas de contradiction, elles l'emportent.
+
+Le code d'Orbit est public et vérifiable. Ce n'est pas un logiciel « open source » au sens strict : l'usage commercial et la redistribution d'une copie débloquée ne sont pas libres.
+
+## Conditions supplémentaires
+
+1. **Fonction payante.** Désigne toute fonction d'Orbit que l'auteur réserve aux personnes qui l'ont payée, ainsi que tout ce qui en contrôle l'accès. À la date de ce texte, Orbit est gratuit et n'en contient aucune.
+2. **Interdit.** Distribuer, publier ou mettre à la disposition d'autrui, même gratuitement :
+   - une copie d'Orbit, modifiée ou non, dans laquelle une fonction payante est débloquée ou son contrôle retiré, désactivé ou contourné ;
+   - un outil, un correctif, une clé ou un code d'activation destiné à débloquer une fonction payante.
+3. **Toujours permis**, dans un but non commercial : lire et vérifier le code, le compiler et le modifier pour ton propre usage, partager les fichiers officiels d'Orbit, et partager une version modifiée qui respecte le point 2.
+4. **Versions concernées.** Ces conditions s'appliquent à partir de la version 1.39.2. Les versions précédentes restent sous la seule licence PolyForm Noncommercial 1.0.0.
+5. **Tes droits légaux** ne sont pas réduits par ces conditions. La version française de ces conditions supplémentaires fait foi.
+
+## Additional terms (English)
+
+Orbit is distributed under the **PolyForm Noncommercial License 1.0.0**, reproduced below without any change, **together with the following terms**. They are strict obligations and conditions like the rest of the license, and they prevail if there is a contradiction.
+
+1. **Paid feature** means any Orbit feature that the author reserves for people who paid for it, and anything that controls access to it. As of this text, Orbit is free and contains none.
+2. **Not allowed.** Distributing, publishing or making available to others, even free of charge: a copy of Orbit, modified or not, in which a paid feature is unlocked or its control is removed, disabled or bypassed; or any tool, patch, key or activation code meant to unlock a paid feature.
+3. **Always allowed** for noncommercial purposes: reading and checking the code, compiling and modifying it for your own use, sharing the official Orbit files, and sharing a modified version that complies with point 2.
+4. **Versions covered.** These terms apply from version 1.39.2. Earlier versions remain under the PolyForm Noncommercial License 1.0.0 alone.
+5. **Your statutory rights** are not reduced by these terms. The French version of these additional terms prevails.
+
+---
 
 # PolyForm Noncommercial License 1.0.0
 

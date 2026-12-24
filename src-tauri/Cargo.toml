@@ -3,7 +3,7 @@ name = "portfoliox"
 version = "0.1.0"
 description = "PortfolioX — suivi de portefeuille crypto local-first"
 edition = "2021"
-license = "PolyForm-Noncommercial-1.0.0"
+license = "LicenseRef-Orbit-1.0"
 
 [lib]
 # Le suffixe _lib évite un conflit de noms sous Windows (recommandation Tauri 2)

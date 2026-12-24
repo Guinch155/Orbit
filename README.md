@@ -6,7 +6,7 @@
 Suivi personnel et local, en lecture seule — Windows · Android · Linux · Mac.
 
 [![Dernière version](https://img.shields.io/github/v/release/Guinch155/Orbit?label=version&color=7c5cff)](https://github.com/Guinch155/Orbit/releases/latest)
-[![Licence](https://img.shields.io/badge/licence-PolyForm%20Noncommercial-2ea44f)](LICENSE.md)
+[![Licence](https://img.shields.io/badge/licence-code%20public%20%C2%B7%20non%20commercial-2ea44f)](LICENSE.md)
 ![Plateformes](https://img.shields.io/badge/plateformes-Windows%20%C2%B7%20Android%20%C2%B7%20Linux%20%C2%B7%20Mac-555)
 ![Langues](https://img.shields.io/badge/langues-fran%C3%A7ais%20%C2%B7%20anglais-555)
 
@@ -345,9 +345,13 @@ Détails : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/FINANCIAL_ENGIN
 
 ## 📄 Licence
 
-**[PolyForm Noncommercial 1.0.0](LICENSE.md)**
+**[Licence d'Orbit 1.0](LICENSE.md)** : PolyForm Noncommercial 1.0.0, avec des conditions supplémentaires à partir de la version 1.39.2.
 
-- ✅ **Gratuit pour un usage non commercial** : lire, utiliser, modifier et partager Orbit pour toi, ta famille, tes amis, une association, la recherche ou l'enseignement — en gardant les lignes « Required Notice » et le texte de la licence.
+- 🔍 **Code public et vérifiable** : tout le monde peut lire le code, y compris celui des calculs et de la fiscalité.
+- ✅ **Gratuit pour un usage non commercial** : lire, utiliser, compiler, modifier et partager Orbit pour toi, ta famille, tes amis, une association, la recherche ou l'enseignement — en gardant les lignes « Required Notice » et le texte de la licence.
 - ❌ **Usage commercial uniquement avec accord** : vendre Orbit ou une version modifiée, l'intégrer à un produit ou service payant… demande une licence commerciale séparée. Contact : Telegram **@Guinch_Roze**.
+- ❌ **Pas de copie débloquée** : si une fonction devient payante un jour, il est interdit de diffuser une version d'Orbit où elle est débloquée, ou un outil pour la débloquer. Aujourd'hui, Orbit n'a aucune fonction payante.
+
+Les versions 1.39.1 et précédentes restent sous la seule licence PolyForm Noncommercial 1.0.0.
 
 Nouveautés version par version : [CHANGELOG.md](CHANGELOG.md).

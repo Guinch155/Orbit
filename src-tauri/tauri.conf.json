@@ -30,8 +30,8 @@
     "active": true,
     "targets": ["nsis", "msi"],
     "category": "Finance",
-    "copyright": "© 2026 Guinch — PolyForm Noncommercial 1.0.0",
-    "license": "PolyForm-Noncommercial-1.0.0",
+    "copyright": "© 2026 Guinch — Licence d'Orbit 1.0 (usage non commercial)",
+    "license": "LicenseRef-Orbit-1.0",
     "shortDescription": "Suivi de portefeuille crypto",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico", "icons/icon.icns"],
     "windows": {
