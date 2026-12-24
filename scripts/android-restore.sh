@@ -53,11 +53,18 @@ for n in list(root.iter("node"))[:400]:
     if t: print(f"  {n.get('bounds')} {n.get('class','').split('.')[-1]} « {t[:60]} »")
 PY
 }
+# raison donnée par Android à chaque fermeture d'Orbit, et plantages (application ou système)
+why() {
+  echo "----- fermetures d'Orbit -----"; adb shell dumpsys activity exit-info "$PKG" | tr -d '\r' | grep -E "timestamp=|reason=|description=|pss=|status=" | head -n 24
+  echo "----- plantages -----"; adb logcat -b crash -d | tail -n 70
+  echo "----- système -----"; adb logcat -b events,system -d | grep -E "am_(kill|proc_died|crash|anr|low_memory|wtf)|boot_progress_(start|system_run)|Watchdog|lmkd?_kill|killinfo" | tail -n 25
+  adb shell cat /proc/meminfo | head -n 3; adb shell dumpsys package com.google.android.webview | grep -m1 versionName; adb shell uptime
+}
 dismiss
 # émulateur lent : il revient parfois à son écran d'accueil alors qu'Orbit tourne toujours → Orbit remis devant (dit
 # dans le journal). Orbit vraiment fermé = échec, jamais relancé en silence.
 if dump && ! grep -q "package=\"$PKG\"" verif/ui-restore.xml; then
-  adb shell pidof "$PKG" >/dev/null || { echo "ÉCHEC : Orbit s'est fermé avant l'essai de restauration"; exit 1; }
+  adb shell pidof "$PKG" >/dev/null || { why; echo "ÉCHEC : Orbit s'est fermé avant l'essai de restauration"; exit 1; }
   echo "Orbit tourne mais n'est plus à l'écran : remis devant"
   adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 8; dismiss
 fi
@@ -101,6 +108,6 @@ shot 3-apres
 # ce que montre l'écran à la fin : l'échec doit s'expliquer sans la capture
 describe "après restauration"
 echo "Orbit ouvert : $(adb shell pidof "$PKG" || echo non) ; au premier plan : $(adb shell dumpsys activity activities | grep -m1 -iE 'topResumedActivity|mResumedActivity' | tr -d '\r')"
-adb logcat -d -t 1500 | grep -E "Tauri/Console|AndroidRuntime|ActivityManager: (Process|Killing|ANR)|WebView.*crash|chromium" | grep -v "s_gl" | tail -n 40
+why
 echo "ÉCHEC : confirmation de restauration absente"
 exit 1
