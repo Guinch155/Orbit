@@ -1,6 +1,6 @@
 # Changelog
 
-## À venir
+## V1.39.1 — Appuis et défilement sans attente (24/12/2026)
 
 ### Corrections
 
