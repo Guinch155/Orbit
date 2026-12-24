@@ -98,5 +98,9 @@ for i in $(seq 1 12); do
   fi
 done
 shot 3-apres
+# ce que montre l'écran à la fin : l'échec doit s'expliquer sans la capture
+describe "après restauration"
+echo "Orbit ouvert : $(adb shell pidof "$PKG" || echo non) ; au premier plan : $(adb shell dumpsys activity activities | grep -m1 -iE 'topResumedActivity|mResumedActivity' | tr -d '\r')"
+adb logcat -d -t 1500 | grep -E "Tauri/Console|AndroidRuntime|ActivityManager: (Process|Killing|ANR)|WebView.*crash|chromium" | grep -v "s_gl" | tail -n 40
 echo "ÉCHEC : confirmation de restauration absente"
 exit 1

@@ -23,4 +23,9 @@ await page.evaluate(() => { const put = IDBObjectStore.prototype.put; let n = 0;
 await save(5_000, 1).catch(() => {}); await save(9_000, 1); const all = await count(); await open(); assert.equal(await count(), all); console.log("OK écriture refusée puis rattrapée");
 // sauvegarde complète : journal compris ; restauration : base entière, journal vide
 const n = await page.evaluate(async () => { const { repos } = window.__portfoliox; return repos.dump().prices.length; }); assert.equal(n, all);
+// cours PASSÉ ajouté après coup : l'impôt gardé en mémoire doit être refait (dans l'app, chaque méthode est enveloppée : une lecture doit y rester une lecture)
+await page.waitForTimeout(1500);
+const rev = await page.evaluate(async () => { const { app, repos } = window.__portfoliox, day = 86400_000, now = Date.now(), iso = (t) => new Date(t).toISOString(), put = (t, price) => repos.prices.save([{ asset_id: "atom", currency: "EUR", timestamp: iso(t), price: String(price), source: "test" }]);
+  const r0 = repos.prices.pastRevision(); const a = app.taxCache; await app.taxReport(2026); const k0 = [...a.keys()].join(); await put(Date.now() + 60_000, 6); await app.taxReport(2026); const k1 = [...a.keys()].join(); await put(now - 400 * day, 4); await app.taxReport(2026); const k2 = [...a.keys()].join(); return { sync: typeof r0, k0, k1, k2 }; });
+assert.equal(rev.sync, "number"); assert.equal(rev.k0, rev.k1, "un cours du moment ne refait pas l'impôt"); assert.notEqual(rev.k1, rev.k2, "un cours passé le refait"); console.log("OK impôt refait seulement pour un cours passé");
 assert.deepEqual(errs, []); console.log("SUCCÈS"); await ctx.close();

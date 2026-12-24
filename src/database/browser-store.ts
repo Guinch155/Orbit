@@ -146,7 +146,7 @@ const exclusive = new WeakMap<PersistableRepos, (fn: () => Promise<void>, reset?
  * la sauvegarde. (L'inverse — lister les écritures — faisait oublier chaque
  * nouvelle opération : annulation d'import, restauration, resynchronisation…)
  */
-const READS = new Set(["all", "get", "page", "latest", "nearest", "range", "series", "denoms", "timeline", "findByAddress", "existingExternalIds", "needsReviewCount", "count", "list"]);
+const READS = new Set(["all", "get", "page", "latest", "nearest", "range", "series", "denoms", "timeline", "pastRevision", "findByAddress", "existingExternalIds", "needsReviewCount", "count", "list"]);
 
 export async function openBrowserRepositories(seed: Asset[]): Promise<{ repos: PersistableRepos; flush: () => Promise<void> }> {
   const repos = createMemoryRepositories({ assets: seed });
