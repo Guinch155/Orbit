@@ -1,6 +1,6 @@
 # Changelog
 
-## À venir
+## V1.39.2 — Impôts, Android et licence (24/12/2026)
 
 ### Corrections
 
