@@ -22,6 +22,8 @@ export const ALCHEMY_SOLANA = alchemyUrl("solana")!;
 const ALCHEMY_HISTORY = new Set(["ethereum", "base"]);
 const isAlchemy = (url: string) => /^https:\/\/[a-z]+-mainnet\.g\.alchemy\.com\/(v2$|nft\/v3\/getNFTsForOwner\?)/.test(url);
 const ROUTESCAN = "https://api.routescan.io/v2/network/mainnet/evm/1";
+/** Clé valable, mais ce réseau n'est pas activé dans le compte Alchemy (réglage par réseau, sur leur site). */
+export const KEY_CLOSED = (label: string) => `clé Alchemy sans accès à ${label}`;
 export const NEED_KEY = (label: string, which: string) => `${label} demande une clé ${which} gratuite (Réglages → Clés gratuites)`;
 
 /** Ajoute la clé de l'utilisateur aux lectures Blockscout et Alchemy ; tout le reste passe tel quel. */
@@ -176,7 +178,7 @@ export async function fallbackLists(fetchFn: FetchFn, network: string, address: 
     // les deux services gratuits ont échoué : ta clé Alchemy, s'il y en a une
     try { return await alchemyLists(fetchFn, network, address, since); } catch { throw e; }
   }
-  if (ALCHEMY_HISTORY.has(network)) try { return await alchemyLists(fetchFn, network, address, since); } catch (e) { if (/HTTP 401/.test((e as Error).message)) throw new Error(NEED_KEY("Base", "Alchemy")); throw e; }
+  if (ALCHEMY_HISTORY.has(network)) try { return await alchemyLists(fetchFn, network, address, since); } catch (e) { if (/HTTP 401/.test((e as Error).message)) throw new Error(NEED_KEY("Base", "Alchemy")); if (network === "base" && /HTTP 403/.test((e as Error).message)) throw new ConnectorError(KEY_CLOSED("Base"), false); throw e; }
   throw explain(network, why);
 }
 function explain(network: string, why: Error): Error {

@@ -1,5 +1,17 @@
 # Changelog
 
+## À venir
+
+### Corrections
+
+- **Clé Alchemy et réseaux à activer** : une clé peut marcher sans ouvrir Solana ou Base, car chaque réseau s'active sur le site d'Alchemy. Orbit le vérifie dès l'enregistrement, nomme les réseaux manquants et montre comment les activer. Même contrôle dans « Clés », bouton « Vérifier mes réseaux ».
+- **Solana, vraie raison d'un refus** : le message pouvait citer un serveur public alors que le problème venait de la clé. Il dit maintenant ce qu'Alchemy a répondu.
+
+### English
+
+- **Alchemy key and networks to enable**: a key can work without opening Solana or Base, because each network is enabled on Alchemy's site. Orbit now checks this when you save the key, names the missing networks and shows how to enable them. Same check under "Keys", "Check my networks" button.
+- **Solana, real reason for a refusal**: the message could name a public server when the key was the problem. It now says what Alchemy answered.
+
 ## V1.40.0 — Une clé gratuite, tous ses réseaux (24/12/2026)
 
 ### Nouveautés

@@ -5,9 +5,10 @@ import assert from "node:assert/strict";
 rmSync("/tmp/pxfk", { recursive: true, force: true });
 const KEY = "abcdefghijklmnopqrstuvwxyz012345", BAD = "refusee-abcdefghijklmnopqrstuvwx";
 const ctx = await chromium.launchPersistentContext("/tmp/pxfk", { locale: "fr-FR", viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, userAgent: "Mozilla/5.0 (Linux; Android 16) Chrome/140 Mobile" });
-const sent = [];
+const sent = []; let solanaOpen = false;
 await ctx.route(/^https:\/\//, (r) => { const u = r.request().url(); if (/alchemy|api\.blockscout/.test(u)) sent.push(u); const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
   if (r.request().method() === "OPTIONS") return r.fulfill({ status: 200, headers: cors });
+  if (/solana-mainnet\.g\.alchemy/.test(u) && !solanaOpen) return r.fulfill({ status: 403, headers: cors, body: "SOLANA_MAINNET is not enabled for this app" });
   if (/alchemy/.test(u)) return r.fulfill({ status: u.endsWith(KEY) ? 200 : 401, headers: cors, contentType: "application/json", body: JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x1" }) });
   if (/api\.blockscout/.test(u)) return r.fulfill({ status: 200, headers: cors, contentType: "application/json", body: "{}" });
   return r.fulfill({ status: 503, headers: cors, body: "" }); });
@@ -60,4 +61,14 @@ await page.locator(".aw-row", { hasText: /^Base/ }).locator("input").check(); aw
 assert.match(await d.textContent(), /gratuite pour Base/, "proposée juste après l'ajout");
 assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
 await d.getByRole("button", { name: "Plus tard" }).click(); await page.waitForTimeout(500); assert.equal(await d.count(), 0);
+// clé bonne, mais Solana pas activé chez Alchemy : dit sur le wallet, marche à suivre, nouvelle vérification
+await page.evaluate(async (k) => { const a = window.__portfoliox.app; await a.setSetting("alchemy_api_key", k); const id = await a.addWallet({ name: "Exemple Solana", network: "solana", address: "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", isOwned: true });
+  const w = (await a.repos.wallets.all()).find((x) => x.network === "solana"); await a.repos.wallets.markSynced(w.id, null); await a.setSetting("sync_status:" + w.id, JSON.stringify({ at: new Date().toISOString(), ok: true, message: "soldes précédents conservés ; lecture incomplète (Solana · staking et tokens à compléter (clé Alchemy sans accès à Solana))" })); await window.__portfoliox.flush?.(); }, KEY); await page.waitForTimeout(4000);
+await page.goto("about:blank"); await page.goto(url + "#/wallets"); await page.waitForTimeout(2500); await page.getByText("Exemple Solana").first().click(); await page.waitForTimeout(700);
+await page.screenshot({ path: "/tmp/fk5.png" });
+await page.getByRole("button", { name: "Activer Solana sur ma clé" }).click(); await page.waitForTimeout(1200);
+assert.match(await d.textContent(), /Active Solana sur ta clé.*Endpoints.*Solana Mainnet/); await page.screenshot({ path: "/tmp/fk6.png" });
+await d.getByRole("button", { name: "C'est fait, vérifier" }).click(); await page.waitForTimeout(900); assert.match(await d.textContent(), /Active Solana/, "toujours fermé : toujours dit");
+solanaOpen = true; await d.getByRole("button", { name: "C'est fait, vérifier" }).click(); await page.waitForTimeout(900);
+assert.match(await d.textContent(), /Aucun réseau bloqué sur ta clé/); assert.equal(await d.getByRole("button", { name: "Synchroniser maintenant" }).count(), 1); await page.screenshot({ path: "/tmp/fk7.png" });
 assert.deepEqual(errs, []); await ctx.close(); console.log("ok");

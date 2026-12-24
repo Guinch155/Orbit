@@ -391,11 +391,23 @@ export class PortfolioApp {
     // clé Alchemy ouverte pour certains réseaux seulement (Solana, Ethereum…) : refusée sur Base, valable quand même
     if (id === "alchemy_api_key") for (const net of ["solana", "ethereum", "arbitrum", "optimism", "scroll", "unichain"]) {
       if (status >= 200 && status < 300) break;
-      const x = await ask(alchemyUrl(net)!, net === "solana" ? "getHealth" : "eth_blockNumber"); if (x >= 200 && x < 300) status = x;
+      const x = await ask(alchemyUrl(net)!, net === "solana" ? "getSlot" : "eth_blockNumber"); if (x >= 200 && x < 300) status = x;
     }
     if ([400, 401, 403].includes(status)) { await this.setSetting(id, old); return "refused"; }
     await this.repos.settings.set("evm_siblings_at", "0"); // tes adresses sont cherchées sur les réseaux devenus lisibles
     return status >= 200 && status < 300 ? "ok" : "silent";
+  }
+  /** Réseaux de cette liste que la clé Alchemy enregistrée n'ouvre pas : chacun s'active sur leur site. Sans réponse claire : pas cité. */
+  async alchemyClosed(networks: string[]): Promise<string[]> {
+    if (!(await this.settings()).alchemy_api_key?.trim()) return [];
+    const out = await Promise.all([...new Set(networks)].map(async (net) => {
+      const url = alchemyUrl(net); if (!url) return null;
+      try {
+        const r = await this.deps.fetchFn(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: net === "solana" ? "getSlot" : "eth_blockNumber", params: [] }) });
+        return (r.status === 401 || r.status === 403) && !/capacity|quota/i.test(await r.text().catch(() => "")) ? net : null;
+      } catch { return null; }
+    }));
+    return out.filter((x): x is string => !!x);
   }
   private static UI_ONLY = /^(rewards_view|rewards_token|home_order|wallet_order|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all(:.*)?|wallet_sort|wallet_groups|wallet_view|wallet_fold|welcome_seen|lock_wanted|update_check|tax_tmi|platforms_3916_at|tax_guide:.*|contribution_mode|contribution_base|contributions|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*|theme|wallpaper_custom|wallpaper_dim|wallpaper_tf)$/;
   /** `silent` : l'écran qui enregistre affiche déjà la nouvelle valeur, inutile de prévenir les autres. */

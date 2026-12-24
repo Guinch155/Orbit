@@ -3,10 +3,10 @@ import { useApp, useData } from "./context";
 import { Modal, Spinner } from "./components";
 import { tr } from "./i18n";
 import { IN_APP } from "./save-file";
-import { KEY_NAME, KEY_SITE, keyIn, keySetting, stuckWallets, type KeyKind } from "./free-key-core";
+import { KEY_NAME, KEY_NETS, KEY_SITE, keyIn, keySetting, netLabel, stuckWallets, type KeyKind } from "./free-key-core";
 
 const OPEN = "orbit:free-key";
-type Ask = { kind: KeyKind; /** réseau lisible sans clé, où elle aide seulement */ optional?: string; /** wallets à lire dès que la clé marche */ wallets?: string[] };
+type Ask = { kind: KeyKind; /** réseau lisible sans clé, où elle aide seulement */ optional?: string; /** clé déjà enregistrée : vérifier seulement les réseaux qu'elle ouvre */ check?: boolean; /** wallets à lire dès que la clé marche */ wallets?: string[] };
 /** Ouvre la fenêtre « clé gratuite » (une demande à la fois, l'une après l'autre). */
 export const openKeyDialog = (list: Ask[]) => { window.dispatchEvent(new CustomEvent<Ask[]>(OPEN, { detail: list })); };
 
@@ -36,11 +36,13 @@ export function KeyDialog() {
   const [text, setText] = useState("");
   const [since, setSince] = useState(0);
   const [guess, setGuess] = useState<string | null>(null);
-  const [state, setState] = useState<"" | "busy" | "ok">("");
+  const [state, setState] = useState<"" | "busy" | "ok" | "closed">("");
+  /** réseaux de l'utilisateur que la clé n'ouvre pas encore */
+  const [closed, setClosed] = useState<string[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const tried = useRef("");
   const ask = queue[0];
-  const reset = () => { setText(""); setSince(0); setGuess(null); setState(""); setErr(null); tried.current = ""; };
+  const reset = () => { setText(""); setSince(0); setGuess(null); setState(""); setErr(null); setClosed([]); tried.current = ""; };
   useEffect(() => {
     const on = (e: Event) => { reset(); setQueue((e as CustomEvent<Ask[]>).detail); };
     window.addEventListener(OPEN, on);
@@ -54,8 +56,17 @@ export function KeyDialog() {
     const r = await app.setFreeKey(keySetting(ask.kind), key).catch(() => "silent" as const);
     if (r === "refused") { setState(""); setErr(tr("Clé refusée par le service : vérifie que tu l'as copiée en entier")); return; }
     if (r === "silent") toast(tr("Clé enregistrée, mais le service ne répond pas pour le moment"));
-    setText(""); setState("ok");
+    setText(""); await verify(ask.kind);
   };
+  /** La clé peut marcher sans ouvrir tous les réseaux de l'utilisateur : dit tout de suite, avec la marche à suivre. */
+  const verify = async (k: KeyKind) => {
+    setState("busy");
+    const nets = k === "alchemy" ? [...new Set((await app.repos.wallets.all()).filter((w) => w.address && KEY_NETS.alchemy.includes(w.network)).map((w) => w.network))] : [];
+    const shut = nets.length ? await app.alchemyClosed(nets).catch(() => []) : [];
+    setClosed(shut); setState(shut.length ? "closed" : "ok");
+  };
+  const verifyRef = useRef(verify); verifyRef.current = verify;
+  useEffect(() => { if (ask?.check) void verifyRef.current(ask.kind); }, [ask]);
   const saveRef = useRef(save); saveRef.current = save;
   const found = (t: string) => {
     if (!ask) return;
@@ -77,8 +88,28 @@ export function KeyDialog() {
   const name = KEY_NAME[ask.kind], nets = ask.optional ? ask.optional : ask.kind === "alchemy" ? "Base" : "Arbitrum, Optimism, Scroll, Unichain";
   const wallets = [...new Set([...(ask.wallets ?? []), ...stuckWallets(ask.kind, list.data ?? [], s.data ?? {})])];
   const done = state === "ok";
+  if (state === "closed") {
+    const names = closed.map(netLabel).join(", ");
+    return (
+      <Modal title={tr("Active {0} sur ta clé", names)} onClose={next} foot={<>
+        <button className="btn" onClick={next}>{tr("Plus tard")}</button>
+        <button className="btn btn-primary" onClick={() => void verify(ask.kind)}>{tr("C'est fait, vérifier")}</button>
+      </>}>
+        <div className="free-key">
+          <p style={{ margin: 0 }}>{tr("Ta clé est bonne, mais Alchemy demande d'activer chaque réseau. Il manque : {0}.", names)}</p>
+          <ol>
+            <li>{tr("Touche « Ouvrir Alchemy » et ouvre ton app.")}</li>
+            <li>{tr("Dans la page « Endpoints » (ou « Networks »), active : {0}.", closed.map((n) => `${netLabel(n)} Mainnet`).join(", "))}</li>
+            <li>{tr("Reviens ici : la clé reste la même.")}</li>
+          </ol>
+          <button className="btn" onClick={() => void openSite(ask.kind).catch((e: Error) => toast(e.message, true))}>{tr("Ouvrir Alchemy")}</button>
+        </div>
+      </Modal>
+    );
+  }
+  if (ask.check && !done) return <Modal title={tr("Vérification de ta clé")} onClose={next} foot={<button className="btn" onClick={next}>{tr("Fermer")}</button>}><Spinner /></Modal>;
   return (
-    <Modal title={done ? tr("Clé enregistrée") : tr("Une clé gratuite pour {0}", nets)} onClose={next}
+    <Modal title={done ? (ask.check ? tr("Aucun réseau bloqué sur ta clé") : tr("Clé enregistrée")) : tr("Une clé gratuite pour {0}", nets)} onClose={next}
       foot={done ? <>
         <button className="btn" onClick={next}>{tr("Fermer")}</button>
         {wallets.length > 0 && <button className="btn btn-primary" onClick={() => { for (const id of wallets) void app.syncOne(id).catch((e: Error) => toast(e.message, true)); next(); }}>{tr("Synchroniser maintenant")}</button>}

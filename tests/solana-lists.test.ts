@@ -96,3 +96,19 @@ test("application : comptes relistés une fois depuis le début, sans relire le 
   assert.ok((await repos.transactions.all()).some((t) => t.txHash === "t1" && t.asset === "usdc"));
   assert.equal((await app.settings())["solana_hole:w"], ""); assert.ok(!(await repos.wallets.get("w"))!.syncCursor!.includes("|H"));
 });
+
+const ALCH = "https://solana-mainnet.g.alchemy.com/v2";
+/** Serveurs publics qui refusent les listes ; Alchemy répond `alch` à tout. */
+const keyed = (alch: () => Response) => {
+  const w = world(); w.st.deny = new Set(LISTING);
+  const f = async (url: string, init?: RequestInit) => (url === ALCH ? alch() : w.fetchFn(url, init));
+  return new SolanaConnector(f as never, [ALCH, "rpc-a"]).sync({ walletId: "w", address: ME, cursor: "a1|A|E9", ownedAddresses: new Map(), currency: "EUR" } as never);
+};
+test("clé Alchemy sans Solana activé : le message le dit, sans citer le texte du service ; autres raisons distinguées", async () => {
+  const say = async (alch: () => Response) => (await keyed(alch)).historyError!;
+  const closed = await say(() => new Response('{"error":{"message":"SOLANA_MAINNET is not enabled for this app. Visit https://dashboard.exemple.test/apps/secret"}}', { status: 403 }));
+  assert.match(closed, /à compléter \(clé Alchemy sans accès à Solana\)/); assert.doesNotMatch(closed, /secret|exemple/);
+  assert.match(await say(() => new Response("Monthly capacity limit exceeded.", { status: 403 })), /\(quota Alchemy du mois atteint\)/);
+  assert.match(await say(() => Response.json({ error: { code: -32010, message: "excluded" } })), /\(Alchemy : erreur -32010\)/);
+  assert.match(await say(() => new Response("", { status: 400 })), /\(Alchemy : erreur HTTP 400\)/);
+});

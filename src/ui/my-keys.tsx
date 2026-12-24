@@ -24,6 +24,7 @@ export function KeyRows({ onLeave }: { onLeave?: () => void }) {
             <div className="btn-row">
               {key && <button className="btn btn-sm" onClick={() => void navigator.clipboard.writeText(key).then(() => toast(tr("Clé copiée")), () => toast(tr("Copie impossible"), true))}>{tr("Copier")}</button>}
               {key && <button className="btn btn-sm" onClick={() => void openSite(k).catch((e: Error) => toast(e.message, true))}>{tr("Ouvrir le site")}</button>}
+              {key && k === "alchemy" && <button className="btn btn-sm" disabled={demo} onClick={() => { onLeave?.(); openKeyDialog([{ kind: k, check: true }]); }}>{tr("Vérifier mes réseaux")}</button>}
               <button className={"btn btn-sm" + (key ? "" : " btn-primary")} disabled={demo} onClick={() => { onLeave?.(); openKeyDialog([{ kind: k }]); }}>{key ? tr("Remplacer") : tr("Obtenir une clé")}</button>
               {key && <button className="btn btn-sm btn-ghost btn-danger" disabled={demo} onClick={async () => {
                 if (!confirm(tr("Supprimer cette clé ? Les réseaux qui l'exigent ne seront plus lus tant que tu n'en remets pas une."))) return;

@@ -25,6 +25,10 @@ export function stuckWallets(kind: KeyKind, wallets: { id: string; network: stri
   }).map((w) => w.id);
 }
 
+/** Clé enregistrée, mais réseau pas activé chez Alchemy. */
+export const keyClosed = (s: Record<string, string | undefined>, status: { message: string } | null | undefined): boolean => !!s.alchemy_api_key?.trim() && /clé Alchemy sans accès/.test(status?.message ?? "");
+export const netLabel = (network: string) => EVM_CHAINS[network]?.label ?? "Solana";
+
 /** Solana et Ethereum se lisent sans clé ; quand les serveurs publics refusent, la clé Alchemy gratuite est proposée (jamais imposée). */
 export function helpfulKey(network: string, s: Record<string, string | undefined>, status: { ok: boolean; message: string } | null | undefined): KeyKind | null {
   if ((network !== "solana" && network !== "ethereum") || s.alchemy_api_key?.trim() || !status) return null;

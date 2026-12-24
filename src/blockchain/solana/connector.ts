@@ -1,5 +1,6 @@
 import { Dec } from "../../core/decimal/decimal";
 import type { Transaction } from "../../domain/types";
+import { KEY_CLOSED } from "../evm/sources";
 import { ConnectorError, type BlockchainConnector, type FetchFn, type OnChainBalance, type SyncContext, type SyncResult } from "../common/connector";
 
 /**
@@ -59,6 +60,13 @@ export function isSolanaAddress(a: string): boolean {
 /** Identifiant Orbit d'un token SPL : le token connu, sinon « spl:symbole:fin-de-l'adresse ». */
 export function splAssetId(mint: string, symbol: string): string {
   return KNOWN_SPL[mint]?.assetId ?? `spl:${symbol.toLowerCase().replace(/[^a-z0-9]/g, "") || "token"}:${mint.slice(-6).toLowerCase()}`;
+}
+
+const isKeyed = (url: string) => /alchemy/.test(url);
+/** Refus d'Alchemy : son message (qui cite le compte) n'est jamais montré, seulement ce qu'il veut dire. */
+async function keyRefusal(r: Response): Promise<string> {
+  if (r.status !== 401 && r.status !== 403) return `erreur HTTP ${r.status}`;
+  return /capacity|quota/i.test(await r.text().catch(() => "")) ? "quota Alchemy du mois atteint" : KEY_CLOSED("Solana");
 }
 
 type StakeAcc = { pubkey: string; lamports: number; stake: bigint; voter: string | null; activationEpoch: number | null; deactivationEpoch: number | null };
@@ -219,6 +227,8 @@ export class SolanaConnector implements BlockchainConnector {
   /** Appel JSON-RPC (ou lot d'appels), avec bascule de nœud et attente si le nœud limite le débit. */
   private async rpc<T>(body: unknown, only?: string[]): Promise<T> {
     let last: unknown = null;
+    // raison de chaque serveur : avant, celle du DERNIER essayé (un serveur public) cachait celle de la clé de l'utilisateur
+    const reasons = new Map<string, string>();
     const method = String((body as { method?: string }).method ?? "");
     const every = only ?? this.rpcs;
     for (let attempt = 0; attempt < 4; attempt++) {
@@ -230,20 +240,21 @@ export class SolanaConnector implements BlockchainConnector {
           const ctrl = new AbortController();
           const t = setTimeout(() => ctrl.abort(), 30_000);
           const r = await this.fetchFn(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: ctrl.signal } as never).finally(() => clearTimeout(t));
-          if (r.status === 429) { this.refused(url, method, r); last = new Error("trop de requêtes"); continue; }
-          if (r.status === 403) this.barred.set(`${url}|${method}`, Date.now() + 10 * 60_000);
-          if (!r.ok) { last = new Error(`HTTP ${r.status}`); continue; }
-          const j = (await r.json()) as T & { error?: { message?: string } };
-          if (!Array.isArray(j) && j.error) { last = new Error(j.error.message ?? "erreur"); continue; }
-          if (!Array.isArray(j) && (j as {result?: unknown}).result == null) { last = new Error("réponse absente"); continue; }
+          if (r.status === 429) { this.refused(url, method, r); last = new Error("trop de requêtes"); reasons.set(url, "trop de requêtes"); continue; }
+          // clé : l'utilisateur peut activer le réseau et relancer aussitôt
+          if (r.status === 403) this.barred.set(`${url}|${method}`, Date.now() + (isKeyed(url) ? 20_000 : 10 * 60_000));
+          if (!r.ok) { last = new Error(`HTTP ${r.status}`); reasons.set(url, isKeyed(url) ? await keyRefusal(r) : r.status === 403 ? "accès refusé" : "pas de réponse"); continue; }
+          const j = (await r.json()) as T & { error?: { message?: string; code?: number } };
+          if (!Array.isArray(j) && j.error) { last = new Error(j.error.message ?? "erreur"); reasons.set(url, /rate|limit|too many/i.test(j.error.message ?? "") ? "trop de requêtes" : `erreur ${Number(j.error.code) || "inconnue"}`); continue; }
+          if (!Array.isArray(j) && (j as {result?: unknown}).result == null) { last = new Error("réponse absente"); reasons.set(url, "réponse vide"); continue; }
           return j;
-        } catch (e) { last = e; }
+        } catch (e) { last = e; reasons.set(url, "pas de réponse"); }
       }
       // tous les nœuds ont refusé : on patiente (limite de débit des nœuds publics) avant de réessayer
       if (attempt < 3) await new Promise((res) => setTimeout(res, 1500 * (attempt + 1)));
     }
-    const m = (last as Error)?.message ?? "";
-    this.why = /requêtes|429|rate|limit/i.test(m) ? "trop de requêtes" : /403/.test(m) ? "accès refusé" : "pas de réponse";
+    const mine = [...reasons].find(([u]) => isKeyed(u))?.[1], all = [...reasons.values()];
+    this.why = mine ? (/Alchemy/.test(mine) ? mine : `Alchemy : ${mine}`) : ["trop de requêtes", "accès refusé"].find((x) => all.includes(x)) ?? "pas de réponse";
     throw new ConnectorError(`Nœuds Solana injoignables (${(last as Error)?.message ?? "?"})`, true);
   }
   private async call<T>(method: string, params: unknown[], only?: string[]): Promise<T> {

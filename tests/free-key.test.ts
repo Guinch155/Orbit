@@ -1,7 +1,7 @@
 /** Clés gratuites : quel réseau en demande une, et ce qui est reconnu comme une clé (exemples inventés). */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { helpfulKey, keyIn, missingKey, stuckWallets } from "../src/ui/free-key-core";
+import { helpfulKey, keyClosed, keyIn, missingKey, stuckWallets } from "../src/ui/free-key-core";
 import { PortfolioApp } from "../src/services/app";
 import { createMemoryRepositories } from "../src/database/memory";
 test("clé manquante selon le réseau", () => {
@@ -41,4 +41,16 @@ test("après une clé : seulement les wallets en échec ou incomplets de ses ré
   const s = { "sync_status:a": st(false, "refus"), "sync_status:b": st(true, "Solana · tokens à compléter (accès refusé)"), "sync_status:c": st(true, "à jour"), "sync_status:d": st(true, "Arbitrum : liste des tokens illisible pour le moment"), "sync_status:e": st(false, "refus"), "sync_status:f": st(false, "Arrêtée à ta demande"), "sync_status:h": st(false, "refus") };
   assert.deepEqual(stuckWallets("alchemy", list, s), ["a", "b", "d"]); assert.deepEqual(stuckWallets("blockscout", list, s), ["d"]);
   assert.equal(helpfulKey("ethereum", {}, { ok: false, message: "refus" }), "alchemy"); assert.equal(helpfulKey("ethereum", {}, { ok: true, message: "à jour" }), null);
+});
+test("réseaux que la clé n'ouvre pas : refus clair seulement ; panne, quota ou réseau non couvert jamais cités", async () => {
+  const mk = (key: string) => { const repos = createMemoryRepositories(); return new PortfolioApp({ repos, priceProviders: () => [], fetchFn: async (u: string) => {
+    if (/solana-mainnet/.test(u)) return new Response("SOLANA_MAINNET is not enabled for this app", { status: 403 });
+    if (/eth-mainnet/.test(u)) return new Response("Monthly capacity limit exceeded.", { status: 403 });
+    if (/arb-mainnet/.test(u)) throw new Error("coupure");
+    return new Response("{}", { status: /opt-mainnet/.test(u) ? 503 : 200 }); } } as never); };
+  const app = mk("k"); await app.setSetting("alchemy_api_key", "exemple-invente");
+  assert.deepEqual(await app.alchemyClosed(["base", "solana", "solana", "ethereum", "arbitrum", "optimism", "cosmoshub"]), ["solana"]);
+  assert.deepEqual(await mk("").alchemyClosed(["solana"]), [], "sans clé : rien à dire");
+  const st = { ok: true, message: "lecture incomplète (Solana · tokens à compléter (clé Alchemy sans accès à Solana))" };
+  assert.equal(keyClosed({ alchemy_api_key: "x" }, st), true); assert.equal(keyClosed({}, st), false); assert.equal(keyClosed({ alchemy_api_key: "x" }, { message: "à jour" }), false);
 });
