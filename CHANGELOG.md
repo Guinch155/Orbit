@@ -1,6 +1,6 @@
 # Changelog
 
-## À venir
+## V1.39.3 — Doublons après une synchro (24/12/2026)
 
 ### Corrections
 
