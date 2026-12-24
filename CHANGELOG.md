@@ -1,6 +1,6 @@
 # Changelog
 
-## À venir
+## V1.40.1 — Clé Alchemy : les réseaux à activer (24/12/2026)
 
 ### Corrections
 
