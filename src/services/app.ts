@@ -20,7 +20,7 @@ import { squidRoute } from "../blockchain/squid";
 import { crossChainRoute } from "../blockchain/xchain";
 import { llamaPriceId } from "../prices/defillama";
 import { SOLANA_RPC, splAssetId, KNOWN_SPL } from "../blockchain/solana/connector";
-import { withKeys, ALCHEMY_BASE, ALCHEMY_SOLANA } from "../blockchain/evm/sources";
+import { withKeys, alchemyUrl, usedOnChain, ALCHEMY_SOLANA } from "../blockchain/evm/sources";
 import { EVM_CHAINS, knownToken, tokenAssetId } from "../blockchain/evm/connector";
 import { readStargazeNfts, readEvmNfts, pool, resolveStargazeSlug, censusCw721, fetchNftMeta, type NftMeta, type Cw721Census, type NftItem, type StargazeReadInfo } from "../blockchain/nft";
 import { rankEndpoints, registryRestEndpoints, crossVerify, secondSource, diagnoseNode, RANK_TTL_MS, RANK_VERSION, type NodeRanking } from "../blockchain/cosmos/node-scout";
@@ -386,11 +386,13 @@ export class PortfolioApp {
     const v = value.trim(), old = (await this.settings())[id] ?? "";
     await this.setSetting(id, v);
     if (!v) return "removed";
-    let status = 0;
-    try {
-      status = (id === "blockscout_api_key" ? await this.deps.fetchFn("https://optimism.blockscout.com/api/v2/stats")
-        : await this.deps.fetchFn(ALCHEMY_BASE, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_blockNumber", params: [] }) })).status;
-    } catch { /* service muet */ }
+    const ask = async (url: string, method?: string) => (await this.deps.fetchFn(url, method ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: [] }) } : undefined).catch(() => null))?.status ?? 0;
+    let status = id === "blockscout_api_key" ? await ask("https://optimism.blockscout.com/api/v2/stats") : await ask(alchemyUrl("base")!, "eth_blockNumber");
+    // clé Alchemy ouverte pour certains réseaux seulement (Solana, Ethereum…) : refusée sur Base, valable quand même
+    if (id === "alchemy_api_key") for (const net of ["solana", "ethereum", "arbitrum", "optimism", "scroll", "unichain"]) {
+      if (status >= 200 && status < 300) break;
+      const x = await ask(alchemyUrl(net)!, net === "solana" ? "getHealth" : "eth_blockNumber"); if (x >= 200 && x < 300) status = x;
+    }
     if ([400, 401, 403].includes(status)) { await this.setSetting(id, old); return "refused"; }
     await this.repos.settings.set("evm_siblings_at", "0"); // tes adresses sont cherchées sur les réseaux devenus lisibles
     return status >= 200 && status < 300 ? "ok" : "silent";
@@ -3698,10 +3700,9 @@ export class PortfolioApp {
     await mapLimit(todo, 4, async ({ w, chain }) => {
       const cfg = EVM_CHAINS[chain]!;
       try {
-        const r = await Promise.race([this.deps.fetchFn(`${cfg.blockscout}/api/v2/addresses/${w.address}/counters`), new Promise<never>((_, rej) => setTimeout(() => rej(new Error("délai")), 6000))]);
-        if (!r.ok) return; // inconnue de l'explorateur (jamais utilisée) ou explorateur indisponible : réessayé demain
-        const c = (await r.json()) as { transactions_count?: string; token_transfers_count?: string };
-        if (Number(c.transactions_count ?? 0) + Number(c.token_transfers_count ?? 0) === 0) { await this.repos.settings.set(`evm_sibling_no:${chain}|${w.address!.toLowerCase()}`, String(this.now())); return; }
+        const used = await usedOnChain(this.deps.fetchFn, chain, w.address!);
+        if (used === null) return; // inconnue de l'explorateur (jamais utilisée) ou explorateur indisponible : réessayé demain
+        if (!used) { await this.repos.settings.set(`evm_sibling_no:${chain}|${w.address!.toLowerCase()}`, String(this.now())); return; }
         await this.addWallet({ name: `${w.name} · ${cfg.label}`, network: chain, address: w.address!, isOwned: w.isOwned });
         added++;
       } catch { /* réessayé demain */ }
@@ -4620,7 +4621,7 @@ export class PortfolioApp {
       cos.length ? this.detectActiveChains(cos, onEach) : null,
       mapLimit(evm, 6, async ({ network, address }) => {
         let state: "active" | "empty" | "error" = "error";
-        for (const url of EVM_CHAINS[network]?.rpc ?? []) {
+        for (const url of [...(EVM_CHAINS[network]?.rpc ?? []), ...(alchemyUrl(network) ? [alchemyUrl(network)!] : [])]) {
           try {
             const call = (method: string) => this.deps.fetchFn(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: [address, "latest"] }), ...(typeof AbortSignal !== "undefined" && "timeout" in AbortSignal ? { signal: AbortSignal.timeout(7000) } : {}) }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))) as Promise<{ result?: string }>;
             const [bal, nonce] = await Promise.all([call("eth_getBalance"), call("eth_getTransactionCount")]);

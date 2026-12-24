@@ -1,7 +1,7 @@
 import { aaveToken } from "../../core/aave";
 import { readEvmHistory } from "./history";
 import { readLogHistory } from "./log-history";
-import { fallbackHoldings } from "./sources";
+import { evmRpc, fallbackHoldings } from "./sources";
 import { Dec } from "../../core/decimal/decimal";
 import {
   fetchJson,
@@ -112,9 +112,7 @@ export class EvmConnector implements BlockchainConnector {
   }
 
   private rpc<T>(body: unknown): Promise<T> {
-    const cfg = EVM_CHAINS[this.network]!;
-    const post: FetchFn = (url) => this.fetchFn(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-    return fetchJson<T>(post, cfg.rpc, "", { retries: 1 });
+    return evmRpc<T>(this.fetchFn, this.network, body, { retries: 1 });
   }
 
   /** L'indexeur n'a pas répondu à la dernière lecture : la liste des tokens est partielle. */

@@ -3,6 +3,7 @@ import type { FetchFn } from "./common/connector";
 import { txTokenTransfers } from "./evm/sources";
 import { EVM_CHAINS } from "./evm/connector";
 import { SOLANA_RPC } from "./solana/connector";
+import { ALCHEMY_SOLANA } from "./evm/sources";
 
 /**
  * Skip:Go — trajet d'un échange ou transfert entre chaînes, à partir de la
@@ -101,7 +102,7 @@ export async function skipRoute(rawFetch: FetchFn, chainId: string, txHash: stri
   if (out.release && /^sol/i.test(out.release.chainId) && !route.releaseTo) {
     const mint = out.release.denom;
     for (const h of receiveTxHashes.filter((x) => !x.startsWith("0x"))) {
-      for (const url of SOLANA_RPC) {
+      for (const url of [...SOLANA_RPC, ALCHEMY_SOLANA]) {
         try {
           const r = await fetchFn(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getTransaction", params: [h, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0 }] }) } as never);
           if (!r.ok) continue;

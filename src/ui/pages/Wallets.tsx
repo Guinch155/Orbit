@@ -1,4 +1,4 @@
-import { missingKey, type KeyKind } from "../free-key-core";
+import { helpfulKey, missingKey, type KeyKind } from "../free-key-core";
 import { openKeyDialog } from "../free-key";
 import { MyKeys } from "../my-keys";
 import { WalletReading } from "../wallet-reading";
@@ -150,7 +150,7 @@ export function Wallets({ diagnostic, focus, focusAsset, addAddress }: { diagnos
                     : tr("Contenu calculé d'après les opérations saisies ou importées (aucune synchronisation)")}
                 </div>
                 <WalletReading walletId={w.id} deepFrom={settings.data?.[`deep_from:${w.id}`]} status={statuses.data?.[w.id]}>
-                  {(() => { const k = settings.data && missingKey(w.network, settings.data); return k ? <button className="btn btn-sm btn-primary" style={{ marginTop: 8 }} onClick={() => openKeyDialog([{ kind: k, wallets: [w.id] }])}>{tr("Obtenir la clé gratuite")}</button> : null; })()}
+                  {(() => { const need = settings.data && missingKey(w.network, settings.data), k = need || (settings.data && helpfulKey(w.network, settings.data, statuses.data?.[w.id])); return k ? <button className="btn btn-sm btn-primary" style={{ marginTop: 8 }} onClick={() => openKeyDialog([{ kind: k, wallets: [w.id], optional: need ? undefined : EVM_CHAINS[w.network]?.label ?? "Solana" }])}>{need ? tr("Obtenir la clé gratuite") : tr("Essayer avec une clé gratuite")}</button> : null; })()}
                 </WalletReading>
                 {!(!w.address || w.network === "bittensor") && <WalletTokens walletId={w.id} network={w.network} address={w.address} bal={bal} showAll={showAll} />}
               </>

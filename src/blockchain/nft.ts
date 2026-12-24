@@ -1,4 +1,5 @@
 import { fetchJson, type FetchFn } from "./common/connector";
+import { alchemyNfts, alchemyUrl } from "./evm/sources";
 
 /**
  * NFT détenus par une adresse, lus en lecture seule.
@@ -478,7 +479,25 @@ interface BsCollection {
 /** NFT d'une adresse EVM, via Blockscout (Ethereum, Base, Arbitrum). */
 const OPENSEA: Record<string, string> = { ethereum: "ethereum", base: "base", arbitrum: "arbitrum" };
 
+/** Explorateur d'abord ; s'il refuse, ta clé Alchemy (sans clé : l'erreur d'origine reste). */
 export async function readEvmNfts(fetchFn: FetchFn, blockscout: string, chain: string, address: string, opts: { maxTokens?: number; signal?: AbortSignal } = {}): Promise<NftItem[]> {
+  try { return await blockscoutNfts(fetchFn, blockscout, chain, address, opts); } catch (why) {
+    if (opts.signal?.aborted || !alchemyUrl(chain)) throw why;
+    const got = await alchemyNfts(fetchFn, chain, address, opts.maxTokens ?? 120, opts.signal).catch(() => { throw why; });
+    return got.map((t) => {
+      const contract = t.contract.address.toLowerCase(), collectionName = t.contract.name || t.contract.symbol || contract.slice(0, 10) + "…", m = t.raw?.metadata;
+      const text = (x: unknown) => (typeof x === "string" && x ? x : null);
+      return {
+        chain, collection: contract, collectionName, tokenId: String(t.tokenId),
+        name: t.name || text(m?.name) || `${collectionName} #${t.tokenId}`,
+        image: ipfsToHttp(t.image?.cachedUrl) ?? ipfsToHttp(t.image?.originalUrl) ?? ipfsToHttp(text(m?.image)),
+        url: nftUrl(blockscout, chain, contract, String(t.tokenId)), paid: null,
+      };
+    });
+  }
+}
+const nftUrl = (blockscout: string, chain: string, contract: string, id: string) => (OPENSEA[chain] ? `https://opensea.io/assets/${OPENSEA[chain]}/${contract}/${encodeURIComponent(id)}` : `${blockscout}/token/${contract}/instance/${encodeURIComponent(id)}`);
+async function blockscoutNfts(fetchFn: FetchFn, blockscout: string, chain: string, address: string, opts: { maxTokens?: number; signal?: AbortSignal } = {}): Promise<NftItem[]> {
   const out: NftItem[] = [];
   const max = opts.maxTokens ?? 120;
   let params = "";
@@ -494,7 +513,7 @@ export async function readEvmNfts(fetchFn: FetchFn, blockscout: string, chain: s
           name: t.metadata?.name || `${collectionName} #${t.id}`,
           image: ipfsToHttp(t.image_url) ?? ipfsToHttp(t.metadata?.image),
           // place de marché où le voir (OpenSea), sinon l'explorateur
-          url: OPENSEA[chain] ? `https://opensea.io/assets/${OPENSEA[chain]}/${contract}/${encodeURIComponent(String(t.id))}` : `${blockscout}/token/${contract}/instance/${encodeURIComponent(String(t.id))}`,
+          url: nftUrl(blockscout, chain, contract, String(t.id)),
           paid: null,
         });
       }

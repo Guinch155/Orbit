@@ -1,5 +1,29 @@
 # Changelog
 
+## À venir
+
+### Nouveautés
+
+- **Solana et Ethereum, clé gratuite proposée** : quand les serveurs publics refusent, un bouton « Essayer avec une clé gratuite » apparaît sur le wallet. Elle reste facultative.
+- **Une clé, tous ses réseaux** : la clé Alchemy sert maintenant aussi de secours pour Ethereum (soldes, tokens, historique) et pour les soldes, tokens et NFT d'Arbitrum, Optimism, Scroll et Unichain ; elle lit aussi les NFT sur Base.
+- **Après une clé enregistrée**, Orbit propose de relire tous les wallets qu'elle peut débloquer.
+
+### Corrections
+
+- **Clé Alchemy** : une clé activée seulement pour un autre réseau que Base (Solana, par exemple) n'est plus refusée.
+
+### Limite connue
+
+- **Historique d'Arbitrum, Optimism, Scroll et Unichain** : il demande toujours la clé Blockscout. Alchemy n'y donne pas les ETH reçus d'un contrat : des réceptions manqueraient.
+
+### English
+
+- **Solana and Ethereum, free key offered**: when public servers refuse, a "Try with a free key" button appears on the wallet. It stays optional.
+- **One key, all its networks**: the Alchemy key now also backs up Ethereum (balances, tokens, history) and balances, tokens and NFTs on Arbitrum, Optimism, Scroll and Unichain; it also reads NFTs on Base.
+- **After saving a key**, Orbit offers to re-read every wallet it can unlock.
+- **Alchemy key**: a key enabled only for a network other than Base (Solana, for example) is no longer rejected.
+- **Known limit**: Arbitrum, Optimism, Scroll and Unichain history still needs the Blockscout key, because Alchemy does not report ETH received from a contract there.
+
 ## V1.39.3 — Doublons et lecture de Solana (24/12/2026)
 
 ### Corrections

@@ -4,7 +4,7 @@ import { tr } from "./i18n";
 import { openKeyDialog, openSite } from "./free-key";
 import { KEY_NAME, keySetting, type KeyKind } from "./free-key-core";
 
-const NETS: Record<KeyKind, string> = { blockscout: "Arbitrum, Optimism, Scroll, Unichain", alchemy: "Base, et lecture de Solana plus rapide" };
+const NETS: Record<KeyKind, string> = { blockscout: "Arbitrum, Optimism, Scroll, Unichain, et aussi Ethereum", alchemy: "Base, Solana plus rapide, et secours pour Ethereum, Arbitrum, Optimism, Scroll et Unichain" };
 
 /** Les clés gratuites enregistrées : la retrouver, retourner sur le site, la remplacer. Même liste dans Wallets et dans Réglages. */
 export function KeyRows({ onLeave }: { onLeave?: () => void }) {
@@ -26,7 +26,7 @@ export function KeyRows({ onLeave }: { onLeave?: () => void }) {
               {key && <button className="btn btn-sm" onClick={() => void openSite(k).catch((e: Error) => toast(e.message, true))}>{tr("Ouvrir le site")}</button>}
               <button className={"btn btn-sm" + (key ? "" : " btn-primary")} disabled={demo} onClick={() => { onLeave?.(); openKeyDialog([{ kind: k }]); }}>{key ? tr("Remplacer") : tr("Obtenir une clé")}</button>
               {key && <button className="btn btn-sm btn-ghost btn-danger" disabled={demo} onClick={async () => {
-                if (!confirm(tr("Supprimer cette clé ? Ces réseaux ne seront plus lus tant que tu n'en remets pas une."))) return;
+                if (!confirm(tr("Supprimer cette clé ? Les réseaux qui l'exigent ne seront plus lus tant que tu n'en remets pas une."))) return;
                 await app.setFreeKey(keySetting(k), ""); s.reload(); toast(tr("Clé supprimée"));
               }}>{tr("Supprimer")}</button>}
             </div>

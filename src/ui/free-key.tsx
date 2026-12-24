@@ -3,10 +3,10 @@ import { useApp, useData } from "./context";
 import { Modal, Spinner } from "./components";
 import { tr } from "./i18n";
 import { IN_APP } from "./save-file";
-import { KEY_NAME, KEY_SITE, keyIn, keySetting, type KeyKind } from "./free-key-core";
+import { KEY_NAME, KEY_SITE, keyIn, keySetting, stuckWallets, type KeyKind } from "./free-key-core";
 
 const OPEN = "orbit:free-key";
-type Ask = { kind: KeyKind; /** wallets à lire dès que la clé marche */ wallets?: string[] };
+type Ask = { kind: KeyKind; /** réseau lisible sans clé, où elle aide seulement */ optional?: string; /** wallets à lire dès que la clé marche */ wallets?: string[] };
 /** Ouvre la fenêtre « clé gratuite » (une demande à la fois, l'une après l'autre). */
 export const openKeyDialog = (list: Ask[]) => { window.dispatchEvent(new CustomEvent<Ask[]>(OPEN, { detail: list })); };
 
@@ -31,6 +31,7 @@ async function copied(kind: KeyKind, since: number): Promise<string> {
 export function KeyDialog() {
   const { app, toast, demo } = useApp();
   const s = useData(() => app.settings());
+  const list = useData(() => app.repos.wallets.all());
   const [queue, setQueue] = useState<Ask[]>([]);
   const [text, setText] = useState("");
   const [since, setSince] = useState(0);
@@ -73,8 +74,8 @@ export function KeyDialog() {
   }, [kind, since, state]);
 
   if (!ask || demo) return null;
-  const name = KEY_NAME[ask.kind], nets = ask.kind === "alchemy" ? "Base" : "Arbitrum, Optimism, Scroll, Unichain";
-  const wallets = ask.wallets ?? [];
+  const name = KEY_NAME[ask.kind], nets = ask.optional ? ask.optional : ask.kind === "alchemy" ? "Base" : "Arbitrum, Optimism, Scroll, Unichain";
+  const wallets = [...new Set([...(ask.wallets ?? []), ...stuckWallets(ask.kind, list.data ?? [], s.data ?? {})])];
   const done = state === "ok";
   return (
     <Modal title={done ? tr("Clé enregistrée") : tr("Une clé gratuite pour {0}", nets)} onClose={next}
@@ -84,7 +85,7 @@ export function KeyDialog() {
       </> : <button className="btn" onClick={next}>{tr("Plus tard")}</button>}>
       {done ? <p style={{ margin: 0 }}>{tr("Tu n'auras plus à y revenir : Orbit la garde, et ta sauvegarde aussi.")}</p> : (
         <div className="free-key">
-          <p style={{ margin: 0 }}>{tr("Le service {0} demande un compte gratuit pour lire ces réseaux. Une seule fois, et sans aucun accès à tes cryptos.", name)}</p>
+          <p style={{ margin: 0 }}>{ask.optional ? tr("Facultatif : Orbit lit {1} sans clé, mais les serveurs publics refusent parfois. Avec un compte {0} gratuit, il peut aussi passer par ce service. Une seule fois, et sans aucun accès à tes cryptos.", name, ask.optional) : tr("Le service {0} demande un compte gratuit pour lire ces réseaux. Une seule fois, et sans aucun accès à tes cryptos.", name)}</p>
           <ol>
             <li>{ANDROID ? tr("Touche « Créer ma clé » : la page s'ouvre par-dessus Orbit.") : tr("Touche « Créer ma clé » : la page s'ouvre dans ton navigateur.")}</li>
             <li>{tr("Crée ton compte, puis copie la clé (« API key »).")}</li>

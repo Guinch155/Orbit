@@ -2,7 +2,8 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { EvmConnector } from "../src/blockchain/evm/connector";
-import { withKeys, looksFake, txTokenTransfers } from "../src/blockchain/evm/sources";
+import { withKeys, looksFake, txTokenTransfers, evmRpc, usedOnChain } from "../src/blockchain/evm/sources";
+import { readEvmNfts } from "../src/blockchain/nft";
 import { PortfolioApp } from "../src/services/app";
 import { simplifyTokenName } from "../src/services/tokens";
 import { memoryDb } from "./sqlite-driver";
@@ -187,4 +188,61 @@ test("tokens suspects masqués : plus signalés, plus comptés", async () => {
   const spam = await app.suspectedSpam((await app.dashboard()).report); assert.deepEqual(spam, ["erc20:junk:dddddd"]);
   await app.setAssetsHidden(spam, true);
   assert.deepEqual(await app.suspectedSpam((await app.dashboard()).report), []);
+});
+
+/** Alchemy répond sur tous ses réseaux ; tout le reste est en panne. */
+function onlyAlchemy(seen: string[], key = "k3") {
+  const REAL = "0x" + "6".repeat(40);
+  return withKeys((async (url: string, init?: RequestInit) => {
+    if (!/g\.alchemy\.com/.test(url)) return new Response("", { status: 403 });
+    assert.ok(url.includes("/" + key)); seen.push(new URL(url).hostname.split("-")[0]!);
+    if (/getNFTsForOwner/.test(url)) return json({ ownedNfts: [{ contract: { address: "0xABC", name: "Exemple" }, tokenId: "7", name: null, image: { cachedUrl: "https://img/7.png" } }] });
+    const b = JSON.parse(String(init!.body));
+    if (Array.isArray(b)) return json(b.map((x: any) => ({ id: x.id, result: word(7_000_000n) })));
+    const res: Record<string, unknown> = {
+      eth_getBalance: "0xde0b6b3a7640000", alchemy_getTokenBalances: { tokenBalances: [{ contractAddress: REAL, tokenBalance: word(7_000_000n) }] },
+      alchemy_getTokenMetadata: { decimals: 6, symbol: "XMPL", name: "Exemple", logo: null },
+      alchemy_getAssetTransfers: { transfers: b.params?.[0]?.toAddress ? [{ uniqueId: "a", hash: H(1), blockNum: "0xa", from: BOB, to: ME, asset: "ETH", category: "internal", rawContract: { value: "0xde0b6b3a7640000" }, metadata: { blockTimestamp: "2026-01-01T00:00:00Z" } }] : [] },
+    };
+    return json({ result: res[b.method] });
+  }) as never, async () => ({ alchemy: key }));
+}
+test("clé Alchemy : soldes et tokens lus sur chacun de ses réseaux quand tout le reste est en panne", async () => {
+  for (const [net, host] of [["ethereum", "eth"], ["base", "base"], ["arbitrum", "arb"], ["optimism", "opt"], ["scroll", "scroll"], ["unichain", "unichain"]] as const) {
+    resetCircuitBreaker(); const seen: string[] = [];
+    const r = await new EvmConnector(net, onlyAlchemy(seen)).sync(ctx("5"));
+    assert.deepEqual([...new Set(seen)], [host], net); assert.equal(r.balancesIncomplete, undefined, net);
+    assert.equal(r.balances[0]!.liquid, "1", net); assert.ok(r.balances.some((b) => b.meta?.symbol === "XMPL" && b.liquid === "7"), net);
+    if (net === "ethereum" || net === "base") { assert.equal(r.historyError, undefined, net); assert.deepEqual(r.transactions.map((t) => `${t.type}:${t.quantity}`), ["TRANSFER_IN:1"], net); }
+    // Alchemy n'y donne pas les ETH reçus d'un contrat : rien n'est lu à moitié, le repère n'avance pas
+    else { assert.match(r.historyError!, /demande une clé Blockscout gratuite/, net); assert.equal(r.transactions.length, 0, net); assert.equal(r.cursor, "5", net); }
+  }
+});
+test("même contrat sur deux réseaux : décimales de chacun, jamais celles de l'autre", async () => {
+  const f = (dec: Record<string, number>) => withKeys((async (url: string, init?: RequestInit) => {
+    if (!/alchemy/.test(url)) return new Response("", { status: 403 });
+    const b = JSON.parse(String(init!.body)), net = new URL(url).hostname.split("-")[0]!;
+    if (Array.isArray(b)) return new Response("", { status: 503 });
+    return json({ result: b.method === "eth_getBalance" ? "0x0" : b.method === "alchemy_getTokenBalances" ? { tokenBalances: [{ contractAddress: "0x" + "7".repeat(40), tokenBalance: word(1_000_000n) }] } : { decimals: dec[net], symbol: "DUO", name: "Duo" } });
+  }) as never, async () => ({ alchemy: "k" }));
+  const go = f({ arb: 6, opt: 3 }), q = async (n: string) => (await new EvmConnector(n, go).sync(ctx())).balances.find((b) => b.meta?.symbol === "DUO")!.liquid;
+  assert.equal(await q("arbitrum"), "1"); assert.equal(await q("optimism"), "1000");
+});
+test("sans clé Alchemy : aucun appel ne part, message d'origine gardé ; clé jamais dans une erreur", async () => {
+  const seen: string[] = [], dead = (async (u: string) => { seen.push(u); throw new Error(`échec sur ${u}`); }) as never;
+  await assert.rejects(evmRpc(withKeys(dead, async () => ({})), "arbitrum", {}, { retries: 0 }), /publicnode|échec/);
+  assert.equal(seen.some((u) => /alchemy/.test(u)), false);
+  for (const u of ["https://eth-mainnet.g.alchemy.com/v2", "https://base-mainnet.g.alchemy.com/nft/v3/getNFTsForOwner?owner=x"]) await assert.rejects(withKeys(dead, async () => ({ alchemy: "secret-9" }))(u), (e: Error) => !e.message.includes("secret-9"));
+  // une adresse qui ressemble à Alchemy ne reçoit jamais la clé
+  seen.length = 0; await withKeys(dead, async () => ({ alchemy: "secret-9" }))("https://eth-mainnet.g.alchemy.com.exemple.test/v2").catch(() => {}); assert.equal(seen[0]!.includes("secret-9"), false);
+});
+test("NFT : l'explorateur refuse, la clé Alchemy prend le relais ; sans clé, l'erreur d'origine", async () => {
+  const seen: string[] = [], got = await readEvmNfts(onlyAlchemy(seen), "https://base.blockscout.com", "base", ME);
+  assert.deepEqual(got.map((n) => [n.collection, n.name, n.image, n.tokenId]), [["0xabc", "Exemple #7", "https://img/7.png", "7"]]);
+  await assert.rejects(readEvmNfts(withKeys((async () => new Response("", { status: 402 })) as never, async () => ({})), "https://base.blockscout.com", "base", ME), /402/);
+});
+test("adresse déjà utilisée ? Base et Ethereum par la clé Alchemy ; un L2 illisible sans clé Blockscout n'est pas ajouté", async () => {
+  assert.equal(await usedOnChain(onlyAlchemy([]), "base", ME), true); assert.equal(await usedOnChain(onlyAlchemy([]), "arbitrum", ME), null);
+  assert.equal(await usedOnChain((async () => json({ transactions_count: "0", token_transfers_count: "0" })) as never, "arbitrum", ME), false);
+  assert.equal(await usedOnChain((async () => new Response("", { status: 404 })) as never, "base", ME), null);
 });

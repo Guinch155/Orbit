@@ -12,6 +12,25 @@ export function missingKey(network: string, s: Record<string, string | undefined
   return s.blockscout_api_key?.trim() ? null : "blockscout";
 }
 
+/** Réseaux où chaque clé sert (seule source, ou secours quand la lecture ordinaire échoue). */
+export const KEY_NETS: Record<KeyKind, readonly string[]> = {
+  blockscout: ["arbitrum", "optimism", "scroll", "unichain", "ethereum"],
+  alchemy: ["base", "solana", "ethereum", "arbitrum", "optimism", "scroll", "unichain"],
+};
+/** Wallets que cette clé peut débloquer : dernière lecture en échec ou incomplète (jamais lus : l'utilisateur choisit). */
+export function stuckWallets(kind: KeyKind, wallets: { id: string; network: string; address?: string | null }[], s: Record<string, string | undefined>): string[] {
+  return wallets.filter((w) => {
+    if (!w.address || !KEY_NETS[kind].includes(w.network)) return false;
+    try { const st = JSON.parse(s[`sync_status:${w.id}`] || "null") as { ok?: boolean; message?: string } | null; return !!st && !/arrêt/i.test(st.message ?? "") && (!st.ok || /à compléter \(|illisible/.test(st.message ?? "")); } catch { return false; }
+  }).map((w) => w.id);
+}
+
+/** Solana et Ethereum se lisent sans clé ; quand les serveurs publics refusent, la clé Alchemy gratuite est proposée (jamais imposée). */
+export function helpfulKey(network: string, s: Record<string, string | undefined>, status: { ok: boolean; message: string } | null | undefined): KeyKind | null {
+  if ((network !== "solana" && network !== "ethereum") || s.alchemy_api_key?.trim() || !status) return null;
+  return (!status.ok && !/arrêt/i.test(status.message)) || /à compléter \(/.test(status.message) ? "alchemy" : null;
+}
+
 /**
  * Clé trouvée dans un texte copié. `sure` : forme propre au service, enregistrée sans rien demander. Sinon (suite de
  * lettres qui pourrait être un mot de passe) : seulement proposée, jamais envoyée sans l'accord de l'utilisateur.

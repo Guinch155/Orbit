@@ -10,8 +10,17 @@ import type { BsInternal, BsTokenTransfer, BsTx } from "./history";
  * Les clés ne sont ajoutées qu'au dernier moment, par `withKeys` : jamais dans un message d'erreur ni un diagnostic.
  */
 export type EvmKeys = { blockscout?: string; alchemy?: string };
-export const ALCHEMY_BASE = "https://base-mainnet.g.alchemy.com/v2";
-export const ALCHEMY_SOLANA = "https://solana-mainnet.g.alchemy.com/v2";
+const ALCHEMY_HOST: Record<string, string> = { ethereum: "eth", base: "base", arbitrum: "arb", optimism: "opt", scroll: "scroll", unichain: "unichain", solana: "solana" };
+/** Service Alchemy d'un réseau (sans la clé, ajoutée par `withKeys`) ; null : réseau non couvert. */
+export const alchemyUrl = (network: string): string | null => (ALCHEMY_HOST[network] ? `https://${ALCHEMY_HOST[network]}-mainnet.g.alchemy.com/v2` : null);
+export const ALCHEMY_SOLANA = alchemyUrl("solana")!;
+/**
+ * Historique complet chez Alchemy : seulement là où il donne aussi les ETH reçus d'un contrat (« internal »).
+ * Arbitrum, Optimism, Scroll et Unichain : il ne les donne pas — des réceptions manqueraient sans un mot, donc
+ * leur historique reste lu chez Blockscout ; la clé Alchemy y sert aux tokens détenus et aux soldes.
+ */
+const ALCHEMY_HISTORY = new Set(["ethereum", "base"]);
+const isAlchemy = (url: string) => /^https:\/\/[a-z]+-mainnet\.g\.alchemy\.com\/(v2$|nft\/v3\/getNFTsForOwner\?)/.test(url);
 const ROUTESCAN = "https://api.routescan.io/v2/network/mainnet/evm/1";
 export const NEED_KEY = (label: string, which: string) => `${label} demande une clé ${which} gratuite (Réglages → Clés gratuites)`;
 
@@ -20,7 +29,7 @@ export function withKeys(fetchFn: FetchFn, keys: () => Promise<EvmKeys>): FetchF
   let next = 0;
   return async (url, init) => {
     const scout = Object.values(EVM_CHAINS).find((c) => c.blockscout && url.startsWith(c.blockscout + "/"));
-    const alchemy = url === ALCHEMY_BASE || url === ALCHEMY_SOLANA;
+    const alchemy = isAlchemy(url);
     if (!scout && !alchemy) return fetchFn(url, init);
     const k = await keys().catch(() => ({}) as EvmKeys), key = (scout ? k.blockscout : k.alchemy)?.trim();
     if (!key) return alchemy ? new Response("", { status: 401 }) : fetchFn(url, init);
@@ -29,7 +38,7 @@ export function withKeys(fetchFn: FetchFn, keys: () => Promise<EvmKeys>): FetchF
       const at = Math.max(Date.now(), next); next = at + 220;
       if (at > Date.now()) await sleep(at - Date.now());
     }
-    const real = alchemy ? url + "/" + encodeURIComponent(key)
+    const real = alchemy ? (url.endsWith("/v2") ? url + "/" + encodeURIComponent(key) : url.replace("/nft/v3/", `/nft/v3/${encodeURIComponent(key)}/`))
       : `https://api.blockscout.com/${scout!.chainId}${url.slice(scout!.blockscout!.length)}${url.includes("?") ? "&" : "?"}apikey=${encodeURIComponent(key)}`;
     try { return await fetchFn(real, init); }
     catch (e) { if ((e as Error).name === "AbortError") throw e; throw new Error(String((e as Error).message ?? e).split(key).join("•••").split(encodeURIComponent(key)).join("•••")); }
@@ -105,10 +114,10 @@ async function routescanLists(fetchFn: FetchFn, address: string, since: number):
   };
 }
 
-// ───────────── Alchemy (Base, clé gratuite) ─────────────
-async function alchemy<T>(fetchFn: FetchFn, method: string, params: unknown[]): Promise<T> {
+// ───────────── Alchemy (clé gratuite) ─────────────
+async function alchemy<T>(fetchFn: FetchFn, network: string, method: string, params: unknown[]): Promise<T> {
   const post: FetchFn = (url, init) => fetchFn(url, { ...init, method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
-  const j = await fetchJson<{ result?: T; error?: { message?: string } }>(post, [ALCHEMY_BASE], "", { retries: 4, noBreaker: true });
+  const j = await fetchJson<{ result?: T; error?: { message?: string } }>(post, [alchemyUrl(network)!], "", { retries: 4, noBreaker: true });
   if (j.error || j.result == null) throw new Error(`Alchemy : ${(j.error?.message ?? "réponse vide").slice(0, 80)}`);
   return j.result;
 }
@@ -120,18 +129,19 @@ async function each<A, B>(list: A[], n: number, f: (a: A) => Promise<B>): Promis
 type AlTransfer = { blockNum: string; uniqueId: string; hash: string; from: string; to: string | null; asset: string | null; category: string; rawContract: { value: string | null; address: string | null; decimal: string | null }; metadata: { blockTimestamp: string } };
 type AlMeta = { decimals: number | null; symbol: string | null; name: string | null; logo: string | null };
 const metaCache = new Map<string, AlMeta>();
-async function alchemyMeta(fetchFn: FetchFn, contract: string): Promise<AlMeta> {
-  const hit = metaCache.get(contract); if (hit) return hit;
-  const m = await alchemy<AlMeta>(fetchFn, "alchemy_getTokenMetadata", [contract]);
-  metaCache.set(contract, m); return m;
+async function alchemyMeta(fetchFn: FetchFn, network: string, contract: string): Promise<AlMeta> {
+  // même adresse sur deux réseaux ≠ même token
+  const k = `${network}|${contract}`, hit = metaCache.get(k); if (hit) return hit;
+  const m = await alchemy<AlMeta>(fetchFn, network, "alchemy_getTokenMetadata", [contract]);
+  metaCache.set(k, m); return m;
 }
-async function alchemyLists(fetchFn: FetchFn, address: string, since: number): Promise<EvmLists> {
+async function alchemyLists(fetchFn: FetchFn, network: string, address: string, since: number): Promise<EvmLists> {
   const all = new Map<string, AlTransfer>(), me = address.toLowerCase();
   for (const side of ["fromAddress", "toAddress"]) {
     let pageKey: string | undefined;
     for (let i = 0; ; i++) {
       if (i >= 1000) throw new Error("historique trop long pour être lu en une fois");
-      const r = await alchemy<{ transfers: AlTransfer[]; pageKey?: string }>(fetchFn, "alchemy_getAssetTransfers", [{ fromBlock: "0x" + (since + 1).toString(16), toBlock: "latest", [side]: address, category: ["external", "internal", "erc20"], excludeZeroValue: false, withMetadata: true, order: "asc", maxCount: "0x3e8", ...(pageKey ? { pageKey } : {}) }]);
+      const r = await alchemy<{ transfers: AlTransfer[]; pageKey?: string }>(fetchFn, network, "alchemy_getAssetTransfers", [{ fromBlock: "0x" + (since + 1).toString(16), toBlock: "latest", [side]: address, category: ["external", "internal", "erc20"], excludeZeroValue: false, withMetadata: true, order: "asc", maxCount: "0x3e8", ...(pageKey ? { pageKey } : {}) }]);
       for (const t of r.transfers) all.set(t.uniqueId, t);
       if (!r.pageKey) break;
       pageKey = r.pageKey;
@@ -141,10 +151,10 @@ async function alchemyLists(fetchFn: FetchFn, address: string, since: number): P
   const list = [...all.values()], ext = list.filter((t) => t.category === "external");
   // frais, échec et dépôt venu d'Ethereum : seul le reçu de la transaction les donne
   const mine = ext.filter((t) => t.from.toLowerCase() === me);
-  const receipts = new Map((await each(mine, 5, (t) => alchemy<{ status?: string; gasUsed: string; effectiveGasPrice?: string; l1Fee?: string; type?: string }>(fetchFn, "eth_getTransactionReceipt", [t.hash]))).map((r, k) => [mine[k]!.hash, r]));
+  const receipts = new Map((await each(mine, 5, (t) => alchemy<{ status?: string; gasUsed: string; effectiveGasPrice?: string; l1Fee?: string; type?: string }>(fetchFn, network, "eth_getTransactionReceipt", [t.hash]))).map((r, k) => [mine[k]!.hash, r]));
   const erc = list.filter((t) => t.category === "erc20" && t.rawContract.address && hex(t.rawContract.value) > 0n);
   const contracts = [...new Set(erc.map((t) => t.rawContract.address!.toLowerCase()))];
-  const metas = new Map((await each(contracts, 5, (c) => alchemyMeta(fetchFn, c))).map((m, k) => [contracts[k]!, m]));
+  const metas = new Map((await each(contracts, 5, (c) => alchemyMeta(fetchFn, network, c))).map((m, k) => [contracts[k]!, m]));
   return {
     txs: ext.map((t) => {
       const r = receipts.get(t.hash);
@@ -162,8 +172,11 @@ async function alchemyLists(fetchFn: FetchFn, address: string, since: number): P
 
 /** Relais quand Blockscout refuse ; message clair s'il manque une clé. */
 export async function fallbackLists(fetchFn: FetchFn, network: string, address: string, since: number, why: Error): Promise<EvmLists> {
-  if (network === "ethereum") return routescanLists(fetchFn, address, since);
-  if (network === "base") try { return await alchemyLists(fetchFn, address, since); } catch (e) { if (/HTTP 401/.test((e as Error).message)) throw new Error(NEED_KEY("Base", "Alchemy")); throw e; }
+  if (network === "ethereum") try { return await routescanLists(fetchFn, address, since); } catch (e) {
+    // les deux services gratuits ont échoué : ta clé Alchemy, s'il y en a une
+    try { return await alchemyLists(fetchFn, network, address, since); } catch { throw e; }
+  }
+  if (ALCHEMY_HISTORY.has(network)) try { return await alchemyLists(fetchFn, network, address, since); } catch (e) { if (/HTTP 401/.test((e as Error).message)) throw new Error(NEED_KEY("Base", "Alchemy")); throw e; }
   throw explain(network, why);
 }
 function explain(network: string, why: Error): Error {
@@ -174,7 +187,11 @@ function explain(network: string, why: Error): Error {
 export type TokenHolding = { value: string; token: { address_hash: string; symbol?: string | null; name?: string | null; decimals?: string | null; icon_url?: string | null; type: string; exchange_rate?: string | null; reputation: string } };
 /** Tokens détenus, quand Blockscout refuse. Les quantités Ethereum sont ensuite relues sur la blockchain. */
 export async function fallbackHoldings(fetchFn: FetchFn, network: string, address: string, why: Error): Promise<TokenHolding[]> {
-  if (network === "ethereum") {
+  if (network !== "ethereum") try { return await alchemyHoldings(fetchFn, network, address); } catch (e) { throw network === "base" ? e : explain(network, why); }
+  try { return await routescanHoldings(fetchFn, address); } catch (e) { try { return await alchemyHoldings(fetchFn, network, address); } catch { throw e; } }
+}
+async function routescanHoldings(fetchFn: FetchFn, address: string): Promise<TokenHolding[]> {
+  {
     type Row = { tokenAddress: string; tokenName?: string; tokenSymbol?: string; tokenDecimals?: number; tokenQuantity: string; tokenPrice?: string };
     const out: TokenHolding[] = [];
     let next: string | undefined;
@@ -187,17 +204,56 @@ export async function fallbackHoldings(fetchFn: FetchFn, network: string, addres
     }
     throw new Error("trop de tokens");
   }
-  if (network === "base") {
+}
+async function alchemyHoldings(fetchFn: FetchFn, network: string, address: string): Promise<TokenHolding[]> {
+  if (!alchemyUrl(network)) throw new Error("réseau non couvert");
+  {
     const held: { contractAddress: string; tokenBalance: string | null }[] = [];
     let pageKey: string | undefined;
     do {
-      const r: { tokenBalances: typeof held; pageKey?: string } = await alchemy(fetchFn, "alchemy_getTokenBalances", [address, "erc20", ...(pageKey ? [{ pageKey }] : [])]);
+      const r: { tokenBalances: typeof held; pageKey?: string } = await alchemy(fetchFn, network, "alchemy_getTokenBalances", [address, "erc20", ...(pageKey ? [{ pageKey }] : [])]);
       held.push(...r.tokenBalances.filter((b) => hex(b.tokenBalance) > 0n)); pageKey = r.pageKey;
     } while (pageKey);
-    const metas = await each(held, 5, (b) => alchemyMeta(fetchFn, b.contractAddress.toLowerCase()));
+    const metas = await each(held, 5, (b) => alchemyMeta(fetchFn, network, b.contractAddress.toLowerCase()));
     return held.flatMap((b, k) => { const m = metas[k]!; return m.decimals == null ? [] : [{ value: hex(b.tokenBalance).toString(), token: { address_hash: b.contractAddress, symbol: m.symbol, name: m.name, decimals: String(m.decimals), icon_url: m.logo, type: "ERC-20", reputation: rep(b.contractAddress, m.symbol, m.name) } }]; });
   }
-  throw explain(network, why);
+}
+
+/** Adresse déjà utilisée sur ce réseau ? null = impossible à dire (Blockscout refuse et pas de clé Alchemy). */
+export async function usedOnChain(fetchFn: FetchFn, network: string, address: string): Promise<boolean | null> {
+  try {
+    const c = await fetchJson<{ transactions_count?: string; token_transfers_count?: string }>(fetchFn, [EVM_CHAINS[network]!.blockscout!], `/api/v2/addresses/${address}/counters`, { retries: 0, timeoutMs: 6000, noBreaker: true });
+    return Number(c.transactions_count ?? 0) + Number(c.token_transfers_count ?? 0) > 0;
+  } catch (e) { if (/HTTP 404/.test((e as Error).message)) return null; }
+  // réseau dont l'historique ne se lirait pas avec cette clé : aucun wallet ajouté
+  if (!ALCHEMY_HISTORY.has(network)) return null;
+  try {
+    for (const side of ["toAddress", "fromAddress"]) {
+      const r = await alchemy<{ transfers: unknown[] }>(fetchFn, network, "alchemy_getAssetTransfers", [{ fromBlock: "0x0", toBlock: "latest", [side]: address, category: ["external", "erc20"], maxCount: "0x1" }]);
+      if (r.transfers.length) return true;
+    }
+    return false;
+  } catch { return null; }
+}
+
+/** NFT d'une adresse par Alchemy, quand l'explorateur refuse (Base sans offre payante…). */
+export async function alchemyNfts(fetchFn: FetchFn, network: string, address: string, max: number, signal?: AbortSignal) {
+  type N = { contract: { address: string; name?: string | null; symbol?: string | null }; tokenId: string; name?: string | null; image?: { cachedUrl?: string | null; originalUrl?: string | null } | null; raw?: { metadata?: { name?: unknown; image?: unknown } | null } | null };
+  const out: N[] = [];
+  for (let page = 0, key = ""; page < 6 && out.length < max; page++) {
+    const r = await fetchJson<{ ownedNfts?: N[]; pageKey?: string }>(fetchFn, [alchemyUrl(network)!.replace(/\/v2$/, "/nft/v3")], `/getNFTsForOwner?owner=${address}&withMetadata=true&pageSize=100${key && "&pageKey=" + encodeURIComponent(key)}`, { retries: 1, timeoutMs: 12000, noBreaker: true, signal });
+    if (!Array.isArray(r.ownedNfts)) throw new Error("Alchemy : réponse inattendue");
+    out.push(...r.ownedNfts);
+    if (!(key = r.pageKey ?? "")) break;
+  }
+  return out.slice(0, max);
+}
+
+/** Appel à un nœud : serveur public d'abord, ta clé Alchemy s'il ne répond pas. */
+export async function evmRpc<T>(fetchFn: FetchFn, network: string, body: unknown, opts: { retries?: number; timeoutMs?: number } = {}): Promise<T> {
+  const post: FetchFn = (url, init) => fetchFn(url, { ...init, method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), key = alchemyUrl(network);
+  try { return await fetchJson<T>(post, EVM_CHAINS[network]!.rpc, "", opts); }
+  catch (e) { if (!key) throw e; try { return await fetchJson<T>(post, [key], "", { ...opts, noBreaker: true }); } catch { throw e; } }
 }
 
 /**
@@ -210,7 +266,7 @@ export async function txTokenTransfers(fetchFn: FetchFn, network: string, hash: 
     const r = await fetchJson<{ items?: never[] }>(fetchFn, [cfg.blockscout], `/api/v2/transactions/${h}/token-transfers`, { retries: 0, timeoutMs: 15000 });
     if (Array.isArray(r.items)) return r.items;
   } catch { /* nœud public */ }
-  const rpc = async (method: string, params: unknown[]) => (await fetchJson<{ result?: unknown }>((u, i) => fetchFn(u, { ...i, method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) }), cfg.rpc, "", { retries: 1, timeoutMs: 15000 })).result;
+  const rpc = async (method: string, params: unknown[]) => (await evmRpc<{ result?: unknown }>(fetchFn, network, { jsonrpc: "2.0", id: 1, method, params }, { retries: 1, timeoutMs: 15000 })).result;
   const rc = (await rpc("eth_getTransactionReceipt", [h])) as { logs?: { address: string; topics: string[]; data: string }[] } | null;
   const logs = (rc?.logs ?? []).filter((l) => l.topics.length === 3 && l.topics[0] === "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef");
   const info = new Map<string, { decimals?: string; symbol?: string }>();
