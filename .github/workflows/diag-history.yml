@@ -1,11 +1,6 @@
-# Diagnostic Solana anonyme ; aucun portefeuille en entrée.
+# Contrôle anonyme des serveurs publics Bittensor : comptes au hasard, aucune adresse en entrée ni affichée.
 name: Diagnostic historique
 on:
-  workflow_dispatch:
-    inputs:
-      partie:
-        description: "cosmos (serveurs seulement), ethereum (rapide) ou tout"
-        default: tout
   push:
     branches: ['claude/diag-solana']
     paths: ['.github/workflows/diag-history.yml']
@@ -15,97 +10,10 @@ jobs:
   diag:
     if: github.ref == 'refs/heads/claude/diag-solana'
     runs-on: ubuntu-latest
-    timeout-minutes: 75
-    outputs:
-      report: ${{ steps.report.outputs.report }}
-      status: ${{ steps.report.outputs.status }}
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm ci --no-audit --no-fund --ignore-scripts
-      - name: Contrôle sur comptes publics aléatoires (sortie privée temporaire)
-        id: report
-        env:
-          PARTIE: ${{ inputs.partie }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          raw=$(mktemp)
-          trap 'rm -f "$raw"' EXIT
-          rc=0
-          if [[ "$PARTIE" == cosmos ]]; then timeout 25m npx --no-install tsx scripts/diag-cosmos403.mts >"$raw" 2>&1 || rc=$?
-          else timeout 18m npx --no-install tsx scripts/diag-evm.mts >"$raw" 2>&1 || true; fi
-          if [[ "$PARTIE" != ethereum && "$PARTIE" != cosmos ]]; then timeout 50m npx --no-install tsx scripts/diag-solana.mts >>"$raw" 2>&1 || rc=$?; fi
-          python3 - "$raw" "$rc" <<'PY'
-          import base64, os, re, sys
-          lines = ["Diagnostic Solana — comptes publics aléatoires, résultat anonymisé."]
-          for line in open(sys.argv[1], encoding="utf-8", errors="replace"):
-              s = line.strip()
-              m = re.fullmatch(r"serveur (\d+) · (getProgramAccounts|getTokenAccountsByOwner|getInflationReward) : (\d{3} (?:répond|refuse)|injoignable)", s)
-              if m:
-                  lines.append(m.group(0))
-                  continue
-              m = re.fullmatch(r"wallets candidats : (\d+)", s)
-              if m:
-                  lines.append(m.group(0))
-                  continue
-              m = re.match(r"wallet (\d+) \((\d+) tx, (\d+) étape\(s\)\) : soldes expliqués (\d+)/(\d+)(?: \([^)]*\))? · reçus (\d+), envoyés (\d+), échanges (\d+), rewards (\d+).* · staké (oui|non) · (\d+) s$", s)
-              if m:
-                  lines.append(f"Échantillon {m[1]} : {m[2]} signatures, {m[3]} étape(s), soldes expliqués {m[4]}/{m[5]}, reçus {m[6]}, envoyés {m[7]}, échanges {m[8]}, rewards {m[9]}, staké {m[10]}, durée {m[11]} s"
-                      + (", lecture incomplète" if " · incomplet · " in s else ""))
-                  for e in re.findall(r"(SOL|token) (manque|en trop) (>100|\d{1,3}) %", s):
-                      lines.append(f"  écart {e[0]} : {e[1]} {e[2]} %")
-                  continue
-              m = re.match(r"wallet (\d+) : ERREUR\b", s)
-              if m:
-                  lines.append(f"Échantillon {m[1]} : erreur (détail omis)")
-                  continue
-              if re.fullmatch(r"sonde : \d+ transactions|sonde serveur \d+ (?:unité|lot|récompenses) : ok \d+, vide \d+, refus \d+, autre \d+, durée \d+ s", s) or re.fullmatch(r"mesure \d+ : (?:comptes de staking \d+, transactions à lire \d+|(?:début|listes|transactions|anciens comptes|récompenses) \d+ s|[A-Za-z]{3,30} s\d (?:ok|refus|autre) \d+ appels)", s):
-                  lines.append(s)
-                  continue
-              if re.fullmatch(r"source [a-z]+(?:-[a-z]+)? · [a-z]+(?:-\d+)? : \d{3} (?:données|vide|html|refus|injoignable) \d+ ms|rafale [a-z]+ : ok \d+, refus \d+|lecture [a-z]+ \d+ : (?:erreur|\d+ mouvements, soldes expliqués \d+/\d+, natif juste (?:oui|non), historique (?:lu|illisible), jetons (?:partiels|complets), \d+ s)|écart [a-z]+ \d+ : (?:natif|jeton) (?:manque|en trop) (?:>100|\d{1,3}) %", s):
-                  lines.append(s)
-                  continue
-              if re.fullmatch(r"primes \d+ : calculées \d+, contrôlées \d+, justes \d+, jito \d+|nature [a-z]+ \d+ : (?:connu|autre|weth|steth|intérêts), journal (?:identique|différent|illisible)|motif [a-z]+ \d+ : (?:ordre|bloc|débit|autre|\d{3})", s):
-                  lines.append(s)
-                  continue
-              if re.fullmatch(r"cosmos [a-z]+ : \d+ serveurs, expéditeur d'essai (?:trouvé|absent)|cosmos [a-z]+ [a-z0-9.\-/]{4,80} : (?:[a-z]{4,12} (?:\d{3}|err)[+\-]?(?:, )?)+", s) and not re.search(r"1[02-9ac-hj-np-z]{38}", s):
-                  lines.append(s)
-                  continue
-              if re.fullmatch(r"BILAN : tous les soldes expliqués \d+/\d+", s):
-                  lines.append(s)
-          lines.append(f"Code de sortie : {int(sys.argv[2])}")
-          report = "\n".join(lines)+"\n"
-          print(report, end="")
-          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-              print("report="+base64.b64encode(report.encode()).decode(), file=out)
-              print("status="+sys.argv[2], file=out)
-          PY
-  enregistrer:
-    needs: diag
-    if: github.ref == 'refs/heads/claude/diag-solana' && needs.diag.outputs.report != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - name: Écrire uniquement resultat-solana.txt
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPORT: ${{ needs.diag.outputs.report }}
-          STATUS: ${{ needs.diag.outputs.status }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$GITHUB_REF" = refs/heads/claude/diag-solana
-          path="repos/$GITHUB_REPOSITORY/contents/resultat-solana.txt"
-          branch=claude/diag-solana
-          old=$(gh api --method GET "$path" -f ref="$branch" --jq .sha 2>/dev/null || true)
-          args=(-f message="Diagnostic Solana anonymisé [skip ci]" -f branch="$branch" -f content="$REPORT")
-          if [[ -n "$old" ]]; then args+=(-f sha="$old"); fi
-          gh api --silent --method PUT "$path" "${args[@]}"
-          test "$STATUS" = 0
+      - run: pip install -q requests xxhash async-substrate-interface
+      - run: timeout 9m python3 scripts/diag-tao.py
