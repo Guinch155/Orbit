@@ -1,4 +1,4 @@
-# Contrôle anonyme de l historique Bittensor : le code d Orbit lit des comptes au hasard, aucune adresse en entrée ni affichée.
+# Contrôle anonyme de l historique Bittensor (1798224172) : comptes au hasard, aucune adresse en entrée ni affichée.
 name: Diagnostic historique
 on:
   push:
