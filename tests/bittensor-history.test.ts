@@ -72,9 +72,9 @@ test("récompenses : une ligne par mois et par jeton, chacune dans sa bonne ann�
 });
 test("lecture sobre, serveurs au débit limité, un serveur en panne : même résultat", async () => {
   const free = chain(life, opt), a = await readAll(free); assert.ok(free.requests() < 520, `${free.requests()} lectures`);
-  for (const o of [{ limit: 60 }, { down: /archive\.chain/ }, { limit: 40, down: /onfinality/ }]) { forgetHistory(); const c = chain(life, { ...opt, ...o }), x = await readAll(c); assert.equal(x.r!.historyError, undefined, x.r!.historyError); assert.deepEqual(x.txs, a.txs); exact(c, x); }
+  for (const o of [{ late: 3 }, { sparse: true }, { limit: 60 }, { down: /archive\.chain/ }, { limit: 40, down: /onfinality/ }]) { forgetHistory(); const c = chain(life, { ...opt, ...o }), x = await readAll(c); assert.equal(x.r!.historyError, undefined, x.r!.historyError); assert.deepEqual(x.txs, a.txs); exact(c, x); }
   forgetHistory(); const dead = await readAll(chain(life, { ...opt, down: /archive\.chain|onfinality/ }));
-  assert.match(dead.r!.historyError!, /historique à compléter/); assert.equal(dead.txs.length, 0); assert.equal(dead.r!.balances[0]!.assetId, "tao");
+  assert.match(dead.r!.historyError!, /historique à compléter/); forgetHistory(); assert.match((await readAll(chain(life, { ...opt, late: 5000 }))).r!.historyError!, /bloc introuvable/); assert.equal(dead.txs.length, 0); assert.equal(dead.r!.balances[0]!.assetId, "tao");
 });
 test("synchro suivante : seulement les nouveautés, aucune récompense inscrite deux fois", async () => {
   const cut = at("2025-09-10T00:00:00Z"), c1 = chain(life, { ...opt, head: cut }), one = await readAll(c1); exact(c1, one, cut);

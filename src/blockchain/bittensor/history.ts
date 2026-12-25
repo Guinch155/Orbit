@@ -150,7 +150,7 @@ export class BittensorHistory {
         }
       } catch (e) {
         if (this.ctx.signal?.aborted) throw new Pause("arrêtée");
-        s.fails++; busy.set(s.url, this.clock.now() + 2_000); this.why = (e as Error).message;
+        s.fails++; busy.set(s.url, this.clock.now() + [2_000, 10_000, 30_000][Math.min(s.fails, 3) - 1]!); this.why = (e as Error).message;
       } finally { clearTimeout(timer); this.ctx.signal?.removeEventListener("abort", cancel); }
       if (limited) busy.set(s.url, this.clock.now() + limited);
       for (let i = todo.length - 1; i >= 0; i--) if (done.has(todo[i]!)) todo.splice(i, 1);
@@ -165,8 +165,15 @@ export class BittensorHistory {
   private async hash(blocks: number[]) {
     const need = [...new Set(blocks)].filter((b) => !this.hashes.has(b));
     for (let i = 0; i < need.length; i += 100) {
-      const part = need.slice(i, i + 100), [list] = await this.must<(string | null)[]>([{ method: "chain_getBlockHash", params: [part] }]);
-      part.forEach((b, k) => { const h = list?.[k]; if (!h) throw new Error("bloc introuvable"); this.hashes.set(b, h); });
+      const part = need.slice(i, i + 100);
+      // les archives ont parfois quelques blocs de retard sur le serveur qui a donné le solde : on les attend
+      for (let k = 0; ; k++) {
+        const left = part.filter((b) => !this.hashes.has(b)); if (!left.length) break;
+        if (k > 9) throw new Error("bloc introuvable");
+        if (k) await this.clock.sleep(6_000);
+        const [list] = await this.must<(string | null)[]>([{ method: "chain_getBlockHash", params: [left] }]);
+        left.forEach((b, j) => { const h = list?.[j]; if (h) this.hashes.set(b, h); });
+      }
     }
     return blocks.map((b) => this.hashes.get(b)!);
   }
@@ -175,7 +182,12 @@ export class BittensorHistory {
   private async storage(keys: string[], blocks: number[]): Promise<Map<string, string | null>[]> {
     const h = await this.hash(blocks);
     const r = await this.must<{ changes: [string, string | null][] }[]>(h.map((x) => ({ method: "state_queryStorageAt", params: [keys, x] })));
-    return r.map((x) => { const m = new Map(x?.[0]?.changes ?? []); if (keys.some((k) => !m.has(k))) throw new Error("réponse inattendue"); return m; });
+    const all = r.map((x) => { if (!Array.isArray(x?.[0]?.changes)) throw new Error("réponse inattendue"); return new Map(x[0]!.changes); });
+    // clé absente de la réponse : redemandée seule, « rien » n'est retenu que s'il est écrit
+    const miss = all.flatMap((m, i) => keys.filter((k) => !m.has(k)).map((k) => ({ m, k, h: h[i]! })));
+    const v = miss.length ? await this.must<string | null>(miss.map((x) => ({ method: "state_getStorage", params: [x.k, x.h] }))) : [];
+    miss.forEach((x, i) => { if (v[i] !== null && typeof v[i] !== "string") throw new Error("réponse inattendue"); x.m.set(x.k, v[i]!); });
+    return all;
   }
   /** TAO libres et réservés, et heure du bloc. */
   private async read(blocks: number[]) {

@@ -25,9 +25,9 @@ const T0 = Date.UTC(2023, 2, 20, 12), H = (b: number) => "0x" + b.toString(16).p
 export const timeOf = (b: number) => new Date(T0 + b * 12_000);
 export const blockAt = (iso: string) => Math.round((Date.parse(iso) - T0) / 12_000);
 
-export function chain(moves: Move[], o: { head: number; /** hausse par période de 360 blocs, en millionièmes du staking */ yield?: Record<number, bigint>; prices?: Record<number, bigint>; limit?: number; down?: RegExp; tweak?: (method: string, params: any[], result: unknown) => unknown } = { head: 9_000_000 }) {
+export function chain(moves: Move[], o: { head: number; /** hausse par période de 360 blocs, en millionièmes du staking */ yield?: Record<number, bigint>; prices?: Record<number, bigint>; limit?: number; down?: RegExp; /** blocs de retard des archives, au départ */ late?: number; /** clés vides oubliées dans les réponses groupées */ sparse?: boolean; tweak?: (method: string, params: any[], result: unknown) => unknown } = { head: 9_000_000 }) {
   const list = [...moves].sort((a, b) => a.block - b.block), seen: { url: string; calls: number }[] = [];
-  let clock = Date.UTC(2026, 11, 1), spent = new Map<string, { at: number; n: number }>();
+  const began = Date.UTC(2026, 11, 1); let clock = began, spent = new Map<string, { at: number; n: number }>();
   const state = (block: number) => {
     let free = 0n, at = 0; const s = new Map<number, bigint>();
     const grow = (to: number) => { const n = BigInt(Math.floor(to / 360) - Math.floor(at / 360)); for (const [k, v] of s) s.set(k, v + ((v * (o.yield?.[k] ?? 0n)) / 1_000_000n) * n); at = to; };
@@ -47,7 +47,7 @@ export function chain(moves: Move[], o: { head: number; /** hausse par période 
     const at = () => parseInt(String(p.at(-1)).slice(2), 16);
     if (method === "chain_getFinalizedHead") return H(o.head);
     if (method === "chain_getHeader") return { number: "0x" + at().toString(16) };
-    if (method === "chain_getBlockHash") return p[0].map(H);
+    if (method === "chain_getBlockHash") return p[0].map((b: number) => (b > o.head - (o.late ?? 0) + (clock - began) / 12_000 ? null : H(b)));
     if (method === "chain_getBlock") { const b = at(); return { block: { extrinsics: ["0x280402000b" + "00".repeat(6), signed(EVE, call.transfer(BOB, 5n * TAO)), ...list.filter((m) => m.block === b).flatMap((m) => m.ext ?? [])] } }; }
     const one = (k: string, b: number): string | null => {
       if (k.startsWith("0xf0c365")) return "0x" + le(timeOf(b).getTime(), 8);
@@ -60,7 +60,7 @@ export function chain(moves: Move[], o: { head: number; /** hausse par période 
       return null;
     };
     if (method === "state_getStorage") return one(p[0], at());
-    if (method === "state_queryStorageAt") { const b = at(); return [{ block: p[1], changes: p[0].map((k: string) => [k, one(k, b)]) }]; }
+    if (method === "state_queryStorageAt") { const b = at(); return [{ block: p[1], changes: p[0].map((k: string) => [k, one(k, b)]).filter((x: any[]) => !o.sparse || x[1] !== null) }]; }
     if (method === "state_call") {
       const b = at();
       if (p[0].startsWith("StakeInfo")) return stakes(b, p[1]);
