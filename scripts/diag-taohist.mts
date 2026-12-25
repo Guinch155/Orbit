@@ -43,14 +43,16 @@ for (const [i, p] of picked.entries()) {
   if (Date.now() - T0 > LIMIT) { out("temps écoulé, comptes restants :", picked.length - i); break; }
   const t = Date.now(), h0 = http, l0 = lectures, con = new BittensorConnector(f), txs: any[] = []; let cursor: string | null = null, steps = 0, r: any, rates = 0;
   try {
-    do { const was = cursor; r = await con.sync({ walletId: "w", address: bittensorAddress(p.key), cursor, ownedAddresses: new Map(), currency: "EUR" }); txs.push(...r.transactions); rates += r.rates?.length ?? 0; cursor = r.cursor; steps++; if (cursor === was) break; } while (r.historyError && Date.now() - T0 < LIMIT && Date.now() - t < 600_000);
+    do { const was = cursor; r = await con.sync({ walletId: "w", address: bittensorAddress(p.key), cursor, ownedAddresses: new Map(), currency: "EUR" }); txs.push(...r.transactions); rates += r.rates?.length ?? 0; cursor = r.cursor; steps++; if (cursor === was) break; } while (r.historyError && Date.now() - T0 < LIMIT && Date.now() - t < 900_000);
     const q = new Map<string, any>(), add = (a: string, x: any, s = 1) => q.set(a, (q.get(a) ?? Dec.ZERO).add(s > 0 ? Dec.from(x) : Dec.from(x).neg()));
     for (const x of txs) { if (["TRANSFER_IN", "STAKING_REWARD"].includes(x.type)) add(x.asset, x.quantity); if (["TRANSFER_OUT", "FEE", "SWAP"].includes(x.type)) add(x.asset, x.quantity, -1); if (x.type === "SWAP") add(x.counterAsset, x.counterQuantity); if (x.feeAmount) add(x.feeAsset, x.feeAmount, -1); }
     for (const [a, x] of Object.entries(r.accrued ?? {})) add(a, x);
     const real = new Map(r.balances.map((b: any) => [b.assetId, Dec.from(b.liquid).add(b.staked)])), all = new Set([...q.keys(), ...real.keys()]) as Set<string>, off = [...all].filter((a) => (q.get(a) ?? Dec.ZERO).sub((real.get(a) as any) ?? Dec.ZERO).abs().gt("0.00000001"));
     const kinds: Record<string, number> = {}; for (const x of txs) { const k = x.type + (/coût manquant/.test(x.notes) ? "(coût?)" : "") + (/dépensés/.test(x.notes) ? "(dépense)" : "") + (/non indiqué/.test(x.notes) ? "(sans expéditeur)" : ""); kinds[k] = (kinds[k] ?? 0) + 1; }
     const signedOps = new Set(txs.filter((x) => x.txHash && !/^Depuis/.test(x.notes)).map((x) => x.txHash)).size;
-    if (off.length || r.historyError) bad++;
+    const spent: Record<string, number> = {}; for (const x of txs.filter((x) => /dépensés/.test(x.notes)).slice(0, 25)) { const id = x.externalId.split(":")[1], [bl, ix] = id.split("-"); if (!ix) { spent["sans opération"] = (spent["sans opération"] ?? 0) + 1; continue; } try { const [hh] = await rpc("chain_getBlockHash", [[Number(bl)]]), e = (await rpc("chain_getBlock", [hh])).block.extrinsics[Number(ix)], rr = Reader.of(e); rr.compact(); const c = rr.b.subarray(rr.i + 99), me = hex(rr.b.subarray(rr.i + 2, rr.i + 34)) === hex(p.key), k = `${me ? "moi" : "autre"} ${hex(c.subarray(0, 9)).slice(4)}`; spent[k] = (spent[k] ?? 0) + 1; } catch { /* mesure seulement */ } }
+    if (Object.keys(spent).length) out("  dépenses :", JSON.stringify(spent));
+    if (off.length || (r.historyError && !/la suite à la prochaine synchro/.test(r.historyError))) bad++;
     out(`compte ${i + 1} (${p.era}) :`, r.historyError ? `INCOMPLET ${r.historyError}` : off.length ? `ÉCART sur ${off.length} jeton(s)` : "TOTAL EXACT", "| signées", p.n, "retrouvées", signedOps, "|", JSON.stringify(kinds), "| jetons", all.size, "cours", rates, "| étapes", steps, "requêtes", http - h0, "lectures", lectures - l0, "durée", Math.round((Date.now() - t) / 1000) + "s");
   } catch (e) { bad++; out(`compte ${i + 1} : ERREUR`, (e as Error).message); }
   report();
