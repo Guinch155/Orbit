@@ -1,4 +1,4 @@
-# Contrôle anonyme des serveurs publics Bittensor : comptes au hasard, aucune adresse en entrée ni affichée.
+# Contrôle anonyme du serveur d archives Bittensor : comptes au hasard, aucune adresse en entrée ni affichée.
 name: Diagnostic historique
 on:
   push:
@@ -10,10 +10,10 @@ jobs:
   diag:
     if: github.ref == 'refs/heads/claude/diag-solana'
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 26
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: pip install -q requests xxhash async-substrate-interface
-      - run: timeout 9m python3 scripts/diag-tao.py
+      - run: pip install -q requests xxhash
+      - run: timeout 24m python3 scripts/diag-tao.py
