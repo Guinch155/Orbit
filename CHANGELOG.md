@@ -15,14 +15,14 @@
 
 - La première lecture prend quelques minutes, plus si l'adresse est très active : les serveurs publics limitent le débit. Elle avance par étapes et reprend où elle s'était arrêtée.
 - Un achat de TAO déjà saisi à la main est reconnu quand sa livraison est retrouvée : il n'est pas compté deux fois.
-- Du staking reçu d'une autre adresse, s'il pèse moins de 3 % de ce que tu as déjà dans ce sous-réseau, peut être rangé avec les récompenses.
+- Du staking reçu d'une autre adresse, s'il pèse moins de 3 % de ce que tu as déjà dans ce sous-réseau (ou s'il est petit à côté des récompenses du mois), peut être rangé avec les récompenses.
 
 ### English
 
 - **Bittensor (TAO), full history**: Orbit finds your receipts, transfers, staking, and subnet entries and exits since March 2023, with the date, exact amount, fees and the other address. No key needed.
 - **Bittensor staking rewards**: measured for TAO and each subnet, recorded monthly in the right year at that day's price.
 - **Wrong text fixed**: V1.41 said no free service provided Bittensor history. That was incorrect.
-- **Good to know**: the first read takes a few minutes, longer for very active addresses, because public servers limit the rate; it continues where it stopped. Purchases already entered by hand are matched, not counted twice. Stake received from another address below 3% of what you already hold in that subnet may be listed with rewards.
+- **Good to know**: the first read takes a few minutes, longer for very active addresses, because public servers limit the rate; it continues where it stopped. Purchases already entered by hand are matched, not counted twice. Stake received from another address below 3% of what you already hold in that subnet (or small next to that month's rewards) may be listed with rewards.
 
 ## V1.41.0 — Bittensor (TAO) et staking Solana (25/12/2026)
 

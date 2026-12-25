@@ -90,6 +90,12 @@ test("staking reçu d'une autre adresse : une réception ; récompense versée d
   const c = chain([...life, { block: b, stake: { 64: 12n * TAO }, ext: [signed(BOB, call.transferStake(KEY, 64, 12n * TAO))] }, { block: k, stake: { 9: 5n * TAO } }], opt), x = await readAll(c);
   const got = x.txs.filter((t) => t.type === "TRANSFER_IN" && t.asset !== "tao"); assert.deepEqual(got.map((t) => [t.asset, t.quantity, t.timestamp, t.notes]), [["tao:sn64", "12", timeOf(b).toISOString(), `Depuis ${addr(BOB)}`]]); exact(c, x);
 });
+test("récompenses très fortes (sous-réseau jeune) : peu de lectures, et un transfert reçu au milieu reste vu", async () => {
+  const B = 7_000_000, base: Move[] = [{ block: B, free: 5n * TAO, stake: { 9: 10n * TAO }, ext: [signed(BOB, call.transfer(KEY, 5n * TAO))] }], o = { ...opt, yield: { 9: 1500n } };
+  const c = chain(base, o), x = await readAll(c); exact(c, x); assert.ok(c.requests() < 450, `${c.requests()}`); assert.equal(brief(x.txs).filter((t) => /sn9/.test(t)).length, 1);
+  forgetHistory(); const k = B + 700_001, got = c.state(k).s.get(9)!, c2 = chain([...base, { block: k, stake: { 9: got }, ext: [signed(EVE, call.transferStake(KEY, 9, got))] }], o), y = await readAll(c2); exact(c2, y);
+  assert.deepEqual(y.txs.filter((t) => t.type === "TRANSFER_IN" && t.asset === "tao:sn9" && t.timestamp === timeOf(k).toISOString()).map((t) => t.notes), [`Depuis ${addr(EVE)}`]);
+});
 test("staking donné, envoi groupé, enregistrement, frais seuls, échanges groupés : chacun à sa place", async () => {
   const B = 8_000_000, start: Move[] = [{ block: B, free: 50n * TAO, stake: { 9: 100n * TAO }, ext: [signed(BOB, call.transfer(KEY, 50n * TAO))] }];
   const one = async (m: Omit<Move, "block">, o = {}) => { forgetHistory(); const c = chain([...start, { block: B + 50_000, ...m }], { ...opt, ...o }), x = await readAll(c); exact(c, x); return x.txs.filter((t) => t.timestamp === timeOf(B + 50_000).toISOString()); };
@@ -97,6 +103,7 @@ test("staking donné, envoi groupé, enregistrement, frais seuls, échanges grou
   assert.deepEqual(brief(t), ["TRANSFER_OUT tao:sn9 40 frais 0.000125"]); assert.equal(t[0].notes, `Vers ${addr(EVE)}`);
   t = await one({ free: -7n * TAO - F, ext: [signed(KEY, call.batch(call.transfer(EVE, 3n * TAO), call.transfer(BOB, 4n * TAO)))] });
   assert.deepEqual(brief(t), ["TRANSFER_OUT tao 3 frais 0.000125", "TRANSFER_OUT tao 4"]); assert.deepEqual(t.map((x) => x.notes), [`Vers ${addr(EVE)}`, `Vers ${addr(BOB)}`]);
+  t = await one({ free: -50n * TAO, ext: [signed(KEY, call.transferAll(EVE))] }); assert.deepEqual(brief(t), ["TRANSFER_OUT tao 50"]); assert.match(t[0].notes, new RegExp(`Vers ${addr(EVE)} .*frais compris`));
   t = await one({ free: -1n * TAO, ext: [signed(KEY, "0707" + "0100" + BOB)] }); assert.deepEqual(brief(t), ["TRANSFER_OUT tao 1"]); assert.match(t[0].notes, /dépensés sur Bittensor/);
   t = await one({ free: -F, ext: [signed(KEY, call.weights())] }); assert.deepEqual(brief(t), ["FEE tao 0.000125"]);
   // envoi refusé par la blockchain : le montant écrit n'est pas parti, seuls les frais comptent

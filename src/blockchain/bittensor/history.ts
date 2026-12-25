@@ -42,7 +42,7 @@ const DUST = 1_000_000n; // 0,001 TAO ou alpha
 const FEE_MAX = 20_000_000n;
 const STEP_MS = 90_000, STEP_MAX_MS = 300_000, LOT = 20;
 /** Lectures en même temps, et écart entre deux départs (allongé quand le serveur demande de ralentir). */
-const PARALLEL = 4, GAP_MS = 150, GAP_MAX_MS = 1_200;
+const PARALLEL = 4, GAP_MS = 100, GAP_MAX_MS = 1_200;
 
 export type Stakes = Map<number, bigint>;
 interface Point { total: bigint; ts: number }
@@ -254,31 +254,39 @@ export class BittensorHistory {
   }
 
   // ───────────── Recherche des blocs où quelque chose change ─────────────
+  /** Numéros de blocs des trois prochaines coupes de ]a, b[ : leurs identifiants sont demandés en une seule fois. */
+  private ahead(a: number, b: number, depth = 3): number[] {
+    if (!depth || b - a < 2) return [];
+    const m = Math.floor((a + b) / 2); return [m, ...this.ahead(a, m, depth - 1), ...this.ahead(m, b, depth - 1)];
+  }
   /** Premier bloc de ]from, to] où le solde change, sinon null. Les coupes des changements suivants servent plus tard. */
   private async nextChange(from: number, to: number): Promise<number | null> {
     for (;;) {
-      const at = [...this.points.keys()].filter((b) => b >= from && b <= to).sort((a, b) => a - b), mids: number[] = [];
+      const at = [...this.points.keys()].filter((b) => b >= from && b <= to).sort((a, b) => a - b), mids: number[] = [], soon: number[] = [];
       for (let i = 1; i < at.length && mids.length < LOT; i++) {
         const a = at[i - 1]!, b = at[i]!;
         if (this.points.get(a)!.total === this.points.get(b)!.total) continue;
         if (b - a === 1) { if (!mids.length) return b; continue; }
-        mids.push(Math.floor((a + b) / 2));
+        const m = Math.floor((a + b) / 2); mids.push(m); if (!this.hashes.has(m)) soon.push(...this.ahead(a, b));
       }
       if (!mids.length) return null;
+      if (soon.length) await this.hash(soon);
       await this.read(mids);
     }
   }
   /**
-   * Premier bloc de ]a, b] où un staking change d'un coup (au moins 3 %, ou une baisse, ou une apparition). Une hausse
-   * régulière se partage à chaque coupe et passe vite sous le seuil : ce sont des récompenses.
+   * Premier bloc de ]a, b] où un staking change d'un coup : une baisse, une apparition, ou une hausse d'au moins 3 %. Des
+   * récompenses régulières se partagent en deux à chaque coupe ; seule une moitié qui garde 60 % de la hausse est suivie.
    */
-  private async nextJump(a: number, sa: Stakes, b: number, sb: Stakes, room: { left: number }): Promise<number | null> {
-    const odd = nets(sa, sb).some((n) => { const x = get(sa, n), d = get(sb, n) - x; return abs(d) > DUST && (d < 0n ? -d > x / NOISE : d >= jumpOf(x)); });
-    if (!odd) return null;
+  private async nextJump(a: number, sa: Stakes, b: number, sb: Stakes, room: { left: number }, least: Stakes = new Map()): Promise<number | null> {
+    const odd = nets(sa, sb).filter((n) => { const x = get(sa, n), d = get(sb, n) - x; return abs(d) > DUST && (d < 0n ? -d > x / NOISE : d >= jumpOf(x) && (!x || d >= get(least, n))); });
+    if (!odd.length) return null;
     if (b - a === 1) return b;
     if (room.left-- <= 0) return null; // émissions continues d'un mineur : comptées comme récompenses
-    const m = Math.floor((a + b) / 2), [sm] = await this.stakes([m]);
-    return (await this.nextJump(a, sa, m, sm!, room)) ?? this.nextJump(m, sm!, b, sb, room);
+    const m = Math.floor((a + b) / 2), next = new Map(odd.map((n) => [n, ((get(sb, n) - get(sa, n)) * 6n) / 10n]));
+    if (!this.stakesAt.has(m) && !this.hashes.has(m)) await this.hash(this.ahead(a, b));
+    const [sm] = await this.stakes([m]);
+    return (await this.nextJump(a, sa, m, sm!, room, next)) ?? this.nextJump(m, sm!, b, sb, room, next);
   }
 
   // ───────────── Écriture des opérations ─────────────
@@ -339,14 +347,17 @@ export class BittensorHistory {
     // Envois de TAO : montants et destinataires écrits dans l'opération, retenus seulement s'ils expliquent la baisse
     let fee = 0n, sent = false;
     if (free < 0n) {
-      const all = ops.flatMap((o) => this.sends(o.call).filter((s) => hex(s.to) !== this.key).map((s) => ({ ...s, ref: o.ref })));
-      const sum = all.reduce((a, s) => a + s.amount, 0n), rest = -free - sum;
-      if (all.length && rest >= 0n && rest <= FEE_MAX) {
+      const listed = ops.flatMap((o) => this.sends(o.call).filter((s) => hex(s.to) !== this.key).map((s) => ({ ...s, ref: o.ref })));
+      const sum = listed.reduce((a, s) => a + s.amount, 0n), rest = -free - sum;
+      if (listed.length && rest >= 0n && rest <= FEE_MAX) {
         sent = true; fee = rest; free = 0n;
-        all.forEach((s, i) => put(`o${i}`, { type: "TRANSFER_OUT", asset: "tao", quantity: q9(s.amount), notes: `Vers ${bittensorAddress(s.to)}`, ...(i === 0 && fee ? { feeAsset: "tao", feeAmount: q9(fee), feeKind: "NETWORK" as const } : {}) }, s.ref));
+        listed.forEach((s, i) => put(`o${i}`, { type: "TRANSFER_OUT", asset: "tao", quantity: q9(s.amount), notes: `Vers ${bittensorAddress(s.to)}`, ...(i === 0 && fee ? { feeAsset: "tao", feeAmount: q9(fee), feeKind: "NETWORK" as const } : {}) }, s.ref));
         fee = 0n;
       }
     }
+    // « Tout envoyer » : destinataire écrit, montant = tout ce qui est parti (frais compris, ils ne sont pas séparables)
+    const all = !sent && free < 0n && !d.size ? mine.map((o) => ({ o, i: o.call.length - 36 })).find(({ o, i }) => i >= 0 && o.call[i] === 5 && o.call[i + 1] === 4 && o.call[i + 2] === 0 && o.call[i + 35]! < 2) : undefined;
+    if (all) { sent = true; put("o0", { type: "TRANSFER_OUT", asset: "tao", quantity: q9(free), notes: `Vers ${bittensorAddress(all.o.call.slice(all.i + 3, all.i + 35))} (tout le solde, frais compris)` }, all.o.ref); free = 0n; }
     // Récompense tombée au même bloc que l'opération : au plus 0,1 % du staking, et jamais si elle est la seule contrepartie
     const small = [...d].filter(([k, v]) => v > 0n && v <= (get(after, k) - v) / NOISE), big = [...d].filter(([k, v]) => v > 0n && !small.some(([x]) => x === k));
     const spent = free < -FEE_MAX || [...d].some(([, v]) => v < 0n);

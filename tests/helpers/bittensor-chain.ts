@@ -12,6 +12,7 @@ export const signed = (who: string, call: string) => { const b = "84" + "00" + w
 export const hashOf = (x: string) => "0x" + Buffer.from(blake2b(Uint8Array.from(Buffer.from(x.slice(2), "hex")), 32)).toString("hex");
 export const call = {
   transfer: (to: string, q: bigint) => "0503" + "00" + to + compact(q),
+  transferAll: (to: string) => "0504" + "00" + to + "00",
   batch: (...l: string[]) => "0b02" + compact(l.length) + l.join(""),
   addStake: (net: number, q: bigint) => "0702" + VAL + u16(net) + le(q, 8), removeStake: (net: number, q: bigint) => "0703" + VAL + u16(net) + le(q, 8),
   swapStake: (a: number, b: number, q: bigint) => "0757" + VAL + u16(a) + u16(b) + le(q, 8),

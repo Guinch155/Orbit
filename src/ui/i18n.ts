@@ -136,6 +136,7 @@ const FRAGMENTS: [RegExp, string][] = [
   [/TAO mis en staking/g, "TAO staked"],
   [/TAO retirés du staking/g, "TAO unstaked"],
   [/TAO dépensés sur Bittensor \(enregistrement, sous-réseau ou envoi groupé\), frais compris/g, "TAO spent on Bittensor (registration, subnet or batch transfer), fees included"],
+  [/\(tout le solde, frais compris\)/g, "(whole balance, fees included)"],
   [/Alpha sortis de ton adresse/g, "Alpha moved out of your address"],
   [/Réception Bittensor \(expéditeur non indiqué dans le bloc\)/g, "Bittensor receipt (sender not shown in the block)"],
   [/Échange groupé Bittensor, répartition illisible/g, "Bittensor batch swap, split unreadable"],
