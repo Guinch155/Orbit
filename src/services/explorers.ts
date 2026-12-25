@@ -12,6 +12,7 @@ export function explorerName(network: string): string | null {
   if (MINTSCAN[network]) return "Mintscan";
   if (network === "bitcoin") return "mempool.space";
   if (network === "solana") return "Solscan";
+  if (network === "bittensor") return "Taostats";
   if (network === "ethereum") return "Etherscan";
   if (network === "arbitrum") return "Arbiscan";
   if (network === "base") return "Basescan";
@@ -20,10 +21,12 @@ export function explorerName(network: string): string | null {
   return null;
 }
 
-export function explorerTxUrl(network: string, hash: string): string | null {
+/** `ref` : clé enregistrée de l'opération (Bittensor se consulte par numéro « bloc-rang », pas par hash). */
+export function explorerTxUrl(network: string, hash: string, ref?: string | null): string | null {
   if (MINTSCAN[network]) return `https://www.mintscan.io/${MINTSCAN[network]}/tx/${hash}`;
   if (network === "bitcoin") return `https://mempool.space/tx/${hash}`;
   if (network === "solana") return `https://solscan.io/tx/${hash}`;
+  if (network === "bittensor") { const m = /:(\d+-\d+):/.exec(ref ?? ""); return m ? `https://taostats.io/extrinsic/${m[1]}` : null; }
   if (EVM[network]) return `${EVM[network]}/tx/${hash}`;
   return null;
 }
@@ -34,6 +37,7 @@ export function explorerAddressUrl(network: string, address: string): string | n
   if (network === "bitcoin") return /^[xyz]pub/i.test(address) ? `https://blockchair.com/bitcoin/xpub/${address}` : `https://mempool.space/address/${address}`;
   if (EVM[network]) return `${EVM[network]}/address/${address}`;
   if (network === "solana") return `https://solscan.io/account/${address}`;
+  if (network === "bittensor") return `https://taostats.io/account/${address}`;
   return null;
 }
 

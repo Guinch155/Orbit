@@ -265,7 +265,7 @@ export async function buildTaxDossier(app: PortfolioApp, year: number, opts: Dos
   const hashOf = (t: Transaction) => (anon ? "" : t.txHash ?? "");
   const noteOf = (t: Transaction) => { const n = (t.notes ?? "").replace(/\s+/g, " "); const m = opts.lang === "en" && opts.translate ? opts.translate(n) : n; return anon ? scrubbed(m) : m; };
   const net = (t: Transaction) => (t.source.startsWith("sync:") ? t.source.slice(5) : t.walletId ? W.get(t.walletId)?.network ?? "" : "");
-  const link = (t: Transaction) => (!anon && t.txHash && net(t) ? explorerTxUrl(net(t), t.txHash) ?? "" : "");
+  const link = (t: Transaction) => (!anon && t.txHash && net(t) ? explorerTxUrl(net(t), t.txHash, t.externalId) ?? "" : "");
   const origin = (t: Transaction) => t.source === "manual" ? tx("saisie manuelle") : t.source.startsWith("import:binance") ? tx("relevé Binance") : t.source.startsWith("import:swissborg") ? tx("relevé SwissBorg") : t.source.startsWith("import:ledger") ? tx("export Ledger Live") : t.source.startsWith("import:chain") ? tx("export d'adresse") : t.source.startsWith("import") ? "import" : t.source.startsWith("sync:") ? tx("blockchain (lecture directe)") : isPerpPnl(t) ? tx`résultat de trading (${perpPlatform(t)})` : t.source;
   const files: ZipEntry[] = [];
   const scrubbed = (s: string) => scrub(s).replaceAll("[hash masqué]", tx("[hash masqué]")).replaceAll("[adresse masquée]", tx("[adresse masquée]"));

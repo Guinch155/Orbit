@@ -240,7 +240,7 @@ export function Transactions({ reviewOnly }: { reviewOnly?: boolean }) {
                   <tbody>
                     {(page.data?.rows ?? []).map((t) => {
                       const n = txNetwork(t.source, net);
-                      const url = t.txHash && n ? explorerTxUrl(n, t.txHash) : null;
+                      const url = t.txHash && n ? explorerTxUrl(n, t.txHash, t.externalId) : null;
                       const feeText = t.feeAmount && t.feeAsset && (isAll || t.walletId === current) ? `${qty(Dec.from(t.feeAmount))} ${/^[A-Z]{3}$/.test(t.feeAsset) ? t.feeAsset : sym(t.feeAsset)}` : null;
                       // frais payés par le robot REStake du validateur (pas par toi)
                       const other = /\[frais-tiers:([\d.]+) ([^\]]+)\]/.exec(t.notes ?? "");
@@ -254,7 +254,7 @@ export function Transactions({ reviewOnly }: { reviewOnly?: boolean }) {
                             {url ? (
                               <a className="hash" href={url} title={tr("Voir sur {0} : {1}", explorerName(n!), t.txHash)} onClick={(e) => { e.preventDefault(); e.stopPropagation(); void openExternal(url); }}>{t.txHash!.slice(0, 6)}…{t.txHash!.slice(-4)} ↗</a>
                             ) : (
-                              <span className="faint" style={{ fontSize: 13 }}>{t.source === "import:binance" ? tr("relevé Binance") : t.source.startsWith("import") ? "import" : t.source === "adjust" ? "ajustement" : "saisie"}</span>
+                              <span className="faint" style={{ fontSize: 13 }}>{t.source === "import:binance" ? tr("relevé Binance") : t.source.startsWith("import") ? "import" : t.source === "adjust" ? "ajustement" : t.source.startsWith("sync:") ? "blockchain" : "saisie"}</span>
                             )}
                           </td>
                           {isAll && (

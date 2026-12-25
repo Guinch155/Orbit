@@ -107,6 +107,10 @@ export interface SyncResult {
   gaps?: [number, number][];
   /** Tokens rencontrés dans l'historique (même ceux qui ne sont plus détenus) : fiche et prix */
   tokens?: { assetId: string; symbol: string; name: string; decimals: number; contract: string }[];
+  /** Cours lus sur la blockchain à la date d'une opération (alpha Bittensor, en TAO) : convertis ensuite en euros. */
+  rates?: { assetId: string; timestamp: string; of: string; rate: string }[];
+  /** Récompenses déjà gagnées, pas encore inscrites (le mois en cours) : quantité par token. */
+  accrued?: Record<string, string>;
   /** Nolus : toutes les positions « lease » de l'adresse (ouvertes et fermées) */
   nolusLeases?: import("../cosmos/nolus").NolusLease[];
 }

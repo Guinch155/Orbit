@@ -24,6 +24,7 @@ const node = (o: { account?: string | null; stakes?: string; prices?: string; do
     if (o.down?.test(url)) return new Response("", { status: 429 });
     const ok = (result: unknown) => Response.json({ jsonrpc: "2.0", id: 1, result });
     if (b.method === "chain_getFinalizedHead") return ok("0xbloc");
+    if (b.method === "chain_getHeader") return ok({ number: "0x895440" });
     if (b.method === "state_getStorage") return ok(String(b.params[0]).startsWith("0x26aa") ? (o.account === undefined ? account(2n * TAO) : o.account) : "0x" + compact(6) + Buffer.from("Exempl").toString("hex") + "00");
     if (b.method === "state_call") return ok(String(b.params[0]).startsWith("Stake") ? o.stakes ?? stakes() : o.prices ?? prices([0, TAO]));
     return ok(null);

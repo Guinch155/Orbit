@@ -25,11 +25,11 @@ export const NETWORKS: NetworkInfo[] = [
   ...Object.keys(EVM_CHAINS).map((id) => ({ id, label: EVM_CHAINS[id]!.label, family: "evm" as const, placeholder: "0x…", historySupported: !!(EVM_CHAINS[id]!.blockscout || EVM_CHAINS[id]!.logsFrom) })),
   { id: "theta", label: "Theta", family: "evm", placeholder: "0x… (adresse Theta)", historySupported: true },
   { id: "hyperliquid", label: "Hyperliquid (contrats perpétuels)", family: "evm", placeholder: "0x… (ton adresse Ethereum / Arbitrum)", historySupported: true },
-  { id: "bittensor", label: "Bittensor (TAO)", family: "substrate", placeholder: "5… (adresse Bittensor)", historySupported: false },
+  { id: "bittensor", label: "Bittensor (TAO)", family: "substrate", placeholder: "5… (adresse Bittensor)", historySupported: true },
 ];
 
 /**
- * Réseaux dont Orbit lit le solde depuis peu, mais pas l'historique (Bittensor, depuis la V1.41) : tant que le wallet
+ * Réseaux longtemps calculés d'après les saisies (Bittensor, lu depuis la V1.41, historique depuis la V1.42) : tant que le wallet
  * n'a jamais été lu, son contenu reste CALCULÉ d'après les mouvements saisis (comme un compte d'exchange) ; dès la
  * première lecture réussie, la blockchain fait foi et les saisies servent à donner les coûts.
  */

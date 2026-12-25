@@ -736,6 +736,24 @@ export class PortfolioApp {
     if (rows.length) await this.repos.prices.save(rows);
   }
 
+  /** Taux lus à la date d'une opération (alpha → TAO), en attente du cours du TAO ce jour-là pour devenir un prix. */
+  private async keepRates(rates: NonNullable<import("../blockchain/common/connector").SyncResult["rates"]>): Promise<void> {
+    const had = JSON.parse((await this.settings()).rate_history || "[]") as [string, string, string, string][];
+    const known = new Set(had.map((x) => `${x[0]}|${x[1]}`));
+    await this.repos.settings.set("rate_history", JSON.stringify([...had, ...rates.filter((x) => !known.has(`${x.assetId}|${x.timestamp}`)).map((x) => [x.assetId, x.timestamp, x.of, x.rate])]));
+  }
+  private async priceRates(pe: PriceEngine): Promise<void> {
+    const s = await this.settings(), wait = JSON.parse(s.rate_history || "[]") as [string, string, string, string][];
+    if (!wait.length) return;
+    await pe.prefetch(wait.map(([, iso, of]) => ({ assetId: of, iso })));
+    const rows = [], left: typeof wait = [];
+    for (const x of wait) {
+      const p = await pe.cachedAt(x[2], x[1]);
+      if (p) rows.push({ asset_id: x[0], timestamp: x[1], price: p.mul(x[3]).toString(), currency: s.currency, source: "peg" }); else left.push(x);
+    }
+    if (rows.length) { await this.repos.prices.save(rows); await this.repos.settings.set("rate_history", JSON.stringify(left)); }
+  }
+
   /** Dernier échec de valorisation d'un vault (null si OK). */
   async vaultError(assetId: string): Promise<{ at: string; contract: string; message: string } | null> {
     const raw = (await this.settings())[`vault_error:${assetId}`];
@@ -3169,8 +3187,8 @@ export class PortfolioApp {
       const fresh = !!COSMOS_CHAINS[net] && !opts.archiveOnly && !(await this.repos.wallets.get(walletId))?.syncCursor;
       const r = await this.syncWalletInner(walletId, onProgress, signal, opts.archiveOnly);
       // Solana : une transaction par seconde environ (limite du serveur public) ; étapes enregistrées, enchaînées tant
-      // que la lecture avance
-      if (net === "solana") {
+      // que la lecture avance. Bittensor : même principe (serveurs d'archives au débit limité)
+      if (net === "solana" || net === "bittensor") {
         const cursor = async () => (await this.repos.wallets.get(walletId))?.syncCursor ?? "";
         const t0 = Date.now();
         for (let from = ""; /à relire|à compléter/.test(r.historyError ?? "") && Date.now() - t0 < FIRST_READ_BUDGET_MS && !signal?.aborted;) {
@@ -3415,10 +3433,12 @@ export class PortfolioApp {
     for (const a of new Set(final.map((t) => t.asset))) await this.repos.assets.ensure(a);
     let kept: Transaction[] = [];
     // historique illisible : rien n'est remplacé, la relecture complète sera retentée
-    if (wipe && !res.historyError) {
+    // Bittensor : lecture par étapes, toujours refaisable depuis l'archive ; la première étape réussie remplace l'ancienne lecture
+    const restart = w.network === "bittensor" && !!res.cursor;
+    if (wipe && (!res.historyError || restart)) {
       const before = (await this.repos.transactions.all()).filter((t) => t.walletId === w.id && t.source.startsWith("sync:"));
       this.lastWipe.set(w.id, await this.repos.transactions.deleteSynced(w.id));
-      kept = keepPruned(before, final, res.historyError, res.oldestSeen);
+      kept = restart ? [] : keepPruned(before, final, res.historyError, res.oldestSeen);
     }
     if (EVM_CHAINS[w.network]?.blockscout && !wipe) await this.settleReread(w.id, w.network, final);
     const inserted = await this.repos.transactions.insertMany(final);
@@ -3439,7 +3459,9 @@ export class PortfolioApp {
       await this.repos.transactions.insertMany(kept);
       onProgress?.(`${kept.length} transaction(s) ancienne(s) conservée(s) : les serveurs publics ne les fournissent plus`);
     }
-    if (wipe && !res.historyError) await this.repos.settings.set(`resync_needed:${w.id}`, "");
+    if (wipe && (!res.historyError || restart)) await this.repos.settings.set(`resync_needed:${w.id}`, "");
+    if (res.rates?.length) await this.keepRates(res.rates);
+    if (res.accrued) await this.repos.settings.set(`accrued:${w.id}`, JSON.stringify(res.accrued));
     if (w.network === "injective" && res.fullHistory) await this.repos.settings.set(`inj_full:${w.id}`, "1");
     if (res.ownedAddresses?.length) await this.repos.settings.set(`btc_addresses:${w.id}`, JSON.stringify(res.ownedAddresses));
     await this.applyTokenMeta(w.network, res.balances);
@@ -4777,6 +4799,7 @@ export class PortfolioApp {
       ran = true;
       this.emitProgress({ valuation: this.valuation });
       const pe = await this.priceEngine();
+      await this.priceRates(pe).catch(orRecord("app.ts:rates", undefined));
       const { updated } = await pe.valueTransactions(txs, (done, total) => {
         this.valuation = { done, total };
         this.emitProgress({ valuation: this.valuation });
@@ -5573,10 +5596,12 @@ export class PortfolioApp {
         out.push({ ...base, id: `adj:${walletId}:${asset}`, type: "STAKING_REWARD", quantity: rest.toString(), notes: `Intérêts Aave : ton dépôt (${aaveOfAsset(asset)!.underlying}) grossit chaque seconde avec les intérêts, sans transaction` });
         continue;
       }
-      // Bittensor : l'historique n'est pas lu. Le staking y rapporte sans transaction, mais rien ne permet de séparer ces
-      // récompenses d'un achat pas encore saisi : aucun reward n'est supposé, l'origine est à indiquer.
+      // Bittensor : les récompenses du mois en cours sont mesurées par la lecture (hausse du staking depuis la dernière
+      // date de contrôle). Au-delà, rien n'est supposé : l'origine est à indiquer.
       if (rest.isPos() && netOf.get(walletId) === "bittensor") {
-        out.push({ ...base, id: `adj:${walletId}:${asset}`, type: "TRANSFER_IN", quantity: rest.toString(), costBasisOverride: "0", notes: "[coût manquant] Présent sur ton wallet Bittensor, dont Orbit ne lit pas l'historique : saisis ton achat ou ta réception pour donner son coût (récompenses de staking comprises)" });
+        const full = sAdj[`history_unread:${walletId}`] !== "1", won = full ? Dec.min(rest, Dec.from((JSON.parse(sAdj[`accrued:${walletId}`] || "{}") as Record<string, string>)[asset] ?? "0")) : Dec.ZERO, over = rest.sub(won);
+        if (won.isPos()) out.push({ ...base, id: `adj:${walletId}:${asset}`, type: "STAKING_REWARD", quantity: won.toString(), notes: "Récompenses de staking Bittensor gagnées depuis le dernier relevé mensuel (hausse du staking, sans opération de ta part)" });
+        if (over.gt("0.000001")) out.push({ ...base, id: `adj:unk:${walletId}:${asset}`, type: "TRANSFER_IN", quantity: over.toString(), costBasisOverride: "0", notes: full ? "[coût manquant] Présent sur ton wallet Bittensor, absent des opérations retrouvées : indique son origine pour donner son coût" : "[coût manquant] Historique Bittensor pas encore lu en entier : la suite à la prochaine synchro" });
         continue;
       }
       // Réseau dont l'historique complet est lisible sur un serveur d'archive (Cosmos Hub, Osmosis) :

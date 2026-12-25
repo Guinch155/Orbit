@@ -1,5 +1,29 @@
 # Changelog
 
+## À venir
+
+### Nouveautés
+
+- **Bittensor (TAO), historique complet** : Orbit retrouve tes réceptions, envois, mises en staking, entrées et sorties de sous-réseaux depuis mars 2023, avec la date, le montant exact, les frais et l'adresse d'en face. Sans clé.
+- **Récompenses de staking Bittensor** : mesurées pour les TAO et chaque sous-réseau, inscrites chaque mois et rangées dans la bonne année, au cours de ce jour-là.
+
+### Corrections
+
+- **Texte faux corrigé** : la V1.41 disait qu'aucun service gratuit ne donnait l'historique de Bittensor. C'était inexact.
+
+### À savoir
+
+- La première lecture prend quelques minutes, plus si l'adresse est très active : les serveurs publics limitent le débit. Elle avance par étapes et reprend où elle s'était arrêtée.
+- Un achat de TAO déjà saisi à la main est reconnu quand sa livraison est retrouvée : il n'est pas compté deux fois.
+- Du staking reçu d'une autre adresse, s'il pèse moins de 3 % de ce que tu as déjà dans ce sous-réseau, peut être rangé avec les récompenses.
+
+### English
+
+- **Bittensor (TAO), full history**: Orbit finds your receipts, transfers, staking, and subnet entries and exits since March 2023, with the date, exact amount, fees and the other address. No key needed.
+- **Bittensor staking rewards**: measured for TAO and each subnet, recorded monthly in the right year at that day's price.
+- **Wrong text fixed**: V1.41 said no free service provided Bittensor history. That was incorrect.
+- **Good to know**: the first read takes a few minutes, longer for very active addresses, because public servers limit the rate; it continues where it stopped. Purchases already entered by hand are matched, not counted twice. Stake received from another address below 3% of what you already hold in that subnet may be listed with rewards.
+
 ## V1.41.0 — Bittensor (TAO) et staking Solana (25/12/2026)
 
 ### Nouveautés
@@ -14,13 +38,13 @@
 
 ### Limites connues
 
-- **Bittensor, historique** : aucun service gratuit et sans clé ne le donne. Orbit lit ce que tu détiens, mais pas tes opérations : saisis tes achats pour avoir leur coût. Les récompenses de staking ne sont pas séparées du reste.
+- **Bittensor, historique** : pas encore lu dans cette version. Orbit lit ce que tu détiens, mais pas tes opérations : saisis tes achats pour avoir leur coût. Les récompenses de staking ne sont pas séparées du reste.
 
 ### English
 
 - **Bittensor (TAO) read automatically**: balance, TAO staking and subnet (alpha) tokens with their value, no key needed. Read by public address, like other wallets (Nova…).
 - **Cost kept**: if you entered your TAO purchases and moved them into a subnet, their cost follows.
-- **Known limit, Bittensor history**: no free, keyless service provides it. Orbit reads what you hold, not your operations: enter your purchases to get their cost. Staking rewards are not separated from the rest.
+- **Known limit, Bittensor history**: not read yet in this version. Orbit reads what you hold, not your operations: enter your purchases to get their cost. Staking rewards are not separated from the rest.
 - **Solana, staking blocked by a single transaction**: if one transaction could not be read, all staking was left out and the old balance stayed. Orbit now asks again for the missing ones, and shows the staking it found even if the search is not finished. A known balance is never lowered by a partial read.
 - **Alchemy key, "too many requests"**: Orbit slows down when Alchemy refuses, instead of keeping the same pace.
 

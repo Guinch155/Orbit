@@ -2844,8 +2844,6 @@ export const EN: Record<string, string> = {
   "Essayer avec une clé gratuite": "Try with a free key",
   "{0} : ta clé Alchemy ne donne pas encore accès à ce réseau, la lecture est incomplète.": "{0}: your Alchemy key does not give access to this network yet, so the read is incomplete.",
   "Pas encore lu : lance la synchro pour lire ton solde et ton staking {0}. En attendant, seules tes saisies comptent.": "Not read yet: run a sync to read your {0} balance and staking. Until then, only your entries count.",
-  "Orbit lit ton solde et ton staking. L'historique n'est donné par aucun service gratuit sans clé : saisis tes achats pour avoir leur coût.": "Orbit reads your balance and staking. No free, keyless service provides the history: enter your purchases to get their cost.",
-  "· solde et staking": "· balance and staking",
   "staking pas encore lu": "staking not read yet",
   "Activer {0} sur ma clé": "Enable {0} on my key",
   "Vérifier mes réseaux": "Check my networks",

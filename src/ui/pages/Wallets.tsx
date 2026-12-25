@@ -147,7 +147,7 @@ export function Wallets({ diagnostic, focus, focusAsset, addAddress }: { diagnos
                 )}
                 <div className="muted" style={{ fontSize: 13, margin: "6px 0 10px" }}>
                   {w.address
-                    ? <>{tr("Synchronisé ")}{relative(w.lastSync)}{net && !net.historySupported ? (w.network === "bittensor" ? tr(" · solde et staking") : tr(" · soldes ETH et tokens ERC-20")) : ""}</>
+                    ? <>{tr("Synchronisé ")}{relative(w.lastSync)}{net && !net.historySupported ? tr(" · soldes ETH et tokens ERC-20") : ""}</>
                     : tr("Contenu calculé d'après les opérations saisies ou importées (aucune synchronisation)")}
                 </div>
                 <WalletReading walletId={w.id} deepFrom={settings.data?.[`deep_from:${w.id}`]} status={statuses.data?.[w.id]}>
@@ -155,7 +155,7 @@ export function Wallets({ diagnostic, focus, focusAsset, addAddress }: { diagnos
                   {(() => { const need = settings.data && missingKey(w.network, settings.data), k = need || (settings.data && helpfulKey(w.network, settings.data, statuses.data?.[w.id])); return k ? <button className="btn btn-sm btn-primary" style={{ marginTop: 8 }} onClick={() => openKeyDialog([{ kind: k, wallets: [w.id], optional: need ? undefined : EVM_CHAINS[w.network]?.label ?? "Solana" }])}>{need ? tr("Obtenir la clé gratuite") : tr("Essayer avec une clé gratuite")}</button> : null; })()}
                 </WalletReading>
                 {!unread(w) && <WalletTokens walletId={w.id} network={w.network} address={w.address} bal={bal} showAll={showAll} />}
-                {w.network === "bittensor" && !unread(w) && <NoHistoryNote walletId={w.id} />}
+                {w.network === "bittensor" && !unread(w) && <ManualOperations walletId={w.id} />}
               </>
             );
           }}
@@ -727,18 +727,6 @@ function GapExplainer({ walletId, asset, symbol, declared }: { walletId: string;
 
 /** Contenu calculé d'après les saisies : compte d'exchange, ou wallet Bittensor jamais lu. */
 const unread = (w: Wallet) => !w.address || (w.network === "bittensor" && !w.lastSync);
-/** Bittensor : solde et staking lus, historique non. Les saisies donnent le coût. */
-function NoHistoryNote({ walletId }: { walletId: string }) {
-  const [op, setOp] = useState(false);
-  return (
-    <div style={{ marginTop: 10 }}>
-      <div className="notice info compact" style={{ display: "block" }}>{tr("Orbit lit ton solde et ton staking. L'historique n'est donné par aucun service gratuit sans clé : saisis tes achats pour avoir leur coût.")}</div>
-      <button className="btn btn-sm" style={{ marginTop: 8 }} onClick={() => setOp(true)}>{tr("Ajouter une opération")}</button>
-      {op && <AccountOperation walletId={walletId} onClose={() => setOp(false)} />}
-      <ManualOperations walletId={walletId} />
-    </div>
-  );
-}
 const netLabelOf = (id: string) => NETWORKS.find((n) => n.id === id)?.label ?? id;
 /** `chain` : wallet d'une blockchain qu'Orbit ne lit pas encore (Bittensor), et non un compte d'exchange. */
 function ExchangeAccount({ walletId, explainAsset, chain }: { walletId: string; explainAsset?: string; chain?: string }) {
