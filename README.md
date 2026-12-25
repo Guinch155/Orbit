@@ -276,7 +276,7 @@ La profondeur de l'historique dépend des serveurs publics de chaque réseau. In
 - **Pas de connexion directe aux exchanges** : Orbit ne demande aucune clé API, il lit tes relevés.
 - **PDF scannés ou protégés** : ils ne peuvent pas être lus.
 - **Formats de relevés** : plusieurs ont été testés avec des fichiers inventés, faute d'exemples réels. Compare toujours tes soldes après un import.
-- **Bittensor** : première lecture longue (quelques minutes, plus si l'adresse est très active) ; les échanges de TAO faits avant mars 2023 n'existent plus sur la blockchain.
+- **Bittensor** : première lecture de 20 secondes à 2 minutes, bien plus si l'adresse est très active ; les échanges de TAO faits avant mars 2023 n'existent plus sur la blockchain.
 - **Solana** : le suivi est récent et testé avec des réponses simulées. Un achat par carte n'y apparaît que comme une réception : importe le relevé ou saisis le prix payé.
 - **Historique ancien** : il peut manquer si aucun serveur public ne l'a conservé.
 - **Produits dérivés et NFT** : leur régime fiscal est particulier, à valider avec un professionnel.
