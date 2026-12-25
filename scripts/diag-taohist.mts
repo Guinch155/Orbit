@@ -4,7 +4,7 @@ const { BittensorConnector } = await import(`${ROOT}/src/blockchain/bittensor/co
 const { bittensorAddress, blake2b, Reader } = await import(`${ROOT}/src/blockchain/bittensor/codec.ts`);
 const { BITTENSOR_ARCHIVES } = await import(`${ROOT}/src/blockchain/bittensor/history.ts`);
 const { Dec } = await import(`${ROOT}/src/core/index.ts`);
-const T0 = Date.now(), LIMIT = Number(process.env.MINUTES ?? 40) * 60_000;
+const T0 = Date.now(), LIMIT = Number(process.env.MINUTES ?? 45) * 60_000;
 const out = (...a: unknown[]) => console.log(`[${String(Math.round((Date.now() - T0) / 1000)).padStart(5)}s]`, a.join(" ").replace(/(0x)?[0-9a-fA-F]{24,}|\b[1-9A-HJ-NP-Za-km-z]{40,}\b/g, "…").slice(0, 900));
 let http = 0, lectures = 0, sim: any = null;
 if (process.env.SIM) { const h = await import(`${ROOT}/tests/helpers/bittensor-chain.ts`); sim = h.chain([{ block: 2_000_000, free: 9n * h.TAO, ext: [h.signed(h.BOB, h.call.transfer(h.KEY, 9n * h.TAO))] }, { block: 7_000_000, free: -h.TAO, stake: { 64: 20n * h.TAO }, ext: [h.signed(h.KEY, h.call.addStake(64, h.TAO))] }], { head: 9_000_000, yield: { 64: 40n } }); }
@@ -13,19 +13,26 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const rpc = async (method: string, params: unknown[]) => { for (let k = 0; ; k++) { for (const u of BITTENSOR_ARCHIVES) { try { const r = await f(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) }); if (r.ok) { const j = await r.json(); if ("result" in j) return j.result; } } catch { /* suivant */ } } if (k > 5) throw new Error(`${method} sans réponse`); await wait(20_000); } };
 const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 const headHash = await rpc("chain_getFinalizedHead", []), head = Number((await rpc("chain_getHeader", [headHash])).number); out("dernier bloc", head);
-const nonce = async (k: Uint8Array) => { const v = await rpc("state_getStorage", [`0x26aa394eea5630e07c48ae0c9558cef7b99d880ec681799c0cf30e8886371da9${hex(blake2b(k, 16))}${hex(k)}`, headHash]); return v ? Number(Reader.of(v).le(4)) : 0; };
-// signataires de blocs tirés au hasard à plusieurs époques, encore peu actifs aujourd'hui
-const picked: { key: Uint8Array; n: number; era: string }[] = [], seen = new Set<string>();
-for (const [era, a, b] of [["2023", 1_200_000, 2_100_000], ["2024", 2_300_000, 4_400_000], ["2025", 5_000_000, 7_000_000], ["2026", 7_300_000, head - 1000], ["2024", 2_300_000, 4_800_000], ["2025", 5_000_000, 7_000_000]] as [string, number, number][]) {
-  for (let t = 0, ok = false; t < 14 && !ok; t++) {
-    const [h] = await rpc("chain_getBlockHash", [[a + Math.floor(Math.random() * (b - a))]]), x = (await rpc("chain_getBlock", [h]))?.block?.extrinsics ?? [];
-    for (const e of x as string[]) {
+const lot = async (urls: string[], calls: [string, unknown[]][]): Promise<any[]> => { const res: any[] = []; for (let i = 0; i < calls.length; i += 20) { const part = calls.slice(i, i + 20); for (let k = 0, ok = false; !ok; k++) { if (k > 12) throw new Error("lot sans réponse"); const u = urls[k % urls.length]!; try { const r = await f(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(part.map(([method, params], id) => ({ jsonrpc: "2.0", id, method, params }))) }); const j = r.ok ? await r.json() : null; if (Array.isArray(j) && j.length === part.length && j.every((x: any) => "result" in x)) { const m = new Map(j.map((x: any) => [x.id, x.result])); res.push(...part.map((_, n) => m.get(n))); ok = true; } } catch { /* suivant */ } if (!ok) await wait(6_000); } } return res; };
+const LIVE = ["https://entrypoint-finney.opentensor.ai", ...BITTENSOR_ARCHIVES];
+const accKey = (k: Uint8Array) => `0x26aa394eea5630e07c48ae0c9558cef7b99d880ec681799c0cf30e8886371da9${hex(blake2b(k, 16))}${hex(k)}`;
+const picked: { key: Uint8Array; n: number; era: string }[] = [], seen = new Set<string>(), t0 = Date.now();
+// signataires et destinataires d'envois ou de staking, dans des blocs tirés au hasard à plusieurs époques ; peu actifs aujourd'hui
+for (const [era, a, b, want] of [["2023", 1_200_000, 2_100_000, 1], ["2024", 2_300_000, 4_800_000, 2], ["2025", 5_000_000, 7_000_000, 3], ["2026", 7_300_000, head - 1000, 2]] as [string, number, number, number][]) {
+  let got = 0;
+  for (let t = 0; !sim && t < 6 && got < want; t++) {
+    const blocks = Array.from({ length: 15 }, () => a + Math.floor(Math.random() * (b - a))), hs = await rpc("chain_getBlockHash", [blocks]), found = new Map<string, Uint8Array>();
+    for (const x of await lot(BITTENSOR_ARCHIVES, hs.map((h: string) => ["chain_getBlock", [h]]))) for (const e of (x?.block?.extrinsics ?? []) as string[]) {
       const r = Reader.of(e); r.compact(); const c = r.b.subarray(r.i); if (!(c[0]! & 0x80) || c[1] !== 0) continue;
-      const key = c.slice(2, 34), id = hex(key); if (seen.has(id) || seen.size > 90) continue; seen.add(id);
-      const n = await nonce(key); if (n >= 3 && n <= 30) { picked.push({ key, n, era }); ok = true; break; }
+      const body = hex(c.subarray(99)), m = /050[037]00([0-9a-f]{64})/.exec(body), stake = /070[23]|075[4-9a]/.test(body.slice(0, 24)); if (!m && !stake) continue;
+      for (const k of [c.slice(2, 34), ...(m ? [Uint8Array.from(Buffer.from(m[1]!, "hex"))] : [])]) if (!seen.has(hex(k))) { seen.add(hex(k)); found.set(hex(k), k); }
     }
+    const list = [...found.values()], acc = await lot(LIVE, list.map((k) => ["state_getStorage", [accKey(k), headHash]]));
+    const good = list.map((key, i) => ({ key, era, n: acc[i] ? Number(Reader.of(acc[i]).le(4)) : 0 })).filter((x) => x.n >= 2 && x.n <= 30).sort(() => Math.random() - 0.5);
+    for (const g of good.slice(0, want - got)) { picked.push(g); got++; }
   }
 }
+out("sélection", Math.round((Date.now() - t0) / 1000) + "s");
 if (sim) { picked.length = 0; picked.push({ key: Uint8Array.from(Buffer.from("d43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d", "hex")), n: 5, era: "simulé" }); }
 out("comptes choisis", picked.length, "sur", seen.size, "regardés");
 let bad = 0;
