@@ -1,4 +1,4 @@
-# Contrôle anonyme du serveur d archives Bittensor : comptes au hasard, aucune adresse en entrée ni affichée.
+# Contrôle anonyme de l historique Bittensor : le code d Orbit lit des comptes au hasard, aucune adresse en entrée ni affichée.
 name: Diagnostic historique
 on:
   push:
@@ -10,10 +10,15 @@ jobs:
   diag:
     if: github.ref == 'refs/heads/claude/diag-solana'
     runs-on: ubuntu-latest
-    timeout-minutes: 26
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: pip install -q requests xxhash
-      - run: timeout 24m python3 scripts/diag-tao.py
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: claude/suite
+          path: orbit
+      - run: npm install --no-save --prefix /tmp/t tsx
+      - run: ORBIT=$PWD/orbit MINUTES=45 timeout 52m /tmp/t/node_modules/.bin/tsx scripts/diag-taohist.mts
