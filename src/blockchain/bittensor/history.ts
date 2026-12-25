@@ -14,7 +14,11 @@ import { Reader, bittensorAddress, blake2b, hex } from "./codec";
  *      si l'adresse figure dans une opération de ce bloc, c'est une réception, pas une récompense.
  * Rien n'est supposé : un format inconnu ou un serveur muet arrête la lecture là, et la suite est reprise plus tard.
  */
-export const BITTENSOR_ARCHIVES = ["https://archive.chain.opentensor.ai", "https://bittensor-finney.api.onfinality.io/public"];
+/**
+ * Débits mesurés le 25/12/2026 : OnFinality accepte environ 4 lectures par seconde, UNE PAR UNE (les lots sont refusés) ;
+ * l'archive officielle ne donne qu'un ancien bloc par minute environ. Elle ne sert donc que si le premier est en panne.
+ */
+export const BITTENSOR_ARCHIVES = ["https://bittensor-finney.api.onfinality.io/public", "https://archive.chain.opentensor.ai"];
 
 const STORE = {
   account: "26aa394eea5630e07c48ae0c9558cef7b99d880ec681799c0cf30e8886371da9",
@@ -37,6 +41,8 @@ const DUST = 1_000_000n; // 0,001 TAO ou alpha
 /** Frais d'une opération : au plus 0,02 TAO ; au-delà, c'est une dépense. */
 const FEE_MAX = 20_000_000n;
 const STEP_MS = 90_000, STEP_MAX_MS = 300_000, LOT = 20;
+/** Lectures en même temps, et écart entre deux départs (allongé quand le serveur demande de ralentir). */
+const PARALLEL = 4, GAP_MS = 150, GAP_MAX_MS = 1_200;
 
 export type Stakes = Map<number, bigint>;
 interface Point { total: bigint; ts: number }
@@ -86,9 +92,10 @@ export function decodeStakes(b: Uint8Array, me: string, formats: readonly number
 
 /** Points déjà lus, gardés tant qu'Orbit est ouvert : une étape interrompue ne redemande rien. */
 const memory = new Map<string, Map<number, Point>>();
-/** Serveur qui a demandé d'attendre : jusqu'à quand. */
-const busy = new Map<string, number>();
-export const forgetHistory = () => { memory.clear(); busy.clear(); };
+/** Rythme de chaque serveur : pas avant `free`, puis une lecture tous les `gap` ms. */
+const pace = new Map<string, { free: number; gap: number }>();
+const paceOf = (url: string) => pace.get(url) ?? pace.set(url, { free: 0, gap: GAP_MS }).get(url)!;
+export const forgetHistory = () => { memory.clear(); pace.clear(); };
 
 export class BittensorHistory {
   private servers: { url: string; fails: number }[];
@@ -113,48 +120,56 @@ export class BittensorHistory {
     this.t0 = clock.now();
   }
 
-  // ───────────── Serveurs : lots de 20 lectures, limite de débit respectée ─────────────
+  // ───────────── Serveurs : une lecture à la fois par demande, rythme adapté à ce que le serveur accepte ─────────────
   private stop() {
     if (this.ctx.signal?.aborted) throw new Pause("arrêtée");
     const spent = this.clock.now() - this.t0;
     if (spent > STEP_MAX_MS || (this.advanced && spent > STEP_MS)) throw new Pause("suite à la prochaine étape");
   }
+  /** Une lecture : réponse, refus de la blockchain (`RpcError`), ou null si le serveur demande de ralentir. */
+  private async one(url: string, call: Call): Promise<{ v: unknown | RpcError } | null> {
+    const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 30_000), cancel = () => ctrl.abort();
+    this.ctx.signal?.addEventListener("abort", cancel);
+    try {
+      const r = await this.fetchFn(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, ...call }), signal: ctrl.signal });
+      if (r.status === 429) return null;
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const j = (await r.json()) as { result?: unknown; error?: { code?: number; message?: string } } | null, e = j?.error, text = e?.message ?? "";
+      if (e && (/rate limit|too many|budget/i.test(text) || [-32004, -32005, -32029, 429].includes(e.code ?? 0))) return null;
+      if (e && /discarded|pruned|unknown ?block|header not found|older than/i.test(text)) throw new Error("bloc absent de ce serveur");
+      if (!j || (!e && !("result" in j))) throw new Error("réponse inattendue");
+      return { v: e ? new RpcError(text || "refusé") : j.result };
+    } finally { clearTimeout(timer); this.ctx.signal?.removeEventListener("abort", cancel); }
+  }
   /** Réponses dans l'ordre des questions ; une question refusée par la blockchain rend son erreur. */
   private async ask(calls: Call[]): Promise<(unknown | RpcError)[]> {
-    const out: (unknown | RpcError)[] = new Array(calls.length), todo = calls.map((_, i) => i);
-    while (todo.length) {
-      this.stop();
-      const free = (x: { url: string }) => busy.get(x.url) ?? 0, alive = this.servers.filter((s) => s.fails < 3);
-      if (!alive.length) throw new Error(`serveurs d'archives injoignables : ${this.why}`);
-      const s = alive.reduce((a, b) => (free(b) < free(a) ? b : a)), wait = free(s) - this.clock.now();
-      if (wait > 0) { this.ctx.onProgress?.("Historique TAO : les serveurs publics limitent le débit, la lecture reprend dans une minute au plus…"); await this.clock.sleep(Math.min(wait, 5_000)); continue; }
-      const ids = todo.slice(0, LOT), done = new Set<number>();
-      let limited = 0;
-      const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 30_000), cancel = () => ctrl.abort();
-      this.ctx.signal?.addEventListener("abort", cancel);
-      try {
-        const r = await this.fetchFn(s.url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(ids.map((i) => ({ jsonrpc: "2.0", id: i, ...calls[i]! }))), signal: ctrl.signal });
-        if (r.status === 429) { limited = 60_000; }
-        else {
-          if (!r.ok) throw new Error(`HTTP ${r.status}`);
-          const j = (await r.json()) as { id?: number; result?: unknown; error?: { code?: number; message?: string } }[] | { error?: { code?: number; message?: string } };
-          for (const x of Array.isArray(j) ? j : [{ ...j, id: undefined } as { id?: number; result?: unknown; error?: { code?: number; message?: string } }]) {
-            const e = x.error;
-            if (e && (/rate limit|too many|budget/i.test(e.message ?? "") || [-32004, -32005, -32029, 429].includes(e.code ?? 0))) { limited = 60_000; continue; }
-            if (e && /discarded|pruned|unknown block|header not found|older than/i.test(e.message ?? "")) throw new Error("bloc absent de ce serveur");
-            if (x.id === undefined || !ids.includes(x.id) || (!e && !("result" in x))) throw new Error("réponse inattendue");
-            out[x.id] = e ? new RpcError(e.message ?? "refusé") : x.result; done.add(x.id);
-          }
-          if (!limited && done.size < ids.length) throw new Error("réponse incomplète");
-          s.fails = 0;
+    const out: (unknown | RpcError)[] = new Array(calls.length), queue = calls.map((_, i) => i); let left = calls.length, halt = false;
+    const worker = async () => {
+      while (left > 0 && !halt) {
+        this.stop();
+        const s = this.servers.find((x) => x.fails < 4);
+        if (!s) throw new Error(`serveurs d'archives injoignables : ${this.why}`);
+        const p = paceOf(s.url), wait = p.free - this.clock.now();
+        if (wait > 0) {
+          if (wait > 5_000) this.ctx.onProgress?.("Historique TAO : le serveur public demande de ralentir, la lecture reprend dans une minute au plus…");
+          await this.clock.sleep(Math.min(wait, 5_000)); continue;
         }
-      } catch (e) {
-        if (this.ctx.signal?.aborted) throw new Pause("arrêtée");
-        s.fails++; busy.set(s.url, this.clock.now() + [2_000, 10_000, 30_000][Math.min(s.fails, 3) - 1]!); this.why = (e as Error).message;
-      } finally { clearTimeout(timer); this.ctx.signal?.removeEventListener("abort", cancel); }
-      if (limited) busy.set(s.url, this.clock.now() + limited);
-      for (let i = todo.length - 1; i >= 0; i--) if (done.has(todo[i]!)) todo.splice(i, 1);
-    }
+        const i = queue.shift(); if (i === undefined) { await this.clock.sleep(20); continue; } // d'autres lectures sont en route
+        p.free = this.clock.now() + p.gap;
+        try {
+          const r = await this.one(s.url, calls[i]!);
+          if (r) { out[i] = r.v; left--; s.fails = 0; continue; }
+          queue.unshift(i);
+          const until = this.clock.now() + 15_000; if (p.free < until - 5_000) { p.free = until; p.gap = Math.min(GAP_MAX_MS, p.gap * 2); }
+        } catch (e) {
+          queue.unshift(i);
+          if (this.ctx.signal?.aborted) throw new Pause("arrêtée");
+          this.why = (e as Error).message;
+          const now = this.clock.now(); if (p.free <= now + p.gap) { s.fails++; p.free = now + [2_000, 10_000, 30_000, 0][s.fails - 1]!; } // une même panne ne compte qu'une fois
+        }
+      }
+    };
+    try { await Promise.all(Array.from({ length: Math.min(PARALLEL, calls.length) }, worker)); } finally { halt = true; }
     return out;
   }
   private async must<T>(calls: Call[]): Promise<T[]> {
@@ -165,17 +180,19 @@ export class BittensorHistory {
   private async hash(blocks: number[]) {
     const need = [...new Set(blocks)].filter((b) => !this.hashes.has(b));
     for (let i = 0; i < need.length; i += 100) {
-      const part = need.slice(i, i + 100);
-      // les archives ont parfois quelques blocs de retard sur le serveur qui a donné le solde : on les attend
-      for (let k = 0; ; k++) {
-        const left = part.filter((b) => !this.hashes.has(b)); if (!left.length) break;
-        if (k > 9) throw new Error("bloc introuvable");
-        if (k) await this.clock.sleep(6_000);
-        const [list] = await this.must<(string | null)[]>([{ method: "chain_getBlockHash", params: [left] }]);
-        left.forEach((b, j) => { const h = list?.[j]; if (h) this.hashes.set(b, h); });
-      }
+      const part = need.slice(i, i + 100), [list] = await this.must<(string | null)[]>([{ method: "chain_getBlockHash", params: [part] }]);
+      part.forEach((b, k) => { const h = list?.[k]; if (!h) throw new Error("bloc introuvable"); this.hashes.set(b, h); });
     }
     return blocks.map((b) => this.hashes.get(b)!);
+  }
+
+  /** Dernier bloc lisible sur l'archive, au plus `n` : elle a parfois quelques minutes de retard sur le serveur du solde. */
+  private async tip(n: number): Promise<number> {
+    const [list] = await this.must<(string | null)[]>([{ method: "chain_getBlockHash", params: [[n]] }]);
+    if (list?.[0]) { this.hashes.set(n, list[0]); return n; }
+    const [h] = await this.must<string>([{ method: "chain_getFinalizedHead", params: [] }]), [b] = await this.must<{ number?: string } | null>([{ method: "chain_getHeader", params: [h!] }]);
+    const last = Number(b?.number); if (!Number.isSafeInteger(last) || last < 1) throw new Error("réponse inattendue");
+    return Math.min(n, last);
   }
 
   // ───────────── Lectures à un bloc donné ─────────────
@@ -425,16 +442,25 @@ export class BittensorHistory {
   }
 
   /** Lit de `cursor` jusqu'à l'instantané `head` ; s'arrête proprement si le temps manque. */
-  async run(cursor: string | null, head: Snapshot): Promise<{ cursor: string | null; error?: string; pending?: Record<string, string> }> {
+  async run(cursor: string | null, now: Snapshot): Promise<{ cursor: string | null; error?: string; pending?: Record<string, string> }> {
     let st = loadCursor(cursor), saved = cursor, keepTx = 0, keepRates = 0;
     const save = () => { saved = saveCursor(st!); keepTx = this.txs.length; keepRates = this.rates.length; this.advanced = true; };
     const day = (b: number) => new Date(this.points.get(b)!.ts).toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+    /** Récompenses pas encore inscrites, jusqu'au solde affiché. */
+    const accrued = (at: State) => { const m = new Map(at.pend); for (const n of nets(at.stakes, now.stakes)) m.set(n, get(m, n) + get(now.stakes, n) - get(at.stakes, n)); return Object.fromEntries([...m].filter(([, v]) => v > 0n).map(([n, v]) => [this.asset(n), q9(v)])); };
+    /** Rien ne s'est passé entre la fin de l'archive et le solde affiché : tout est expliqué. */
+    const close = async (at: State) => {
+      const quiet = at.total === now.total && (at.block === now.block || (await this.nextJump(0, at.stakes, 1, now.stakes, { left: 0 })) === null);
+      if (!quiet) throw new Error("opération de ces dernières minutes, lue à la prochaine synchro");
+      return { cursor: saved, pending: accrued(at) };
+    };
     try {
-      if (st && st.block > head.block) return { cursor: saved }; // serveur en retard : rien de nouveau
+      const tip = await this.tip(now.block), head = { block: tip };
+      if (st && st.block >= tip) return await close(st); // archive en retard : rien de nouveau
       if (!st) { await this.read([1]); const [s] = await this.stakes([1]); st = { block: 1, total: 0n, stakes: new Map(), pend: new Map() }; if (this.points.get(1)!.total || s!.size) await this.record(st, 1, s!, false); save(); this.advanced = false; }
       await this.read([st.block, head.block]);
-      if (this.points.get(st.block)!.total !== st.total || this.points.get(head.block)!.total !== head.total) throw new Error("les serveurs ne donnent pas le même solde");
-      this.stakesAt.set(head.block, head.stakes);
+      if (this.points.get(st.block)!.total !== st.total || (tip === now.block && this.points.get(tip)!.total !== now.total)) throw new Error("les serveurs ne donnent pas le même solde");
+      if (tip === now.block) this.stakesAt.set(tip, now.stakes);
       while (st.block < head.block) {
         const marks = await this.marks(st.block, head.block, 12), last = !marks.length || marks.at(-1)! + GRID >= head.block, stops = last ? [...marks, head.block] : marks;
         await this.stakes(stops);
@@ -450,8 +476,7 @@ export class BittensorHistory {
                 this.grow(st, a!); await this.record(st, jump, b!, true); st.block = jump; save(); continue;
               }
               if (!change && to === head.block) { // jusqu'à maintenant : récompenses du mois en cours, inscrites à la prochaine date
-                const now = new Map(st.pend); for (const n of nets(st.stakes, s!)) now.set(n, get(now, n) + get(s!, n) - get(st.stakes, n));
-                return { cursor: saved, pending: Object.fromEntries([...now].filter(([, v]) => v > 0n).map(([n, v]) => [this.asset(n), q9(v)])) };
+                this.grow(st, s!); st.block = to; st.total = this.points.get(to)!.total; return await close(st);
               }
               this.grow(st, s!); st.block = end; st.total = this.points.get(st.block)?.total ?? st.total;
             }
@@ -465,7 +490,7 @@ export class BittensorHistory {
         }
         if (last) break;
       }
-      return { cursor: saved, pending: Object.fromEntries([...st.pend].filter(([, v]) => v > 0n).map(([n, v]) => [this.asset(n), q9(v)])) };
+      return await close(st);
     } catch (e) {
       const at = loadCursor(saved);
       const upTo = at && this.points.get(at.block) ? `lu jusqu'au ${new Date(this.points.get(at.block)!.ts).toLocaleDateString("fr-FR")}, ` : "";

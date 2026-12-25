@@ -27,7 +27,7 @@ export const blockAt = (iso: string) => Math.round((Date.parse(iso) - T0) / 12_0
 
 export function chain(moves: Move[], o: { head: number; /** hausse par période de 360 blocs, en millionièmes du staking */ yield?: Record<number, bigint>; prices?: Record<number, bigint>; limit?: number; down?: RegExp; /** blocs de retard des archives, au départ */ late?: number; /** clés vides oubliées dans les réponses groupées */ sparse?: boolean; tweak?: (method: string, params: any[], result: unknown) => unknown } = { head: 9_000_000 }) {
   const list = [...moves].sort((a, b) => a.block - b.block), seen: { url: string; calls: number }[] = [];
-  const began = Date.UTC(2026, 11, 1); let clock = began, spent = new Map<string, { at: number; n: number }>();
+  let clock = Date.UTC(2026, 11, 1), spent = new Map<string, { at: number; n: number }>();
   const state = (block: number) => {
     let free = 0n, at = 0; const s = new Map<number, bigint>();
     const grow = (to: number) => { const n = BigInt(Math.floor(to / 360) - Math.floor(at / 360)); for (const [k, v] of s) s.set(k, v + ((v * (o.yield?.[k] ?? 0n)) / 1_000_000n) * n); at = to; };
@@ -43,11 +43,11 @@ export function chain(moves: Move[], o: { head: number; /** hausse par période 
     const rows = [...st(b).s].map(([n, q]) => VAL + KEY + (b < DTAO ? compact(q) : compact(n) + compact(q) + compact(0) + compact(77) + compact(0) + (b < DTAO + 40_000 ? "" : compact(0)) + "01")), raw = compact(rows.length) + rows.join("");
     return "0x" + (vec ? compact(raw.length / 2) + raw : raw);
   };
-  const answer = (method: string, p: any[]): unknown => {
+  const answer = (method: string, p: any[], url: string): unknown => {
     const at = () => parseInt(String(p.at(-1)).slice(2), 16);
-    if (method === "chain_getFinalizedHead") return H(o.head);
+    if (method === "chain_getFinalizedHead") return H(/archive|onfinality/.test(url) ? o.head - (o.late ?? 0) : o.head);
     if (method === "chain_getHeader") return { number: "0x" + at().toString(16) };
-    if (method === "chain_getBlockHash") return p[0].map((b: number) => (b > o.head - (o.late ?? 0) + (clock - began) / 12_000 ? null : H(b)));
+    if (method === "chain_getBlockHash") return p[0].map((b: number) => (b > o.head - (o.late ?? 0) ? null : H(b)));
     if (method === "chain_getBlock") { const b = at(); return { block: { extrinsics: ["0x280402000b" + "00".repeat(6), signed(EVE, call.transfer(BOB, 5n * TAO)), ...list.filter((m) => m.block === b).flatMap((m) => m.ext ?? [])] } }; }
     const one = (k: string, b: number): string | null => {
       if (k.startsWith("0xf0c365")) return "0x" + le(timeOf(b).getTime(), 8);
@@ -74,11 +74,12 @@ export function chain(moves: Move[], o: { head: number; /** hausse par période 
     if (o.down?.test(url)) return new Response("", { status: 503 });
     const body = JSON.parse(String(rq.body)), all = Array.isArray(body) ? body : [body]; seen.push({ url, calls: all.length }); clock += 200;
     const out = all.map((b: any) => {
-      if (o.limit && Array.isArray(body)) {
+      if (Array.isArray(body) && /onfinality/.test(url)) return { jsonrpc: "2.0", id: b.id, error: { code: -32029, message: "Too Many Requests" } }; // lots refusés, comme en vrai
+      if (o.limit && /archive|onfinality/.test(url)) {
         const w = spent.get(url); if (!w || clock - w.at > 60_000) spent.set(url, { at: clock, n: 0 });
         if (++spent.get(url)!.n > o.limit) return { jsonrpc: "2.0", id: b.id, error: { code: -32004, message: "Historical work rate limit exceeded" } };
       }
-      try { const r = answer(b.method, b.params); return { jsonrpc: "2.0", id: b.id, result: o.tweak ? o.tweak(b.method, b.params, r) : r }; } catch (e) { return { jsonrpc: "2.0", id: b.id, error: { code: 4003, message: (e as Error).message } }; }
+      try { const r = answer(b.method, b.params, url); return { jsonrpc: "2.0", id: b.id, result: o.tweak ? o.tweak(b.method, b.params, r) : r }; } catch (e) { return { jsonrpc: "2.0", id: b.id, error: { code: 4003, message: (e as Error).message } }; }
     });
     return Response.json(Array.isArray(body) ? out : out[0]);
   };
