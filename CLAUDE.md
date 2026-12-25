@@ -12,7 +12,7 @@ Claude (leader) et Codex travaillent ensemble : lire et mettre à jour `docs/EQU
 ## Les trois priorités d’Orbit
 
 1. **Calculs fiables** — relier chaque résultat à ses opérations, expliquer les écarts et signaler les données manquantes.
-2. **Interface fluide et optimisée** — contrôler le défilement, la navigation et la saisie pendant la synchronisation, en particulier sur Android.
+2. **Interface fluide et optimisée** — contrôler le défilement, la navigation et la saisie pendant la synchronisation, en particulier sur Android. **Jamais de recul de vitesse ni de latence d’une version à l’autre** (demande répétée du propriétaire) : mesurer avant / après chaque nouveauté, surtout une synchro longue.
 3. **Suivi de tous les types de transactions multi-hop** — retrouver le chemin complet entre départ et arrivée, même si plusieurs échanges, portefeuilles, plateformes ou réseaux interviennent. Vérifier les frais et le coût transmis sans double compte. Signaler une étape manquante ou ambiguë.
 
 Ces principes guident chaque modification. Les sujets déjà traités dans la version de référence restent acquis sauf régression démontrée.

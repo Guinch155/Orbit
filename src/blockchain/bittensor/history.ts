@@ -66,10 +66,9 @@ export function loadCursor(c: string | null): State | null {
 }
 
 /**
- * Staking d'une adresse, dans les trois formats qu'a connus la blockchain (code public opentensor/subtensor) :
- * validateur, adresse, puis [quantité] (2023) ; [réseau, quantité, 3 nombres, oui/non] (janvier 2025) ; [réseau,
- * quantité, 4 nombres, oui/non] (depuis février 2025). Un format n'est retenu que si TOUT est lu, sans reste, et si
- * chaque ligne est à cette adresse. `formats` : nombres lus après la quantité (−1 : quantité seule).
+ * Staking d'une adresse (code public opentensor/subtensor) : validateur, adresse, réseau, quantité, puis 3 nombres
+ * (début 2025) ou 4 (depuis), et oui/non. Un format n'est retenu que si TOUT est lu, sans reste, et si chaque ligne
+ * est à cette adresse. `formats` : nombres lus après la quantité.
  */
 export function decodeStakes(b: Uint8Array, me: string, formats: readonly number[] = [4]): Stakes {
   for (const extra of formats) {
@@ -78,9 +77,9 @@ export function decodeStakes(b: Uint8Array, me: string, formats: readonly number
       for (let n = Number(r.compact()); n > 0; n--) {
         r.bytes(32);
         if (hex(r.bytes(32)) !== me) throw new Error("autre adresse");
-        const net = extra < 0 ? 0 : Number(r.compact()), q = r.compact();
+        const net = Number(r.compact()), q = r.compact();
         for (let k = 0; k < extra; k++) r.compact();
-        if ((extra >= 0 && r.le(1) > 1n) || net > 65535) throw new Error("format");
+        if (r.le(1) > 1n || net > 65535) throw new Error("format");
         out.set(net, (out.get(net) ?? 0n) + q);
       }
       r.end();
@@ -104,7 +103,7 @@ export class BittensorHistory {
   private points: Map<number, Point>;
   private hashes = new Map<number, string>();
   private stakesAt = new Map<number, Stakes>();
-  private priceAll = 0; // bloc le plus haut où la liste des cours n'existait pas encore
+  private priceAll = 7_450_000; // avant (février 2026), la liste des cours n'existait pas ; relevé si elle manque plus tard
   private t0: number;
   private advanced = false;
   private why = "";
@@ -128,7 +127,7 @@ export class BittensorHistory {
   }
   /** Une lecture : réponse, refus de la blockchain (`RpcError`), ou null si le serveur demande de ralentir. */
   private async one(url: string, call: Call): Promise<{ v: unknown | RpcError } | null> {
-    const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 30_000), cancel = () => ctrl.abort();
+    const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), call.method === "state_call" ? 60_000 : 30_000), cancel = () => ctrl.abort();
     this.ctx.signal?.addEventListener("abort", cancel);
     try {
       const r = await this.fetchFn(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, ...call }), signal: ctrl.signal });
@@ -160,6 +159,7 @@ export class BittensorHistory {
           const r = await this.one(s.url, calls[i]!);
           if (r) { out[i] = r.v; left--; s.fails = 0; continue; }
           queue.unshift(i);
+          if (s !== this.servers[0]) this.servers[0]!.fails = Math.min(this.servers[0]!.fails, 3); // secours saturé : le premier serveur est réessayé
           const until = this.clock.now() + 15_000; if (p.free < until - 5_000) { p.free = until; p.gap = Math.min(GAP_MAX_MS, p.gap * 2); }
         } catch (e) {
           queue.unshift(i);
@@ -206,45 +206,30 @@ export class BittensorHistory {
     miss.forEach((x, i) => { if (v[i] !== null && typeof v[i] !== "string") throw new Error("réponse inattendue"); x.m.set(x.k, v[i]!); });
     return all;
   }
-  /** TAO libres et réservés, et heure du bloc. */
-  private async read(blocks: number[]) {
-    const need = [...new Set(blocks)].filter((b) => !this.points.has(b)).sort((a, b) => a - b);
-    if (!need.length) return;
-    const r = await this.storage([this.accountKey, STORE.now], need);
-    need.forEach((b, i) => {
-      const acc = r[i]!.get(this.accountKey), now = r[i]!.get(STORE.now);
-      if (!now) throw new Error("heure du bloc absente");
-      let total = 0n;
-      if (acc) { const x = Reader.of(acc); if (x.b.length !== 48 && x.b.length !== 56) throw new Error("format de compte inconnu"); x.bytes(16); total = x.le(8) + x.le(8); }
-      this.points.set(b, { total, ts: Number(Reader.of(now).le(8)) });
-    });
+  /** TAO libres et réservés, heure du bloc et, avant les sous-réseaux à jeton, total du staking. */
+  private async read(blocks: number[], again = false) {
+    const need = [...new Set(blocks)].filter((b) => again || !this.points.has(b)).sort((a, b) => a - b), cold = `0x${STORE.coldStake}${this.key}`;
+    const one = async (part: number[], keys: string[]) => {
+      if (!part.length) return;
+      const r = await this.storage(keys, part);
+      part.forEach((b, i) => {
+        const acc = r[i]!.get(this.accountKey), now = r[i]!.get(STORE.now), staked = r[i]!.get(cold);
+        if (!now) throw new Error("heure du bloc absente");
+        let total = 0n;
+        if (acc) { const x = Reader.of(acc); if (x.b.length !== 48 && x.b.length !== 56) throw new Error("format de compte inconnu"); x.bytes(16); total = x.le(8) + x.le(8); }
+        if (keys.includes(cold)) this.stakesAt.set(b, new Map(staked ? [[0, Reader.of(staked).le(8)]] : []));
+        this.points.set(b, { total, ts: Number(Reader.of(now).le(8)) });
+      });
+    };
+    await one(need.filter((b) => b < DTAO), [this.accountKey, STORE.now, cold]);
+    await one(need.filter((b) => b >= DTAO), [this.accountKey, STORE.now]);
   }
   private async stakes(blocks: number[]): Promise<Stakes[]> {
-    const need = [...new Set(blocks)].filter((b) => !this.stakesAt.has(b));
-    const forms = (b: number) => { const plain = `0x${this.key}`, vec = `0x80${this.key}`; return b >= DTAO ? [plain, vec] : [vec, plain]; };
-    const parse = (raw: unknown, form: string, b: number) => {
-      const known = b >= DTAO ? [4, 3] : [-1, 4, 3];
-      const r = Reader.of(String(raw));
-      if (form.length === 66) return decodeStakes(r.b, this.key, known);
-      const inner = r.bytes(Number(r.compact())); r.end(); return decodeStakes(inner, this.key, known); // anciennes versions : réponse emballée
-    };
-    let left = need; const h = new Map((await this.hash(need)).map((x, i) => [need[i]!, x]));
-    for (const k of [0, 1]) {
-      if (!left.length) break;
-      const r = await this.ask(left.map((b) => ({ method: "state_call", params: ["StakeInfoRuntimeApi_get_stake_info_for_coldkey", forms(b)[k]!, h.get(b)!] })));
-      left = left.filter((b, i) => {
-        if (r[i] instanceof RpcError) return true;
-        const s = parse(r[i], forms(b)[k]!, b);
-        if (k && !s.size) return true; // seconde écriture de l'adresse : une réponse vide ne prouve rien
-        this.stakesAt.set(b, s); return false;
-      });
-    }
-    // avant août 2023, cette question n'existait pas : total du staking de l'adresse, tenu par la blockchain
-    if (left.some((b) => b >= DTAO)) throw new Error("staking illisible");
-    if (left.length) {
-      const key = `0x${STORE.coldStake}${this.key}`, r = await this.storage([key], left);
-      left.forEach((b, i) => { const v = r[i]!.get(key); this.stakesAt.set(b, new Map(v ? [[0, Reader.of(v).le(8)]] : [])); });
-    }
+    const need = [...new Set(blocks)].filter((b) => !this.stakesAt.has(b)), old = need.filter((b) => b < DTAO), recent = need.filter((b) => b >= DTAO);
+    // avant les sous-réseaux à jeton : le total tenu par la blockchain, lu en même temps que le solde (rapide)
+    await this.read(old, true);
+    const h = await this.hash(recent), r = await this.must<string>(h.map((x) => ({ method: "state_call", params: ["StakeInfoRuntimeApi_get_stake_info_for_coldkey", `0x${this.key}`, x] })));
+    recent.forEach((b, i) => this.stakesAt.set(b, decodeStakes(Reader.of(r[i]!).b, this.key, [4, 3])));
     return blocks.map((b) => this.stakesAt.get(b)!);
   }
   /** Cours de chaque alpha en TAO (× 10⁹) à un bloc ; absent = inconnu, jamais inventé. */

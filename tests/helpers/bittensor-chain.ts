@@ -39,9 +39,9 @@ export function chain(moves: Move[], o: { head: number; /** hausse par période 
   const cache = new Map<number, ReturnType<typeof state>>(), st = (b: number) => cache.get(b) ?? cache.set(b, state(b)).get(b)!;
   const price = (n: number) => (n ? o.prices?.[n] ?? 50_000_000n : TAO);
   const stakes = (b: number, form: string) => {
-    const vec = form.length === 68; if (b < 1_130_000 || (b < DTAO) !== vec) throw new Error("Execution failed: method is not found");
-    const rows = [...st(b).s].map(([n, q]) => VAL + KEY + (b < DTAO ? compact(q) : compact(n) + compact(q) + compact(0) + compact(77) + compact(0) + (b < DTAO + 40_000 ? "" : compact(0)) + "01")), raw = compact(rows.length) + rows.join("");
-    return "0x" + (vec ? compact(raw.length / 2) + raw : raw);
+    if (b < DTAO || form.length !== 66) throw new Error("Execution failed: method is not found");
+    const rows = [...st(b).s].map(([n, q]) => VAL + KEY + compact(n) + compact(q) + compact(0) + compact(77) + compact(0) + (b < DTAO + 40_000 ? "" : compact(0)) + "01"), raw = compact(rows.length) + rows.join("");
+    return "0x" + raw;
   };
   const answer = (method: string, p: any[], url: string): unknown => {
     const at = () => parseInt(String(p.at(-1)).slice(2), 16);
