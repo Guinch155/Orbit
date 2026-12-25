@@ -44,4 +44,5 @@ for (const [i, p] of picked.entries()) {
     out(`compte ${i + 1} (${p.era}) :`, r.historyError ? `INCOMPLET ${r.historyError}` : off.length ? `ÉCART sur ${off.length} jeton(s)` : "TOTAL EXACT", "| signées", p.n, "retrouvées", signedOps, "|", JSON.stringify(kinds), "| jetons", all.size, "cours", rates, "| étapes", steps, "requêtes", http - h0, "lectures", lectures - l0, "durée", Math.round((Date.now() - t) / 1000) + "s");
   } catch (e) { bad++; out(`compte ${i + 1} : ERREUR`, (e as Error).message); }
 }
-out("terminé, en défaut :", bad);
+out("terminé, en défaut :", bad, picked.length < 4 ? "TROP PEU DE COMPTES" : "");
+if (bad || picked.length < 4) process.exit(1);
