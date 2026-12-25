@@ -43,7 +43,7 @@ for (const [i, p] of picked.entries()) {
   if (Date.now() - T0 > LIMIT) { out("temps écoulé, comptes restants :", picked.length - i); break; }
   const t = Date.now(), h0 = http, l0 = lectures, con = new BittensorConnector(f), txs: any[] = []; let cursor: string | null = null, steps = 0, r: any, rates = 0;
   try {
-    do { const was = cursor; r = await con.sync({ walletId: "w", address: bittensorAddress(p.key), cursor, ownedAddresses: new Map(), currency: "EUR" }); txs.push(...r.transactions); rates += r.rates?.length ?? 0; cursor = r.cursor; steps++; if (cursor === was) break; } while (r.historyError && Date.now() - T0 < LIMIT && Date.now() - t < 900_000);
+    do { const was = cursor; r = await con.sync({ walletId: "w", address: bittensorAddress(p.key), cursor, ownedAddresses: new Map(), currency: "EUR" }); txs.push(...r.transactions); rates += r.rates?.length ?? 0; cursor = r.cursor; steps++; if (cursor === was) break; } while (r.historyError && Date.now() - T0 < LIMIT && Date.now() - t < 7_200_000);
     const q = new Map<string, any>(), add = (a: string, x: any, s = 1) => q.set(a, (q.get(a) ?? Dec.ZERO).add(s > 0 ? Dec.from(x) : Dec.from(x).neg()));
     for (const x of txs) { if (["TRANSFER_IN", "STAKING_REWARD"].includes(x.type)) add(x.asset, x.quantity); if (["TRANSFER_OUT", "FEE", "SWAP"].includes(x.type)) add(x.asset, x.quantity, -1); if (x.type === "SWAP") add(x.counterAsset, x.counterQuantity); if (x.feeAmount) add(x.feeAsset, x.feeAmount, -1); }
     for (const [a, x] of Object.entries(r.accrued ?? {})) add(a, x);

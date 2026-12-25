@@ -1,4 +1,4 @@
-# Contrôle anonyme de l historique Bittensor (1798235538) : comptes au hasard, aucune adresse en entrée ni affichée.
+# Contrôle anonyme de l historique Bittensor (1798238191) : comptes au hasard, aucune adresse en entrée ni affichée.
 name: Diagnostic historique
 on:
   push:
@@ -10,7 +10,7 @@ jobs:
   diag:
     if: github.ref == 'refs/heads/claude/diag-solana'
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 190
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,4 +21,4 @@ jobs:
           ref: claude/suite
           path: orbit
       - run: npm install --no-save --prefix /tmp/t tsx
-      - run: ORBIT=$PWD/orbit MINUTES=45 timeout 52m /tmp/t/node_modules/.bin/tsx scripts/diag-taohist.mts
+      - run: ORBIT=$PWD/orbit MINUTES=170 timeout 185m /tmp/t/node_modules/.bin/tsx scripts/diag-taohist.mts
