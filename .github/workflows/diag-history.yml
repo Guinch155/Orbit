@@ -1,4 +1,4 @@
-# Contrôle anonyme de l historique Bittensor (1798224284) : comptes au hasard, aucune adresse en entrée ni affichée.
+# Contrôle anonyme de l historique Bittensor (1798228101) : comptes au hasard, aucune adresse en entrée ni affichée.
 name: Diagnostic historique
 on:
   push:
@@ -21,4 +21,4 @@ jobs:
           ref: claude/suite
           path: orbit
       - run: npm install --no-save --prefix /tmp/t tsx
-      - run: ORBIT=$PWD/orbit MINUTES=45 timeout 52m /tmp/t/node_modules/.bin/tsx scripts/diag-taohist.mts
+      - run: ORBIT=$PWD/orbit MINUTES=45 timeout 52m /tmp/t/node_modules/.bin/tsx scripts/diag-taolimits.mts
