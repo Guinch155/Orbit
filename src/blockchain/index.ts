@@ -6,6 +6,7 @@ import { EvmConnector, EVM_CHAINS } from "./evm/connector";
 import { ThetaConnector } from "./theta/connector";
 import { HyperliquidConnector } from "./hyperliquid/connector";
 import { SolanaConnector } from "./solana/connector";
+import { BittensorConnector } from "./bittensor/connector";
 
 export * from "./common/connector";
 export * from "./cosmos/bech32";
@@ -28,15 +29,11 @@ export const NETWORKS: NetworkInfo[] = [
 ];
 
 /**
- * Réseaux sans lecture automatique (aucune source publique fiable et testée) : le wallet est
- * enregistré avec son adresse, son contenu est CALCULÉ d'après les mouvements saisis ou
- * importés, et contrôlé avec le solde relevé — comme un compte d'exchange.
+ * Réseaux dont Orbit lit le solde depuis peu, mais pas l'historique (Bittensor, depuis la V1.41) : tant que le wallet
+ * n'a jamais été lu, son contenu reste CALCULÉ d'après les mouvements saisis (comme un compte d'exchange) ; dès la
+ * première lecture réussie, la blockchain fait foi et les saisies servent à donner les coûts.
  */
 export const COMPUTED_NETWORKS = new Set(["bittensor"]);
-export function validateComputedAddress(network: string, address: string): boolean {
-  if (network === "bittensor") return /^5[1-9A-HJ-NP-Za-km-z]{47}$/.test(address);
-  return false;
-}
 
 export function createConnector(network: string, fetchFn: FetchFn, denomStore?: DenomStore, endpoints?: string[]): BlockchainConnector | null {
   const cosmos = COSMOS_CHAINS[network];
@@ -46,5 +43,6 @@ export function createConnector(network: string, fetchFn: FetchFn, denomStore?: 
   if (network === "theta") return new ThetaConnector(fetchFn);
   if (network === "solana") return new SolanaConnector(fetchFn, endpoints?.length ? endpoints : undefined);
   if (network === "hyperliquid") return new HyperliquidConnector(fetchFn);
+  if (network === "bittensor") return new BittensorConnector(fetchFn);
   return null;
 }

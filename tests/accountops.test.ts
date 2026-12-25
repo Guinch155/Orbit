@@ -34,7 +34,7 @@ describe("Opérations sur un compte, wallet TAO, doublons avec un import", () =>
     await assert.rejects(app.addAccountOperation({ walletId: okx.id, timestamp: "2026-11-09T12:00:00.000Z", given: { quantity: "0", asset: "THETA" }, received: { quantity: "1", asset: "TAO" } }));
   });
 
-  test("wallet TAO : adresse validée, compte calculé et actif, jamais synchronisé", async () => {
+  test("wallet TAO : adresse validée ; jamais lu : compte calculé et actif", async () => {
     const app = mk();
     await assert.rejects(app.addWallet({ name: "TAO", network: "bittensor", address: "0x123" }), /Bittensor/);
     const w = await app.addWallet({ name: "Wallet TAO", network: "bittensor", address: "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY" });
@@ -44,8 +44,9 @@ describe("Opérations sur un compte, wallet TAO, doublons avec un import", () =>
     assert.equal(acc.active, true);
     assert.equal(acc.rows[0]!.quantity.toFixed(0), "1");
     assert.equal((await app.dashboard()).global.value.toFixed(2), "300.00");
-    const r = await app.syncWallet(w.id);
-    assert.equal(r.inserted, 0, "rien à synchroniser, aucune erreur");
+    // serveurs en panne : échec dit, saisies toujours comptées
+    await assert.rejects(app.syncWallet(w.id), /Bittensor/);
+    assert.equal((await app.dashboard()).global.value.toFixed(2), "300.00");
   });
 
   test("saisie manuelle puis import de la même opération : aucun doublon", async () => {

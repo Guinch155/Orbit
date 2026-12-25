@@ -9,7 +9,7 @@ import type { CostBasisMethod } from "../core/cost-basis-engine/cost-basis";
 import type { FiatCurrency, Transaction, Wallet } from "../domain/types";
 import type { Repositories, Settings } from "../database/repositories";
 import type { PriceMemory } from "../database/memory";
-import { createConnector, NETWORKS, COMPUTED_NETWORKS, validateComputedAddress, isSolanaAddress, type FetchFn, type OnChainBalance } from "../blockchain/index";
+import { createConnector, NETWORKS, COMPUTED_NETWORKS, isSolanaAddress, type FetchFn, type OnChainBalance } from "../blockchain/index";
 import { CosmosConnector, mapLimit, knownFactoryExponent } from "../blockchain/cosmos/connector";
 import { CoinGeckoProvider, PriceEngine, explainNetworkError, priceStatus, type QuotedPrice, type PriceProvider } from "../prices/price-engine";
 import { COSMOS_CHAINS, BASE_DENOMS, DEAD_NETWORKS, ARCHIVE_REST } from "../blockchain/cosmos/chains";
@@ -20,6 +20,7 @@ import { squidRoute } from "../blockchain/squid";
 import { crossChainRoute } from "../blockchain/xchain";
 import { llamaPriceId } from "../prices/defillama";
 import { SOLANA_RPC, splAssetId, KNOWN_SPL } from "../blockchain/solana/connector";
+import { bittensorKey, isAlphaAsset } from "../blockchain/bittensor/connector";
 import { withKeys, alchemyUrl, usedOnChain, ALCHEMY_SOLANA } from "../blockchain/evm/sources";
 import { EVM_CHAINS, knownToken, tokenAssetId } from "../blockchain/evm/connector";
 import { readStargazeNfts, readEvmNfts, pool, resolveStargazeSlug, censusCw721, fetchNftMeta, type NftMeta, type Cw721Census, type NftItem, type StargazeReadInfo } from "../blockchain/nft";
@@ -192,8 +193,8 @@ export function sourceOf(t: { notes?: string | null }): string | null {
 }
 
 /** Compte dont le contenu est CALCULÉ d'après ses mouvements (exchange, réseau sans lecture). */
-export function isComputedAccount(w: { address?: string | null; network: string }): boolean {
-  return !w.address || COMPUTED_NETWORKS.has(w.network);
+export function isComputedAccount(w: { address?: string | null; network: string; lastSync?: string | null }): boolean {
+  return !w.address || (COMPUTED_NETWORKS.has(w.network) && !w.lastSync);
 }
 
 /**
@@ -720,6 +721,17 @@ export class PortfolioApp {
       if (!raw) continue;
       const m = JSON.parse(raw) as VaultMeta, dep = await this.repos.prices.latest(m.depositAsset, s.currency);
       if (dep && m.underlyingPerShare) rows.push({ asset_id: id, timestamp: at, price: Dec.from(m.underlyingPerShare).mul(dep.price).toString(), currency: s.currency, source: "vault" });
+    }
+    if (rows.length) await this.repos.prices.save(rows);
+  }
+
+  /** Tokens au cours fixé en un autre token (alpha Bittensor en TAO) : dernier taux lu × cours actuel, sans réseau. */
+  private async repricePegs(ids: string[]): Promise<void> {
+    const s = await this.settings(), at = new Date(this.now()).toISOString(), rows = [];
+    for (const id of ids) {
+      const raw = s[`peg_rate:${id}`]; if (!raw) continue;
+      const m = JSON.parse(raw) as { asset: string; rate: string }, of = await this.repos.prices.latest(m.asset, s.currency);
+      if (of) rows.push({ asset_id: id, timestamp: at, price: Dec.from(m.rate).mul(of.price).toString(), currency: s.currency, source: "peg" });
     }
     if (rows.length) await this.repos.prices.save(rows);
   }
@@ -1540,11 +1552,7 @@ export class PortfolioApp {
     if (looksLikeSecret(address)) {
       throw new Error("Ceci ressemble à une phrase secrète ou une clé privée. PortfolioX n'a besoin que de l'adresse publique — ne partage jamais ta seed.");
     }
-    if (COMPUTED_NETWORKS.has(input.network)) {
-      if (!validateComputedAddress(input.network, address)) throw new Error("Adresse Bittensor invalide : elle commence par 5 et compte 48 caractères (copie-la depuis ton wallet).");
-      const known = await this.repos.wallets.findByAddress(input.network, address);
-      if (known && !known.archived) throw new Error(`Cette adresse est déjà enregistrée sous le nom « ${known.name} ».`);
-    } else if (input.network !== "manual") {
+    if (input.network !== "manual") {
       // une chaîne retirée (arrêtée ou en échec) redevient active si tu rajoutes une adresse dessus
       if ((await this.settings())[`dead_chain:${input.network}`] === "1") {
         await this.repos.settings.set(`dead_chain:${input.network}`, "");
@@ -1557,6 +1565,7 @@ export class PortfolioApp {
       if (!c.validateAddress(address)) {
         const guess = detectNetwork(address);
         const label = (n: string) => NETWORKS.find((x) => x.id === n)?.label ?? n;
+        if (input.network === "bittensor") throw new Error("Adresse Bittensor invalide : elle commence par 5 et compte 48 caractères (copie-la depuis ton wallet).");
         if (guess && guess !== input.network) throw new Error(`Cette adresse appartient au réseau ${label(guess)}, pas ${label(input.network)}. Choisis « ${label(guess)} » dans la liste.`);
         throw new Error(`Adresse ${label(input.network)} invalide : vérifie qu'elle est complète (copie-la depuis Keplr avec le bouton « copier »).`);
       }
@@ -3156,11 +3165,6 @@ export class PortfolioApp {
   async syncWallet(walletId: string, onProgress?: (m: string) => void, signal?: AbortSignal, opts: { finalize?: boolean; archiveOnly?: boolean } = { finalize: true }) {
     const at = new Date(this.now()).toISOString();
     const net = (await this.repos.wallets.all()).find((x) => x.id === walletId)?.network ?? "";
-    if (COMPUTED_NETWORKS.has(net)) {
-      // pas de lecture automatique : contenu calculé d'après les mouvements, rien à synchroniser
-      await this.repos.settings.set(`sync_status:${walletId}`, JSON.stringify({ at, ok: true, message: "pas de lecture automatique : contenu calculé d'après tes saisies" } satisfies SyncStatus));
-      return { inserted: 0, skipped: 0, ignoredSpam: 0, unpriced: 0, historyError: null } as unknown as Awaited<ReturnType<PortfolioApp["syncWalletInner"]>>;
-    }
     try {
       const fresh = !!COSMOS_CHAINS[net] && !opts.archiveOnly && !(await this.repos.wallets.get(walletId))?.syncCursor;
       const r = await this.syncWalletInner(walletId, onProgress, signal, opts.archiveOnly);
@@ -3785,7 +3789,7 @@ export class PortfolioApp {
     if (!onlyIds) await this.addEvmSiblings().catch(orRecord("app.ts:evmSiblings", 0));
     this.settingsSnapshot = await this.settings();
     const stClosed = await this.settings();
-    let list = (await this.repos.wallets.all()).filter((w) => w.address && !COMPUTED_NETWORKS.has(w.network) && !this.isDeadNetwork(w.network, this.settingsSnapshot) && !stClosed[`wallet_closed:${w.id}`] && (!onlyIds || onlyIds.includes(w.id)));
+    let list = (await this.repos.wallets.all()).filter((w) => w.address && !this.isDeadNetwork(w.network, this.settingsSnapshot) && !stClosed[`wallet_closed:${w.id}`] && (!onlyIds || onlyIds.includes(w.id)));
     // Wallet INACTIF (aucun solde, rien de nouveau depuis 60 jours) : dans une synchro complète,
     // vérifié au plus une fois par jour — beaucoup de chaînes Keplr sont vides. Une synchro
     // demandée sur ce wallet précis le vérifie toujours.
@@ -5469,6 +5473,24 @@ export class PortfolioApp {
         rests.set(`${walletId}|${asset}`, rest);
       }
     }
+    // Bittensor : mettre des TAO dans un sous-réseau les échange contre son alpha. Les TAO saisis mais plus présents
+    // passent donc dans les alphas du même wallet, au plus à hauteur de leur valeur actuelle : le coût suit.
+    for (const { walletId, asset, base } of todo) {
+      const lack = rests.get(`${walletId}|${asset}`)!.neg();
+      if (asset !== "tao" || netOf.get(walletId) !== "bittensor" || !lack.isPos()) continue;
+      const tao = prices.get("tao")!, alphas = todo.filter((x) => x.walletId === walletId && isAlphaAsset(x.asset) && rests.get(`${walletId}|${x.asset}`)!.isPos());
+      const worth = (a: string) => rests.get(`${walletId}|${a}`)!.mul(prices.get(a)!).div(tao);
+      const total = Dec.sum(alphas.map((x) => worth(x.asset)));
+      if (!total.isPos()) continue;
+      const part = Dec.min(Dec.ONE, lack.div(total));
+      let left = lack;
+      for (const { asset: a } of alphas) {
+        const key = `${walletId}|${a}`, give = worth(a).mul(part), take = rests.get(key)!.mul(part);
+        out.push({ ...base, id: `adj:alpha:${walletId}:${a}`, type: "SWAP", asset: "tao", quantity: give.toString(), counterAsset: a, counterQuantity: take.toString(), counterWalletId: walletId, notes: "Ajustement : TAO placés dans un sous-réseau Bittensor, d'après les soldes (coût d'origine conservé)" });
+        rests.set(key, rests.get(key)!.sub(take)); left = left.sub(give);
+      }
+      rests.set(`${walletId}|tao`, left.neg());
+    }
     // Ce token est-il staké sur cette adresse (délégations ou rewards en attente) ?
     const stakes = (walletId: string, asset: string) => {
       const b = balances.find((x) => x.wallet_id === walletId && x.asset_id === asset);
@@ -5507,7 +5529,7 @@ export class PortfolioApp {
     };
     for (const { walletId, asset, diff, base } of todo) {
       const rest = rests.get(`${walletId}|${asset}`)!;
-      if (diff.isPos() && rest.lte("0.000001")) continue;
+      if (diff.isPos() ? rest.lte("0.000001") : rest.abs().lte("0.000001")) continue;
       // Aucune arrivée de ce token sur cette adresse dans l'historique : c'est une
       // allocation reçue directement (airdrop, genèse d'une chaîne, ex. AtomOne)
       if (rest.isPos() && genesis(walletId, asset, diff)) {
@@ -5551,6 +5573,12 @@ export class PortfolioApp {
         out.push({ ...base, id: `adj:${walletId}:${asset}`, type: "STAKING_REWARD", quantity: rest.toString(), notes: `Intérêts Aave : ton dépôt (${aaveOfAsset(asset)!.underlying}) grossit chaque seconde avec les intérêts, sans transaction` });
         continue;
       }
+      // Bittensor : l'historique n'est pas lu. Le staking y rapporte sans transaction, mais rien ne permet de séparer ces
+      // récompenses d'un achat pas encore saisi : aucun reward n'est supposé, l'origine est à indiquer.
+      if (rest.isPos() && netOf.get(walletId) === "bittensor") {
+        out.push({ ...base, id: `adj:${walletId}:${asset}`, type: "TRANSFER_IN", quantity: rest.toString(), costBasisOverride: "0", notes: "[coût manquant] Présent sur ton wallet Bittensor, dont Orbit ne lit pas l'historique : saisis ton achat ou ta réception pour donner son coût (récompenses de staking comprises)" });
+        continue;
+      }
       // Réseau dont l'historique complet est lisible sur un serveur d'archive (Cosmos Hub, Osmosis) :
       // AUCUN reward estimé. Les rewards se lisent transaction par transaction ; un surplus on-chain
       // est un écart non expliqué (historique pas encore relu en entier), et une relecture complète
@@ -5575,7 +5603,7 @@ export class PortfolioApp {
             // accumulés dont l'historique n'est plus disponible chez les nœuds publics.
             ? { ...base, id: `adj:${walletId}:${asset}`, type: "STAKING_REWARD", quantity: rest.toString(), notes: `${thetaSwap(walletId, asset)}Rewards de staking estimés : tokens en plus de ton historique sur une adresse qui stake (anciens rewards non retrouvés)${period(walletId)}` }
             : { ...base, id: `adj:${walletId}:${asset}`, type: "TRANSFER_IN", quantity: rest.toString(), costBasisOverride: "0", notes: "[coût manquant] Ajustement : présent on-chain mais absent de l'historique (rewards ou airdrops anciens probables) — coût 0 €" }
-          : { ...base, id: `adj:${walletId}:${asset}`, type: "WITHDRAWAL", quantity: diff.abs().toString(), notes: "Ajustement : absent on-chain alors que l'historique le compte (sortie non retrouvée) — sorti au coût" },
+          : { ...base, id: `adj:${walletId}:${asset}`, type: "WITHDRAWAL", quantity: (diff.isNeg() ? rest.abs() : diff.abs()).toString(), notes: "Ajustement : absent on-chain alors que l'historique le compte (sortie non retrouvée) — sorti au coût" },
       );
     }
     return out;
@@ -5662,6 +5690,13 @@ export class PortfolioApp {
       }
     }
     if (priceRows.length) await this.repos.prices.save(priceRows);
+    const pegs = withMeta.filter((b) => b.meta!.peg !== undefined);
+    if (pegs.length) {
+      // sans cours connu cette fois : l'ancien taux ne doit pas servir
+      for (const b of pegs) await this.repos.settings.set(`peg_rate:${b.assetId}`, b.meta!.peg ? JSON.stringify(b.meta!.peg) : "");
+      await (await this.priceEngine()).current([...new Set(pegs.flatMap((b) => (b.meta!.peg ? [b.meta!.peg.asset] : [])))]).catch(orRecord("app.ts:peg", new Map()));
+      await this.repricePegs(pegs.map((b) => b.assetId!));
+    }
     await this.repos.settings.set("hidden_assets", JSON.stringify([...hidden]));
   }
 
@@ -5710,7 +5745,7 @@ export class PortfolioApp {
       const now = await pe.current(ids, true);
       this.lastPriceRefresh = this.now();
       const changed = ids.some((id) => now.get(id)?.price?.toString() !== before.get(id));
-      if (changed) { await this.repriceVaults(ids); this.pricesMoved(); }
+      if (changed) { await this.repriceVaults(ids); await this.repricePegs(ids); this.pricesMoved(); }
       return changed;
     } catch {
       return false;
@@ -7357,6 +7392,7 @@ export function detectNetwork(address: string): string | null {
   if (/^0x[0-9a-fA-F]{40}$/.test(a)) return "ethereum";
   if (/^(bc1|[13])[a-zA-HJ-NP-Z0-9]{25,87}$/.test(a)) return "bitcoin";
   if (/^[xyzXYZ]pub[1-9A-HJ-NP-Za-km-z]{100,112}$/.test(a)) return "bitcoin"; // clé publique étendue (Ledger)
+  if (bittensorKey(a)) return "bittensor";
   // adresse Cosmos (bech32) d'abord : certaines s'écrivent aussi en base58 valide
   const d = bech32Decode(a);
   if (!d) return isSolanaAddress(a) ? "solana" : null;

@@ -264,7 +264,8 @@ Si une valeur manque pour une cession, Orbit nomme le token et la date, bloque l
 | **EVM** | Ethereum, Arbitrum, Base, Arc |
 | **Bitcoin** | Adresses et clés publiques de compte (xpub, ypub, zpub) |
 | **Solana** | SOL, tokens, staking et échanges |
-| **Autres** | Theta, Hyperliquid, Bittensor (opérations saisies ou importées) |
+| **Bittensor** | TAO, staking et jetons des sous-réseaux ; achats à saisir |
+| **Autres** | Theta, Hyperliquid |
 
 La profondeur de l'historique dépend des serveurs publics de chaque réseau. Injective est lu depuis le lancement du réseau grâce à son indexeur officiel. Pour les chaînes Cosmos, tu peux ajouter ton propre nœud d'archive.
 
@@ -275,6 +276,7 @@ La profondeur de l'historique dépend des serveurs publics de chaque réseau. In
 - **Pas de connexion directe aux exchanges** : Orbit ne demande aucune clé API, il lit tes relevés.
 - **PDF scannés ou protégés** : ils ne peuvent pas être lus.
 - **Formats de relevés** : plusieurs ont été testés avec des fichiers inventés, faute d'exemples réels. Compare toujours tes soldes après un import.
+- **Bittensor** : ce que tu détiens est lu, mais pas l'historique de tes opérations.
 - **Solana** : le suivi est récent et testé avec des réponses simulées. Un achat par carte n'y apparaît que comme une réception : importe le relevé ou saisis le prix payé.
 - **Historique ancien** : il peut manquer si aucun serveur public ne l'a conservé.
 - **Produits dérivés et NFT** : leur régime fiscal est particulier, à valider avec un professionnel.

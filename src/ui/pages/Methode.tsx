@@ -174,7 +174,7 @@ const SECTIONS: { id: string; title: string; body: ReactNode }[] = [
     title: tr("Comptes d'exchange et wallets sans lecture automatique"),
     body: (
       <>
-        <p>{tr("OKX, un wallet Bittensor (TAO)… ne se lisent pas automatiquement : leur contenu est ")}<strong>{tr("calculé d'après tes saisies")}</strong>{tr(". Sur le compte (Wallets), « Ajouter une opération » :")}</p>
+        <p>{tr("OKX et les autres exchanges ne se lisent pas automatiquement : leur contenu est ")}<strong>{tr("calculé d'après tes saisies")}</strong>{tr(". Sur le compte (Wallets), « Ajouter une opération » :")}</p>
         <ul>
           <li><strong>{tr("Achat, vente, échange")}</strong>{tr(" : « j'ai donné… j'ai reçu… ». Euros donnés → achat ; euros reçus → vente ; un token contre un autre → échange (le token reçu reprend le coût du token donné).")}</li>
           <li><strong>{tr("Transfert")}</strong>{tr(" : envoyé vers ce compte depuis un de tes wallets, ou l'inverse. Les tokens restent à toi, avec leur prix de revient.")}</li>

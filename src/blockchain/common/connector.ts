@@ -24,10 +24,12 @@ export interface OnChainBalance {
     symbol: string;
     name: string;
     decimals: number;
-    contract: string;
+    contract: string | null;
     coingeckoId: string | null;
     logo: string | null;
     usdRate: string | null;
+    /** Cours fixé en un autre token (alpha d'un sous-réseau Bittensor, en TAO) : suit le cours de celui-ci. */
+    peg?: { asset: string; rate: string } | null;
     spam: boolean;
   };
 }

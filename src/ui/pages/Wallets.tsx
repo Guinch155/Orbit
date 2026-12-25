@@ -135,7 +135,7 @@ export function Wallets({ diagnostic, focus, focusAsset, addAddress }: { diagnos
               <>
                 {w.address && (["theta", "dydx", "hyperliquid"].includes(w.network) || !!EVM_CHAINS[w.network]) && <div style={{ marginBottom: 6 }}><button className="btn btn-sm btn-ghost" onClick={async () => { if (w.network === "dydx") toast(tr("Diagnostic dYdX en cours (jusqu'à 2 min)…")); const t = await app.diagnoseWallet(w.id); try { await navigator.clipboard.writeText(t); toast(tr("Diagnostic copié : colle-le dans la conversation")); } catch { toast(tr("Copie impossible"), true); } }}>{tr("Copier le diagnostic")}</button></div>}
                 <div style={{ margin: "4px 0 2px" }}>{w.address ? <AddressPill address={w.address} network={w.network} /> : <span className="muted">{tr("Compte sans adresse (exchange, saisies)")}</span>}</div>
-                {(!w.address || w.network === "bittensor") && <ExchangeAccount walletId={w.id} chain={w.address ? netLabelOf(w.network) : undefined} explainAsset={w.id === focus ? focusAsset : undefined} />}
+                {unread(w) && <ExchangeAccount walletId={w.id} chain={w.address ? netLabelOf(w.network) : undefined} explainAsset={w.id === focus ? focusAsset : undefined} />}
                 {w.address && <EarliestActivity walletId={w.id} />}
                 {w.address && networks.find((n) => n.id === w.network)?.family === "cosmos" && (
                   <div style={{ margin: "6px 0" }}>
@@ -147,14 +147,15 @@ export function Wallets({ diagnostic, focus, focusAsset, addAddress }: { diagnos
                 )}
                 <div className="muted" style={{ fontSize: 13, margin: "6px 0 10px" }}>
                   {w.address
-                    ? <>{tr("Synchronisé ")}{relative(w.lastSync)}{net && !net.historySupported ? tr(" · soldes ETH et tokens ERC-20") : ""}</>
+                    ? <>{tr("Synchronisé ")}{relative(w.lastSync)}{net && !net.historySupported ? (w.network === "bittensor" ? tr(" · solde et staking") : tr(" · soldes ETH et tokens ERC-20")) : ""}</>
                     : tr("Contenu calculé d'après les opérations saisies ou importées (aucune synchronisation)")}
                 </div>
                 <WalletReading walletId={w.id} deepFrom={settings.data?.[`deep_from:${w.id}`]} status={statuses.data?.[w.id]}>
                   {settings.data && keyClosed(settings.data, statuses.data?.[w.id]) && <button className="btn btn-sm btn-primary" style={{ marginTop: 8 }} onClick={() => openKeyDialog([{ kind: "alchemy", check: true, wallets: [w.id] }])}>{tr("Activer {0} sur ma clé", netLabel(w.network))}</button>}
                   {(() => { const need = settings.data && missingKey(w.network, settings.data), k = need || (settings.data && helpfulKey(w.network, settings.data, statuses.data?.[w.id])); return k ? <button className="btn btn-sm btn-primary" style={{ marginTop: 8 }} onClick={() => openKeyDialog([{ kind: k, wallets: [w.id], optional: need ? undefined : EVM_CHAINS[w.network]?.label ?? "Solana" }])}>{need ? tr("Obtenir la clé gratuite") : tr("Essayer avec une clé gratuite")}</button> : null; })()}
                 </WalletReading>
-                {!(!w.address || w.network === "bittensor") && <WalletTokens walletId={w.id} network={w.network} address={w.address} bal={bal} showAll={showAll} />}
+                {!unread(w) && <WalletTokens walletId={w.id} network={w.network} address={w.address} bal={bal} showAll={showAll} />}
+                {w.network === "bittensor" && !unread(w) && <NoHistoryNote walletId={w.id} />}
               </>
             );
           }}
@@ -724,6 +725,20 @@ function GapExplainer({ walletId, asset, symbol, declared }: { walletId: string;
   );
 }
 
+/** Contenu calculé d'après les saisies : compte d'exchange, ou wallet Bittensor jamais lu. */
+const unread = (w: Wallet) => !w.address || (w.network === "bittensor" && !w.lastSync);
+/** Bittensor : solde et staking lus, historique non. Les saisies donnent le coût. */
+function NoHistoryNote({ walletId }: { walletId: string }) {
+  const [op, setOp] = useState(false);
+  return (
+    <div style={{ marginTop: 10 }}>
+      <div className="notice info compact" style={{ display: "block" }}>{tr("Orbit lit ton solde et ton staking. L'historique n'est donné par aucun service gratuit sans clé : saisis tes achats pour avoir leur coût.")}</div>
+      <button className="btn btn-sm" style={{ marginTop: 8 }} onClick={() => setOp(true)}>{tr("Ajouter une opération")}</button>
+      {op && <AccountOperation walletId={walletId} onClose={() => setOp(false)} />}
+      <ManualOperations walletId={walletId} />
+    </div>
+  );
+}
 const netLabelOf = (id: string) => NETWORKS.find((n) => n.id === id)?.label ?? id;
 /** `chain` : wallet d'une blockchain qu'Orbit ne lit pas encore (Bittensor), et non un compte d'exchange. */
 function ExchangeAccount({ walletId, explainAsset, chain }: { walletId: string; explainAsset?: string; chain?: string }) {
@@ -740,7 +755,7 @@ function ExchangeAccount({ walletId, explainAsset, chain }: { walletId: string; 
   const showCheck = check || found.rows.some((r) => r.declared !== null);
   return (
     <div className="exchange-account">
-      {chain && <div className="notice" style={{ marginBottom: 10 }}>{tr("Orbit ne sait pas encore lire {0} tout seul : le solde reste à 0 tant que tu n'as rien saisi. Avec « Ajouter une opération », indique ce que tu as acheté ou reçu.", chain)}</div>}
+      {chain && <div className="notice" style={{ marginBottom: 10 }}>{tr("Pas encore lu : lance la synchro pour lire ton solde et ton staking {0}. En attendant, seules tes saisies comptent.", chain)}</div>}
       <label className="btn-row" style={{ gap: 8, fontSize: 13, flexWrap: "nowrap", alignItems: "flex-start" }}>
         <input type="checkbox" checked={acc.active} onChange={async (e) => { await app.setExchangeActive(walletId, e.target.checked); toast(e.target.checked ? tr("Compte actif : ses avoirs comptent dans ta valeur") : tr("Compte inactif : ses avoirs ne comptent plus")); }} />
         <span><strong>{tr("Compte actif")}</strong>{tr(" : ce qu'il contient compte dans ta valeur. Décoche pour un compte clôturé ou vide.")}</span>

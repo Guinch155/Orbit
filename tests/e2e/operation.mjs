@@ -19,7 +19,7 @@ await page.waitForTimeout(800); await page.evaluate(async () => { const a = wind
 console.log("page :", page.url().split("#")[1], await page.evaluate(async () => { const s = await window.__portfoliox.app.settings(); return [s.onboarding_active, s.onboarding_done, s.onboarding_step]; }));
 // 1) wallet TAO par l'interface
 await page.locator("button:has-text('Ajouter un wallet')").first().click(); await page.waitForTimeout(400);
-await page.locator(".modal input.mono").first().fill("5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY"); await page.waitForTimeout(500); await page.locator(".modal select").first().selectOption("bittensor"); await page.locator(".modal label.field", { hasText: "Nom" }).locator("input").fill("Wallet TAO"); await page.waitForTimeout(400);
+await page.locator(".modal input.mono").first().fill("5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY"); await page.waitForTimeout(500); /* réseau reconnu tout seul */ if (await page.locator(".modal select").count()) throw new Error("adresse Bittensor pas reconnue"); await page.locator(".modal label.field", { hasText: "Nom" }).locator("input").fill("Wallet TAO"); await page.waitForTimeout(400);
 await page.locator(".modal button:has-text('Ajouter')").last().click(); await page.waitForTimeout(1500);
 console.log("wallet TAO :", await page.evaluate(async () => { const w = (await window.__portfoliox.repos.wallets.all()).find((x) => x.network === "bittensor"); return w ? `${w.name} · actif ${(await window.__portfoliox.app.settings())[`exchange_active:${w.id}`]}` : "ABSENT"; }));
 // 2) opérations sur OKX par le formulaire
