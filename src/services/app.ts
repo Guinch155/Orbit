@@ -3375,7 +3375,9 @@ export class PortfolioApp {
     // déstakings en cours (quantité + date de retour), rangés à part pour le suivi du staking
     const before = res.balancesIncomplete ? (await this.repos.balances.all()).filter((b) => b.wallet_id === w.id) : [];
     // Une seule partie manque (staking Solana) : elle seule garde son solde précédent. Avant, les tokens bien lus étaient jetés avec.
-    const held = res.keepAssets ? before.filter((b) => res.keepAssets!.includes(b.asset_id)) : [];
+    const fresh = (id: string) => res.balances.filter((b) => b.assetId === id).reduce((a, b) => a.add(b.staked).add(b.unbonding), Dec.ZERO);
+    // staking trouvé en partie : montré dès qu'il atteint ce qui était connu, jamais s'il ferait baisser le solde
+    const held = res.keepAssets ? before.filter((b) => res.keepAssets!.includes(b.asset_id) && !(res.stakePart && fresh(b.asset_id).gte(Dec.from(b.staked).add(b.unbonding)))) : [];
     const keepBalances = before.length > 0 && !res.keepAssets;
     if (held.length) res.historyError = [res.historyError, "Ancien solde SOL conservé."].filter(Boolean).join(" ");
     if (keepBalances) res.historyError = [res.historyError, "Soldes précédents conservés."].filter(Boolean).join(" ");

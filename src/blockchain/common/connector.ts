@@ -89,6 +89,8 @@ export interface SyncResult {
   keepAssets?: string[];
   /** Staking illisible cette fois : l'interface dit « pas encore lu », jamais « 0 staké ». */
   stakeUnread?: boolean;
+  /** Staking trouvé en partie : affiché s'il dépasse ce qui était connu, avec l'avertissement. */
+  stakePart?: boolean;
   /** Source annexe indisponible (ex. comptes de trading dYdX) : l'historique de la chaîne, lui, est
    *  complet — la progression est enregistrée, seule cette partie manque (signalée). */
   partialError?: string;

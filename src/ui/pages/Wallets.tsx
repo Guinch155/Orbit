@@ -1,3 +1,4 @@
+import { NETWORKS } from "../../blockchain/index";
 import { helpfulKey, keyClosed, missingKey, netLabel, type KeyKind } from "../free-key-core";
 import { openKeyDialog } from "../free-key";
 import { MyKeys } from "../my-keys";
@@ -134,7 +135,7 @@ export function Wallets({ diagnostic, focus, focusAsset, addAddress }: { diagnos
               <>
                 {w.address && (["theta", "dydx", "hyperliquid"].includes(w.network) || !!EVM_CHAINS[w.network]) && <div style={{ marginBottom: 6 }}><button className="btn btn-sm btn-ghost" onClick={async () => { if (w.network === "dydx") toast(tr("Diagnostic dYdX en cours (jusqu'à 2 min)…")); const t = await app.diagnoseWallet(w.id); try { await navigator.clipboard.writeText(t); toast(tr("Diagnostic copié : colle-le dans la conversation")); } catch { toast(tr("Copie impossible"), true); } }}>{tr("Copier le diagnostic")}</button></div>}
                 <div style={{ margin: "4px 0 2px" }}>{w.address ? <AddressPill address={w.address} network={w.network} /> : <span className="muted">{tr("Compte sans adresse (exchange, saisies)")}</span>}</div>
-                {(!w.address || w.network === "bittensor") && <ExchangeAccount walletId={w.id} explainAsset={w.id === focus ? focusAsset : undefined} />}
+                {(!w.address || w.network === "bittensor") && <ExchangeAccount walletId={w.id} chain={w.address ? netLabelOf(w.network) : undefined} explainAsset={w.id === focus ? focusAsset : undefined} />}
                 {w.address && <EarliestActivity walletId={w.id} />}
                 {w.address && networks.find((n) => n.id === w.network)?.family === "cosmos" && (
                   <div style={{ margin: "6px 0" }}>
@@ -723,7 +724,9 @@ function GapExplainer({ walletId, asset, symbol, declared }: { walletId: string;
   );
 }
 
-function ExchangeAccount({ walletId, explainAsset }: { walletId: string; explainAsset?: string }) {
+const netLabelOf = (id: string) => NETWORKS.find((n) => n.id === id)?.label ?? id;
+/** `chain` : wallet d'une blockchain qu'Orbit ne lit pas encore (Bittensor), et non un compte d'exchange. */
+function ExchangeAccount({ walletId, explainAsset, chain }: { walletId: string; explainAsset?: string; chain?: string }) {
   const { app, currency, toast } = useApp();
   const x = useData(() => app.exchangeAccounts());
   const [op, setOp] = useState(false);
@@ -732,16 +735,17 @@ function ExchangeAccount({ walletId, explainAsset }: { walletId: string; explain
   useEffect(() => { if (explainAsset) setExplain(explainAsset); }, [explainAsset]);
   const found = x.data?.find((a) => a.id === walletId);
   if (!found) return null;
-  const acc = { ...found, computedOnly: false };
+  const acc = { ...found, computedOnly: !!chain };
   // contrôle de solde : facultatif, affiché sur demande (ou s'il a déjà été saisi)
   const showCheck = check || found.rows.some((r) => r.declared !== null);
   return (
     <div className="exchange-account">
-      <label className="btn-row" style={{ gap: 8, fontSize: 13 }}>
+      {chain && <div className="notice" style={{ marginBottom: 10 }}>{tr("Orbit ne sait pas encore lire {0} tout seul : le solde reste à 0 tant que tu n'as rien saisi. Avec « Ajouter une opération », indique ce que tu as acheté ou reçu.", chain)}</div>}
+      <label className="btn-row" style={{ gap: 8, fontSize: 13, flexWrap: "nowrap", alignItems: "flex-start" }}>
         <input type="checkbox" checked={acc.active} onChange={async (e) => { await app.setExchangeActive(walletId, e.target.checked); toast(e.target.checked ? tr("Compte actif : ses avoirs comptent dans ta valeur") : tr("Compte inactif : ses avoirs ne comptent plus")); }} />
         <span><strong>{tr("Compte actif")}</strong>{tr(" : ce qu'il contient compte dans ta valeur. Décoche pour un compte clôturé ou vide.")}</span>
       </label>
-      {acc.rows.length === 0 ? (
+      {acc.rows.length === 0 ? chain ? null : (
         <p className="muted" style={{ fontSize: 13 }}>{tr("Aucun avoir calculé. Saisis ses mouvements dans Transactions (« Ajouter une transaction » : un achat, ou un transfert depuis un de tes wallets).")}</p>
       ) : (
         <div className="table-wrap">

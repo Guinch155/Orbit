@@ -2843,6 +2843,7 @@ export const EN: Record<string, string> = {
   "Une clé gratuite pour {0}": "A free key for {0}",
   "Essayer avec une clé gratuite": "Try with a free key",
   "{0} : ta clé Alchemy ne donne pas encore accès à ce réseau, la lecture est incomplète.": "{0}: your Alchemy key does not give access to this network yet, so the read is incomplete.",
+  "Orbit ne sait pas encore lire {0} tout seul : le solde reste à 0 tant que tu n'as rien saisi. Avec « Ajouter une opération », indique ce que tu as acheté ou reçu.": "Orbit can't read {0} on its own yet: the balance stays at 0 until you enter something. With “Add an operation”, enter what you bought or received.",
   "staking pas encore lu": "staking not read yet",
   "Activer {0} sur ma clé": "Enable {0} on my key",
   "Vérifier mes réseaux": "Check my networks",

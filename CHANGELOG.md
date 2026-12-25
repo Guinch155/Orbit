@@ -1,5 +1,19 @@
 # Changelog
 
+## À venir
+
+### Corrections
+
+- **Solana, staking bloqué par une seule transaction** : si une transaction n'avait pas pu être lue, tout le staking était laissé de côté et l'ancien solde restait affiché. Orbit redemande celles qui manquent, et montre le staking trouvé même si la recherche n'est pas finie. Un solde connu n'est jamais baissé par une lecture partielle.
+- **Clé Alchemy, « trop de requêtes »** : Orbit ralentit quand Alchemy refuse, au lieu de continuer au même rythme.
+- **Bittensor (TAO)** : l'écran dit clairement qu'Orbit ne lit pas encore ce réseau et que le solde se saisit à la main. Les réglages réservés aux comptes d'exchange n'y sont plus.
+
+### English
+
+- **Solana, staking blocked by a single transaction**: if one transaction could not be read, all staking was left out and the old balance stayed. Orbit now asks again for the missing ones, and shows the staking it found even if the search is not finished. A known balance is never lowered by a partial read.
+- **Alchemy key, "too many requests"**: Orbit slows down when Alchemy refuses, instead of keeping the same pace.
+- **Bittensor (TAO)**: the screen clearly says Orbit does not read this network yet and that the balance is entered by hand. Settings meant for exchange accounts are gone from it.
+
 ## V1.40.2 — Solana : staking, tokens et historique mieux lus (24/12/2026)
 
 ### Corrections

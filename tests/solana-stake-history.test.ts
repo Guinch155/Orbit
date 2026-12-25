@@ -17,7 +17,7 @@ const world = () => {
     a3: tx(3, [OTHER, ME], [9 * L, 7 * L], [8 * L, 8 * L]),
   };
   const acc = (sol: number, who = ME, stake: string | null = String(sol * L)) => ({ owner: STK, lamports: sol * L, data: { parsed: { info: { meta: { authorized: { staker: who, withdrawer: who } }, stake: { delegation: { stake, voter: OTHER, activationEpoch: "8", deactivationEpoch: "18446744073709551615" } } } } } });
-  const st = { sigs: ["a3", "a2", "a1"], DETAIL, stakes: { [S1]: acc(3) } as Record<string, unknown>, list: false, lost: false, tokens: true, calls: [] as string[], detail: [] as string[], acc };
+  const st = { sigs: ["a3", "a2", "a1"], DETAIL, stakes: { [S1]: acc(3) } as Record<string, unknown>, list: false, lost: false, tokens: true, calls: [] as string[], detail: [] as string[], acc, blind: new Set<string>(), busy: 0 };
   const fetchFn = async (url: string, rq?: RequestInit) => {
     if (url.startsWith("https://lite-api")) return Response.json([{ id: USDC, symbol: "USDC", decimals: 6, isVerified: true, usdPrice: 1 }]);
     const b = JSON.parse(String(rq!.body)), ok = (result: unknown) => Response.json({ jsonrpc: "2.0", id: 1, result });
@@ -35,7 +35,7 @@ const world = () => {
       const l = b.params[0] === ME ? st.sigs : b.params[0] === S1 ? ["a2"] : [];
       return ok(l.filter((x) => !u || st.DETAIL[x]!.slot > st.DETAIL[u]!.slot).map((signature) => ({ signature, slot: st.DETAIL[signature]!.slot, err: null, blockTime: st.DETAIL[signature]!.blockTime })));
     }
-    if (b.method === "getTransaction") { st.detail.push(b.params[0]); return ok(st.DETAIL[b.params[0]] ?? null); }
+    if (b.method === "getTransaction") { st.detail.push(b.params[0]); if (st.busy-- > 0) return new Response("", { status: 429, headers: { "retry-after": "0.01" } }); if (st.blind.has(b.params[0])) return ok(null); return ok(st.DETAIL[b.params[0]] ?? null); }
     return ok(null);
   };
   const sync = (cursor: string | null, more = {}) => new SolanaConnector(fetchFn as never, ["rpc-a"]).sync({ walletId: "w", address: ME, cursor, ownedAddresses: new Map(), currency: "EUR", ...more } as never);
@@ -106,4 +106,30 @@ test("application : staking illisible → les tokens lus sont enregistrés, l'an
   st.stakes = { [S1]: st.acc(4) }; await app.syncWallet("w");
   assert.deepEqual((await repos.balances.all()).filter((b) => b.wallet_id === "w").map((b) => [b.asset_id, b.liquid, b.staked]).sort(), [["sol", "8", "4"], ["usdc", "70", "0"]]);
   assert.equal((await app.settings())["stake_unread:w"], "");
+});
+
+test("une transaction du wallet reste illisible : le staking trouvé est montré quand même, avec l'avertissement", async () => {
+  const { st, sync } = world(); st.blind.add("a1"); const r = await sync("a3|A|E9");
+  assert.deepEqual(sol(r), ["8", "3"]); assert.equal(r.stakePart, true); assert.equal(r.balancesIncomplete, true);
+  assert.match(r.historyError!, /staking à compléter \(1 transactions pas encore lues\)/); assert.equal(readCursor(r.cursor).stakes, undefined, "la recherche reprendra");
+  st.blind.clear(); const next = await sync(r.cursor);
+  assert.equal(next.balancesIncomplete, false); assert.deepEqual([...readCursor(next.cursor).stakes!], [S1]);
+});
+test("transaction illisible d'un petit token, qui ne cite pas le wallet : le staking est complet", async () => {
+  const w = world(), { st } = w; st.DETAIL.t9 = tx(5, [OTHER, ATA], [L, 0], [L, 0]); st.blind.add("t9");
+  const f = async (u: string, rq?: RequestInit) => { const b = rq?.body ? JSON.parse(String(rq.body)) : null; return b?.method === "getSignaturesForAddress" && b.params[0] === ATA ? Response.json({ result: [{ signature: "t9", slot: 5, err: null }] }) : w.fetchFn(u, rq); };
+  const r = await new SolanaConnector(f as never, ["rpc-a"]).sync({ walletId: "w", address: ME, cursor: `a3|A|E9`, ownedAddresses: new Map(), currency: "EUR" } as never);
+  assert.deepEqual(sol(r), ["8", "3"]); assert.equal(r.balancesIncomplete, false); assert.match(r.historyError!, /transactions à relire/);
+});
+test("refus répétés pour débit (429) : la recherche insiste et aboutit", async () => {
+  const { st, sync } = world(); st.busy = 6; const r = await sync("a3|A|E9"); assert.deepEqual(sol(r), ["8", "3"]); assert.equal(r.balancesIncomplete, false);
+});
+test("application : staking trouvé en partie → jamais une baisse, une hausse est affichée", async () => {
+  const { st, fetchFn } = world(), repos = createMemoryRepositories(), app = new PortfolioApp({ repos, priceProviders: () => [], fetchFn } as never) as any; st.blind.add("a1");
+  await repos.wallets.insert({ id: "w", name: "w", network: "solana", address: ME, isOwned: true, createdAt: "2025-01-01T00:00:00.000Z", lastSync: null, syncCursor: "a3|A|E9" } as never);
+  await repos.settings.set("solana_history_v2", "1"); await repos.settings.set("solana_hole_v1", "1"); await repos.settings.set("denom_rules", (PortfolioApp as any).DENOM_RULES); await repos.assets.ensure("sol");
+  const put = (staked: string) => repos.balances.replaceForWallet("w", [{ asset_id: "sol", liquid: "5", staked, unbonding: "0", pending_rewards: "0", detail: "[]" }]);
+  const now = async () => { const b = (await repos.balances.all()).find((x) => x.asset_id === "sol")!; return [b.liquid, b.staked]; };
+  await put("9"); await app.syncWallet("w"); assert.deepEqual(await now(), ["5", "9"]);
+  await put("0"); await app.syncWallet("w"); assert.deepEqual(await now(), ["8", "3"]);
 });

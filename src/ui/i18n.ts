@@ -116,6 +116,7 @@ const FRAGMENTS: [RegExp, string][] = [
   [/ : reprise de l'historique ancien \(avant le bloc /g, ": resuming old history (before block "],
   [/ : le serveur d'archive ne répond plus vers le bloc (\S+) — la suite de l'historique sera lue à la prochaine synchro/g, ": the archive server stopped responding around block $1 — the rest of the history will be read at the next sync"],
   [/Historique Solana : (\d+) transactions trouvées…/g, "Solana history: $1 transactions found…"],
+  [/\((\d+) transactions pas encore lues\)/g, "($1 transactions not read yet)"],
   [/tokens à jour, ancien solde SOL conservé/g, "tokens up to date, previous SOL balance kept"],
   [/Solana : recherche du staking dans l'historique \((\d+) \/ (\d+)\)…/g, "Solana: looking for staking in the history ($1 / $2)…"],
   [/Historique Solana : (\d+) \/ (\d+) transactions lues \(encore (\d+) min environ\)…/g, "Solana history: $1 / $2 transactions read (about $3 min left)…"],
