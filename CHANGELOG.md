@@ -1,5 +1,25 @@
 # Changelog
 
+## À venir
+
+### Nouveautés
+
+- **Effet de chaque opération sur ton prix de revient** (page Transactions) : en petit sous le montant, le prix avant, le prix après et l'écart, avec une flèche verte s'il baisse, rouge s'il monte. Pour un échange, les deux tokens. Rien ne s'affiche quand l'opération n'y change rien. Le détail est dans la fenêtre de l'opération.
+
+### Corrections
+
+- **Comment ça marche** : une phrase disait encore qu'Orbit ne lisait pas les wallets Bittensor.
+
+### À savoir
+
+- Le prix de revient est celui de tous tes wallets réunis, le même que dans tes tokens. Si le coût d'une partie des tokens échangés est inconnu, Orbit l'écrit au lieu de donner un chiffre faux.
+
+### English
+
+- **Effect of each operation on your cost per token** (Transactions page): in small print under the amount, the price before, the price after and the change, with a green arrow when it goes down and a red one when it goes up. Both tokens for a swap. Nothing is shown when the operation changes nothing. Details are in the operation window.
+- **How it works**: one sentence still said Orbit did not read Bittensor wallets.
+- **Good to know**: cost per token covers all your wallets together, as in your tokens. If part of the swapped tokens has an unknown cost, Orbit says so instead of showing a wrong figure.
+
 ## V1.42.0 — Historique Bittensor (TAO) et récompenses de staking (25/12/2026)
 
 ### Nouveautés

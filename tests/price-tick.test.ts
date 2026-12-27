@@ -35,18 +35,21 @@ test("nouveau cours : résultats égaux à ceux d'un Orbit rouvert, historique l
   for (let i = 0; i < 60; i++) await app.addTransaction({ type: i % 7 === 6 ? "SELL" : i % 3 === 2 ? "STAKING_REWARD" : "BUY", asset: i % 2 ? "atom" : "btc", quantity: i % 7 === 6 ? "0.01" : "0.5", fiatValue: String(10 + i), currency: "EUR", timestamp: iso(NOW - (380 - i * 6) * D) });
   const results = async (a: any) => flat([(await a.dashboard()).report.positions, (await a.dashboard()).global, await a.history("ALL"), await a.stakingIncome(), await a.taxReport(2029), await a.findDuplicateWallets()]);
   const before = await results(app);
+  const costBefore = await app.transactionCostSteps();
   const gone = await app.thinPricesDaily();
   assert.ok(gone > 1000, String(gone)); assert.equal(await app.thinPricesDaily(), 0);
   app.pricesMoved(); assert.equal(await results(app), before);
   let reads = 0; const all = repos.transactions.all; (repos.transactions as any).all = (...x: []) => { reads++; return all(...x); };
   for (let k = 1; k <= 3; k++) { now += 60_000; await repos.prices.save([row("atom", now, 6 + k)] as any); app.pricesMoved(); await results(app); }
   assert.equal(reads, 0, "l'historique ne doit pas être relu");
+  assert.equal(await app.transactionCostSteps(), costBefore, "nouveau cours : aucun rejeu PRU");
   const fresh = createMemoryRepositories(); fresh.load(JSON.parse(JSON.stringify(repos.dump())));
   assert.equal(await results(app), await results(mk(fresh)));
   // une vraie opération, elle, relance tout
   const q0 = (await app.dashboard()).report.positions.find((p: any) => p.asset === "atom").quantity;
   await app.addTransaction({ type: "BUY", asset: "atom", quantity: "2", fiatValue: "14", currency: "EUR", timestamp: iso(now) });
   assert.equal((await app.dashboard()).report.positions.find((p: any) => p.asset === "atom").quantity.sub(q0).toString(), "2");
+  assert.notEqual(await app.transactionCostSteps(), costBefore);
 });
 
 test("journal des cours : seuls les ajouts sont à écrire ; base entière après un allègement ou un échec", async () => {

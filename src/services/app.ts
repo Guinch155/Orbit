@@ -30,6 +30,7 @@ import { splitResult } from "../core/result";
 import { monthKey, monthStart, yearOf } from "../core/dates";
 import { spreadEstimatedRewards } from "../core/estimated";
 import { costSplit } from "../core/cost";
+import { costSteps, type CostSteps } from "../core/cost-steps";
 import { earnedByMonth, stakingTokensByMonth, appendPendingLog, type PendingLog, aggregateStakingIncome } from "../core/staking-income";
 import { datedHistoryInputs } from "../core/history-inputs";
 import { computeCostOrigins } from "../core/cost-origins";
@@ -318,20 +319,45 @@ export class PortfolioApp {
   }
   /** Opérations déjà rejouées : un nouveau cours ne change que la valorisation, pas les quantités ni les coûts. */
   private replayed = new Map<"base" | "full" | "scope", { facts: unknown; sig: string; at: number; ledger: PortfolioLedger }>();
+  // Le replay du Portefeuille forme la clé : un cours seul ne change pas cette clé.
+  // Si les ajustements eux-mêmes changent (quantité/coût), ce sont de nouvelles entrées comptables.
+  private costInputs = new WeakMap<PortfolioLedger, { txs: Transaction[]; opts: ReturnType<PortfolioApp["engineOpts"]> }>();
+  private costReports = new WeakMap<PortfolioReport, PortfolioLedger>();
+  private costResults = new WeakMap<PortfolioLedger, Promise<CostSteps>>();
+  costStepsKey(d: Dashboard): PortfolioLedger | undefined { return this.costReports.get(d.report); }
+  async transactionCostSteps(d?: Dashboard): Promise<CostSteps> {
+    const key = this.costStepsKey(d ?? await this.dashboard());
+    const input = key && this.costInputs.get(key);
+    if (!key || !input) throw new Error("Missing portfolio replay");
+    const hit = this.costResults.get(key);
+    if (hit) return hit;
+    const p = (async () => {
+      await this.screenFirst();
+      const steps = costSteps(input.txs, input.opts);
+      let step = steps.next();
+      while (!step.done) { await this.screenFirst(25); step = steps.next(); }
+      return step.value;
+    })();
+    this.costResults.set(key, p);
+    p.catch(() => this.costResults.delete(key));
+    return p;
+  }
   private replayOnce(slot: "base" | "full" | "scope", facts: unknown, opts: ReturnType<PortfolioApp["engineOpts"]>, extra: readonly Transaction[], txs: () => Transaction[]): PortfolioLedger {
     const now = this.now(), recent = now - 10 * 60_000;
     // les ajustements sont datés de l'instant du calcul : cette date-là ne compte pas dans la comparaison
     const sig = JSON.stringify([opts, [...(opts.rewardsFirst ?? [])], [...(opts.rewardFunded ?? [])], extra.map((t) => (Date.parse(t.timestamp) > recent ? { ...t, timestamp: "" } : t))]);
     const hit = this.replayed.get(slot);
     if (hit && hit.facts === facts && hit.sig === sig && (!extra.length || now - hit.at < 5 * 60_000)) return hit.ledger;
-    const ledger = replay(txs(), opts);
+    const input = txs();
+    const ledger = replay(input, opts);
+    this.costInputs.set(ledger, { txs: input, opts });
     this.replayed.set(slot, { facts, sig, at: now, ledger });
     return ledger;
   }
   private breath = 0;
   /** À placer entre deux étapes lourdes : au plus 40 ms d'affilée sans que l'écran puisse répondre. */
-  private async screenFirst(): Promise<void> {
-    if (!this.deps.breathe || performance.now() - this.breath < 40) return;
+  private async screenFirst(limit = 40): Promise<void> {
+    if (!this.deps.breathe || performance.now() - this.breath < limit) return;
     await this.deps.breathe();
     this.breath = performance.now();
   }
@@ -883,8 +909,12 @@ export class PortfolioApp {
       else {
         const p = (async () => {
           const opts = this.engineOpts(s);
-          let report = valuate(this.replayOnce("base", facts, opts, [], () => txs), priceMap);
-          const complete = (slot: "full" | "scope", extra: Transaction[]) => valuate(this.replayOnce(slot, facts, opts, extra, () => [...txs, ...spreadEstimatedRewards(extra, txs, this.now())]), priceMap);
+          let ledger = this.replayOnce("base", facts, opts, [], () => txs);
+          let report = valuate(ledger, priceMap);
+          const complete = (slot: "full" | "scope", extra: Transaction[]) => {
+            ledger = this.replayOnce(slot, facts, opts, extra, () => [...txs, ...spreadEstimatedRewards(extra, txs, this.now())]);
+            return valuate(ledger, priceMap);
+          };
           await this.screenFirst();
           // Les soldes on-chain font foi : l'historique est complété par des
           // ajustements pour que tous les onglets affichent les mêmes quantités.
@@ -915,6 +945,7 @@ export class PortfolioApp {
               report = complete("scope", adjustments);
             }
           }
+          this.costReports.set(report, ledger);
           this.reportCache = { key, report, adjustments };
           return this.reportCache;
         })();

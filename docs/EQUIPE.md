@@ -35,7 +35,7 @@ Les relectures et les questions passent par la **demande d'intégration (pull re
 
 | Sujet | Responsable | Branche | État | À vérifier ensuite |
 | --- | --- | --- | --- | --- |
-| Effet de chaque opération sur le prix de revient (page Transactions) | Codex | `codex/effet-pru` depuis `claude/suite` | Confié le 27/12/2026 (consigne dans la PR n° 1) | Dernier « après » = prix de revient du Portefeuille ; vitesse mesurée avant / après ; écran téléphone (Claude) |
+| Effet de chaque opération sur le prix de revient (page Transactions) | Codex, relu par Claude | intégré dans `claude/suite` | Relu, corrigé, intégré ; attend le « go » | Retour du propriétaire sur téléphone |
 | Triage parcours e2e | Codex | `codex/e2e-triage` depuis `7b9bfc1` | À relire (lot partiel) | Correction update vérifiée en unitaire; navigateur absent, triage restant |
 | V1.35.0 : versements, fiscalité, imports Binance et Bitvavo | Codex + Claude | `main` | Intégrée, builds lancés | — |
 | Français / anglais — exports, lecture FR, interface | Codex | `codex/fr-en-exports` depuis `565cd5c` | Point 2 — à relire ; points 1 et 3 en cours | Réimport CSV exact, Excel FR/EN, documents fiscaux en français |
@@ -78,6 +78,10 @@ Objectif : le suivi initial doit être exact dès l'import, quel que soit le fic
 Codex : branche `codex/imports`, partie du dernier `main`. Une plateforme = un commit avec ses fichiers d'exemple et ses tests. Ne pas modifier `portfolio-engine` ni `reconcile.ts` sans l'écrire d'abord dans la PR (zone de Claude).
 
 ## Journal (le plus récent en haut, une ligne par passage)
+
+- 27/12/2026 · Claude : lot de Codex relu et intégré. Calcul gardé (dernier « après » = Portefeuille). Corrigé : mention sous le montant (liste +17 % sur téléphone, frais parfois cachés) ; achats et récompenses montrés même s'il reste des tokens à coût inconnu ; échange = toujours les deux tokens ; seules les mentions se redessinent (retour sur Transactions 116 → 86 ms, V1.42 : 83, processeur ralenti 6 fois).
+
+- 27/12/2026 · Codex : effet PRU par opération (codex/effet-pru, base 0f61a22) : relevé du rejeu exact du Portefeuille, coût partiellement inconnu signalé sans faux mouvement, deux jambes des swaps, mode discret et FR/EN ; 56 tests ciblés verts, référence inchangée. À relire : vitesse et mise en page Android à mesurer sur appareil (Chromium local indisponible). Patch dans la PR n° 1 ; aucun build ni publication.
 
 - 23/12/2026 · Claude : liste 3916-bis lue en ligne (`services/platform-update.ts` ← `data/plateformes-3916.json` sur `main`). Pour la mettre à jour : modifier `core/tax/platforms.ts` (sources vérifiées, ancienne société dans `before`, date `PLATFORMS_3916_CHECKED`), lancer `npx tsx scripts/platforms-json.mts`, pousser sur `main` avec [skip ci]. Refusée en entier si un champ est douteux.
 - 23/12/2026 · Claude : fiche 3916-bis à copier (`ui/account-sheet.tsx`, `listed` = liste du cadre 4.2 du formulaire de mars 2026). Adresses non trouvées : Bitget, Nexo, BitMEX (dites comme telles). Liste et sociétés à revoir chaque année avant avril.

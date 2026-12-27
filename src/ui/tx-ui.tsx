@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { readTaxOperation, taxKinds, TAX_LABELS, type TaxKind } from "../core/tax/operations";
 import { parseTaxPortfolioValue } from "../core/tax/france";
 import { Dec } from "../core/decimal/decimal";
@@ -80,7 +80,7 @@ const toNum = (s: string) => {
 const MINE = "__mine__";
 
 /** `draft` : nouvelle opération déjà remplie en partie (rien n'est modifié tant que tu n'as pas validé). */
-export function TxForm({ initial, draft, wallets, onClose }: { initial?: Transaction; draft?: Pick<Transaction, "type" | "asset" | "quantity" | "walletId">; wallets: Wallet[]; onClose: () => void }) {
+export function TxForm({ initial, draft, wallets, onClose, costDetail }: { initial?: Transaction; draft?: Pick<Transaction, "type" | "asset" | "quantity" | "walletId">; wallets: Wallet[]; onClose: () => void; costDetail?: ReactNode }) {
   const { app, toast } = useApp();
   // Saisie toujours en euros (monnaie de tes achats et de ta fiscalité), quelle que soit l'unité d'affichage
   const [currency, setCurrency] = useState<FiatCurrency>(initial?.currency ?? "EUR");
@@ -180,6 +180,7 @@ export function TxForm({ initial, draft, wallets, onClose }: { initial?: Transac
         </>
       }
     >
+      {costDetail}
       {initial?.status === "NEEDS_REVIEW" && <div className="notice">{tr(initial.reviewReason ?? "Cette transaction doit être vérifiée.")}</div>}
       <div className="form-grid">
         <label className="field">

@@ -1,3 +1,4 @@
+import { costSplit } from "../../src/core/cost";
 /**
  * SIMULATION COMPLÈTE (chiffres INVENTÉS) — sert à la vérification par un expert indépendant.
  * Lance : npx tsx --test tests/sim/scenario.test.ts  → écrit tout dans /tmp/orbit-sim/
@@ -203,6 +204,14 @@ test("simulation complète : Orbit calcule, exporte ; tout est écrit pour l'exp
   (app as unknown as { changed(): void }).changed();
 
   const d = await app.dashboard();
+  const costs = await app.transactionCostSteps(d), missingCosts = await app.missingCost();
+  const lastCost = new Map<string, Dec | null>();
+  for (const steps of costs.byTx.values()) for (const step of steps) lastCost.set(step.asset, step.after.pru);
+  for (const p of d.report.positions) {
+    const expected = costSplit(p, missingCosts.get(p.asset)).revient?.toString() ?? null;
+    assert.equal(costs.final.get(p.asset)?.pru?.toString() ?? null, expected, p.asset);
+    assert.equal(lastCost.get(p.asset)?.toString() ?? null, expected, p.asset + " dernier après");
+  }
   const split = await app.resultSplit();
   const perp = await app.perpSummary();
   const contrib = await app.contributionReport();

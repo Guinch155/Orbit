@@ -42,24 +42,24 @@ export function setPrivate(on: boolean) {
 const MASK = "••••";
 
 /** Montant déjà exprimé dans l'unité `unit` (aucune conversion). */
-export function formatUnit(n: number, unit: string, opts: { sign?: boolean; compact?: boolean; precise?: boolean } = {}): string {
+export function formatUnit(n: number, unit: string, opts: { sign?: boolean; compact?: boolean; precise?: boolean; digits?: number } = {}): string {
   if (PRIVATE) return unit === "BTC" ? `₿ ${MASK}` : `${MASK} ${unit === "EUR" ? "€" : unit === "USD" ? "$" : unit}`;
   const abs = Math.abs(n);
   if (unit === "BTC") {
-    const digits = abs >= 10 ? 3 : abs >= 1 ? 4 : abs >= 0.01 ? 6 : 8;
+    const digits = opts.digits ?? (abs >= 10 ? 3 : abs >= 1 ? 4 : abs >= 0.01 ? 6 : 8);
     const s = `₿ ${nf(`btc${digits}`, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(abs)}`;
     return (n < 0 ? "−" : opts.sign && n > 0 ? "+" : "") + s;
   }
-  const digits = opts.precise && abs !== 0 && abs < 1 ? (abs < 0.01 ? 6 : 4) : 2;
-  if (!opts.precise && abs < 0.005) n = 0;
+  const digits = opts.digits ?? (opts.precise && abs !== 0 && abs < 1 ? (abs < 0.01 ? 6 : 4) : 2);
+  if (opts.digits === undefined && !opts.precise && abs < 0.005) n = 0;
   const f = opts.compact && abs >= 10000
     ? nf(`c${unit}`, { style: "currency", currency: unit, notation: "compact", maximumFractionDigits: 1 })
-    : nf(`m${unit}${digits}n`, { style: "currency", currency: unit, currencyDisplay: "narrowSymbol", minimumFractionDigits: Math.min(2, digits), maximumFractionDigits: digits });
+    : nf(`m${unit}${digits}n:${opts.digits ?? ""}`, { style: "currency", currency: unit, currencyDisplay: "narrowSymbol", minimumFractionDigits: opts.digits ?? Math.min(2, digits), maximumFractionDigits: digits });
   const s = f.format(n);
   return opts.sign && n > 0 ? "+" + s : s;
 }
 
-export function money(v: Dec | null | undefined, currency = "EUR", opts: { sign?: boolean; compact?: boolean; precise?: boolean } = {}): string {
+export function money(v: Dec | null | undefined, currency = "EUR", opts: { sign?: boolean; compact?: boolean; precise?: boolean; digits?: number } = {}): string {
   if (!v) return "—";
   if (PRIVATE) return formatUnit(0, currency === "USD" || currency === "BTC" ? currency : "EUR");
   const rate = displayRate(currency);
@@ -68,11 +68,11 @@ export function money(v: Dec | null | undefined, currency = "EUR", opts: { sign?
   if (currency === "USD" || currency === "BTC") return formatUnit(v.toNumber() * rate, currency, opts);
   let n = v.toNumber();
   const abs = Math.abs(n);
-  const digits = opts.precise && abs !== 0 && abs < 1 ? (abs < 0.01 ? 6 : 4) : 2;
-  if (!opts.precise && abs < 0.005) n = 0;
+  const digits = opts.digits ?? (opts.precise && abs !== 0 && abs < 1 ? (abs < 0.01 ? 6 : 4) : 2);
+  if (opts.digits === undefined && !opts.precise && abs < 0.005) n = 0;
   const f = opts.compact && abs >= 10000
     ? nf(`c${currency}`, { style: "currency", currency, notation: "compact", maximumFractionDigits: 1 })
-    : nf(`m${currency}${digits}`, { style: "currency", currency, minimumFractionDigits: Math.min(2, digits), maximumFractionDigits: digits });
+    : nf(`m${currency}${digits}:${opts.digits ?? ""}`, { style: "currency", currency, minimumFractionDigits: opts.digits ?? Math.min(2, digits), maximumFractionDigits: digits });
   const s = f.format(n);
   return opts.sign && n > 0 ? "+" + s : s;
 }

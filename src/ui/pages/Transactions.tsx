@@ -9,6 +9,7 @@ import { useApp, useData } from "../context";
 import { Icon, Empty, Spinner, Modal } from "../components";
 import { TYPE_LABELS, money, date, qty } from "../format";
 import { TxForm } from "../tx-ui";
+import { CostProvider, CostLines, CostDetail } from "../cost-step";
 import { WalletPicker } from "../wallet-picker";
 import { saveFile } from "../save-file";
 import { explorerName, explorerTxUrl, explorerAddressUrl, txNetwork } from "../../services/explorers";
@@ -159,6 +160,7 @@ export function Transactions({ reviewOnly }: { reviewOnly?: boolean }) {
   };
 
   return (
+    <CostProvider dash={dash.data} ready={(page.data?.rows.length ?? 0) > 0 || (!!editing && editing !== "new")}>
     <div className="page">
       <div className="page-head">
         <div>
@@ -233,7 +235,7 @@ export function Transactions({ reviewOnly }: { reviewOnly?: boolean }) {
               current && current !== NO_WALLET && group === "all" && !search ? <WalletEmpty walletId={current} /> : <Empty title={tr("Aucune transaction")}>{tr("Change de filtre ou de recherche.")}</Empty>
             ) : (
               <div className="table-wrap">
-                <table className="explorer-table">
+                <table className={"explorer-table" + (isAll ? "" : " one-wallet")}>
                   <thead>
                     <tr>{reviewOnly && <th style={{ width: 28 }} />}<th>{tr("Hash")}</th>{isAll && <th>{tr("Wallet")}</th>}<th>{tr("Type")}</th><th>{tr("Montant")}</th><th className="right">{tr("Valeur")}</th><th className="right">{tr("Frais")}</th><th className="right">{tr("Quand")}</th></tr>
                   </thead>
@@ -276,7 +278,7 @@ export function Transactions({ reviewOnly }: { reviewOnly?: boolean }) {
                             {t.type === "INTERNAL_TRANSFER" && (t.notes ?? "").includes("[vers mon compte d'exchange]") && (
                               <button className="link-btn" style={{ fontSize: 12, marginLeft: 8 }} onClick={async (e) => { e.stopPropagation(); if (!confirm(tr("Ce n'était pas vers ton compte d'exchange ?\n\nL'envoi redevient une sortie. L'adresse de destination est aussi oubliée : les autres envois vers elle redeviennent des sorties."))) return; await app.unmarkSentToOwnAccount(t.id, true); toast(tr("Association annulée")); }}>{tr("annuler")}</button>
                             )}{t.excluded && <span className="chip" style={{ marginLeft: 6 }} title={tr("Couverte par ton solde d'ouverture : affichée, non comptée")}>{tr("hors calcul")}</span>}</td>
-                          <td className="tx-amt" style={{ fontWeight: 600 }}><span className="scroll-x">{amount(t)}</span></td>
+                          <td className="tx-amt" style={{ fontWeight: 600 }}><span className="scroll-x">{amount(t)}</span><CostLines t={t} symbols={dash.data?.symbols} currency={currency} /></td>
                           <td className="right tx-val">{isPerpPnl(t) ? (() => {
                             // gain ou perte de trading : valeur en € au cours de sa monnaie le jour du résultat, et ce cours
                             const r = perpRates.data?.get(t.id);
@@ -298,11 +300,12 @@ export function Transactions({ reviewOnly }: { reviewOnly?: boolean }) {
         </>
       )}
       {adding && <AccountOperation onClose={() => setAdding(false)} onDetailed={() => { setAdding(false); setEditing("new"); }} />}
-      {editing && <TxForm initial={editing === "new" ? undefined : editing} wallets={wallets.data ?? []} onClose={() => setEditing(null)} />}
+      {editing && <TxForm initial={editing === "new" ? undefined : editing} wallets={wallets.data ?? []} costDetail={editing !== "new" ? <CostDetail t={editing} symbols={dash.data?.symbols} currency={currency} /> : undefined} onClose={() => setEditing(null)} />}
       {toCex && <SendToOwnAccount t={toCex} onClose={() => setToCex(null)} />}
       {wEdit && <WalletQuickEdit id={wEdit} noWallet={wEdit === NO_WALLET} onClose={() => setWEdit(null)} onMoved={(id) => { setWEdit(null); setWalletSel(id); }} />}
       {fromCex && <SendToOwnAccount t={fromCex} incoming onClose={() => setFromCex(null)} />}
     </div>
+    </CostProvider>
   );
 }
 

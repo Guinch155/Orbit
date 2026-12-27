@@ -2236,3 +2236,15 @@ body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #ma
   .wl-group-head strong { font-size: 13px !important; letter-spacing: .04em !important; }
   .wl-fold { gap: 6px; } .wl-count { padding: 0 6px; }
 }
+
+/* Effet d'une opération sur le prix de revient : une ligne grise sous le montant (Transactions). */
+.tx-cost { color: var(--muted); font-size: 11px; font-weight: 450; line-height: 14px; overflow-wrap: anywhere; }
+.tx-cost-move { white-space: nowrap; }
+.tx-cost-detail { font-size: 12px; line-height: 1.5; margin-bottom: 12px; overflow-wrap: anywhere; }
+@media (min-width: 1061px) { .explorer-table td.tx-amt:has(.tx-cost) { padding-top: 7px; padding-bottom: 7px; } .tx-cost { white-space: nowrap; } }
+@media (max-width: 1060px) {
+  /* un seul wallet : la mention occupe la place vide à gauche du hash, la liste ne s'allonge pas */
+  .main .explorer-table.one-wallet tbody > tr { grid-template-areas: "chk type when" "chk amt val" "chk amt hash" "chk fee fee"; }
+  .main .explorer-table:not(.one-wallet) .tx-cost { white-space: nowrap; } /* rien à sa droite : pas de retour à la ligne */
+  .main .explorer-table td.tx-amt, .main .explorer-table td.tx-val { align-self: start; }
+}
