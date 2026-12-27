@@ -24,6 +24,8 @@ export interface IncomeView {
 export interface Position {
   asset: string;
   quantity: Dec;
+  /** Part détenue à coût d'acquisition inconnu : hors du prix de revient. */
+  unknownQuantity: Dec;
   costBasis: Dec;
   averageCost: Dec | null;
   price: Dec | null;
@@ -147,6 +149,7 @@ export function valuate(ledger: PortfolioLedger, prices: PriceMap): PortfolioRep
     return {
       asset: s.asset,
       quantity,
+      unknownQuantity: s.unknown,
       costBasis,
       averageCost: s.pool.averageCost(),
       price,

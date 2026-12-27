@@ -79,6 +79,8 @@ Codex : branche `codex/imports`, partie du dernier `main`. Une plateforme = un c
 
 ## Journal (le plus récent en haut, une ligne par passage)
 
+- 27/12/2026 · Claude : tokens à coût inconnu suivis par le moteur (`AssetState.unknown`, `Position.unknownQuantity`), réduits au prorata à chaque sortie ; `missingCost` et `cost-steps` lisent cette valeur. Contrôle : 1 410 achats simulés identiques à de vrais achats (150 portefeuilles inventés). À faire ensuite : transmettre la part inconnue au token reçu dans un échange (aujourd'hui coût trop bas).
+
 - 27/12/2026 · Claude : achat simulé dans la Projection d'un token (`projectCost`, `parseAmount`), page d'un token alignée sur la règle du coût inconnu. Première ouverture : 247 ms contre 257 en V1.42 (processeur ralenti 6 fois). Débordements contrôlés de 320 à 1280 px, FR et EN, nombres × 100 000 et ÷ 100 000 : aucun.
 
 - 27/12/2026 · Claude : lot de Codex relu et intégré. Calcul gardé (dernier « après » = Portefeuille). Corrigé : mention sous le montant (liste +17 % sur téléphone, frais parfois cachés) ; achats et récompenses montrés même s'il reste des tokens à coût inconnu ; échange = toujours les deux tokens ; seules les mentions se redessinent (retour sur Transactions 116 → 86 ms, V1.42 : 83, processeur ralenti 6 fois).

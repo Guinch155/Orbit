@@ -3076,18 +3076,12 @@ export class PortfolioApp {
 
   /**
    * Tokens à « coût d'acquisition manquant » (origine à justifier), par token : arrivés sans
-   * achat retrouvé. Jamais comptés comme gratuits dans le PRU (voir core/cost.ts).
+   * achat retrouvé. Jamais comptés comme gratuits dans le PRU (voir core/cost.ts). Suivis par le moteur
+   * (`AssetState.unknown`) : une vente en emporte sa part, au prorata, comme elle emporte sa part du coût.
    */
   async missingCost(): Promise<Map<string, Dec>> {
     const d = await this.dashboard();
-    const held = new Map(d.report.positions.map((p) => [p.asset, p.quantity]));
-    const m = new Map<string, Dec>();
-    for (const t of [...(await this.activeTransactions()), ...d.adjustments]) {
-      if ((t.type !== "TRANSFER_IN" && t.type !== "DEPOSIT") || !(t.notes ?? "").includes("[coût manquant]")) continue;
-      m.set(t.asset, (m.get(t.asset) ?? Dec.ZERO).add(t.quantity));
-    }
-    for (const [a, q] of m) m.set(a, Dec.min(q, held.get(a) ?? Dec.ZERO)); // jamais plus que ce qui est détenu
-    return new Map([...m].filter(([, q]) => q.isPos()));
+    return new Map(d.report.positions.filter((p) => p.unknownQuantity.isPos()).map((p) => [p.asset, p.unknownQuantity]));
   }
 
   /**

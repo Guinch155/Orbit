@@ -1,6 +1,6 @@
 # Changelog
 
-## À venir
+## V1.43.0 — Effet de chaque opération sur ton prix de revient, achat simulé (27/12/2026)
 
 ### Nouveautés
 
@@ -9,20 +9,24 @@
 
 ### Corrections
 
+- **Prix de revient après la vente de tokens à coût inconnu** : ces tokens restaient comptés comme inconnus même une fois vendus, et le prix de revient montait à tort. Exemple : 100 tokens d'origine inconnue vendus, puis 150 rachetés à 2 € ; Orbit affichait 6 €, il affiche 2 €. Le gain en cours de ces tokens est corrigé aussi.
 - **Page d'un token** : si une partie des tokens a un coût inconnu, le prix de revient les comptait comme gratuits et s'affichait trop bas. C'est maintenant le même que dans la liste de tes tokens.
 - **Comment ça marche** : une phrase disait encore qu'Orbit ne lisait pas les wallets Bittensor.
 
 ### À savoir
 
 - Le prix de revient est celui de tous tes wallets réunis, le même que dans tes tokens. Si le coût d'une partie des tokens échangés est inconnu, Orbit l'écrit au lieu de donner un chiffre faux.
+- Limite connue : un token obtenu en échange d'un token à coût inconnu a encore un prix de revient trop bas. Indique le prix d'achat du premier pour le corriger.
 
 ### English
 
 - **Effect of each operation on your cost per token** (Transactions page): in small print under the amount, the price before, the price after and the change, with a green arrow when it goes down and a red one when it goes up. Both tokens for a swap. Nothing is shown when the operation changes nothing. Details are in the operation window.
 - **Simulate a purchase** (token page, Projection block): enter an amount, and a price if you like. Orbit shows your cost per token right after buying, then with staking in 1, 2, 5 and 10 years. Nothing is saved.
+- **Cost per token after selling tokens of unknown cost**: they were still counted as unknown once sold, which pushed the cost per token up. Example: 100 tokens of unknown origin sold, then 150 bought at €2; Orbit showed €6, it now shows €2. The current gain on these tokens is corrected too.
 - **Token page**: tokens with an unknown cost were counted as free, so the cost per token looked too low. It now matches your token list.
 - **How it works**: one sentence still said Orbit did not read Bittensor wallets.
 - **Good to know**: cost per token covers all your wallets together, as in your tokens. If part of the swapped tokens has an unknown cost, Orbit says so instead of showing a wrong figure.
+- **Known limit**: a token received in exchange for one of unknown cost still shows a cost per token that is too low. Enter the purchase price of the first one to fix it.
 
 ## V1.42.0 — Historique Bittensor (TAO) et récompenses de staking (25/12/2026)
 

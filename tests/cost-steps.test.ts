@@ -67,21 +67,23 @@ test("coût manquant borné, aucune variation trompeuse lors d'une vente", () =>
   const r = run([a, b, c, d]);
   eqDec(r.byTx.get(b.id)![0]!.after.pru, 10);
   const s = r.byTx.get(c.id)![0]!;
-  assert.ok(s.incomplete); assert.equal(s.delta, null); eqDec(s.after.missing, 3);
+  assert.ok(!s.incomplete && !s.changed); eqDec(s.after.pru, 10); eqDec(s.after.missing, 1); // 12 vendus sur 15 : 5 inconnus → 1
   assert.equal(visibleCostSteps([s], c).length, 0);
   assert.equal(r.final.get("other")!.pru, null);
 });
 
-test("coût manquant : achats et récompenses restent montrés, ventes incertaines signalées, miettes sans effet", () => {
+test("coût manquant : achats et récompenses restent montrés, une sortie ne change rien, miettes sans effet", () => {
   const a = buy("atom", 100, 200, 0), miss = op("TRANSFER_IN", "atom", 20, 1, { notes: "[coût manquant]", costBasisOverride: "0" });
   const reward = op("STAKING_REWARD", "atom", 10, 2), more = buy("atom", 50, 200, 3), swap = op("SWAP", "atom", 30, 4, { counterAsset: "osmo", counterQuantity: "10", fiatValue: "60" });
   const r = run([a, miss, reward, more, swap]);
   assert.equal(visibleCostSteps(r.byTx.get(miss.id)!, miss).length, 0); // les lots connus ne bougent pas
   const w = visibleCostSteps(r.byTx.get(reward.id)!, reward); assert.equal(w.length, 1); eqDec(w[0]!.before.pru, 2); eqDec(w[0]!.after.pru, Dec.from(200).div(110).toString()); assert.ok(w[0]!.partial && !w[0]!.incomplete);
   const b = visibleCostSteps(r.byTx.get(more.id)!, more); eqDec(b[0]!.before.pru, Dec.from(200).div(110).toString()); eqDec(b[0]!.after.pru, 2.5);
-  // échange : les deux tokens sont toujours là ; celui dont le coût est en partie inconnu est dit comme tel
-  const legs = visibleCostSteps(r.byTx.get(swap.id)!, swap); assert.deepEqual(legs.map((x) => [x.asset, x.incomplete]), [["atom", true], ["osmo", false]]);
-  assert.match(renderToStaticMarkup(createElement(CostMention, { step: legs[0]!, symbol: "ATOM", currency: "EUR", swap: true })), /coût en partie inconnu/);
+  // échange : les deux tokens sont toujours là ; le token donné garde son prix de revient, sa part inconnue part au prorata
+  const legs = visibleCostSteps(r.byTx.get(swap.id)!, swap); assert.deepEqual(legs.map((x) => [x.asset, x.incomplete]), [["atom", false], ["osmo", false]]);
+  assert.ok(!legs[0]!.changed); eqDec(legs[0]!.after.pru, 2.5); assert.match(renderToStaticMarkup(createElement(CostMention, { step: legs[0]!, symbol: "ATOM", currency: "EUR", swap: true })), /inchangé/);
+  const carried = run([a, miss, op("SWAP", "atom", 30, 4, { id: "k", counterAsset: "osmo", counterQuantity: "10" })], { swapMode: "carryover" }).byTx.get("k")!.find((x) => x.asset === "osmo")!; assert.ok(carried.incomplete);
+  assert.match(renderToStaticMarkup(createElement(CostMention, { step: carried, symbol: "OSMO", currency: "EUR", swap: true })), /coût en partie inconnu/);
   // une miette à coût inconnu ne fait pas disparaître l'information
   const dust = op("TRANSFER_IN", "atom", "0.0001", 1, { notes: "[coût manquant]", costBasisOverride: "0" }), sale = op("SELL", "atom", 10, 2, { fiatValue: "30" }), sw = op("SWAP", "atom", 30, 4, { counterAsset: "osmo", counterQuantity: "10" });
   const d = run([a, dust, sale, sw], { swapMode: "carryover" }); assert.ok(!d.byTx.get(sale.id)![0]!.incomplete); assert.deepEqual(visibleCostSteps(d.byTx.get(sw.id)!, sw).map((x) => [x.asset, x.incomplete, x.changed]), [["atom", false, false], ["osmo", false, true]]);

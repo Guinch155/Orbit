@@ -14,7 +14,7 @@ export interface CostStep {
   asset: string;
   before: CostPoint;
   after: CostPoint;
-  /** Effet incertain : ce qui part, ou ce qui paie, a un coût en partie inconnu. Aucune variation affichée. */
+  /** Effet incertain : ce qui paie a un coût en partie inconnu, ou plus rien n'a de coût connu. Aucune variation affichée. */
   incomplete: boolean;
   /** Une partie des tokens détenus a un coût inconnu : le prix de revient est celui des lots connus, comme au Portefeuille. */
   partial: boolean;
@@ -31,17 +31,14 @@ const zero = Dec.ZERO;
 const empty: CostPoint = { quantity: zero, missing: zero, pru: null };
 /** Part de coût inconnu négligeable : au plus 1 % de la quantité. */
 const minor = (p: CostPoint) => p.missing.lte(p.quantity.mul("0.01"));
-const isMissing = (t: Transaction) => (t.type === "TRANSFER_IN" || t.type === "DEPOSIT") && (t.notes ?? "").includes("[coût manquant]");
 
 /**
  * Une seule relecture, tous wallets confondus. Aucune modification du moteur,
- * aucun cours actuel. Même règle de coût manquant que PortfolioApp.missingCost :
- * cumul des entrées signalées, plafonné à la quantité détenue à cet instant.
- * Le stock réellement vendu parmi les lots inconnus n'est pas identifiable.
+ * aucun cours actuel. Les tokens à coût inconnu sont ceux du moteur (`AssetState.unknown`),
+ * réduits au prorata à chaque sortie : une vente ne change donc pas le prix de revient.
  */
 export function* costSteps(txs: readonly Transaction[], opts: ComputeOptions = {}): Generator<void, CostSteps> {
   const ledger = new PortfolioLedger(opts.method, opts.swapMode, opts.rewardsFirst, opts.rewardFunded);
-  const missing = new Map<string, Dec>();
   const byTx = new Map<string, readonly CostStep[]>();
   const points = new Map<string, CostPoint>();
   // Les remboursements de marge peuvent changer le coût du token financé.
@@ -51,7 +48,7 @@ export function* costSteps(txs: readonly Transaction[], opts: ComputeOptions = {
     const s = ledger.assets.get(asset);
     if (!s) return empty;
     const quantity = Dec.max(s.pool.quantity(), zero);
-    const m = Dec.min(Dec.max(missing.get(asset) ?? zero, zero), quantity);
+    const m = Dec.min(s.unknown, quantity);
     return { quantity, missing: m, pru: costSplit({ quantity, costBasis: s.pool.costBasis() }, m).revient };
   };
   let start = performance.now();
@@ -72,20 +69,17 @@ export function* costSteps(txs: readonly Transaction[], opts: ComputeOptions = {
       set.add(t.counterAsset);
     }
     ledger.apply(t);
-    if (isMissing(t)) missing.set(t.asset, (missing.get(t.asset) ?? zero).add(t.quantity));
     const steps: CostStep[] = [];
     for (const { asset, point: b } of before) {
       const after = point(asset);
       points.set(asset, after);
       const unknownInput = t.type === "SWAP" && asset === t.counterAsset && (opts.swapMode === "carryover" || (!t.fiatValue && !t.priceAtTransaction)) && before.some(x => x.asset === t.asset && !minor(x.point));
       const unknownFee = t.type === "BUY" && asset === t.asset && t.feeAsset !== asset && before.some(x => x.asset === t.feeAsset && !minor(x.point));
-      // Une ENTRÉE au coût connu change réellement le prix de revient des lots connus, même s'il reste des tokens à coût
-      // inconnu. Une SORTIE, non : on ne sait pas quels tokens partent, l'écart viendrait seulement de la règle du plafond.
       const move = b.pru !== null && after.pru !== null ? after.pru.sub(b.pru) : null;
-      const leaving = after.quantity.lt(b.quantity) && b.missing.isPos();
-      const faint = leaving && move !== null && move.abs().lte(b.pru!.mul("0.0001"));
+      // sortie au prorata avec une part inconnue : seul un reste d'arrondi peut bouger
+      const faint = after.quantity.lt(b.quantity) && b.missing.isPos() && move !== null && move.abs().lte(b.pru!.mul("0.00000001"));
       const unpriced = after.quantity.isPos() && after.pru === null;
-      const incomplete = (leaving && !faint && after.quantity.isPos()) || unpriced || unknownInput || unknownFee;
+      const incomplete = unpriced || unknownInput || unknownFee;
       const delta = incomplete ? null : faint ? zero : move;
       // Tolérance limitée à la poussière de calcul Dec (pas un seuil d'affichage).
       const rounding = Dec.from("0.000000000000000001");

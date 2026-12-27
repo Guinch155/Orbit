@@ -49,6 +49,8 @@ export type IncomeKind = "STAKING" | "AIRDROP";
 export interface AssetState {
   asset: string;
   pool: CostBasisPool;
+  /** Tokens détenus arrivés à coût inconnu (« [coût manquant] »). Une sortie les réduit au prorata, comme le coût. */
+  unknown: Dec;
   byWallet: Map<string, Dec>;
   fiatIn: Dec;
   fiatOut: Dec;
@@ -105,6 +107,11 @@ const TYPE_ORDER: Record<TxType, number> = {
   FEE: 5,
   OTHER: 6,
 };
+
+/** Entrée dont le coût d'acquisition n'a pas été retrouvé. */
+export const isUnknownCost = (t: Transaction) => (t.type === "TRANSFER_IN" || t.type === "DEPOSIT") && (t.notes ?? "").includes("[coût manquant]");
+/** En dessous, un reste « à coût connu » n'est qu'une poussière d'arrondi. */
+const UNKNOWN_DUST = Dec.from("0.000000000001");
 
 /** Ordre déterministe : date, puis entrées avant sorties, puis id. */
 export function compareTransactions(a: Transaction, b: Transaction): number {
@@ -164,6 +171,7 @@ export class PortfolioLedger {
       s = {
         asset,
         pool: createPool(this.method),
+        unknown: Dec.ZERO,
         byWallet: new Map(),
         fiatIn: Dec.ZERO,
         fiatOut: Dec.ZERO,
@@ -199,6 +207,18 @@ export class PortfolioLedger {
     if (v) return v;
     const p = Dec.tryFrom(tx.priceAtTransaction);
     return p ? qty.mul(p) : null;
+  }
+
+  /**
+   * Après une sortie : la part à coût inconnu suit la même règle que le coût (prorata), sinon des tokens déjà vendus
+   * continueraient d'être exclus du prix de revient, qui monterait à tort. `held` : stock juste avant la sortie.
+   */
+  private shrinkUnknown(s: AssetState, held: Dec, prorata: boolean) {
+    if (!s.unknown.isPos()) return;
+    const left = Dec.max(s.pool.quantity(), Dec.ZERO);
+    if (!left.isPos() || !held.isPos() || s.unknown.gte(held)) { s.unknown = left; return; }
+    if (prorata) s.unknown = s.unknown.mul(left).div(held);
+    if (left.sub(s.unknown).lt(UNKNOWN_DUST)) s.unknown = left;
   }
 
   /**
@@ -247,7 +267,8 @@ export class PortfolioLedger {
    * réduits d'autant (dans la limite de ce qui reste) ; un éventuel manque suit la voie normale.
    */
   private disposeAsRewards(s: AssetState, qty: Dec, proceeds: Dec, walletId: string | null | undefined, tx: Transaction): { basis: Dec } {
-    const took = s.pool.disposeFree(qty);
+    const before = s.pool.quantity(), took = s.pool.disposeFree(qty);
+    this.shrinkUnknown(s, before, false);
     if (took.isPos()) {
       const buckets = Object.values(s.income).filter((b) => b.heldQuantity.isPos());
       const freeHeld = Dec.sum(buckets.map((b) => b.heldQuantity));
@@ -278,7 +299,8 @@ export class PortfolioLedger {
       const buckets = Object.values(s.income).filter((b) => b.heldQuantity.isPos());
       const freeHeld = Dec.sum(buckets.map((b) => b.heldQuantity));
       const want = Dec.min(qty, freeHeld);
-      const took = want.isPos() ? s.pool.disposeFree(want) : Dec.ZERO;
+      const before = s.pool.quantity(), took = want.isPos() ? s.pool.disposeFree(want) : Dec.ZERO;
+      this.shrinkUnknown(s, before, false);
       if (took.isPos()) {
         const freeProceeds = proceeds.mul(took).div(qty);
         for (const b of buckets) {
@@ -310,6 +332,7 @@ export class PortfolioLedger {
       }
     }
     const { basis, shortfall } = s.pool.dispose(qty);
+    this.shrinkUnknown(s, held, true);
     if (shortfall.isPos()) {
       this.warn(
         "INSUFFICIENT_BALANCE",
@@ -326,6 +349,7 @@ export class PortfolioLedger {
   private disposePurchased(s: AssetState, qty: Dec, walletId: string | null | undefined, tx: Transaction): { basis: Dec } {
     const held = Dec.max(s.pool.quantity(), Dec.ZERO);
     const { basis, shortfall } = s.pool.dispose(qty);
+    this.shrinkUnknown(s, held, true);
     if (shortfall.isPos()) this.warn("INSUFFICIENT_BALANCE", tx, `Cession de ${qty} ${s.asset} alors que seulement ${held} sont détenus : historique probablement incomplet.`, s.asset);
     this.moveWallet(s, walletId, qty.neg());
     return { basis };
@@ -536,7 +560,9 @@ export class PortfolioLedger {
           );
           basis = Dec.ZERO;
         }
+        const stock = Dec.max(s.pool.quantity(), Dec.ZERO);
         this.acquire(s, qty, basis, tx.walletId, tx.timestamp);
+        if (isUnknownCost(tx)) s.unknown = s.unknown.add(Dec.max(s.pool.quantity(), Dec.ZERO).sub(stock));
         // Capital réellement versé : par défaut le coût ; sinon la part non
         // versée est une plus-value passée réinjectée (réalisée avant le suivi).
         const invested = Dec.tryFrom(tx.investedOverride) ?? basis;

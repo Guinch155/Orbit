@@ -150,3 +150,16 @@ Exemple inventé : 100 ATOM achetés 200 €, plus 100 ATOM reçus dont le coût
 | Page du token (« Tu es gagnant au-dessus de ») et Projection | 1,00 € (reçus comptés gratuits) | 2,00 € (lots connus, comme la liste) |
 
 Sans token à coût inconnu : aucun changement. Contrôle : `tests/projection-buy.test.ts`.
+
+### 27/12/2026 — Tokens à coût inconnu déjà vendus
+
+Avant : quantité inconnue = cumul des entrées signalées, plafonné au solde. Le coût, lui, baissait au prorata des ventes : les deux ne correspondaient plus.
+Après : la quantité inconnue baisse au même prorata que le coût, donc une vente ne change pas le prix de revient.
+
+| Exemple inventé | Avant | Après |
+|---|---|---|
+| 100 inconnus, 100 vendus, 150 achetés à 2 € | 6 € | 2 € |
+| 100 inconnus, 50 vendus, 150 achetés à 2 € | 3 € | 2 € |
+| 100 inconnus, 100 vendus, 50 achetés à 2 € | — | 2 € |
+
+Le gain en cours d'un token (lots connus seulement) suit la même correction. Valeur totale, résultat global, versements et impôt : inchangés (`reference.snapshot.json` identique).
