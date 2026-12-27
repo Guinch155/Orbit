@@ -1968,6 +1968,13 @@ body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #ma
 
 /* projection : la durée choisie à la main ressort */
 .proj-custom td { background: color-mix(in srgb, var(--accent) 10%, transparent); font-weight: 600; }
+.main .proj-table td, .proj-buy-result { white-space: normal; overflow-wrap: anywhere; }
+.proj-buy-result { font-size: 14px; margin: 0 0 12px; }
+.proj-buy-result .faint { font-size: 12px; }
+@media (max-width: 760px) {
+  .proj-buy .input { max-width: 86px !important; padding-left: 10px; padding-right: 8px; }
+  .main .stk-table tr.proj-custom td { background: none; } /* lignes en blocs : le gras suffit */
+}
 
 /* téléphone : explication de la synchro sur une ligne, le détail au toucher */
 .sync-bar-note-short { display: block; width: 100%; margin-top: 4px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; text-align: left; cursor: pointer;
@@ -2241,10 +2248,11 @@ body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #ma
 .tx-cost { color: var(--muted); font-size: 11px; font-weight: 450; line-height: 14px; overflow-wrap: anywhere; }
 .tx-cost-move { white-space: nowrap; }
 .tx-cost-detail { font-size: 12px; line-height: 1.5; margin-bottom: 12px; overflow-wrap: anywhere; }
-@media (min-width: 1061px) { .explorer-table td.tx-amt:has(.tx-cost) { padding-top: 7px; padding-bottom: 7px; } .tx-cost { white-space: nowrap; } }
+@media (min-width: 1061px) { .explorer-table td.tx-amt:has(.tx-cost) { padding-top: 7px; padding-bottom: 7px; } }
+@media (min-width: 1240px) { .tx-cost { white-space: nowrap; } }
 @media (max-width: 1060px) {
   /* un seul wallet : la mention occupe la place vide à gauche du hash, la liste ne s'allonge pas */
   .main .explorer-table.one-wallet tbody > tr { grid-template-areas: "chk type when" "chk amt val" "chk amt hash" "chk fee fee"; }
-  .main .explorer-table:not(.one-wallet) .tx-cost { white-space: nowrap; } /* rien à sa droite : pas de retour à la ligne */
+  .main .explorer-table:not(.one-wallet) .tx-cost { width: max-content; max-width: calc(100vw - 88px); } /* rien à sa droite : toute la largeur, puis retour à la ligne */
   .main .explorer-table td.tx-amt, .main .explorer-table td.tx-val { align-self: start; }
 }

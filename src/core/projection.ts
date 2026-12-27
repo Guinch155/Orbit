@@ -25,3 +25,19 @@ export function projectWorth(o: { worth: Dec; apr: number; years: number }): Dec
   const f = Math.pow(1 + o.apr, o.years);
   return Number.isFinite(f) && f > 0 ? o.worth.mul(Dec.from(f.toFixed(12))) : o.worth;
 }
+
+/**
+ * Prix de revient après un achat simulé et des rewards à venir. L'achat ajoute son coût et ses tokens ; les rewards
+ * n'ajoutent que des tokens (0 €). `known` : tokens détenus dont le coût est connu, comme partout dans Orbit.
+ */
+export function projectCost(o: { costBasis: Dec; known: Dec; spent?: Dec; bought?: Dec; rewards?: Dec }): Dec | null {
+  const q = o.known.add(o.bought ?? Dec.ZERO).add(o.rewards ?? Dec.ZERO);
+  return q.isPos() ? o.costBasis.add(o.spent ?? Dec.ZERO).div(q) : null;
+}
+
+/** « 1 500,50 », « 1500.5 » → nombre positif, sinon null. */
+export function parseAmount(v: string): Dec | null {
+  const x = v.replace(/[\s\u00a0\u202f€$]/g, "").replace(",", ".");
+  const d = /^\d{1,15}(\.\d{1,18})?$/.test(x) ? Dec.from(x) : null;
+  return d?.isPos() ? d : null;
+}

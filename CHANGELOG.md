@@ -5,9 +5,11 @@
 ### Nouveautés
 
 - **Effet de chaque opération sur ton prix de revient** (page Transactions) : en petit sous le montant, le prix avant, le prix après et l'écart, avec une flèche verte s'il baisse, rouge s'il monte. Pour un échange, les deux tokens. Rien ne s'affiche quand l'opération n'y change rien. Le détail est dans la fenêtre de l'opération.
+- **Simuler un achat** (page d'un token, bloc Projection) : tape un montant, et un prix si tu veux. Orbit montre ton prix de revient juste après l'achat, puis avec le staking dans 1, 2, 5 et 10 ans. Rien n'est enregistré.
 
 ### Corrections
 
+- **Page d'un token** : si une partie des tokens a un coût inconnu, le prix de revient les comptait comme gratuits et s'affichait trop bas. C'est maintenant le même que dans la liste de tes tokens.
 - **Comment ça marche** : une phrase disait encore qu'Orbit ne lisait pas les wallets Bittensor.
 
 ### À savoir
@@ -17,6 +19,8 @@
 ### English
 
 - **Effect of each operation on your cost per token** (Transactions page): in small print under the amount, the price before, the price after and the change, with a green arrow when it goes down and a red one when it goes up. Both tokens for a swap. Nothing is shown when the operation changes nothing. Details are in the operation window.
+- **Simulate a purchase** (token page, Projection block): enter an amount, and a price if you like. Orbit shows your cost per token right after buying, then with staking in 1, 2, 5 and 10 years. Nothing is saved.
+- **Token page**: tokens with an unknown cost were counted as free, so the cost per token looked too low. It now matches your token list.
 - **How it works**: one sentence still said Orbit did not read Bittensor wallets.
 - **Good to know**: cost per token covers all your wallets together, as in your tokens. If part of the swapped tokens has an unknown cost, Orbit says so instead of showing a wrong figure.
 

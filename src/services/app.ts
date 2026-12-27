@@ -1926,13 +1926,19 @@ export class PortfolioApp {
    * rendement (lu sur la chaîne, sinon mesuré sur tes rewards) et réinvestissement (REStake).
    */
   async projectionInputs(asset: string): Promise<{ quantity: Dec; staked: Dec; price: Dec | null; apr: number | null; source: "chain" | "protocol" | "measured" | null; compound: boolean; averageCost: Dec | null;
+    /** prix payé, et tokens détenus dont le coût est connu (les autres n'entrent pas dans le prix de revient) */
+    costBasis: Dec; known: Dec;
+    /** tout le solde rapporte (stETH) : un achat rapporte aussi, sans rien faire */
+    rebasing?: boolean;
     /** staking liquide à taux de change : valeur en token sous-jacent, rendement observé sur `days` jours (null : trop peu de relevés) */
     growth?: { symbol: string; worth: Dec; price: Dec | null; apr: number | null; days: number };
     /** le token prend de la valeur par rapport à son sous-jacent, mais Orbit ne connaît pas son taux */
     unknownGrowth?: boolean }> {
-    const [d, balances, inc, net] = await Promise.all([this.dashboard(), this.repos.balances.all(), this.stakingIncome(), this.networkApy().catch(() => new Map<string, NetworkApy & { network: string; compounded: boolean }>())]);
+    const [d, missing, balances, inc, net] = await Promise.all([this.dashboard(), this.missingCost(), this.repos.balances.all(), this.stakingIncome(), this.networkApy().catch(() => new Map<string, NetworkApy & { network: string; compounded: boolean }>())]);
     const p = d.report.positions.find((x) => x.asset === asset);
     const quantity = p?.quantity.isPos() ? p.quantity : Dec.ZERO;
+    const costBasis = p?.costBasis ?? Dec.ZERO, known = Dec.max(quantity.sub(missing.get(asset) ?? Dec.ZERO), Dec.ZERO), averageCost = known.isPos() ? costBasis.div(known) : null;
+    const cost = { costBasis, known, averageCost };
     let staked = Dec.ZERO;
     for (const b of balances) if (b.asset_id === asset) staked = staked.add(Dec.from(b.staked || "0"));
     const n = net.get(asset);
@@ -1950,14 +1956,14 @@ export class PortfolioApp {
         if (r > 0.005 && r < 0.2) mine = r; // hors de cette plage : historique incomplet, pas une mesure
       }
       const apr = lido ?? mine ?? (measured && measured.isPos() ? measured.toNumber() : null);
-      return { quantity, staked: quantity, price: d.prices.get(asset)?.price ?? null, apr, source: lido != null ? "protocol" : apr != null ? "measured" : null, compound: true, averageCost: p?.averageCost ?? null };
+      return { quantity, staked: quantity, price: d.prices.get(asset)?.price ?? null, apr, source: lido != null ? "protocol" : apr != null ? "measured" : null, compound: true, rebasing: true, ...cost };
     }
     const lst = await this.lstPerformance(asset);
-    if (lst) return { quantity, staked: Dec.ZERO, price: d.prices.get(asset)?.price ?? null, apr: null, source: null, compound: true, averageCost: p?.averageCost ?? null,
+    if (lst) return { quantity, staked: Dec.ZERO, price: d.prices.get(asset)?.price ?? null, apr: null, source: null, compound: true, ...cost,
       growth: { symbol: lst.underSymbol, worth: quantity.mul(lst.rate), price: lst.underPrice, apr: lst.aprDays >= MIN_GROWTH_DAYS && lst.apr ? lst.apr.toNumber() : null, days: lst.aprDays } };
     const unknownGrowth = (LIQUID_STAKING.has(asset) || !!(await this.settings())[`vault_meta:${asset}`]) && !staked.isPos();
     const apr = n && n.apr > 0 ? n.apr : measured && measured.isPos() ? measured.toNumber() : null;
-    return { unknownGrowth, quantity, staked, price: d.prices.get(asset)?.price ?? null, apr, source: n && n.apr > 0 ? "chain" : apr != null ? "measured" : null, compound: !!n?.compounded || asset === "sol" /* Solana : rewards ajoutés au stake, ils produisent aussitôt */, averageCost: p?.averageCost ?? null };
+    return { unknownGrowth, quantity, staked, price: d.prices.get(asset)?.price ?? null, apr, source: n && n.apr > 0 ? "chain" : apr != null ? "measured" : null, compound: !!n?.compounded || asset === "sol" /* Solana : rewards ajoutés au stake, ils produisent aussitôt */, ...cost };
   }
 
   /**

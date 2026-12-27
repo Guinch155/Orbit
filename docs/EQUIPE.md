@@ -79,6 +79,8 @@ Codex : branche `codex/imports`, partie du dernier `main`. Une plateforme = un c
 
 ## Journal (le plus récent en haut, une ligne par passage)
 
+- 27/12/2026 · Claude : achat simulé dans la Projection d'un token (`projectCost`, `parseAmount`), page d'un token alignée sur la règle du coût inconnu. Première ouverture : 247 ms contre 257 en V1.42 (processeur ralenti 6 fois). Débordements contrôlés de 320 à 1280 px, FR et EN, nombres × 100 000 et ÷ 100 000 : aucun.
+
 - 27/12/2026 · Claude : lot de Codex relu et intégré. Calcul gardé (dernier « après » = Portefeuille). Corrigé : mention sous le montant (liste +17 % sur téléphone, frais parfois cachés) ; achats et récompenses montrés même s'il reste des tokens à coût inconnu ; échange = toujours les deux tokens ; seules les mentions se redessinent (retour sur Transactions 116 → 86 ms, V1.42 : 83, processeur ralenti 6 fois).
 
 - 27/12/2026 · Codex : effet PRU par opération (codex/effet-pru, base 0f61a22) : relevé du rejeu exact du Portefeuille, coût partiellement inconnu signalé sans faux mouvement, deux jambes des swaps, mode discret et FR/EN ; 56 tests ciblés verts, référence inchangée. À relire : vitesse et mise en page Android à mesurer sur appareil (Chromium local indisponible). Patch dans la PR n° 1 ; aucun build ni publication.

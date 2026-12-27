@@ -13,7 +13,7 @@ import { StakingStatus, type StakingIncomeRow, type StakingMerge, type StakingRo
 import { rewardKind } from "../../core/staking-income";
 import { HowLink } from "./Methode";
 import { setUiPref, useUiPref } from "../ui-prefs";
-import { projectTokens, projectWorth, PROJECTION_YEARS } from "../../core/projection";
+import { parseAmount, projectCost, projectTokens, projectWorth, PROJECTION_YEARS } from "../../core/projection";
 import { tr, locale } from "../i18n";
 
 type SortKey = "value" | "pnl" | "perf" | "asset";
@@ -298,8 +298,8 @@ export function AssetPage({ id }: { id: string }) {
       <div className="grid cols-4" style={{ marginBottom: 16 }}>
         <div className="panel"><Stat k={tr("Prix actuel")} v={p.price ? money(p.price, currency, { precise: true }) : tr("Prix indisponible")} /></div>
         <div className="panel">
-          <Stat k={tr("Tu es gagnant au-dessus de")} hint={tr("Ton prix de revient : ce que tu as payé au total ÷ tous les tokens que tu détiens, y compris ceux reçus gratuitement en staking ou airdrop. Il baisse à chaque reward.")} v={costSplit(p).revient ? money(costSplit(p).revient, currency, { precise: true }) : "—"}
-            s={costSplit(p, missAsset.data?.get(id)).achat && costSplit(p, missAsset.data?.get(id)).baisse?.gt("0.001") ? tr("payé {0} à l'achat · −{1} grâce au staking", money(costSplit(p).achat, currency, { precise: true }), pct(costSplit(p).baisse, { sign: false })) : tr("payé {0} au total", money(p.costBasis, currency))} />
+          <Stat k={tr("Tu es gagnant au-dessus de")} hint={tr("Ton prix de revient : ce que tu as payé au total ÷ tous les tokens que tu détiens, y compris ceux reçus gratuitement en staking ou airdrop. Il baisse à chaque reward.")} v={costSplit(p, missAsset.data?.get(id)).revient ? money(costSplit(p, missAsset.data?.get(id)).revient, currency, { precise: true }) : "—"}
+            s={costSplit(p, missAsset.data?.get(id)).achat && costSplit(p, missAsset.data?.get(id)).baisse?.gt("0.001") ? tr("payé {0} à l'achat · −{1} grâce au staking", money(costSplit(p, missAsset.data?.get(id)).achat, currency, { precise: true }), pct(costSplit(p, missAsset.data?.get(id)).baisse, { sign: false })) : tr("payé {0} au total", money(p.costBasis, currency))} />
         </div>
         <div className="panel"><Stat k={tr("Gain/perte en cours")} hint={tr("Si tu vendais aujourd'hui : valeur − prix payé")} v={<Money v={knownGain(p, missAsset.data?.get(id)).pnl} currency={currency} sign colored />} s={pct(knownGain(p, missAsset.data?.get(id)).pct)} /></div>
         <div className="panel"><Stat k={tr("Gains encaissés")} v={<Money v={p.realizedPnl} currency={currency} sign colored />} s={p.feeCost.isPos() ? tr("frais {0}", money(p.feeCost, currency)) : undefined} /></div>
@@ -387,9 +387,10 @@ function durationLabel(years: number): string {
 
 function Projection({ id, symbol }: { id: string; symbol: string }) {
   const { app, currency } = useApp();
-  const x = useData(() => app.projectionInputs(id), [id]);
+  const x = useData(() => app.projectionInputs(id), [id], { heavy: true }); // bas de page : après le reste
   const [compound, setCompound] = useState<boolean | null>(null);
   const [priceIn, setPriceIn] = useState("");
+  const [buyIn, setBuyIn] = useState(""), [buyPriceIn, setBuyPriceIn] = useState(""), [stakeBuy, setStakeBuy] = useState(true);
   const [durIn, setDurIn] = useState(() => { try { return localStorage.getItem("orbit_proj_duration") ?? ""; } catch { return ""; } });
   const setDuration = (v: string) => { setDurIn(v); try { localStorage.setItem("orbit_proj_duration", v); } catch { /* sans importance */ } };
   const d = x.data;
@@ -404,15 +405,26 @@ function Projection({ id, symbol }: { id: string; symbol: string }) {
   // durée libre en plus des horizons proposés (ex. 3 ans, 18 mois) — retenue sur cet appareil
   const custom = parseDuration(durIn);
   const horizons = [...new Set([...PROJECTION_YEARS, ...(custom ? [custom] : [])])].sort((a, b) => a - b);
-  const rows = horizons.map((years) => {
-    if (g) { const w = g.apr == null ? null : projectWorth({ worth: g.worth, apr: g.apr, years }); return { years, q: d.quantity, gain: Dec.ZERO, value: w && priceEur ? w.mul(priceEur) : null, pru: null, worth: w }; }
-    const q = projectTokens({ quantity: d.quantity, staked: d.staked, apr: d.apr ?? 0, compound: reinvest, years });
-    // prix de revient : les rewards entrent à 0 € — le même coût total réparti sur plus de tokens
-    const pru = d.averageCost && q.isPos() ? d.averageCost.mul(d.quantity).div(q) : null;
-    return { years, q, gain: q.sub(d.quantity), value: priceEur && !d.unknownGrowth ? q.mul(priceEur) : null, pru, worth: null as Dec | null };
-  });
-  const showPru = staking0(d) && !!d.averageCost && d.averageCost.isPos();
   const staking = staking0(d);
+  // achat simulé, dans la monnaie affichée : au cours du token aujourd'hui, ou au prix choisi. Rien n'est enregistré.
+  const inEur = (v: Dec | null) => v && v.div(Dec.from(rate.toFixed(12)));
+  const spent = inEur(parseAmount(buyIn)), buyPrice = buyPriceIn.trim() ? inEur(parseAmount(buyPriceIn)) : d.price;
+  const bought = spent && buyPrice?.isPos() ? spent.div(buyPrice) : null;
+  const extra = bought ?? Dec.ZERO, quantity = d.quantity.add(extra);
+  const staked = d.rebasing ? quantity : stakeBuy ? d.staked.add(extra) : d.staked;
+  const cost = (rewards: Dec) => projectCost({ costBasis: d.costBasis, known: d.known, spent: bought ? spent! : Dec.ZERO, bought: extra, rewards });
+  const rows = horizons.map((years) => {
+    if (g) { const w = g.apr == null ? null : projectWorth({ worth: g.worth.mul(quantity).div(d.quantity), apr: g.apr, years }); return { years, q: quantity, gain: Dec.ZERO, value: w && priceEur ? w.mul(priceEur) : null, pru: cost(Dec.ZERO), worth: w }; }
+    const q = projectTokens({ quantity, staked, apr: d.apr ?? 0, compound: reinvest, years });
+    const gain = q.sub(quantity);
+    // prix de revient : les rewards entrent à 0 € — le même coût total réparti sur plus de tokens
+    return { years, q, gain, value: priceEur && !d.unknownGrowth ? q.mul(priceEur) : null, pru: cost(gain), worth: null as Dec | null };
+  });
+  const showPru = (staking && !!d.averageCost?.isPos()) || !!bought;
+  /** Écart avec le prix de revient d'aujourd'hui : vert s'il baisse, rouge s'il monte. */
+  const move = (pru: Dec | null) => { const x = pru && d.averageCost?.isPos() ? pru.sub(d.averageCost).div(d.averageCost) : null; return x && x.abs().gte("0.00005") ? <span className={x.isNeg() ? "gain" : "loss"} style={{ fontSize: 12, whiteSpace: "nowrap" }}> {x.isNeg() ? "↓" : "↑"} {pct(x.abs(), { sign: false })}</span> : null; };
+  const pruCell = (pru: Dec | null, cmp = true) => <td className="right">{pru ? money(pru, currency, { precise: true }) : "—"}{cmp && move(pru)}</td>;
+  const unit = currency === "EUR" ? "€" : currency === "USD" ? "$" : currency;
   return (
     <section className="panel" style={{ marginBottom: 16 }}>
       <div className="panel-title">
@@ -425,16 +437,33 @@ function Projection({ id, symbol }: { id: string; symbol: string }) {
         <label className="btn-row muted" style={{ gap: 6, fontSize: 13 }}>{g ? tr("Prix supposé de l'{0}", g.symbol) : tr("Prix supposé")}<input className="input" style={{ maxWidth: 140 }} inputMode="decimal" placeholder={basePrice ? (basePrice.toNumber() * rate).toPrecision(4) : tr("prix")} value={priceIn} onChange={(e) => setPriceIn(e.target.value)} aria-label={tr("Prix supposé")} />
         </label>
       </div>
-      <div className="table-wrap"><table className="stk-table">
+      <div className="explorer-filters proj-buy" style={{ marginBottom: 8 }}>
+        <label className="btn-row muted" style={{ gap: 6, fontSize: 13 }}>{tr("Si j'achète")}<input className="input" style={{ maxWidth: 110 }} inputMode="decimal" placeholder="500" value={buyIn} onChange={(e) => setBuyIn(e.target.value)} aria-label={tr("Montant de l'achat simulé")} aria-invalid={!!buyIn.trim() && !spent} />{unit}</label>
+        <label className="btn-row muted" style={{ gap: 6, fontSize: 13 }}>{tr("à")}<input className="input" style={{ maxWidth: 110 }} inputMode="decimal" placeholder={d.price ? (d.price.toNumber() * rate).toPrecision(4) : tr("prix")} value={buyPriceIn} onChange={(e) => setBuyPriceIn(e.target.value)} aria-label={tr("Prix de l'achat simulé")} aria-invalid={!!buyPriceIn.trim() && !buyPrice} />{unit}</label>
+        {staking && bought && !d.rebasing && <label className="btn-row muted" style={{ gap: 6, fontSize: 13 }}><input type="checkbox" checked={stakeBuy} onChange={(e) => setStakeBuy(e.target.checked)} />{tr("et je les stake")}</label>}
+      </div>
+      {bought && <p className="proj-buy-result">{tr("Prix de revient")} {d.averageCost ? <>{money(d.averageCost, currency, { precise: true })} → </> : null}<strong>{money(cost(Dec.ZERO), currency, { precise: true })}</strong>{move(cost(Dec.ZERO))} <span className="faint">{tr("pour {0} {1} de plus, hors frais. Rien n'est enregistré.", qty(bought), symbol)}</span></p>}
+      <div className="table-wrap"><table className="stk-table proj-table">
         <thead><tr><th>{tr("Dans")}</th><th className="right">{tr("Tokens")}</th>{g && <th className="right">{tr("Valent")}</th>}{staking && <th className="right">{tr("Gagnés en staking")}</th>}<th className="right">{tr("Valeur")}{priceIn.trim() ? "" : tr(" au prix d'aujourd'hui")}</th>{showPru && <th className="right" title={tr("Ce que t'a coûté chaque token : les tokens gagnés en staking entrent à 0 €, ton prix de revient baisse")}>{tr("Prix de revient")}</th>}</tr></thead>
         <tbody>
           {showPru && (
             <tr className="faint">
               <td>{tr("Aujourd'hui")}</td>
               <td className="right">{qty(d.quantity)} {symbol}</td>
+              {g && <td className="right">{two(g.worth)} {g.symbol}</td>}
               {staking && <td className="right">—</td>}
-              <td className="right">{priceEur ? money(d.quantity.mul(priceEur), currency) : "—"}</td>
-              <td className="right">{money(d.averageCost, currency, { precise: true })}</td>
+              <td className="right">{g ? (priceEur ? money(g.worth.mul(priceEur), currency) : "—") : priceEur && !d.unknownGrowth ? money(d.quantity.mul(priceEur), currency) : "—"}</td>
+              {pruCell(d.averageCost, false)}
+            </tr>
+          )}
+          {bought && (
+            <tr className="proj-custom">
+              <td>{tr("Après l'achat")}</td>
+              <td className="right">{qty(quantity)} {symbol}</td>
+              {g && <td className="right">{two(g.worth.mul(quantity).div(d.quantity))} {g.symbol}</td>}
+              {staking && <td className="right">—</td>}
+              <td className="right">{g ? (priceEur ? money(g.worth.mul(quantity).div(d.quantity).mul(priceEur), currency) : "—") : priceEur && !d.unknownGrowth ? money(quantity.mul(priceEur), currency) : "—"}</td>
+              {pruCell(cost(Dec.ZERO))}
             </tr>
           )}
           {rows.map((r) => (
@@ -444,12 +473,12 @@ function Projection({ id, symbol }: { id: string; symbol: string }) {
               {g && <td className="right staking">{r.worth ? `${two(r.worth)} ${g.symbol}` : "—"}</td>}
               {staking && <td className="right staking">+{qty(r.gain)}</td>}
               <td className="right">{r.value ? money(r.value, currency) : "—"}</td>
-              {showPru && <td className="right">{r.pru ? money(r.pru, currency, { precise: true }) : "—"}{r.pru && d.averageCost ? <span className="gain" style={{ fontSize: 12 }}> {pct(r.pru.sub(d.averageCost).div(d.averageCost), { sign: true })}</span> : null}</td>}
+              {showPru && pruCell(r.pru)}
             </tr>
           ))}
         </tbody>
       </table></div>
-      {showPru && <p className="faint" style={{ fontSize: 12, margin: "6px 0 0" }}>{tr("Prix de revient : ce que t'a coûté chaque token. Les tokens gagnés en staking entrent à 0 € : le même coût est réparti sur plus de tokens, ton prix de revient baisse (sans nouvel achat ni vente).")}</p>}
+      {showPru && staking && !bought && <p className="faint" style={{ fontSize: 12, margin: "6px 0 0" }}>{tr("Prix de revient : ce que t'a coûté chaque token. Les tokens gagnés en staking entrent à 0 € : le même coût est réparti sur plus de tokens, ton prix de revient baisse (sans nouvel achat ni vente).")}</p>}
       <p className="faint" style={{ fontSize: 12, marginBottom: 0 }}>{g ? tr("Hypothèse : le taux observé reste le même. Il est mesuré sur peu de jours : plus l'horizon est long, plus c'est incertain.") : tr("Hypothèse : rendement et part stakée constants. Le rendement d'une chaîne baisse souvent avec le temps, et l'inflation qui le paie dilue aussi les autres détenteurs.")}</p>
     </section>
   );

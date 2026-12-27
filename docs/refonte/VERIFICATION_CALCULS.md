@@ -139,3 +139,14 @@ Exemple inventé : 50 ATOM achetés 200 € sur un exchange, retirés vers un wa
 | Coût d'acquisition | faussé : l'ajustement emportait une part du coût | 200 € |
 
 Règle 000a de `reconcileTransfersInner` (`readTwice`) : même wallet, même transaction, même type, mêmes tokens et mêmes quantités ; une ligne importée n'en couvre qu'une. Contrôle : `tests/read-twice.test.ts`.
+
+## Prix de revient de la page d'un token avec des tokens à coût inconnu (27/12/2026, après V1.42.0)
+
+Exemple inventé : 100 ATOM achetés 200 €, plus 100 ATOM reçus dont le coût est inconnu.
+
+| | Avant | Après |
+|---|---|---|
+| Liste des tokens | 2,00 € | 2,00 € |
+| Page du token (« Tu es gagnant au-dessus de ») et Projection | 1,00 € (reçus comptés gratuits) | 2,00 € (lots connus, comme la liste) |
+
+Sans token à coût inconnu : aucun changement. Contrôle : `tests/projection-buy.test.ts`.
