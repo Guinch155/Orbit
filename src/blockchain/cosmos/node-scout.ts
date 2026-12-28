@@ -74,9 +74,18 @@ export async function probeDepth(fetchFn: FetchFn, base: string, address: string
     probeOne(fetchFn, base, `transfer.recipient='${address}'`, timeoutMs),
   ]);
   const ok = sent.ok || received.ok;
+  // il répond sans bornes, mais refuse la recherche par blocs (PublicNode, fin 2026) : inutilisable pour l'historique
+  if (ok && !spanned.has(base)) {
+    const top = await latestHeight(fetchFn, base, timeoutMs);
+    const t = top ? await withTimeout(fetchFn, `${base}/cosmos/tx/v1beta1/txs?query=${encodeURIComponent(`message.sender='${address}' AND tx.height>=${Math.max(1, top - 1000)} AND tx.height<=${top}`)}&order_by=1&limit=1&page=1`, timeoutMs).catch(() => null) : null;
+    if (t && !t.ok && searchClosed(await t.text().catch(() => ""))) return { base, ok: false, oldest: null, ms: Math.max(sent.ms, received.ms), error: "recherche d'historique fermée sur ce serveur" };
+  }
   const oldest = [sent.oldest, received.oldest].filter((x): x is string => !!x).sort()[0] ?? null;
   return { base, ok, oldest, ms: Math.max(sent.ms, received.ms), ...(ok ? {} : { error: sent.error ?? received.error }) };
 }
+
+/** Serveurs à tranches limitées, vus pendant le sondage. */
+const spanned = new Set<string>();
 
 async function probeOne(fetchFn: FetchFn, base: string, query: string, timeoutMs: number): Promise<NodeProbe> {
   const t0 = Date.now();
@@ -93,6 +102,7 @@ async function probeOne(fetchFn: FetchFn, base: string, query: string, timeoutMs
         // « 10 000 blocs au plus par recherche » : il sert, par petites tranches ; sa profondeur ne se mesure pas en une question
         const span = spanLimitOf(body);
         if (span) {
+          spanned.add(base);
           const top = await latestHeight(fetchFn, base, timeoutMs);
           const t = top ? await withTimeout(fetchFn, `${base}/cosmos/tx/v1beta1/txs?query=${encodeURIComponent(`${query} AND tx.height>=${Math.max(1, top - span + 1)} AND tx.height<=${top}`)}&order_by=1&limit=1&page=1`, timeoutMs) : null;
           return t?.ok || t?.status === 429 ? { base, ok: true, oldest: null, ms: Date.now() - t0 } : { base, ok: false, oldest: null, ms: Date.now() - t0, error: "ne répond pas" };

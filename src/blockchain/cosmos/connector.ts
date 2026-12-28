@@ -17,7 +17,7 @@ import {
 } from "../common/connector";
 import { isValidCosmosAddress } from "./bech32";
 import { readNolusLeases, leaseAssetId, debtAssetId, type NolusLease } from "./nolus";
-import { ARCHIVE_REST, BASE_DENOMS, SOLANA_MINTS, COSMOS_CHAINS, HOME_CHAIN, parseCoins, type CosmosChain, type Coin } from "./chains";
+import { ARCHIVE_REST, ARCHIVE_SPAN, BASE_DENOMS, SOLANA_MINTS, COSMOS_CHAINS, HOME_CHAIN, parseCoins, type CosmosChain, type Coin } from "./chains";
 import { parseCosmosTx, decodeEvents, type DenomInfo, type TxResponse } from "./tx-parser";
 import { readInjectiveHistory } from "./injective-explorer";
 import { readDydx, DYDX_INTERNAL_MSGS } from "./dydx-indexer";
@@ -71,7 +71,7 @@ const CLOSED_AT = new Map<string, number>(), CLOSED_MS = 6 * 3600_000;
 const isClosed = (base: string) => Date.now() - (CLOSED_AT.get(base) ?? 0) < CLOSED_MS;
 /** Serveur à tranches limitées : une demande à la fois, espacées de `gap` ms (les deux recherches d'un wallet partagent ce rythme). */
 const TURNS = new Map<string, { next: number; gap: number }>();
-const TURN_GAP_MS = 500, TURN_GAP_MAX_MS = 6000;
+const TURN_GAP_MS = 1050, TURN_GAP_MAX_MS = 6000; // archive du Cosmos Hub : une demande par seconde (mesuré fin 2026)
 const inTests = !!(globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.NODE_TEST_CONTEXT;
 async function myTurn(base: string): Promise<void> {
   if (!SPAN_LIMIT.has(base)) return;
@@ -81,6 +81,8 @@ async function myTurn(base: string): Promise<void> {
 }
 /** Pour les tests : oublie ce qui a été appris des serveurs. */
 export function resetServerLimits() { SPAN_LIMIT.clear(); CLOSED_AT.clear(); TURNS.clear(); }
+/** Limites déjà connues, posées à l'ouverture d'Orbit : évite une demande refusée à chaque lancement. */
+export function knownServerLimits() { for (const [base, span] of Object.entries(ARCHIVE_SPAN)) if (!SPAN_LIMIT.has(base)) SPAN_LIMIT.set(base, span); }
 
 /** Chaînes encore en ibc-go < 8 (« denom_traces ») : essayé en premier ensuite. */
 const OLD_IBC_TRACES = new Set<string>();
@@ -566,7 +568,10 @@ export class CosmosConnector implements BlockchainConnector {
     // un serveur dont la recherche est fermée ne prend pas une des 4 places : avant, quatre refus suffisaient à faire
     // échouer l'historique alors que les serveurs suivants répondaient
     const open = this.endpoints.map((_, i) => i).filter(i => !isClosed(this.endpoints[i]!));
-    const order = open.length ? open : this.endpoints.map((_, i) => i);
+    let order = open.length ? open : this.endpoints.map((_, i) => i);
+    // nouveautés : les serveurs ordinaires d'abord (l'archive ne prend qu'une demande par seconde) ; chacun doit PROUVER
+    // qu'il garde les blocs depuis le curseur, sinon la suite est lue sur le suivant, puis sur l'archive
+    if (top === null && floor > 1 && order.some((i) => SPAN_LIMIT.has(this.endpoints[i]!))) order = [...order.filter((i) => !SPAN_LIMIT.has(this.endpoints[i]!)).slice(0, 3), ...order.filter((i) => SPAN_LIMIT.has(this.endpoints[i]!)), ...order.filter((i) => !SPAN_LIMIT.has(this.endpoints[i]!)).slice(3)];
     let places = 0, tried = 0;
     // étape terminée (temps imparti) : ce n'est pas une panne de l'archive — ni attente ni autre serveur, on enregistre
     const timeUp = () => Date.now() > this.deadline;
@@ -689,14 +694,21 @@ export class CosmosConnector implements BlockchainConnector {
     }
     // serveur de secours (pas le plus profond) : seulement les blocs récents, qu'il a forcément ;
     // plus bas, il répondrait « rien » faute de les avoir — la suite reste à lire sur l'archive
-    const floor = recentOnly ? Math.max(1, floor0, latest - this.recentBlocks) : Math.max(1, floor0);
+    let floor = recentOnly ? Math.max(1, floor0, latest - this.recentBlocks) : Math.max(1, floor0);
     let hi = Math.min(top ?? latest, latest);
     const hiStart = hi;
+    // serveur ordinaire : son index descend-il vraiment jusque-là ? Sinon il est lu jusqu'où il va, et le reste ailleurs.
+    let short = false;
+    const want = floor0 > 1 ? floor0 : floor;
+    if (want > 1 && !this.archiveEndpoints?.has(base) && !(ARCHIVE_REST[this.chain.network] ?? []).includes(base)) {
+      const from = await this.indexStart(base, want, latest, one);
+      if (from !== null) { floor = Math.max(want, from); short = from > want; }
+      // pas de preuve possible : l'archive qui suit lira
+      else if (top === null && this.endpoints.some((b) => b !== base && SPAN_LIMIT.has(b) && this.archiveEndpoints?.has(b))) throw new ShortIndex("index non vérifiable", hiStart, latest);
+    }
     let w = floor > 1 ? Math.max(WINDOW_MIN, Math.min(WINDOW_START, hi - floor + 1)) : WINDOW_START;
     let failures = 0;
     let skipped = 0, inARow = 0;
-    // serveur ordinaire : son index descend-il vraiment jusqu'à `floor` ? Vérifié pendant la lecture, sans l'attendre
-    const start = floor > 1 && !this.archiveEndpoints?.has(base) && !(ARCHIVE_REST[this.chain.network] ?? []).includes(base) ? this.indexStart(base, floor, latest, one) : null;
     const mine: [number, number][] = [];
     for (let n = 0; n < 6000 && hi >= floor; n++) {
       // historique ancien : temps limité par synchro, la suite à la prochaine (rien n'est perdu)
@@ -800,34 +812,32 @@ export class CosmosConnector implements BlockchainConnector {
       if (!SPAN_LIMIT.has(base)) await sleep(pace); // 4 requêtes/s au plus (moins si le serveur a demandé de ralentir)
     }
     if (hi >= floor) return hi; // limite de fenêtres atteinte, jamais « complet »
-    const from = await start;
-    if (from && from > floor) throw new ShortIndex("index trop court", Math.min(hiStart, from - 1), latest);
+    if (short) throw new ShortIndex("index trop court", Math.min(hiStart, floor - 1), latest);
     return recentOnly && floor > Math.max(1, floor0) ? Math.min(hiStart, floor - 1) : null;
   }
 
-  private starts = new Map<string, Promise<number>>();
+  private starts = new Map<string, Promise<number | null>>();
   /**
    * Premier bloc que l'index d'un serveur ordinaire couvre vraiment, à partir de `floor`. Un serveur élagué répond « rien »
    * sous son plus ancien bloc, sans le dire (fin 2026, certains ne gardent que 8 jours). Preuve : on cherche n'importe
    * quelle transaction juste après `floor` ; aucune, alors qu'il en montre près de la tête → il ne l'a pas. Chaîne trop
-   * calme ou serveur en erreur : rien n'est conclu (`floor` renvoyé).
+   * calme ou serveur en erreur : rien n'est conclu (null).
    */
-  private indexStart(base: string, floor: number, latest: number, one: <T>(path: string, retries?: number) => Promise<T>): Promise<number> {
+  private indexStart(base: string, floor: number, latest: number, one: <T>(path: string, retries?: number) => Promise<T>): Promise<number | null> {
     const key = `${base}|${floor}`, hit = this.starts.get(key);
     if (hit) return hit;
     const some = async (at: number, span: number) => rowsOf(await one<{ tx_responses?: TxResponse[] }>(`/cosmos/tx/v1beta1/txs?query=${encodeURIComponent(`tx.height>=${at} AND tx.height<=${Math.min(latest, at + span - 1)}`)}&order_by=ORDER_BY_DESC&page=1&limit=1`, 0)).length > 0;
     const job = (async () => {
-      if (latest - floor < 200) return floor;
       if (await some(floor, 20)) return floor;
-      if (!await some(latest - 40, 20)) return floor; // chaîne calme : pas de preuve possible
+      if (!await some(Math.max(floor, latest - 40), 20)) return null; // chaîne calme : pas de preuve possible
       const covered = async (at: number) => await some(at, 20) || await some(at, 200);
       if (await covered(floor)) return floor;
-      for (const days of [28, 21, 14, 7, 3, 1]) {
+      for (const days of [120, 90, 60, 42, 28, 21, 14, 7, 3, 1]) {
         const at = latest - Math.round(days * 86400 / (this.chain.blockSeconds ?? 6));
         if (at > floor && await covered(at)) return at;
       }
       return latest + 1;
-    })().catch(() => floor);
+    })().catch(() => null);
     this.starts.set(key, job);
     return job;
   }

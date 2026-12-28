@@ -13,6 +13,10 @@ import { tr, locale } from "./i18n";
 import { applyBootTheme } from "./theme";
 import { letScreenBreathe } from "./breathe";
 import { AppLock } from "./app-lock";
+import { knownServerLimits } from "../blockchain/cosmos/connector";
+
+knownServerLimits(); // limites de serveurs déjà connues : pas de demande refusée au lancement
+
 // dernier thème connu (sombre, clair ou image perso) appliqué avant tout le reste
 applyBootTheme();
 
