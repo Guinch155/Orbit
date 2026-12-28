@@ -134,6 +134,13 @@ export class ConnectorError extends Error {
   }
 }
 
+/** Recherche d'historique limitée à N blocs par demande (ex. « B-A <= 10000 ») : N, sinon null. */
+export const spanLimitOf = (body: string): number | null => { const n = Number(/B\s*-\s*A\s*<=?\s*(\d{2,8})\b/.exec(body)?.[1]); return n > 0 ? n : null; };
+/** Serveur qui répond aux soldes mais plus à la recherche d'historique (PublicNode, CryptoCrew… fin 2026). */
+export const searchClosed = (body: string) => /specify tx\.height with strict equality|tx search is disabled|transaction indexing is disabled/i.test(body);
+/** Étiquettes d'erreur de `fetchJson` pour ces deux cas. */
+export const SPAN_LIMITED = "tranche limitée à", SEARCH_CLOSED = "recherche d'historique fermée";
+
 /** fetch JSON avec timeout, retry exponentiel et bascule d'endpoint. */
 /**
  * Disjoncteur : un serveur qui ne répond pas 3 fois de suite (injoignable, délai dépassé) est mis
@@ -187,9 +194,15 @@ export async function fetchJson<T>(
           // MsgWithdrawAllTokenizeShareRecordReward) : erreur permanente, inutile de réessayer
           const body = await res.text().catch(() => "");
           if (/unable to resolve type URL/i.test(body)) throw new ConnectorError(`HTTP ${res.status} · ${UNDECODABLE}`, false);
+          if (searchClosed(body)) throw new ConnectorError(`HTTP 403 · ${SEARCH_CLOSED}`, false);
         }
         if (res.status === 429 || res.status >= 500) throw new ConnectorError(`HTTP ${res.status}`, true);
-        if (!res.ok) throw new ConnectorError(`HTTP ${res.status} sur ${path}`, false);
+        if (!res.ok) {
+          const body = path.includes("/txs?") ? await res.text().catch(() => "") : "", span = spanLimitOf(body);
+          if (span) throw new ConnectorError(`HTTP ${res.status} · ${SPAN_LIMITED} ${span}`, false);
+          if (searchClosed(body)) throw new ConnectorError(`HTTP 403 · ${SEARCH_CLOSED}`, false);
+          throw new ConnectorError(`HTTP ${res.status} sur ${path}`, false);
+        }
         tripped.delete(base); // il répond : compteur remis à zéro
         return (await res.json()) as T;
       } catch (e) {

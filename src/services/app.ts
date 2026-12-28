@@ -12,7 +12,7 @@ import type { PriceMemory } from "../database/memory";
 import { createConnector, NETWORKS, COMPUTED_NETWORKS, isSolanaAddress, type FetchFn, type OnChainBalance } from "../blockchain/index";
 import { CosmosConnector, mapLimit, knownFactoryExponent } from "../blockchain/cosmos/connector";
 import { CoinGeckoProvider, PriceEngine, explainNetworkError, priceStatus, type QuotedPrice, type PriceProvider } from "../prices/price-engine";
-import { COSMOS_CHAINS, BASE_DENOMS, DEAD_NETWORKS, ARCHIVE_REST } from "../blockchain/cosmos/chains";
+import { COSMOS_CHAINS, BASE_DENOMS, DEAD_NETWORKS, ARCHIVE_REST, CLOSED_ARCHIVES } from "../blockchain/cosmos/chains";
 import { isAaveDebt, isAaveSupply, aaveOfAsset } from "../core/aave";
 import { leaseAssetId, debtAssetId, isNolusDebt, isNolusLease, nolusUnderlying, type NolusLease } from "../blockchain/cosmos/nolus";
 import { skipRoute, type SkipRoute } from "../blockchain/skip";
@@ -3572,7 +3572,7 @@ export class PortfolioApp {
   private async archiveNodes(network: string): Promise<string[]> {
     let deep: Record<string, string> = {};
     try { deep = JSON.parse((await this.settings())[`node_deep:${network}`] || "{}"); } catch { /* aucun */ }
-    return [...new Set([...(ARCHIVE_REST[network] ?? []), ...Object.keys(deep)])];
+    return [...new Set([...(ARCHIVE_REST[network] ?? []), ...Object.keys(deep)])].filter((b) => !CLOSED_ARCHIVES.has(b.replace(/:443$/, "")));
   }
 
   private async deadNodes(network: string): Promise<Record<string, number>> {

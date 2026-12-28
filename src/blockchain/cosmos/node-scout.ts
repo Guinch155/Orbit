@@ -1,4 +1,4 @@
-import type { FetchFn } from "../common/connector";
+import { searchClosed, spanLimitOf, type FetchFn } from "../common/connector";
 
 /**
  * NŒUDS COSMOS — trouver ceux qui gardent le plus d'historique, et vérifier
@@ -32,7 +32,7 @@ export interface NodeRanking {
 
 export const RANK_TTL_MS = 7 * 86400000;
 /** Version de la méthode de sondage : un classement plus ancien est refait (2 : sondage par tranches de blocs). */
-export const RANK_VERSION = 4; // 4 : serveur BryanLabs ajouté (Cosmos Hub)
+export const RANK_VERSION = 5; // 5 : refus de recherche et tranches limitées reconnus (fin 2026)
 const PROBE_TIMEOUT_MS = 6000;
 const host = (u: string) => {
   try { return new URL(u).host; } catch { return u; }
@@ -87,6 +87,16 @@ async function probeOne(fetchFn: FetchFn, base: string, query: string, timeoutMs
     try {
       const r = await withTimeout(fetchFn, base + path, timeoutMs);
       if (!r.ok) {
+        const body = r.status === 400 || r.status === 403 || r.status === 500 ? await r.text().catch(() => "") : "";
+        // il ne répond qu'aux soldes : jamais retenu pour l'historique, et inutile de le sonder tranche par tranche
+        if (searchClosed(body)) return { base, ok: false, oldest: null, ms: Date.now() - t0, error: "recherche d'historique fermée sur ce serveur" };
+        // « 10 000 blocs au plus par recherche » : il sert, par petites tranches ; sa profondeur ne se mesure pas en une question
+        const span = spanLimitOf(body);
+        if (span) {
+          const top = await latestHeight(fetchFn, base, timeoutMs);
+          const t = top ? await withTimeout(fetchFn, `${base}/cosmos/tx/v1beta1/txs?query=${encodeURIComponent(`${query} AND tx.height>=${Math.max(1, top - span + 1)} AND tx.height<=${top}`)}&order_by=1&limit=1&page=1`, timeoutMs) : null;
+          return t?.ok || t?.status === 429 ? { base, ok: true, oldest: null, ms: Date.now() - t0 } : { base, ok: false, oldest: null, ms: Date.now() - t0, error: "ne répond pas" };
+        }
         error = r.status === 429 ? "trop de requêtes (limite du serveur)" : r.status >= 500 ? `erreur du serveur (HTTP ${r.status})` : `requête refusée (HTTP ${r.status})`;
         continue;
       }

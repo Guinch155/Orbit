@@ -60,20 +60,20 @@ interface ChainDef {
 
 export const CHAIN_DEFS: ChainDef[] = [
   // ── Même clé que le Cosmos Hub (coin type 118) ──
-  { network: "cosmoshub", registry: "cosmoshub", name: "Cosmos Hub", chainId: "cosmoshub-4", prefix: "cosmos", denom: "uatom", exponent: 6, asset: "atom", symbol: "ATOM", assetName: "Cosmos Hub", coingecko: "cosmos", coinType: 118, publicnode: "cosmos", mintscan: "cosmos", rest: ["https://cosmoshub-api.bryanlabs.net"] },
-  { network: "osmosis", registry: "osmosis", name: "Osmosis", chainId: "osmosis-1", prefix: "osmo", denom: "uosmo", exponent: 6, asset: "osmo", symbol: "OSMO", assetName: "Osmosis", coingecko: "osmosis", coinType: 118, publicnode: "osmosis", mintscan: "osmosis" },
+  { network: "cosmoshub", registry: "cosmoshub", name: "Cosmos Hub", chainId: "cosmoshub-4", prefix: "cosmos", denom: "uatom", exponent: 6, asset: "atom", symbol: "ATOM", assetName: "Cosmos Hub", coingecko: "cosmos", coinType: 118, publicnode: "cosmos", mintscan: "cosmos", rest: ["https://cosmoshub-api.bryanlabs.net", "https://cosmos-api.polkachu.com", "https://api.cosmos.cumulo.com.es"] },
+  { network: "osmosis", registry: "osmosis", name: "Osmosis", chainId: "osmosis-1", prefix: "osmo", denom: "uosmo", exponent: 6, asset: "osmo", symbol: "OSMO", assetName: "Osmosis", coingecko: "osmosis", coinType: 118, publicnode: "osmosis", mintscan: "osmosis", rest: ["https://lcd.osmosis.zone", "https://osmosis-api.polkachu.com"] },
   { network: "neutron", registry: "neutron", name: "Neutron", chainId: "neutron-1", prefix: "neutron", denom: "untrn", exponent: 6, asset: "ntrn", symbol: "NTRN", assetName: "Neutron", coingecko: "neutron-3", coinType: 118, publicnode: "neutron", mintscan: "neutron", rest: ["https://rest.neutron.solva.solutions", "https://neutron-api.polkachu.com", "https://api.neutron.citizenweb3.com", "https://rest.lavenderfive.com:443/neutron"] },
   { network: "stride", registry: "stride", name: "Stride", chainId: "stride-1", prefix: "stride", denom: "ustrd", exponent: 6, asset: "strd", symbol: "STRD", assetName: "Stride", coingecko: "stride", coinType: 118, publicnode: "stride", mintscan: "stride", rest: ["https://stride-api.polkachu.com", "https://rest.lavenderfive.com:443/stride"] },
   { network: "nolus", registry: "nolus", name: "Nolus", chainId: "pirin-1", prefix: "nolus", denom: "unls", exponent: 6, asset: "nls", symbol: "NLS", assetName: "Nolus", coingecko: "nolus", coinType: 118, mintscan: "nolus", rest: ["https://lcd.nolus.network", "https://nolus-api.polkachu.com"] },
-  { network: "celestia", registry: "celestia", name: "Celestia", chainId: "celestia", prefix: "celestia", denom: "utia", exponent: 6, asset: "tia", symbol: "TIA", assetName: "Celestia", coingecko: "celestia", coinType: 118, publicnode: "celestia", mintscan: "celestia" },
-  { network: "akash", registry: "akash", name: "Akash", chainId: "akashnet-2", prefix: "akash", denom: "uakt", exponent: 6, asset: "akt", symbol: "AKT", assetName: "Akash", coingecko: "akash-network", coinType: 118, publicnode: "akash", mintscan: "akash" },
-  { network: "dydx", registry: "dydx", name: "dYdX", chainId: "dydx-mainnet-1", prefix: "dydx", denom: "adydx", exponent: 18, asset: "dydx", symbol: "DYDX", assetName: "dYdX", coingecko: "dydx-chain", coinType: 118, publicnode: "dydx", mintscan: "dydx", blockSeconds: 1.1 },
+  { network: "celestia", registry: "celestia", name: "Celestia", chainId: "celestia", prefix: "celestia", denom: "utia", exponent: 6, asset: "tia", symbol: "TIA", assetName: "Celestia", coingecko: "celestia", coinType: 118, publicnode: "celestia", mintscan: "celestia", rest: ["https://public-celestia-lcd.numia.xyz"] },
+  { network: "akash", registry: "akash", name: "Akash", chainId: "akashnet-2", prefix: "akash", denom: "uakt", exponent: 6, asset: "akt", symbol: "AKT", assetName: "Akash", coingecko: "akash-network", coinType: 118, publicnode: "akash", mintscan: "akash", rest: ["https://akash-api.polkachu.com"] },
+  { network: "dydx", registry: "dydx", name: "dYdX", chainId: "dydx-mainnet-1", prefix: "dydx", denom: "adydx", exponent: 18, asset: "dydx", symbol: "DYDX", assetName: "dYdX", coingecko: "dydx-chain", coinType: 118, publicnode: "dydx", mintscan: "dydx", blockSeconds: 1.1, rest: ["https://dydx-api.polkachu.com", "https://dydx-rest.kingnodes.com"] },
   { network: "atomone", registry: "atomone", name: "AtomOne", chainId: "atomone-1", prefix: "atone", denom: "uatone", exponent: 6, asset: "atone", symbol: "ATONE", assetName: "AtomOne", coingecko: "atomone", coinType: 118, mintscan: "atomone" },
   { network: "elys", registry: "elys", name: "Elys", chainId: "elys-1", prefix: "elys", denom: "uelys", exponent: 6, asset: "elys", symbol: "ELYS", assetName: "Elys Network", coingecko: null, coinType: 118, mintscan: "elys", dead: true },
-  { network: "juno", registry: "juno", name: "Juno", chainId: "juno-1", prefix: "juno", denom: "ujuno", exponent: 6, asset: "juno", symbol: "JUNO", assetName: "Juno", coingecko: "juno-network", coinType: 118, publicnode: "juno", mintscan: "juno" },
+  { network: "juno", registry: "juno", name: "Juno", chainId: "juno-1", prefix: "juno", denom: "ujuno", exponent: 6, asset: "juno", symbol: "JUNO", assetName: "Juno", coingecko: "juno-network", coinType: 118, publicnode: "juno", mintscan: "juno", rest: ["https://juno-api.polkachu.com"] },
   { network: "stargaze", registry: "stargaze", name: "Stargaze", chainId: "stargaze-1", prefix: "stars", denom: "ustars", exponent: 6, asset: "stars", symbol: "STARS", assetName: "Stargaze", coingecko: "stargaze", coinType: 118, mintscan: "stargaze", dead: true, deadNote: "migrée sur le Cosmos Hub en 2026 : la chaîne Stargaze est fermée, tes STARS et tes NFT sont désormais sur ton adresse cosmos1…" },
   { network: "noble", registry: "noble", name: "Noble", chainId: "noble-1", prefix: "noble", denom: "uusdc", exponent: 6, asset: "usdc", symbol: "USDC", assetName: "USD Coin", coingecko: "usd-coin", coinType: 118 },
-  { network: "axelar", registry: "axelar", name: "Axelar", chainId: "axelar-dojo-1", prefix: "axelar", denom: "uaxl", exponent: 6, asset: "axl", symbol: "AXL", assetName: "Axelar", coingecko: "axelar", coinType: 118, publicnode: "axelar", mintscan: "axelar" },
+  { network: "axelar", registry: "axelar", name: "Axelar", chainId: "axelar-dojo-1", prefix: "axelar", denom: "uaxl", exponent: 6, asset: "axl", symbol: "AXL", assetName: "Axelar", coingecko: "axelar", coinType: 118, publicnode: "axelar", mintscan: "axelar", rest: ["https://axelar-api.polkachu.com"] },
   { network: "saga", registry: "saga", name: "Saga", chainId: "ssc-1", prefix: "saga", denom: "usaga", exponent: 6, asset: "saga", symbol: "SAGA", assetName: "Saga", coingecko: "saga-2", coinType: 118, mintscan: "saga" },
   { network: "sommelier", registry: "sommelier", name: "Sommelier", chainId: "sommelier-3", prefix: "somm", denom: "usomm", exponent: 6, asset: "somm", symbol: "SOMM", assetName: "Sommelier", coingecko: "sommelier", coinType: 118 },
   { network: "umee", registry: "umee", name: "UX (Umee)", chainId: "umee-1", prefix: "umee", denom: "uumee", exponent: 6, asset: "umee", symbol: "UMEE", assetName: "UX Chain", coingecko: "umee", coinType: 118, mintscan: "umee", dead: true, deadNote: "en cours de fermeture (UX Chain, 2026) : ses serveurs ne répondent plus" },
@@ -121,16 +121,19 @@ export const COSMOS_CHAINS: Record<string, CosmosChain> = Object.fromEntries(
 
 /**
  * Nœuds d'archive publics connus (historique complet depuis la genèse), essayés
- * en premier par la recherche de nœuds. Cosmos Hub : Citizen Web3, puis CryptoCrew
- * (financé par l'AADAO, 5 requêtes/s par adresse IP).
+ * en premier par la recherche de nœuds. Cosmos Hub : Citizen Web3 (10 000 blocs au plus par
+ * recherche depuis fin 2026). CryptoCrew retiré : sa recherche d'historique est fermée au public.
  */
 export const ARCHIVE_REST: Record<string, string[]> = {
   // Citizen Web3 : archive complète de cosmoshub-4 (depuis le bloc 5 200 791, février 2021),
-  // listée dans le registre officiel des chaînes Cosmos ; CryptoCrew (AADAO) en second
-  cosmoshub: ["https://api.cosmoshub-4-archive.citizenweb3.com", "https://rest.cosmoshub-main.ccvalidators.com"],
+  // listée dans le registre officiel des chaînes Cosmos
+  cosmoshub: ["https://api.cosmoshub-4-archive.citizenweb3.com"],
   // Osmosis Labs : archive officielle depuis la genèse (snapshots.osmosis.zone)
   osmosis: ["https://lcd.archive.osmosis.zone"],
 };
+
+/** Anciennes archives dont la recherche d'historique est fermée : un classement mémorisé ne les remet pas en tête. */
+export const CLOSED_ARCHIVES = new Set(["https://rest.cosmoshub-main.ccvalidators.com"]);
 
 /** Chaînes arrêtées connues (déclarées dans le registre). */
 export const DEAD_NETWORKS = new Set(CHAIN_DEFS.filter((d) => d.dead).map((d) => d.network));

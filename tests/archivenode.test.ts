@@ -6,8 +6,8 @@ import { createRepositories } from "../src/database/repositories";
 
 const ADDR = "cosmos1sk7h3cvpp0kdj63kczf0xmaf7k6ul8vut6dcxn";
 const j = (o: unknown) => new Response(JSON.stringify(o));
-// nœud d'archive CryptoCrew : remonte à 2022 ; nœuds habituels : mai 2026 ; ton nœud perso : 2021
-const depth: Record<string, string> = { "rest.cosmoshub-main.ccvalidators.com": "2022-05-14T00:00:00Z", "my-archive.example": "2021-09-01T00:00:00Z" };
+// nœud d'archive Citizen Web3 : remonte à 2021 ; nœuds habituels : mai 2026 ; ton nœud perso : 2021
+const depth: Record<string, string> = { "api.cosmoshub-4-archive.citizenweb3.com": "2021-10-14T00:00:00Z", "my-archive.example": "2021-09-01T00:00:00Z" };
 const fetchFn = async (url: string) => {
   const u = new URL(url);
   if (u.host === "raw.githubusercontent.com") return j({ apis: { rest: [] } });
@@ -19,7 +19,7 @@ describe("Nœuds d'archive", () => {
   test("le nœud d'archive public connu passe devant les nœuds élagués", async () => {
     const app = new PortfolioApp({ repos: createRepositories(memoryDb()), fetchFn: fetchFn as never, priceProviders: () => [] });
     const r = await app.nodeRanking("cosmoshub", ADDR);
-    assert.equal(new URL(r.endpoints[0]!).host, "rest.cosmoshub-main.ccvalidators.com");
+    assert.equal(new URL(r.endpoints[0]!).host, "api.cosmoshub-4-archive.citizenweb3.com");
   });
 
   test("ton nœud personnel : testé, prioritaire, avec la date jusqu'où il remonte", async () => {
