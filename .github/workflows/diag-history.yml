@@ -1,4 +1,4 @@
-# Contrôle anonyme des serveurs du Cosmos Hub (1798497147) : comptes au hasard, aucune adresse en entrée ni affichée.
+# Contrôle anonyme des serveurs du Cosmos Hub (1798499129) : comptes au hasard, aucune adresse en entrée ni affichée.
 name: Diagnostic historique
 on:
   push:
@@ -21,4 +21,4 @@ jobs:
           ref: claude/suite
           path: orbit
       - run: npm install --no-save --prefix /tmp/t tsx
-      - run: ORBIT=$PWD/orbit timeout 40m /tmp/t/node_modules/.bin/tsx scripts/diag-hub.mts
+      - run: ORBIT=$PWD/orbit timeout 25m /tmp/t/node_modules/.bin/tsx scripts/diag-hub.mts
