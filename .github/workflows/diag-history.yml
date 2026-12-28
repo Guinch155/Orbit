@@ -1,4 +1,4 @@
-# Contrôle anonyme des serveurs du Cosmos Hub (1798494942) : comptes au hasard, aucune adresse en entrée ni affichée.
+# Contrôle anonyme des serveurs du Cosmos Hub (1798495936) : comptes au hasard, aucune adresse en entrée ni affichée.
 name: Diagnostic historique
 on:
   push:
@@ -10,7 +10,7 @@ jobs:
   diag:
     if: github.ref == 'refs/heads/claude/diag-solana'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,4 +21,4 @@ jobs:
           ref: claude/suite
           path: orbit
       - run: npm install --no-save --prefix /tmp/t tsx
-      - run: timeout 25m /tmp/t/node_modules/.bin/tsx scripts/diag-hub.mts
+      - run: ORBIT=$PWD/orbit timeout 40m /tmp/t/node_modules/.bin/tsx scripts/diag-hub.mts
