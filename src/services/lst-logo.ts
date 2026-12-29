@@ -1,6 +1,6 @@
 /**
  * Pastille d'un token de staking liquide sans logo publié : ses propres lettres (« gg » pour ggATOM), couleur stable
- * tirée du nom. L'ATOM est ajouté en médaillon par l'affichage. Dessin d'Orbit, jamais un logo imité.
+ * tirée du nom. Sans médaillon, comme hATOM. Dessin d'Orbit, jamais un logo imité.
  */
 const made = new Map<string, string>();
 export function lstLogo(symbol: string): string {

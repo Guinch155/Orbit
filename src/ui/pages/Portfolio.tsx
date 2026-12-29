@@ -648,12 +648,12 @@ function two(d: Dec): string {
   return new Intl.NumberFormat(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(d.toFixed(2)));
 }
 
-/** Staking liquide (hATOM de Hydro) : pas un vault — taux de change, valeur en ATOM, gain, rendement. */
+/** Staking liquide : pas un vault — taux de change, valeur en ATOM, gain, rendement. La page hATOM est le modèle voulu par le propriétaire : mêmes blocs pour tous. */
 function LstPanel({ l }: { l: NonNullable<Awaited<ReturnType<ReturnType<typeof useApp>["app"]["lstPerformance"]>>> }) {
   const { currency } = useApp();
   return (
     <section className="panel" style={{ marginBottom: 16 }}>
-      <h2 className="panel-title">{tr("Staking liquide ")}<small>{l.name && l.name !== l.symbol && <><strong>{l.name}</strong><br /></>}{l.symbol}{tr(" est un token de staking liquide d'")}{l.underSymbol}{l.issuer && l.issuer !== l.symbol ? ` (${l.issuer})` : ""}{tr(" : ton nombre de ")}{l.symbol}{tr(" ne change pas, c'est sa valeur en ")}{l.underSymbol}{tr(" qui grandit avec les rewards")}</small></h2>
+      <h2 className="panel-title">{tr("Staking liquide ")}<small>{l.issuer !== "Hydro" && l.name && l.name !== l.symbol && <><strong>{l.name}</strong><br /></>}{l.symbol}{tr(" est un token de staking liquide d'")}{l.underSymbol}{l.issuer && l.issuer !== l.symbol ? ` (${l.issuer})` : ""}{tr(" : ton nombre de ")}{l.symbol}{tr(" ne change pas, c'est sa valeur en ")}{l.underSymbol}{tr(" qui grandit avec les rewards")}</small></h2>
       <div className="grid cols-3">
         <Stat k={tr("Taux actuel")} v={`1 ${l.symbol} = ${qty(l.rate)} ${l.underSymbol}`} s={l.apr ? tr("≈ {0} par an (taux observé)", pct(l.apr)) : tr("rendement annuel : dès 2 jours de relevés")} />
         <Stat k={tr("Tes {0} valent", l.symbol)} v={`${two(l.worth)} ${l.underSymbol}`} s={[l.underPrice ? money(l.worth.mul(l.underPrice), currency) : null, l.locked.isPos() ? tr("dont {0} {1} bloqués dans ton engagement", qty(l.locked), l.symbol) : null].filter(Boolean).join(" · ") || undefined} />

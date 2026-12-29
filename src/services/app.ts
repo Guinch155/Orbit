@@ -4247,7 +4247,7 @@ export class PortfolioApp {
       // hATOM : son propre logo officiel (registre des chaînes Cosmos)
       if (/^tf:hatom:/.test(a.id)) { out[a.id] = { ...info, logo: s[`logo:${a.id}`] || HATOM_LOGO }; continue; }
       const lst = lstOfAsset(a.id);
-      if (lst) { out[a.id] = { ...info, logo: s[`logo:${a.id}`] || lstLogo(info.symbol), under: s["logo:atom"] || null }; continue; }
+      if (lst) { out[a.id] = { ...info, logo: s[`logo:${a.id}`] || lstLogo(info.symbol) }; continue; }
       const hydro = isHydroToken(s, a.id);
       out[a.id] = hydro ? { ...info, logo: HYDRO_MARK, under: hydro === true ? null : s[`logo:${hydro}`] || null } : { ...info, logo: s[`logo:${a.id}`] || null };
     }

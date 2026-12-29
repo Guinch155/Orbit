@@ -7,6 +7,7 @@ import { bech32Encode } from "../src/blockchain/cosmos/bech32";
 import { parseCosmosTx, type TxResponse } from "../src/blockchain/cosmos/tx-parser";
 import { LEGIT_FACTORY } from "../src/blockchain/cosmos/connector";
 import { CosmwasmVaultClient, pickRate } from "../src/blockchain/cosmos/vaults";
+import { costSplit } from "../src/core/cost";
 import { moonkittLogos } from "../src/services/lst-logo";
 import { bondedUnits, factoryAssetId, lstOfAsset, lstOfDenom, MOONKITT_FACTORIES, resetMoonkitt } from "../src/blockchain/cosmos/lst";
 import { simplifyTokenName } from "../src/services/tokens";
@@ -310,4 +311,24 @@ test("audit 8 : aucune requête bond pour un wallet sans Moonkitt quand un autre
   }) as never,{load:async()=>new Map([[GG,{assetId:GGID,exponent:6}]]),save:async()=>{}} as never);
   await c.getBalances(addr(8));
   assert.equal(bonds,0);
+});
+
+test("ggATOM calculé exactement comme hATOM : mêmes opérations, mêmes chiffres partout", async () => {
+  const HA = factoryAssetId("factory/cosmos1uwn9dv2tqzw5kzqyvksjygukkguwdpqwyu5u0fn239jaeckczltq960spc/hatom"), at = new Date(Date.now() - 60_000).toISOString();
+  const run = async (id: string) => {
+    const { app, repos } = await make({}), w = await app.addWallet({ name: "E", network: "cosmoshub", address: ME }), b = { liquid: "0", staked: "0", unbonding: "0", pending_rewards: "0" };
+    await repos.assets.ensure(id); await repos.wallets.markSynced(w.id, "1");
+    await repos.transactions.insertMany([
+      op("BUY", "atom", 100, { fiatValue: "400", timestamp: day(1) }), op("SWAP", "atom", "50.5", { counterAsset: id, counterQuantity: "50", timestamp: day(5) }),
+      op("SWAP", id, 10, { counterAsset: "atom", counterQuantity: "10.2", timestamp: day(20) })].map((t, i) => ({ ...t, id: `c${i}`, externalId: `c${i}`, walletId: w.id, source: "sync:cosmoshub" })));
+    await repos.balances.replaceForWallet(w.id, [{ ...b, asset_id: "atom", liquid: "59.7" }, { ...b, asset_id: id, liquid: "40" }] as never);
+    await app.setSetting(`vault_meta:${id}`, JSON.stringify({ label: null, contract: "x", depositAsset: "atom", underlyingPerShare: "1.03", method: "taux de change", at, kind: "lst" }));
+    await app.setSetting(`lst_rates:${id}`, JSON.stringify([[day(5), "1.01"], [day(20), "1.02"], [at, "1.03"]]));
+    await repos.prices.save([{ asset_id: "atom", timestamp: at, price: "5", currency: "EUR", source: "mock" }] as never); await (app as any).repriceVaults([id]); (app as any).changed();
+    const d = await app.dashboard(), l = (await app.lstPerformance(id))!, p = d.report.positions.find((x) => x.asset === id)!, st = (await app.stakingStatus()).find((x) => x.asset === id)!;
+    return { prix: d.prices.get(id)!.price.toString(), quantite: p.quantity.toString(), cout: p.costBasis.toString(), realise: p.realizedPnl.toString(), taux: l.rate.toString(), vaut: l.worth.toString(), gagne: l.gained.toString(), apr: l.apr?.toString(), stake: st.staked.toString(),
+      groupe: JSON.stringify(await app.lstPerformance("atom")), couts: JSON.stringify(costSplit(p, p.unknownQuantity)) };
+  };
+  const h = await run(HA), g = await run(GGID);
+  assert.deepEqual(g, h); assert.deepEqual([g.prix, g.quantite, g.vaut, g.stake], ["5.15", "40", "41.2", "40"]); assert.ok(Number(g.gagne) > 0);
 });
