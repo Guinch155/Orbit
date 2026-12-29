@@ -428,7 +428,7 @@ function Projection({ id, symbol }: { id: string; symbol: string }) {
   return (
     <section className="panel" style={{ marginBottom: 16 }}>
       <div className="panel-title">
-        <span>{tr("Projection ")}<small>{staking ? tr("{0} par an sur {1} {2} stakés · {3}", pct(Dec.from(d.apr!.toFixed(6)), { sign: false }), qty(d.staked), symbol, d.source === "chain" ? tr("rendement lu sur la chaîne") : d.source === "protocol" ? tr("rendement publié par Lido") : tr("rendement mesuré sur tes rewards")) : g ? (g.apr == null ? tr("staking liquide : rendement affiché dès {0} jours de relevés", 7) : tr("ton nombre de {0} ne change pas, sa valeur en {1} grandit de {2} par an · taux observé sur {3} jours", symbol, g.symbol, pct(Dec.from(g.apr.toFixed(6)), { sign: false }), g.days)) : d.unknownGrowth ? tr("ce token prend de la valeur avec les rewards, mais Orbit ne connaît pas son taux : valeur future non calculée") : tr("pas de staking : la quantité reste la même")}</small></span>
+        <span>{tr("Projection ")}<small>{staking ? tr("{0} par an sur {1} {2} stakés · {3}", pct(Dec.from(d.apr!.toFixed(6)), { sign: false }), qty(d.staked), symbol, d.source === "chain" ? tr("rendement lu sur la chaîne") : d.source === "protocol" ? tr("rendement publié par Lido") : tr("rendement mesuré sur tes rewards")) : g ? (g.apr == null ? tr("staking liquide : rendement affiché dès {0} jours de relevés", 2) : tr(g.days < 7 ? "ton nombre de {0} ne change pas, sa valeur en {1} grandit de {2} par an · provisoire : taux observé sur {3} jours seulement" : "ton nombre de {0} ne change pas, sa valeur en {1} grandit de {2} par an · taux observé sur {3} jours", symbol, g.symbol, pct(Dec.from(g.apr.toFixed(6)), { sign: false }), g.days)) : d.unknownGrowth ? tr("ce token prend de la valeur avec les rewards, mais Orbit ne connaît pas son taux : valeur future non calculée") : tr("pas de staking : la quantité reste la même")}</small></span>
       </div>
       <div className="explorer-filters" style={{ marginBottom: 8 }}>
         {staking && <label className="btn-row muted" style={{ gap: 6, fontSize: 13 }} title={tr("Rewards restakés (REStake ou à la main) : ils produisent à leur tour")}><input type="checkbox" checked={reinvest} onChange={(e) => setCompound(e.target.checked)} />{tr(" Rewards réinvestis")}{d.compound ? tr(" (REStake actif)") : ""}</label>}
@@ -446,14 +446,14 @@ function Projection({ id, symbol }: { id: string; symbol: string }) {
       <div className="table-wrap"><table className="stk-table proj-table">
         <thead><tr><th>{tr("Dans")}</th><th className="right">{tr("Tokens")}</th>{g && <th className="right">{tr("Valent")}</th>}{staking && <th className="right">{tr("Gagnés en staking")}</th>}<th className="right">{tr("Valeur")}{priceIn.trim() ? "" : tr(" au prix d'aujourd'hui")}</th>{showPru && <th className="right" title={tr("Ce que t'a coûté chaque token : les tokens gagnés en staking entrent à 0 €, ton prix de revient baisse")}>{tr("Prix de revient")}</th>}</tr></thead>
         <tbody>
-          {showPru && (
+          {(showPru || (g && g.apr == null)) && (
             <tr className="faint">
               <td>{tr("Aujourd'hui")}</td>
               <td className="right">{qty(d.quantity)} {symbol}</td>
               {g && <td className="right">{two(g.worth)} {g.symbol}</td>}
               {staking && <td className="right">—</td>}
               <td className="right">{g ? (priceEur ? money(g.worth.mul(priceEur), currency) : "—") : priceEur && !d.unknownGrowth ? money(d.quantity.mul(priceEur), currency) : "—"}</td>
-              {pruCell(d.averageCost, false)}
+              {showPru && pruCell(d.averageCost, false)}
             </tr>
           )}
           {bought && (

@@ -60,7 +60,7 @@ describe("projection du hATOM : le nombre ne bouge pas, la valeur en ATOM grandi
     assert.ok(projectWorth({ worth: g.worth, apr: g.apr!, years: 10 }).gt(projectWorth({ worth: g.worth, apr: g.apr!, years: 5 })), "la valeur n'est plus figée");
   });
   test("trop peu de relevés : aucun chiffre inventé ; ATOM seul : inchangé", async () => {
-    const app = await setup(); await app.setSetting(`lst_rates:${H}`, rates(3, "1.01"));
+    const app = await setup(); await app.setSetting(`lst_rates:${H}`, rates(1, "1.01"));
     assert.equal((await app.projectionInputs(H)).growth!.apr, null);
     assert.equal((await app.projectionInputs("atom")).growth, undefined);
   });

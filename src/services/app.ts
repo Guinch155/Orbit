@@ -1,6 +1,7 @@
 import { taxDay, taxEur, taxFee } from "../core/tax/values";
 import { taxDoc, type DocLang } from "./tax-lang";
 import { HYDRO_MARK, HATOM_LOGO } from "./hydro-logo";
+import { pastRates } from "../blockchain/cosmos/lst-history";
 import { isMoonkittLogo, lstLogo, moonkittLogos } from "./lst-logo";
 import { factoryAssetId, lstOfAsset, MOONKITT_FACTORIES, moonkittDenom, moonkittTokens, type LstIssuer } from "../blockchain/cosmos/lst";
 import { orRecord, recentErrors, recordError } from "./errors";
@@ -888,6 +889,7 @@ export class PortfolioApp {
     const vaults = this.updateVaultPrices(opts.refreshPrices).then((n) => { if (n && vaultLate) { this.reportCache = null; this.pricesMoved(); } return n; }).catch(orRecord("app.ts:487", 0));
     await Promise.race([vaults, new Promise((r) => setTimeout(r, 3000))]);
     vaultLate = true;
+    void vaults.then(() => this.backfillLstRates()).catch(orRecord("app.ts:lstHistory", undefined));
     void this.refreshLogos().catch(orRecord("app.ts:488", 0));
     // version relevée AVANT de lire les données : une opération ajoutée pendant ce calcul doit relancer le suivant
     // (relevée après, l'ancien résultat était gardé comme s'il était à jour)
@@ -1446,6 +1448,38 @@ export class PortfolioApp {
     if (last && Date.parse(at) - Date.parse(last[0]) < 3600_000) list[list.length - 1] = [at, rate.toString()];
     else list.push([at, rate.toString()]);
     await this.repos.settings.set(k, JSON.stringify(list.slice(-3000)));
+  }
+
+  private lstHistoryBusy = false;
+  /**
+   * Anciens taux des tokens de staking liquide du Hub détenus, lus une seule fois sur la blockchain (30 jours au plus), en
+   * arrière-plan : rendement et projection sont connus tout de suite. Serveurs muets : nouvel essai une heure plus tard.
+   */
+  private async backfillLstRates(): Promise<void> {
+    if (this.lstHistoryBusy) return;
+    this.lstHistoryBusy = true;
+    try {
+      const s = await this.settings(), held = await this.heldShares();
+      let n = 0;
+      for (const id of held) {
+        const raw = s[`vault_meta:${id}`], mark = s[`lst_history:${id}`];
+        if (!raw || !lstOfAsset(id) || mark === "1" || this.now() - Number(mark || 0) < 3600_000) continue;
+        const m = JSON.parse(raw) as VaultMeta, query = /^([a-z_]+) \(taux de change\)$/.exec(m.method)?.[1];
+        if (m.kind !== "lst" || !m.contract || !query) continue;
+        const first = Date.parse((JSON.parse(s[`lst_rates:${id}`] || "[]") as [string, string][])[0]?.[0] ?? m.at);
+        const { points, done } = await pastRates(this.deps.fetchFn, m.contract, query, first);
+        // même unité que le taux d'aujourd'hui, sinon rien n'est gardé
+        const near = Number(points.at(-1)?.[1] ?? 0n) / 1e18 / Number(m.underlyingPerShare);
+        if (points.length && near > 0.8 && near < 1.2) {
+          // relu juste avant d'écrire : un relevé a pu s'ajouter pendant la lecture
+          const now = JSON.parse((await this.settings())[`lst_rates:${id}`] || "[]") as [string, string][];
+          await this.repos.settings.set(`lst_rates:${id}`, JSON.stringify([...points.map(([t, r]) => [t, Dec.fromRaw(r).toString()] as [string, string]), ...now].sort((a, b) => (a[0] < b[0] ? -1 : 1))));
+          n++;
+        }
+        await this.repos.settings.set(`lst_history:${id}`, done ? "1" : String(this.now()));
+      }
+      if (n) this.changed();
+    } finally { this.lstHistoryBusy = false; }
   }
 
   /**
@@ -7497,8 +7531,8 @@ const LIQUID_STAKING = new Set(["steth", "wsteth", "reth", "statom", "stosmo", "
 
 /** Tokens dont le solde grossit tout seul avec le rendement du staking (rebase). */
 const REBASING = new Set(["steth"]);
-/** Relevés nécessaires avant de projeter un taux sur des années (deux jours ne suffisent pas). */
-const MIN_GROWTH_DAYS = 7;
+/** Jours de taux connus nécessaires pour une projection ; sous 7 jours, l'écran la dit provisoire. */
+const MIN_GROWTH_DAYS = 2;
 
 /** Token de base d'un token de staking liquide rebasé (même valeur, sans le rendement). */
 const LIQUID_BASE: Record<string, string> = { steth: "eth" };

@@ -661,6 +661,7 @@ export const EN: Record<string, string> = {
   "Créer": "Create",
   "staking liquide : rendement affiché dès {0} jours de relevés": "liquid staking: yield shown after {0} days of readings",
   "ton nombre de {0} ne change pas, sa valeur en {1} grandit de {2} par an · taux observé sur {3} jours": "your number of {0} stays the same, its value in {1} grows {2} a year · rate observed over {3} days",
+  "ton nombre de {0} ne change pas, sa valeur en {1} grandit de {2} par an · provisoire : taux observé sur {3} jours seulement": "your number of {0} stays the same, its value in {1} grows {2} a year · provisional: rate observed over only {3} days",
   "ce token prend de la valeur avec les rewards, mais Orbit ne connaît pas son taux : valeur future non calculée": "this token gains value with rewards, but Orbit does not know its rate: future value not calculated",
   "Prix supposé de l'{0}": "Assumed {0} price",
   "Valent": "Worth",

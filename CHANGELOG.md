@@ -1,5 +1,23 @@
 # Changelog
 
+## À venir
+
+### Corrections
+
+- **Projection des tokens de staking liquide récents** (ggATOM et les autres tokens Moonkitt) : la colonne « Valent » restait vide pendant 7 jours. Orbit lit maintenant les anciens taux directement sur la blockchain, jusqu'à 30 jours en arrière. Le rendement et la valeur future en ATOM s'affichent dès que le token a 2 jours.
+- **hATOM, vATOM, liATOM** : même lecture, donc un rendement mesuré sur 30 jours au lieu des seuls relevés faits sur ton appareil.
+
+### À savoir
+
+- Sous 7 jours de taux connus, la projection est indiquée « provisoire » : le rendement d'un token tout neuf bouge encore beaucoup.
+- Ces anciens taux sont lus une seule fois par token, en arrière-plan.
+
+### English
+
+- **Projection for recent liquid staking tokens** (ggATOM and other Moonkitt tokens): the "Worth" column stayed empty for 7 days. Orbit now reads past rates directly on-chain, up to 30 days back. The yield and the future value in ATOM appear as soon as the token is 2 days old.
+- **hATOM, vATOM, liATOM**: same reading, so the yield is measured over 30 days instead of only the readings made on your device.
+- **Good to know**: with fewer than 7 days of known rates, the projection is marked "provisional". Past rates are read once per token, in the background.
+
 ## V1.44.0 — Tokens de staking liquide Moonkitt (29/12/2026)
 
 ### Nouveautés

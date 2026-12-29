@@ -8,6 +8,7 @@ import { parseCosmosTx, type TxResponse } from "../src/blockchain/cosmos/tx-pars
 import { LEGIT_FACTORY } from "../src/blockchain/cosmos/connector";
 import { CosmwasmVaultClient, pickRate } from "../src/blockchain/cosmos/vaults";
 import { costSplit } from "../src/core/cost";
+import { pastRates } from "../src/blockchain/cosmos/lst-history";
 import { moonkittLogos } from "../src/services/lst-logo";
 import { bondedUnits, factoryAssetId, lstOfAsset, lstOfDenom, MOONKITT_FACTORIES, resetMoonkitt } from "../src/blockchain/cosmos/lst";
 import { simplifyTokenName } from "../src/services/tokens";
@@ -145,6 +146,30 @@ test("futur token Moonkitt, inconnu d'Orbit : nom, échange, taux, valeur et log
   // pas redemandé le même jour ; le lendemain, le nouveau logo remplace l'ancien
   const n = asked.length; o.site![token] = { logo_url: "/api/logos/cosmoshub-4/x?v=2" }; await app.refreshLogos(true); assert.equal(asked.length, n);
   await app.setSetting("moonkitt_logos_at", "1"); await app.refreshLogos(true); assert.match((await info()).logo!, /v=2$/);
+});
+/** Blockchain simulée avec un passé : un bloc toutes les 5,6 s, taux selon l'âge, contrat né il y a `born` jours. */
+const past = (base: ReturnType<typeof hub>, born: number, o: { asked?: string[]; down?: boolean } = {}) => { const top = 34_000_010, t0 = Date.now(), ms = 5600; return async (url: string, init?: RequestInit) => {
+  const h = Number((init?.headers as Record<string, string> | undefined)?.["x-cosmos-block-height"] ?? 0), b = /blocks\/(latest|\d+)$/.exec(url)?.[1], j = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status });
+  if (b) { const n = b === "latest" ? top : Number(b); return j({ block: { header: { height: String(n), time: new Date(t0 - (top - n) * ms).toISOString() } } }); }
+  if (!h) return base(url);
+  o.asked?.push(url); const days = (top - h) * ms / 86_400_000;
+  if (o.down) return j({ message: "failed to load state at height" }, 500);
+  return days > born ? j({ code: 2, message: "codespace wasm code 22: no such contract: address x" }, 500) : j({ data: { exchange_rate: (1.0125 * (1 - days * 0.0003)).toFixed(18) } });
+}; };
+test("token créé il y a 3 jours : anciens taux lus sur la blockchain, rendement et valeur future affichés tout de suite", async () => {
+  const asked: string[] = [], base = hub({ txs: [SHAPES.lsm()], bond: "4000000" }), { app } = await make({}); (app as any).deps.fetchFn = past(base, 3.0, { asked });
+  const w = await app.addWallet({ name: "Ex", network: "cosmoshub", address: ME }); await app.syncWallet(w.id); await app.updateVaultPrices(true);
+  await (app as any).backfillLstRates();
+  const pts = JSON.parse((await app.settings())[`lst_rates:${GGID}`]!) as [string, string][]; assert.ok(pts.length >= 3); assert.deepEqual(pts, [...pts].sort((a, b) => (a[0] < b[0] ? -1 : 1)));
+  const g = (await app.projectionInputs(GGID)).growth!; assert.equal(g.days, 2); assert.ok(g.apr! > 0.1 && g.apr! < 0.13, String(g.apr));
+  const n = asked.length; await (app as any).backfillLstRates(); assert.equal(asked.length, n); assert.ok(n <= 8, String(n)); // une seule fois
+});
+test("anciens taux : arrêt à la création, serveurs muets = nouvel essai, déjà relevé = rien demandé", async () => {
+  const f = (born: number, o = {}) => past(hub(), born, o) as never;
+  const month = await pastRates(f(400), TOKEN, "rate", Date.now()); assert.equal(month.done, true); assert.equal(month.points.length, 9);
+  assert.deepEqual(await pastRates(f(0.5), TOKEN, "rate", Date.now()), { points: [], done: true });
+  assert.deepEqual(await pastRates(f(400, { down: true }), TOKEN, "rate", Date.now()), { points: [], done: false });
+  const asked: string[] = []; await pastRates(f(400, { asked }), TOKEN, "rate", Date.now() - 40 * 86_400_000); assert.equal(asked.length, 0);
 });
 test("logos : seulement des images de Moonkitt, un site en panne n'efface rien, aucun appel sans token Moonkitt", async () => {
   const site = (body: unknown, status = 200) => async () => new Response(JSON.stringify(body), { status });
