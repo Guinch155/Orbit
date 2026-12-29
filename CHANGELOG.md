@@ -11,7 +11,7 @@
 
 ### À savoir
 
-- La première lecture d'un ancien compte du Cosmos Hub peut prendre plus d'une heure, à cause de la nouvelle limite de l'archive. Elle avance par étapes et reprend où elle s'était arrêtée. Tes wallets déjà lus ne sont pas concernés.
+- La première lecture d'un ancien compte du Cosmos Hub peut prendre d'une à trois heures, à cause de la nouvelle limite de l'archive. Elle avance par étapes et reprend où elle s'était arrêtée. Tes wallets déjà lus ne sont pas concernés.
 - Si une synchro du Cosmos Hub a échoué ces derniers jours, relance-la : les opérations manquantes sont retrouvées.
 
 ### English
@@ -20,7 +20,7 @@
 - **Cosmos Hub archive**: it now accepts only 10,000 blocks per request and one request per second. Orbit adapts, and stops at your account's creation instead of searching the years before.
 - **No operation silently missed**: some servers keep only 8 days of history and answer "nothing" for the rest. Orbit now checks how far back each one goes, and reads the rest elsewhere.
 - **Faster Cosmos Hub sync**: new operations are read from fast servers; the archive is used only for the rest.
-- **Good to know**: the first reading of an old Cosmos Hub account can take more than an hour because of the archive's new limit. It works in stages and resumes where it stopped. Wallets already read are not affected. If a Cosmos Hub sync failed in the last few days, run it again: missing operations will be found.
+- **Good to know**: the first reading of an old Cosmos Hub account can take one to three hours because of the archive's new limit. It works in stages and resumes where it stopped. Wallets already read are not affected. If a Cosmos Hub sync failed in the last few days, run it again: missing operations will be found.
 
 ## V1.43.0 — Effet de chaque opération sur ton prix de revient, achat simulé (27/12/2026)
 
