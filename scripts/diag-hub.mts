@@ -1,4 +1,5 @@
-// Lecture anonyme : format et poids des logos publics Moonkitt. Aucune adresse de compte affichée.
-for (const H of ["https://prelaunch.moonkitt.com", "https://app.moonkitt.com"]) { const p = (await (await fetch(H + "/api/profiles/cosmoshub-4")).json() as any).profiles; console.log("####", H, Object.keys(p).length);
-  for (const [a, x] of Object.entries(p) as any) for (const u of [x.logo_url, x.logo_url?.split("?")[0]]) if (u) { const r = await fetch(new URL(u, H)), b = Buffer.from(await r.arrayBuffer()); console.log(x.name, a.slice(-6), r.status, r.headers.get("content-type"), b.length, "corp", r.headers.get("cross-origin-resource-policy"), "cache", r.headers.get("cache-control")); if (/ggat0m$/.test(a) && u.includes("?")) console.log("IMG" + b.toString("base64")); } }
+// Lecture anonyme : logos publics Moonkitt avec le code d'Orbit. Aucune adresse affichée.
+const O = process.env.ORBIT; const { CosmwasmVaultClient } = await import(`${O}/src/blockchain/cosmos/vaults.ts`), { MOONKITT_FACTORIES, moonkittTokens, lstOfDenom } = await import(`${O}/src/blockchain/cosmos/lst.ts`), { moonkittLogos } = await import(`${O}/src/services/lst-logo.ts`), { COSMOS_CHAINS } = await import(`${O}/src/blockchain/cosmos/chains.ts`);
+const cl = new CosmwasmVaultClient(fetch as never, COSMOS_CHAINS.cosmoshub!.restEndpoints); const t = await moonkittTokens((c: string, m: unknown) => cl.smart(c, m), MOONKITT_FACTORIES[0]!); const l = await moonkittLogos((u: string) => fetch(u), t.map((x: any) => x.token));
+for (const x of t) { const u = l?.get(x.token), r = u ? await fetch(u) : null; console.log("####", lstOfDenom(x.denom)?.symbol, u ? `${r!.status} ${r!.headers.get("content-type")}` : "aucun logo"); }
 process.exit(0);
