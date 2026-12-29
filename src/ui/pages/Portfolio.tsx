@@ -653,13 +653,13 @@ function LstPanel({ l }: { l: NonNullable<Awaited<ReturnType<ReturnType<typeof u
   const { currency } = useApp();
   return (
     <section className="panel" style={{ marginBottom: 16 }}>
-      <h2 className="panel-title">{tr("Staking liquide ")}<small>{l.symbol}{tr(" est un token de staking liquide d'")}{l.underSymbol}{tr(" (Hydro) : ton nombre de ")}{l.symbol}{tr(" ne change pas, c'est sa valeur en ")}{l.underSymbol}{tr(" qui grandit avec les rewards")}</small></h2>
+      <h2 className="panel-title">{tr("Staking liquide ")}<small>{l.symbol}{tr(" est un token de staking liquide d'")}{l.underSymbol}{l.issuer && l.issuer !== l.symbol ? ` (${l.issuer})` : ""}{tr(" : ton nombre de ")}{l.symbol}{tr(" ne change pas, c'est sa valeur en ")}{l.underSymbol}{tr(" qui grandit avec les rewards")}</small></h2>
       <div className="grid cols-3">
         <Stat k={tr("Taux actuel")} v={`1 ${l.symbol} = ${qty(l.rate)} ${l.underSymbol}`} s={l.apr ? tr("≈ {0} par an (taux observé)", pct(l.apr)) : tr("rendement annuel : dès 2 jours de relevés")} />
-        <Stat k={tr("Tes {0} valent", l.symbol)} v={`${two(l.worth)} ${l.underSymbol}`} s={l.underPrice ? money(l.worth.mul(l.underPrice), currency) : undefined} />
+        <Stat k={tr("Tes {0} valent", l.symbol)} v={`${two(l.worth)} ${l.underSymbol}`} s={[l.underPrice ? money(l.worth.mul(l.underPrice), currency) : null, l.locked.isPos() ? tr("dont {0} {1} bloqués dans ton engagement", qty(l.locked), l.symbol) : null].filter(Boolean).join(" · ") || undefined} />
         <Stat k={tr("Gagné depuis l'achat")} v={<span className={l.gained.isNeg() ? "loss" : "gain"}>{l.gained.isNeg() ? "−" : "+"}{qty(l.gained.abs())} {l.underSymbol}</span>} s={[l.gainedPct ? pct(l.gainedPct, { sign: true }) : null, l.underPrice ? money(l.gained.mul(l.underPrice), currency) : null].filter(Boolean).join(" · ") || undefined} />
       </div>
-      <p className="faint" style={{ fontSize: 12, margin: "10px 0 0" }}>{tr("Taux lu sur le contrat de Hydro (")}{l.contract.slice(0, 12)}…{l.contract.slice(-6)}{tr(") à chaque synchro. Le gain compte la hausse du taux depuis ton échange ")}{l.underSymbol} → {l.symbol}{l.since ? ` (${new Date(l.since).toLocaleDateString(locale())})` : ""}{tr(". Ce n'est pas un revenu imposable : aucun token n'est versé.")}</p>
+      <p className="faint" style={{ fontSize: 12, margin: "10px 0 0" }}>{tr("Taux lu sur le contrat de {0} (", l.issuer ?? l.symbol)}{l.contract.slice(0, 12)}…{l.contract.slice(-6)}{tr(") à chaque synchro. Le gain compte la hausse du taux depuis ton échange ")}{l.underSymbol} → {l.symbol}{l.since ? ` (${new Date(l.since).toLocaleDateString(locale())})` : ""}{tr(". Ce n'est pas un revenu imposable : aucun token n'est versé.")}</p>
     </section>
   );
 }

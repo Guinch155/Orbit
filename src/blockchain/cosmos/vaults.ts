@@ -1,5 +1,6 @@
 import { orRecord } from "../../services/errors";
 import type { FetchFn } from "../common/connector";
+import { moonkittDenom } from "./lst";
 
 /**
  * Valorisation des parts de vaults CosmWasm (ex. vaults Inflow de Hydro sur
@@ -93,6 +94,16 @@ export class CosmwasmVaultClient {
   }
 
   async quote(contract: string, shareDenom: string, sharesBase: bigint): Promise<VaultQuote | null> {
+    // Moonkitt : le créateur du denom est l'USINE ; le taux se lit sur le contrat du token, qu'elle indique
+    const mk = moonkittDenom(shareDenom);
+    if (mk) {
+      const rec = await this.smart(mk.factory, { lsd: { subdenom: mk.sub } });
+      const d = rec.ok ? (rec.data as { address?: string; denom?: string } | null) : null;
+      if (!d?.address || d.denom !== shareDenom) { this.lastDiagnostic = rec.ok ? "Token absent du registre Moonkitt" : `Registre Moonkitt : ${rec.error.slice(0, 200)}`; return null; }
+      const r = await this.smart(d.address, { rate: {} }), rate = r.ok ? pickRate(r.data) : null;
+      if (rate === null) { this.lastDiagnostic = r.ok ? "Taux Moonkitt illisible" : `Taux Moonkitt : ${r.error.slice(0, 200)}`; return null; }
+      return { contract: d.address, label: null, depositDenom: "uatom", assetsBase: (rate * sharesBase) / 10n ** 18n, sharesBase, method: "rate (taux de change)" };
+    }
     const variants = await this.discover(contract);
     const label = await this.label(contract).catch(orRecord("vaults.ts:90", null));
     const depositDenom = await this.findDepositDenom(contract, variants, shareDenom);
@@ -143,7 +154,7 @@ export class CosmwasmVaultClient {
     for (const v of [...variants.filter((x) => CONFIG.some((re) => re.test(x))), ...(variants.length === 0 ? ["config"] : [])]) {
       const r = await this.smart(contract, { [v]: {} });
       if (!r.ok) continue;
-      const d = findString(r.data, /deposit_denom|deposit_token|underlying|base_denom|^denom$/, shareDenom);
+      const d = findString(r.data, /deposit_denom|deposit_token|underlying|base_denom|bond_denom|atom_denom|^denom$/, shareDenom);
       if (d) return d;
     }
     return null;
@@ -186,7 +197,7 @@ export function pickRate(data: unknown): bigint | null {
   if (typeof data === "string") return dec(data);
   if (!data || typeof data !== "object") return null;
   for (const [k, v] of Object.entries(data as Record<string, unknown>)) {
-    if (/^(exchange_|redemption_)?rate$/.test(k)) { const r = dec(v); if (r !== null) return r; }
+    if (/^(exchange_|redemption_)?rate$|^atom_per_[a-z]+$/.test(k)) { const r = dec(v); if (r !== null) return r; }
     if (v && typeof v === "object" && !Array.isArray(v)) { const r = pickRate(v); if (r !== null) return r; }
   }
   return null;

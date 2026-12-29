@@ -1,6 +1,8 @@
 import { taxDay, taxEur, taxFee } from "../core/tax/values";
 import { taxDoc, type DocLang } from "./tax-lang";
 import { HYDRO_MARK, HATOM_LOGO } from "./hydro-logo";
+import { lstLogo } from "./lst-logo";
+import { lstOfAsset, MOONKITT_FACTORIES, type LstIssuer } from "../blockchain/cosmos/lst";
 import { orRecord, recentErrors, recordError } from "./errors";
 import { Dec } from "../core/decimal/decimal";
 import { computePortfolio, replay, valuate, type PortfolioReport } from "../core/portfolio-engine/valuation";
@@ -864,7 +866,8 @@ export class PortfolioApp {
         const underlying = Dec.fromRaw(q.assetsBase * 10n ** BigInt(18 - dep.exponent));
         const depPrice = (await pe.current([dep.assetId], false, true)).get(dep.assetId)?.price ?? null;
         const lst = /taux de change/.test(q.method);
-        const meta: VaultMeta = { label: lst ? null : q.label, contract, depositAsset: dep.assetId, underlyingPerShare: underlying.toString(), method: q.method, at: new Date(this.now()).toISOString(), kind: lst ? "lst" : "vault" };
+        if (lst) await this.nameLst(net, denom, info.assetId).catch(orRecord("app.ts:nameLst", undefined));
+        const meta: VaultMeta = { label: lst ? null : q.label, contract: q.contract, depositAsset: dep.assetId, underlyingPerShare: underlying.toString(), method: q.method, at: new Date(this.now()).toISOString(), kind: lst ? "lst" : "vault" };
         await this.repos.settings.set(`vault_meta:${info.assetId}`, JSON.stringify(meta));
         if (lst) await this.recordLstRate(info.assetId, meta.at, underlying);
         if (depPrice) {
@@ -1310,7 +1313,7 @@ export class PortfolioApp {
    * Token de staking liquide à taux de change (hATOM de Hydro) — PAS un vault : ce que valent tes
    * tokens en ATOM, ce qu'ils ont gagné depuis l'achat (hausse du taux), rendement annuel observé.
    */
-  async lstPerformance(asset: string): Promise<{ symbol: string; underlying: string; underSymbol: string; rate: Dec; held: Dec; worth: Dec; gained: Dec; gainedPct: Dec | null; apr: Dec | null; since: string | null; contract: string; underPrice: Dec | null; /** durée couverte par les relevés du taux */ aprDays: number } | null> {
+  async lstPerformance(asset: string): Promise<{ symbol: string; underlying: string; underSymbol: string; rate: Dec; held: Dec; worth: Dec; gained: Dec; gainedPct: Dec | null; apr: Dec | null; since: string | null; contract: string; underPrice: Dec | null; /** durée couverte par les relevés du taux */ aprDays: number; /** qui émet ce token */ issuer: LstIssuer | null; /** dont bloqués dans l'engagement du créateur */ locked: Dec } | null> {
     const s = await this.settings();
     const raw = s[`vault_meta:${asset}`];
     if (!raw || !raw.includes('"kind":"lst"')) return null;
@@ -1333,7 +1336,9 @@ export class PortfolioApp {
       if (days >= 2 && g > 0) apr = Dec.from((g ** (365 / days) - 1).toFixed(6));
     }
     const first = txs.filter((t) => t.counterAsset === asset || (t.asset === asset && t.type === "TRANSFER_IN")).map((t) => t.timestamp).sort()[0] ?? null;
-    return { aprDays, symbol: d.symbols.get(asset) ?? asset, underlying: m.depositAsset, underSymbol: d.symbols.get(m.depositAsset) ?? m.depositAsset.toUpperCase(), rate, held, worth, gained, gainedPct: base.isPos() ? gained.div(base) : null, apr, since: first, contract: m.contract, underPrice: d.prices.get(m.depositAsset)?.price ?? null };
+    const wallets = new Set((await this.repos.wallets.all()).map((w) => w.id));
+    const locked = Dec.sum(Object.entries(s).filter(([k, v]) => v && k.startsWith("lst_locked:") && wallets.has(k.slice(11))).flatMap(([, v]) => (JSON.parse(v!) as [string, string][]).filter(([a]) => a === asset).map(([, q]) => Dec.from(q))));
+    return { issuer: lstOfAsset(asset)?.issuer ?? null, locked, aprDays, symbol: d.symbols.get(asset) ?? asset, underlying: m.depositAsset, underSymbol: d.symbols.get(m.depositAsset) ?? m.depositAsset.toUpperCase(), rate, held, worth, gained, gainedPct: base.isPos() ? gained.div(base) : null, apr, since: first, contract: m.contract, underPrice: d.prices.get(m.depositAsset)?.price ?? null };
   }
 
   /**
@@ -1361,6 +1366,56 @@ export class PortfolioApp {
     const value = parts.every((x) => x.value || x.quantity.isZero()) ? Dec.sum(parts.map((x) => x.value ?? Dec.ZERO)) : null;
     const gain = value ? value.sub(cost) : null;
     return { symbol: d.symbols.get(underlying) ?? underlying.toUpperCase(), quantity, cost, value, gain, gainPct: gain && cost.isPos() ? gain.div(cost) : null, unitCost: quantity.isPos() ? cost.div(quantity) : null, parts };
+  }
+
+  /** Nouveau token de staking liquide (usine Moonkitt) : symbole et nom exacts, lus une fois sur la blockchain. */
+  private async nameLst(net: string, denom: string, assetId: string): Promise<void> {
+    const l = lstOfAsset(assetId);
+    if (!l || l.exact || (await this.settings())[`lst_named:${assetId}`]) return;
+    for (const base of COSMOS_CHAINS[net]!.restEndpoints.slice(0, 4)) {
+      const r = await this.deps.fetchFn(`${base}/cosmos/bank/v1beta1/denoms_metadata_by_query_string?denom=${encodeURIComponent(denom)}`).catch(() => null);
+      const m = r?.ok ? ((await r.json().catch(() => null)) as { metadata?: { symbol?: string; name?: string } } | null)?.metadata : null;
+      if (!m?.symbol) continue;
+      const prev = (await this.repos.assets.all()).find((a) => a.id === assetId);
+      await this.repos.assets.upsert({ id: assetId, symbol: m.symbol.slice(0, 24), name: (m.name || m.symbol).slice(0, 60), network: prev?.network ?? net, contractAddress: prev?.contractAddress ?? null, coingeckoId: prev?.coingeckoId ?? null, decimals: prev?.decimals ?? 6 });
+      await this.repos.settings.set(`lst_named:${assetId}`, "1");
+      this.symCache = null;
+      return;
+    }
+  }
+
+  /**
+   * Opérations de staking liquide lues par une version d'Orbit qui ne les connaissait pas (dépôt en parts de staking vu comme un
+   * envoi et une réception, création d'un token vue comme un envoi…) : relues une fois, par leur hash. Tes corrections restent.
+   */
+  private async rereadLst(w: Wallet, c: CosmosConnector, ctx: import("../blockchain/common/connector").SyncContext): Promise<void> {
+    const s = await this.settings(), key = `lst_reread_v1:${w.id}`;
+    if (w.network !== "cosmoshub" || s[key] === "1") return;
+    const rows = (await this.repos.transactions.all()).filter((t) => t.walletId === w.id && t.source === `sync:${w.network}` && t.txHash);
+    await this.recLoad();
+    const orig = (t: Transaction) => this.recOrig![t.id] ?? t;
+    const hit = (t: Transaction) => [t.asset, t.counterAsset].some((a) => a && lstOfAsset(a)) || MOONKITT_FACTORIES.some((f) => (t.notes ?? "").includes(f));
+    const hashes = [...new Set(rows.filter((t) => hit(orig(t)) || hit(t)).map((t) => t.txHash!))].filter((h) => !rows.some((t) => t.txHash === h && s[`tx_override:${t.id}`]));
+    if (hashes.length) {
+      const read = await c.readHashes(hashes, ctx);
+      const found = new Set(read.map((t) => t.txHash!));
+      for (const h of found) {
+        const now = read.filter((t) => t.txHash === h), ids = new Set(now.map((t) => t.id)), old = rows.filter((t) => t.txHash === h);
+        for (const t of old) {
+          delete this.recOrig![t.id]; this.recDeleted!.delete(t.id);
+          if (!ids.has(t.id)) await this.repos.transactions.softDelete(t.id);
+        }
+        for (const t of now) {
+          await this.repos.assets.ensure(t.asset); if (t.counterAsset) await this.repos.assets.ensure(t.counterAsset);
+          const o = old.find((x) => x.id === t.id);
+          if (o) await this.repos.transactions.update({ ...t, excluded: o.excluded }); else await this.repos.transactions.insertMany([{ ...t, excluded: old.some((x) => x.excluded) }]);
+        }
+      }
+      await this.recSave();
+      this.changed();
+      if (found.size < hashes.length) return; // le reste : à la prochaine synchro
+    }
+    await this.repos.settings.set(key, "1");
   }
 
   /** Relevés du taux de change d'un token de staking liquide (hATOM) : un par heure au plus. */
@@ -3495,6 +3550,8 @@ export class PortfolioApp {
     if (res.accrued) await this.repos.settings.set(`accrued:${w.id}`, JSON.stringify(res.accrued));
     if (w.network === "injective" && res.fullHistory) await this.repos.settings.set(`inj_full:${w.id}`, "1");
     if (res.ownedAddresses?.length) await this.repos.settings.set(`btc_addresses:${w.id}`, JSON.stringify(res.ownedAddresses));
+    if (c instanceof CosmosConnector) await this.rereadLst(w, c, { walletId: w.id, address: w.address, cursor: null, ownedAddresses: owned, currency: s.currency as FiatCurrency, signal, trackUnsolicited: s.track_unsolicited === "1" }).catch(orRecord("app.ts:rereadLst", undefined));
+    if (w.network === "cosmoshub" && !keepBalances) { const lock = res.balances.filter((b) => b.assetId && b.locked).map((b) => [b.assetId, b.locked]); if (lock.length || s[`lst_locked:${w.id}`]) await this.repos.settings.set(`lst_locked:${w.id}`, lock.length ? JSON.stringify(lock) : ""); }
     await this.applyTokenMeta(w.network, res.balances);
     if (res.tokens?.length) await this.applyHistoryTokens(w.network, res.tokens);
     if (res.nolusLeases) await this.saveNolusLeases(w.id, res.nolusLeases);
@@ -4158,6 +4215,8 @@ export class PortfolioApp {
       // produits Hydro (parts de vaults Inflow, hATOM) : logo officiel de Hydro, token sous-jacent en médaillon
       // hATOM : son propre logo officiel (registre des chaînes Cosmos)
       if (/^tf:hatom:/.test(a.id)) { out[a.id] = { ...info, logo: s[`logo:${a.id}`] || HATOM_LOGO }; continue; }
+      const lst = lstOfAsset(a.id);
+      if (lst) { out[a.id] = { ...info, logo: s[`logo:${a.id}`] || lstLogo(info.symbol), under: s["logo:atom"] || null }; continue; }
       const hydro = isHydroToken(s, a.id);
       out[a.id] = hydro ? { ...info, logo: HYDRO_MARK, under: hydro === true ? null : s[`logo:${hydro}`] || null } : { ...info, logo: s[`logo:${a.id}`] || null };
     }
@@ -7191,7 +7250,7 @@ export class PortfolioApp {
     const rows = new Map<string, Row>();
     for (const b of balances) {
       if (!W.has(b.wallet_id)) continue;
-      const lst = LIQUID_STAKING.has(b.asset_id);
+      const lst = LIQUID_STAKING.has(b.asset_id) || !!lstOfAsset(b.asset_id);
       const r = rows.get(b.asset_id) ?? { asset: b.asset_id, liquid: Dec.ZERO, staked: Dec.ZERO, unbonding: Dec.ZERO, pending: Dec.ZERO, liquidStaking: lst, byWallet: [], returns: [] };
       // un token de staking liquide (stETH…) rapporte en permanence : compté comme staké
       const liquid = lst ? Dec.ZERO : Dec.from(b.liquid), staked = Dec.from(b.staked).add(lst ? b.liquid : "0"), unb = Dec.from(b.unbonding), pend = Dec.from(b.pending_rewards || "0");

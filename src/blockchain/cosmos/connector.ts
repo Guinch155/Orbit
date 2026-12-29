@@ -1,3 +1,5 @@
+import { lstOfDenom, moonkittDenom, moonkittTokens } from "./lst";
+import { CosmwasmVaultClient } from "./vaults";
 import { latestHeight, WINDOW_START, WINDOW_MAX, WINDOW_MIN } from "./node-scout";
 import { orRecord } from "../../services/errors";
 import { Dec } from "../../core/decimal/decimal";
@@ -251,7 +253,8 @@ export class CosmosConnector implements BlockchainConnector {
     // Le nom brut est gardé tel quel (« USTARS ») pour ne pas le confondre
     // avec un vrai token qu'il imite (STARS).
     const guessedExp = knownFactoryExponent(denom) ?? 6;
-    const symbol = (meta?.symbol || sub).toUpperCase().slice(0, 24);
+    const lst = lstOfDenom(denom); // nom officiel gardé tel quel (« ggATOM »)
+    const symbol = lst ? (meta?.symbol || lst.symbol).slice(0, 24) : (meta?.symbol || sub).toUpperCase().slice(0, 24);
     return {
       assetId: `tf:${sub.toLowerCase()}:${creator.slice(-6)}`,
       exponent: knownFactoryExponent(denom) ?? (meta ? meta.exponent : guessedExp),
@@ -364,7 +367,8 @@ export class CosmosConnector implements BlockchainConnector {
       ...(rew.total ?? []).map((c) => c.denom),
     ]);
     await mapLimit([...all], 6, (d) => this.resolveDenom(d).catch(orRecord("connector.ts:303", null)));
-    const rows = new Map<string, { liquid: Dec; staked: Dec; unbonding: Dec; pending: Dec; assetId: string | null; entries?: { quantity: string; until: string | null }[] }>();
+    const locked = await this.moonkittBonds(address, cache);
+    const rows = new Map<string, { liquid: Dec; staked: Dec; unbonding: Dec; pending: Dec; assetId: string | null; locked?: Dec; entries?: { quantity: string; until: string | null }[] }>();
     const row = async (c: Coin) => {
       const d = await this.displayAmount(c);
       let r = rows.get(c.denom);
@@ -374,6 +378,12 @@ export class CosmosConnector implements BlockchainConnector {
     for (const c of bank.balances ?? []) {
       const { r, q } = await row(c);
       r.liquid = r.liquid.add(q);
+    }
+    // engagement du créateur d'un token Moonkitt : bloqué ailleurs, toujours à lui
+    for (const c of locked) {
+      const { r, q } = await row(c);
+      r.liquid = r.liquid.add(q);
+      r.locked = (r.locked ?? Dec.ZERO).add(q);
     }
     for (const d of dels.delegation_responses ?? []) {
       const { r, q } = await row(d.balance);
@@ -399,7 +409,42 @@ export class CosmosConnector implements BlockchainConnector {
       unbonding: r.unbonding.toString(),
       pendingRewards: r.pending.toString(),
       ...(r.entries?.length ? { unbondingEntries: r.entries } : {}),
+      ...(r.locked?.isPos() ? { locked: r.locked.toString() } : {}),
     }));
+  }
+
+  private smart = (contract: string, msg: unknown) => new CosmwasmVaultClient(this.fetchFn, [...(this.ordinaryEndpoints ?? this.endpoints)].slice(0, 5)).smart(contract, msg);
+
+  /** Contrats d'engagement des usines Moonkitt dont un token est cité. */
+  private async bondContracts(denoms: Iterable<string>): Promise<Set<string>> {
+    const out = new Set<string>();
+    for (const f of new Set([...denoms].map((d) => moonkittDenom(d)?.factory).filter((x): x is string => !!x))) for (const t of await moonkittTokens(this.smart, f)) if (t.econ) out.add(t.econ);
+    return out;
+  }
+
+  /**
+   * Tokens Moonkitt bloqués dans l'engagement de leur créateur (« bond »), y compris en cours de déblocage. Demandé
+   * seulement pour les tokens déjà connus d'Orbit. Illisible : erreur — un solde incomplet passerait pour une sortie.
+   */
+  private async moonkittBonds(address: string, known: ReadonlyMap<string, unknown>): Promise<Coin[]> {
+    if (this.network !== "cosmoshub") return [];
+    const mine = [...known.keys()].filter((d) => moonkittDenom(d));
+    if (!mine.length) return [];
+    const all = (await Promise.all([...new Set(mine.map((d) => moonkittDenom(d)!.factory))].map((f) => moonkittTokens(this.smart, f).catch((e: Error) => { throw new ConnectorError(e.message, true); })))).flat();
+    const units = (x: unknown): bigint => (x && typeof x === "object" ? (Array.isArray(x) ? x.reduce((a: bigint, y) => a + units(y), 0n) : /^\d+$/.test(String((x as { units?: unknown }).units ?? "")) ? BigInt(String((x as { units: unknown }).units)) : 0n) : 0n);
+    return (await mapLimit(all.filter((t) => t.econ && mine.includes(t.denom)), 5, async (t) => {
+      const r = await this.smart(t.econ!, { bond: { address } });
+      if (!r.ok) throw new ConnectorError(`Engagement Moonkitt illisible (${r.error.slice(0, 80)})`, true);
+      const total = units(r.data) + units((r.data as { unlocking?: unknown } | null)?.unlocking);
+      return { denom: t.denom, amount: total.toString() };
+    })).filter((c) => c.amount !== "0");
+  }
+
+  /** Transactions précises, relues avec les règles actuelles. Introuvable sur ces serveurs : absente du résultat. */
+  async readHashes(hashes: readonly string[], ctx: SyncContext): Promise<Transaction[]> {
+    const raw = (await mapLimit([...hashes], 3, async (h) => (await this.get<{ tx_response?: TxResponse & { tx?: unknown }; tx?: unknown }>(`/cosmos/tx/v1beta1/txs/${h}`, ctx.signal, 1).catch(() => null))?.tx_response ?? null)).filter((t): t is TxResponse => !!t?.txhash && !!t.events);
+    const saved = this.ignoredDenoms;
+    try { return (await this.parseRaw(raw, ctx)).transactions; } finally { this.ignoredDenoms = saved; }
   }
 
   // ─────────────────────────── Transactions ──────────────────────────────
@@ -959,6 +1004,7 @@ export class CosmosConnector implements BlockchainConnector {
       ctx.onProgress?.(`Identification des tokens ${++done}/${denoms.size}`);
     });
 
+    const bondContracts = await this.bondContracts([...denoms, ...known.keys()]).catch(orRecord("connector.ts:moonkitt", new Set<string>()));
     const transactions: Transaction[] = [];
     const unknown = new Set<string>();
     for (const t of raw) {
@@ -968,6 +1014,7 @@ export class CosmosConnector implements BlockchainConnector {
         address: ctx.address,
         currency: ctx.currency,
         ownedAccounts: ctx.ownedAddresses,
+        bondContracts,
         resolveDenom: (d) => resolved.get(d) ?? BASE_DENOMS[d] ?? null,
       });
       // les transactions qui ne portent QUE sur des tokens ignorés (spam) ne sont pas gardées
@@ -1184,4 +1231,4 @@ export function knownFactoryExponent(denom: string): number | null {
  * Tokens factory reconnus (jamais du spam) : hATOM, le staking liquide d'ATOM de Hydro, souvent reçu
  * en retour d'un échange Skip dans une transaction signée par le relayeur (donc « sans action » de toi).
  */
-export const LEGIT_FACTORY = /^factory\/cosmos1uwn9dv2tqzw5kzqyvksjygukkguwdpqwyu5u0fn239jaeckczltq960spc\/hatom$/;
+export const LEGIT_FACTORY = { test: (denom: string) => !!lstOfDenom(denom) };

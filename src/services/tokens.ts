@@ -1,4 +1,5 @@
 import type { Asset } from "../domain/types";
+import { lstOfAsset } from "../blockchain/cosmos/lst";
 
 /**
  * Noms de tokens lisibles. Les tokens « factory » et IBC ont souvent des noms
@@ -59,6 +60,12 @@ function simplifyTokenNameImpl(asset: Pick<Asset, "id" | "symbol" | "name">, vau
   const st = /^st([a-z]{2,})$/.exec(id);
   if (st && !/^(steth|stars|strd|stake)$/.test(id) && (asset.name === asset.symbol || !asset.name)) {
     return { symbol: "st" + st[1]!.toUpperCase(), name: `${st[1]!.toUpperCase()} staké via Stride` };
+  }
+  // staking liquide reconnu (Moonkitt, Hydro…) : nom exact de la blockchain
+  const lst = lstOfAsset(id);
+  if (lst) {
+    const named = asset.name && asset.name.toLowerCase() !== sym.toLowerCase() && asset.name.toUpperCase() !== id.toUpperCase();
+    return { symbol: !lst.exact && sym.toLowerCase() === lst.symbol.toLowerCase() && sym !== sym.toUpperCase() ? sym : lst.symbol, name: !lst.exact && named ? asset.name! : lst.name };
   }
   if (id.startsWith("tf:")) {
     // factory/…/ustars → STARS (spam qui imite souvent un vrai token : on garde un suffixe)

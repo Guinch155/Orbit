@@ -19,6 +19,8 @@ export interface OnChainBalance {
   pendingRewards: string;
   /** Déstakings en cours : quantité et date de retour (fin de la période de déblocage) */
   unbondingEntries?: { quantity: string; until: string | null }[];
+  /** Part de `liquid` bloquée ailleurs mais toujours détenue (engagement du créateur d'un token Moonkitt). */
+  locked?: string;
   /** Informations sur le token (ERC-20 : nom, décimales, logo, prix USD, spam) */
   meta?: {
     symbol: string;
