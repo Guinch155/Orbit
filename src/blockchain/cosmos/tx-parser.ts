@@ -519,7 +519,8 @@ export function parseCosmosTx(r: TxResponse, ctx: ParseContext): ParsedCosmosTx 
    * qui est ATOM est additionné, et l'opération devient UN échange. Ce qui n'est pas prouvé reste aux règles générales.
    */
   function liquidStaking() {
-    if (ctx.network !== "cosmoshub") return;
+    // aucun contrat appelé (envoi, rewards, vote…) : rien à chercher ici, la lecture reste aussi rapide
+    if (ctx.network !== "cosmoshub" || !rawMsgs.some((m) => /MsgExec(uteContract)?$/.test(String((m as { "@type"?: string })["@type"])))) return;
     type Msg = Record<string, unknown> & { "@type": string; msg?: Record<string, unknown>; contract?: string; sender?: string };
     const WASM = "/cosmwasm.wasm.v1.MsgExecuteContract", isShareMsg = (m: Msg) => /\.Msg(TokenizeShares|RedeemTokensForShares)$/.test(m["@type"]);
     // un message = ses événements (msg_index, et authz_msg_index dans une exécution par autorisation)
