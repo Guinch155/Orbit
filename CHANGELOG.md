@@ -4,7 +4,7 @@
 
 ### Nouveautés
 
-- **Tokens de staking liquide Moonkitt** : ggATOM, hsATOM, crATOM, ibsATOM, ATOMH3, et tous ceux que Moonkitt créera ensuite. Orbit affiche leur vrai nom, leur taux en ATOM lu sur la blockchain, leur valeur et ce qu'ils ont rapporté. vATOM et liATOM sont reconnus aussi.
+- **Tokens de staking liquide Moonkitt** : ggATOM, hsATOM, crATOM, ibsATOM, ATOMH3, et tous ceux que Moonkitt créera ensuite. Orbit affiche leur vrai nom, le logo choisi par leur créateur, leur taux en ATOM lu sur la blockchain, leur valeur et ce qu'ils ont rapporté. vATOM et liATOM sont reconnus aussi.
 - **Dépôts, sorties et conversions** : une seule ligne claire (ATOM → ggATOM, ggATOM → ATOM, ggATOM → hATOM), même quand l'opération passe par des parts de staking de plusieurs validateurs. Ton prix d'achat suit.
 - **Créateur d'un token** : les frais de création sont comptés comme des frais, les tokens bloqués dans ton engagement restent dans ton total, et ta part sur les rewards est classée en rewards.
 
@@ -23,7 +23,7 @@
 
 ### English
 
-- **Moonkitt liquid staking tokens**: ggATOM, hsATOM, crATOM, ibsATOM, ATOMH3, and every token Moonkitt creates later. Orbit shows their real name, their ATOM rate read on-chain, their value and what they have earned. vATOM and liATOM are recognised too.
+- **Moonkitt liquid staking tokens**: ggATOM, hsATOM, crATOM, ibsATOM, ATOMH3, and every token Moonkitt creates later. Orbit shows their real name, the logo chosen by their creator, their ATOM rate read on-chain, their value and what they have earned. vATOM and liATOM are recognised too.
 - **Deposits, exits and conversions**: one clear line (ATOM → ggATOM, ggATOM → ATOM, ggATOM → hATOM), even when the operation goes through staking shares of several validators. Your purchase cost follows.
 - **Token creators**: creation fees count as fees, tokens locked in your commitment stay in your total, and your share of the rewards is filed as rewards.
 - **Swapping a token with an unknown purchase price**: the token received looked partly free and its average cost was too low. The unknown part now follows the swap, and the token's page says where it comes from.

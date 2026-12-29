@@ -7,6 +7,7 @@ import { bech32Encode } from "../src/blockchain/cosmos/bech32";
 import { parseCosmosTx, type TxResponse } from "../src/blockchain/cosmos/tx-parser";
 import { LEGIT_FACTORY } from "../src/blockchain/cosmos/connector";
 import { CosmwasmVaultClient, pickRate } from "../src/blockchain/cosmos/vaults";
+import { moonkittLogos } from "../src/services/lst-logo";
 import { bondedUnits, factoryAssetId, lstOfAsset, lstOfDenom, MOONKITT_FACTORIES, resetMoonkitt } from "../src/blockchain/cosmos/lst";
 import { simplifyTokenName } from "../src/services/tokens";
 import { resetServerLimits } from "../src/blockchain/cosmos/connector";
@@ -86,11 +87,16 @@ test("noms exacts ; tout token de l'usine est reconnu, une imitation ne l'est pa
 });
 
 /** Hub simulé : usine, contrat du token, contrat d'engagement, un wallet. */
-const hub = (o: { bond?: string; txs?: TxResponse[]; free?: string; econDown?: boolean } = {}) => async (url: string) => {
+const hub = (o: { bond?: string; txs?: TxResponse[]; free?: string; econDown?: boolean; next?: { denom: string; token: string }; site?: Record<string, unknown>; asked?: string[] } = {}) => async (url: string) => {
+  if (url.includes("moonkitt.com")) { o.asked?.push(url); return url.startsWith("https://app.") ? new Response(JSON.stringify({ badges: {}, profiles: {} })) : new Response(JSON.stringify({ profiles: o.site ?? {} })); }
   const u = new URL(url), j = (x: unknown, s = 200) => new Response(JSON.stringify(x), { status: s }), p = u.pathname;
   const q = /\/contract\/([^/]+)\/smart\/(.+)$/.exec(p);
   if (q) {
     const m = JSON.parse(Buffer.from(decodeURIComponent(q[2]!), "base64").toString()), k = Object.keys(m)[0]!, rec = { address: TOKEN, subdenom: "ggatom", denom: GG, econ: ECON };
+    const next = o.next && { address: o.next.token, subdenom: o.next.denom.split("/")[2], denom: o.next.denom, econ: null };
+    if (next && q[1] === F && k === "lsd" && m.lsd.subdenom === next.subdenom) return j({ data: next });
+    if (next && q[1] === F && k === "list_lsds") return j({ data: m.list_lsds.start_after ? [] : [rec, next] });
+    if (next && q[1] === o.next!.token && k === "rate") return j({ data: { exchange_rate: "1.05", supply: "1", holders_value: "1" } });
     if (q[1] === F && k === "lsd") return m.lsd.subdenom === "ggatom" ? j({ data: rec }) : j({ message: "not found" }, 500);
     if (q[1] === F && k === "list_lsds") return j({ data: m.list_lsds.start_after ? [] : [rec] });
     if (q[1] === TOKEN && k === "rate") return j({ data: { exchange_rate: "1.0125", supply: "900000000", holders_value: "911250000" } });
@@ -98,7 +104,8 @@ const hub = (o: { bond?: string; txs?: TxResponse[]; free?: string; econDown?: b
     return j({ message: "unknown variant" }, 500);
   }
   if (p.endsWith("/blocks/latest")) return j({ block: { header: { height: "34000000" } } });
-  if (p.includes("/bank/v1beta1/balances/")) return j({ balances: [{ denom: "uatom", amount: "1000000" }, { denom: GG, amount: o.free ?? "5900000" }] });
+  if (p.includes("/bank/v1beta1/balances/")) return j({ balances: [{ denom: "uatom", amount: "1000000" }, { denom: GG, amount: o.free ?? "5900000" }, ...(o.next ? [{ denom: o.next.denom, amount: "2000000" }] : [])] });
+  if (o.next && p.includes("denoms_metadata") && decodeURIComponent(url).includes(o.next.denom)) return j({ metadata: { symbol: "futurATOM", name: "Futur Exemple", display: "futuratom", denom_units: [{ denom: o.next.denom, exponent: 0 }, { denom: "futuratom", exponent: 6 }] } });
   if (p.includes("denoms_metadata")) return j({ metadata: { symbol: "ggATOM", name: "Governed by Guinch ATOM", display: "ggatom", denom_units: [{ denom: GG, exponent: 0 }, { denom: "ggatom", exponent: 6 }] } });
   if (p.startsWith("/cosmos/tx/v1beta1/txs/")) { const t = (o.txs ?? []).find((x) => p.endsWith(x.txhash)); return t ? j({ tx: t.tx, tx_response: t }) : j({}, 404); }
   if (p === "/cosmos/tx/v1beta1/txs") { const s = u.searchParams.get("query") ?? "", lo = Number(/height>=(\d+)/.exec(s)?.[1] ?? 0), hi = Number(/height<=(\d+)/.exec(s)?.[1] ?? 1e12); return j({ tx_responses: s.startsWith("message.sender") ? (o.txs ?? []).filter((t) => +t.height >= lo && +t.height <= hi) : [] }); }
@@ -122,6 +129,27 @@ test("synchro : ggATOM libres + engagement comptés, aucune sortie inventée, va
   const l = (await app.lstPerformance(GGID))!; assert.deepEqual([l.issuer, l.locked.toString(), l.rate.toString(), l.contract], ["Moonkitt", "4", "1.0125", TOKEN]);
   assert.ok((await app.stakingStatus()).find((x) => x.asset === GGID)!.staked.eq("9.9"));
   assert.match((await app.tokenInfo())[GGID]!.logo!, /^data:image\/svg/);
+});
+test("futur token Moonkitt, inconnu d'Orbit : nom, échange, taux, valeur et logo trouvés seuls ; logo suivi s'il change", async () => {
+  const denom = `factory/${F}/futuratom`, token = addr(77, 32), id = factoryAssetId(denom), asked: string[] = [];
+  const o: NonNullable<Parameters<typeof hub>[0]> = { next: { denom, token }, asked, free: "0", site: { [token]: { logo_url: "/api/logos/cosmoshub-4/x?v=1" }, [TOKEN]: { logo_url: "https://ailleurs.example/x.png" } },
+    txs: [tx(token, { deposit: {} }, [...move(ME, token, "2100000uatom"), wasm(token, "deposit"), ...move(token, ME, `2000000${denom}`)])] };
+  const { app, repos } = await make(o), w = await app.addWallet({ name: "Ex", network: "cosmoshub", address: ME });
+  const r = await app.syncWallet(w.id); assert.equal(r.historyError, undefined);
+  assert.ok((await repos.transactions.all()).some((t) => t.type === "SWAP" && t.counterAsset === id && t.counterQuantity === "2"));
+  await app.updateVaultPrices(true); await app.refreshLogos(true);
+  const l = (await app.lstPerformance(id))!, info = async () => (await app.tokenInfo())[id]!;
+  assert.deepEqual([l.issuer, l.rate.toString()], ["Moonkitt", "1.05"]); assert.deepEqual([(await info()).symbol, (await info()).name], ["futurATOM", "Futur Exemple"]);
+  assert.equal((await info()).logo, "https://prelaunch.moonkitt.com/api/logos/cosmoshub-4/x?v=1");
+  // pas redemandé le même jour ; le lendemain, le nouveau logo remplace l'ancien
+  const n = asked.length; o.site![token] = { logo_url: "/api/logos/cosmoshub-4/x?v=2" }; await app.refreshLogos(true); assert.equal(asked.length, n);
+  await app.setSetting("moonkitt_logos_at", "1"); await app.refreshLogos(true); assert.match((await info()).logo!, /v=2$/);
+});
+test("logos : seulement des images de Moonkitt, un site en panne n'efface rien, aucun appel sans token Moonkitt", async () => {
+  const site = (body: unknown, status = 200) => async () => new Response(JSON.stringify(body), { status });
+  assert.equal((await moonkittLogos(site({ profiles: { a: { logo_url: "https://moonkitt.com.example/x.png" }, b: { logo_url: "http://app.moonkitt.com/x.png" }, c: { logo_url: null }, d: 3 } }), ["a", "b", "c", "d"]))!.size, 0);
+  assert.equal(await moonkittLogos(site({}, 500), ["a"]), null); assert.equal(await moonkittLogos(site([]), ["a"]), null); assert.equal(await moonkittLogos(async () => { throw new Error("panne"); }, ["a"]), null);
+  const asked: string[] = [], { app } = await make({ asked }); await app.addWallet({ name: "M", network: "manual", address: "" }); await app.refreshLogos(true); assert.deepEqual(asked, []);
 });
 test("engagement illisible : dernier montant gardé et dit s'il n'a pas bougé ; sinon la synchro échoue sans toucher au solde", async () => {
   const o: Parameters<typeof hub>[0] = { bond: "4000000", txs: [SHAPES.lsm(), SHAPES.bond()] }, { app, repos } = await make(o);

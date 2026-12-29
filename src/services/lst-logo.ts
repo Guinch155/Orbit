@@ -15,3 +15,36 @@ export function lstLogo(symbol: string): string {
   made.set(symbol, url);
   return url;
 }
+
+/** Site officiel de Moonkitt, puis son adresse d'avant lancement tant que la première n'a pas encore les fiches. */
+const MOONKITT_SITES = ["https://app.moonkitt.com", "https://prelaunch.moonkitt.com"];
+const ofMoonkitt = (url: string) => { try { const u = new URL(url); return u.protocol === "https:" && (u.hostname === "moonkitt.com" || u.hostname.endsWith(".moonkitt.com")); } catch { return false; } };
+/** Logo déjà enregistré qui vient de Moonkitt : remplacé si le créateur en change. Un autre logo n'est jamais touché. */
+export const isMoonkittLogo = (url: string | undefined) => !!url && ofMoonkitt(url);
+
+/**
+ * Logos choisis par les créateurs, publiés par Moonkitt (contrat du token → image). Rien d'autre n'est repris du site : nom, taux et
+ * soldes viennent de la blockchain. Adresse d'image hors de Moonkitt : ignorée. null = aucun site n'a répondu.
+ */
+export async function moonkittLogos(fetchFn: (url: string) => Promise<Response>, contracts: readonly string[]): Promise<Map<string, string> | null> {
+  const out = new Map<string, string>();
+  let read = false;
+  for (const site of MOONKITT_SITES) {
+    const left = contracts.filter((c) => !out.has(c));
+    if (!left.length) break;
+    try {
+      const res = await fetchFn(`${site}/api/profiles/cosmoshub-4`);
+      if (!res.ok) continue;
+      const list = ((await res.json()) as { profiles?: Record<string, { logo_url?: unknown } | undefined> } | null)?.profiles;
+      if (!list || typeof list !== "object") continue;
+      read = true;
+      for (const c of left) {
+        const raw = list[c]?.logo_url;
+        if (typeof raw !== "string" || !raw) continue;
+        const url = new URL(raw, site).href;
+        if (ofMoonkitt(url)) out.set(c, url);
+      }
+    } catch { /* site injoignable : le suivant, puis nouvel essai plus tard */ }
+  }
+  return read ? out : null;
+}

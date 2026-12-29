@@ -1,8 +1,8 @@
 import { taxDay, taxEur, taxFee } from "../core/tax/values";
 import { taxDoc, type DocLang } from "./tax-lang";
 import { HYDRO_MARK, HATOM_LOGO } from "./hydro-logo";
-import { lstLogo } from "./lst-logo";
-import { lstOfAsset, MOONKITT_FACTORIES, moonkittDenom, type LstIssuer } from "../blockchain/cosmos/lst";
+import { isMoonkittLogo, lstLogo, moonkittLogos } from "./lst-logo";
+import { factoryAssetId, lstOfAsset, MOONKITT_FACTORIES, moonkittDenom, moonkittTokens, type LstIssuer } from "../blockchain/cosmos/lst";
 import { orRecord, recentErrors, recordError } from "./errors";
 import { Dec } from "../core/decimal/decimal";
 import { computePortfolio, replay, valuate, type PortfolioReport } from "../core/portfolio-engine/valuation";
@@ -4282,6 +4282,27 @@ export class PortfolioApp {
    *  3. Blockscout pour les ERC-20 (déjà fourni à la synchronisation).
    * Chaque token n'est tenté qu'une fois, puis de nouveau 24 h après un échec.
    */
+  /**
+   * Logos des tokens Moonkitt détenus, présents et futurs, choisis par leur créateur. Une demande par jour au plus ; un token sans
+   * logo encore (nouveau) : une par heure au plus. Aucun token Moonkitt : aucune demande.
+   */
+  private async refreshMoonkittLogos(held: ReadonlySet<string>, s: Record<string, string | undefined>): Promise<number> {
+    const mine = [...held].filter((id) => lstOfAsset(id)?.issuer === "Moonkitt");
+    if (!mine.length) return 0;
+    const age = this.now() - Number(s.moonkitt_logos_at || 0);
+    if (age < (mine.some((id) => !s[`logo:${id}`]) ? 3600_000 : 86_400_000)) return 0;
+    await this.repos.settings.set("moonkitt_logos_at", String(this.now()));
+    const client = new CosmwasmVaultClient(this.deps.fetchFn, COSMOS_CHAINS.cosmoshub!.restEndpoints), contract = new Map<string, string>();
+    for (const f of MOONKITT_FACTORIES) for (const t of await moonkittTokens((c, m) => client.smart(c, m), f).catch(orRecord("app.ts:moonkittTokens", []))) { const id = factoryAssetId(t.denom); if (mine.includes(id)) contract.set(id, t.token); }
+    const logos = contract.size ? await moonkittLogos((u) => this.deps.fetchFn(u), [...contract.values()]) : null;
+    let n = 0;
+    if (logos) for (const [id, c] of contract) {
+      const url = logos.get(c), old = s[`logo:${id}`];
+      if (url && url !== old && (!old || isMoonkittLogo(old))) { await this.repos.settings.set(`logo:${id}`, url); n++; }
+    }
+    return n;
+  }
+
   async refreshLogos(force = false, afterSync = false): Promise<number> {
     if (this.logosRunning) return 0;
     // relu à chaque affichage du tableau de bord : parcourir tout l'historique au plus toutes les
@@ -4297,12 +4318,16 @@ export class PortfolioApp {
         ...(await this.allTransactions()).flatMap((t) => [t.asset, t.counterAsset]).filter((x): x is string => !!x),
         ...(await this.repos.balances.all()).map((b) => b.asset_id),
       ]);
+      const mk = await this.refreshMoonkittLogos(held, s).catch(orRecord("app.ts:moonkittLogos", 0));
+      if (mk) this.changed();
       const todo = (await this.repos.assets.all()).filter((a) => {
+        // Moonkitt : seul son site a ces logos, inutile de chercher ailleurs
+        if (lstOfAsset(a.id)?.issuer === "Moonkitt") return false;
         if (!held.has(a.id) || s[`logo:${a.id}`] || a.id.startsWith("fake:") || a.id.startsWith("unverified:") || a.id.startsWith("unknown:")) return false;
         const tried = Number(s[`logo_try:${a.id}`] ?? 0);
         return force || now - tried > 24 * 3600_000;
       });
-      if (todo.length === 0) return 0;
+      if (todo.length === 0) return mk;
       for (const a of todo) await this.repos.settings.set(`logo_try:${a.id}`, String(now));
       let found = 0;
       const save = async (id: string, url: string) => {
