@@ -1,26 +1,21 @@
-// Lecture anonyme des contrats publics Moonkitt (Cosmos Hub) : registre, taux, forme des opérations. Adresses de comptes et hash masqués.
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const hide = (s: string) => s.replace(/cosmos(?:valoper|valcons)?1[0-9a-z]{38}(?![0-9a-z])/g, "‹compte›").replace(/\b[0-9A-F]{64}\b/g, "‹hash›");
-const N = ["https://cosmos-api.polkachu.com", "https://cosmoshub-api.bryanlabs.net", "https://api.cosmos.cumulo.com.es", "https://rest.cosmos.directory/cosmoshub"];
-const get = async (p: string) => { let last: any = null; for (const b of N) { try { const r = await fetch(b + p, { signal: AbortSignal.timeout(15000) }); const t = await r.text(); let j: any = null; try { j = JSON.parse(t); } catch { /* */ } if (r.ok && j) return { ok: true, j }; last = { ok: false, j, t: t.slice(0, 900), s: r.status }; if (r.status === 400 || r.status === 500) { if (/unknown variant|missing field|parsing/i.test(t)) return last; } } catch (e) { last = { ok: false, t: String(e) }; } await wait(300); } return last; };
-const smart = (c: string, m: unknown) => get(`/cosmwasm/wasm/v1/contract/${c}/smart/${encodeURIComponent(Buffer.from(JSON.stringify(m)).toString("base64"))}`);
-const err = (r: any) => String(r.j?.message ?? r.t ?? "");
-const variants = async (c: string) => { const e = err(await smart(c, { orbit_probe: {} })); return { v: [...(/expected (?:one of )?(.+)/.exec(e)?.[1] ?? "").matchAll(/`([a-z0-9_]+)`/g)].map((x) => x[1]!), e }; };
-const show = (l: string, o: unknown, n = 1500) => console.log(`${l} ${hide(typeof o === "string" ? o : JSON.stringify(o)).slice(0, n)}`);
-const seen = new Map<string, any>();
-const describe = async (name: string, c: string, all = true) => {
-  const info = (await get(`/cosmwasm/wasm/v1/contract/${c}`)).j?.contract_info; console.log(`\n#### ${name} ${c}`); show("info", { code: info?.code_id, label: info?.label, admin: info?.admin });
-  const { v, e } = await variants(c); show("requêtes", v.length ? v.join(", ") : e);
-  const out: Record<string, any> = {}; for (const q of v) { const r = await smart(c, { [q]: {} }); if (r.ok) { out[q] = r.j.data; if (all) show(`  ${q} =`, r.j.data, 900); } else if (all) show(`  ${q} ✗`, err(r), 220); await wait(120); }
-  seen.set(c, out); return { v, out, info };
-};
-const F = "cosmos1mkultracv97ee93jcg7xn22xxg6nxm3l4k40g3ukrnqurm753n8s4z5j4n"; console.log("#### Factory");
-const mask = (s: string) => s.replace(/(?<![a-z0-9])\d{4,}(?=[a-z]|"|,|\.|$|\s)/g, (n) => "#".repeat(n.length));
-const list = (await smart(F, { list_lsds: {} })).j.data as any[];
-for (const x of list) for (const q of ["bond", "bond_lots"]) { const r = await smart(x.econ, { [q]: { address: x.creator } }); show(`${q}`, mask(r.ok ? JSON.stringify(r.j.data) : err(r)), 600); }
-for (const m of [{ list_lsds: { limit: 2 } }, { list_lsds: { limit: 2, start_after: "cratom" } }]) { const r = await smart(F, m); show("page", r.ok ? r.j.data.map((x: any) => x.subdenom).join() : err(r), 300); }
-const kinds = new Set<string>();
-for (const x of list) { const r = await get(`/cosmos/tx/v1beta1/txs?query=${encodeURIComponent(`wasm._contract_address='${x.econ}'`)}&order_by=ORDER_BY_DESC&page=1&limit=100`);
-  for (const t of r?.j?.tx_responses ?? []) { const k = (t.tx?.body?.messages ?? []).map((m: any) => `${m["@type"].split(".").pop()}${m.msg ? `{${Object.keys(m.msg).join()}}` : ""}`).join("+"); if (t.code || kinds.has(k)) continue; kinds.add(k); show("==", k, 300); const me = t.tx.body.messages[0].sender; const line: string[] = [];
-    for (const e of t.events ?? []) { const a = Object.fromEntries((e.attributes ?? []).map((y: any) => [y.key, y.value])); if (/coin_spent|coin_received/.test(e.type) && Object.values(a).includes(me)) line.push(`${e.type} ${mask(String(a.amount)).replaceAll(F, "USINE")}`); else if (e.type === "transfer" && Object.values(a).includes(me)) line.push(`transfer ${mask(JSON.stringify(a)).replaceAll(me, "MOI").replaceAll(F, "USINE")}`); } show("  ", line.join("\n    "), 1500); } }
-process.exit(0);
+// Contrôle anonyme du staking liquide Moonkitt avec le code d'Orbit : détenteurs publics au hasard, ni adresse ni montant affichés.
+const O = process.env.ORBIT; const { CosmosConnector, knownServerLimits } = await import(`${O}/src/blockchain/cosmos/connector.ts`), { COSMOS_CHAINS } = await import(`${O}/src/blockchain/cosmos/chains.ts`), { CosmwasmVaultClient } = await import(`${O}/src/blockchain/cosmos/vaults.ts`), { MOONKITT_FACTORIES, moonkittTokens, factoryAssetId, lstOfDenom } = await import(`${O}/src/blockchain/cosmos/lst.ts`), { Dec } = await import(`${O}/src/core/index.ts`);
+knownServerLimits(); const c = COSMOS_CHAINS.cosmoshub!, N = ["https://cosmos-api.polkachu.com", "https://api.cosmos.cumulo.com.es", "https://cosmoshub-api.bryanlabs.net", ...c.restEndpoints], wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const get = async (p: string) => { for (const b of N) { try { const r = await fetch(b + p, { signal: AbortSignal.timeout(15000) }); if (r.ok) return await r.json() as any; } catch { /* */ } await wait(300); } return null; };
+const cl = new CosmwasmVaultClient(fetch as never, N), F = MOONKITT_FACTORIES[0]!; const smart = (a: string, m: unknown) => cl.smart(a, m);
+const ext = ["factory/cosmos1uwn9dv2tqzw5kzqyvksjygukkguwdpqwyu5u0fn239jaeckczltq960spc/hatom", "factory/cosmos1htlzknjhgrltv9aksleejstawsq6x64rq3075gjlhhz8qlmllv8qnx5lfv/uvatom", "factory/cosmos13mqp6tqu0pu4eeexshkx3k20hplf6z6z6pfkec3dqhdl73hg45mqmc79z0/liatom"];
+const list = await moonkittTokens(smart, F); console.log("#### tokens", list.length);
+for (const d of [...list.map((t: any) => t.denom), ...ext]) { const q = await cl.quote(d.split("/")[1]!, d, 1000000n); console.log(`${lstOfDenom(d)!.symbol} : ${q ? `taux lu ${Number(q.assetsBase) / 1e6 >= 1 && Number(q.assetsBase) / 1e6 < 1.2 ? "cohérent" : "ANORMAL"}, ${q.depositDenom}, ${q.method}` : "ÉCHEC " + cl.lastDiagnostic}`); }
+const head = Number((await get("/cosmos/base/tendermint/v1beta1/blocks/latest")).block.header.height); let ok = 0, ko = 0, n = 0; const kinds: Record<string, number> = {}, done = new Set<string>();
+for (const t of list) {
+  const conf = (await smart(t.token, { config: {} })) as any, eco = (await smart(t.econ!, { economics: {} })) as any, own = conf.data?.owner; const b = (await smart(t.econ!, { bond: { address: own } })) as any; console.log(`${lstOfDenom(t.denom)!.symbol} engagement du créateur : lu ${b.data?.units === eco.data?.commitment?.owner_units ? "= contrat" : "DIFFÉRENT"}${b.data?.units === "0" ? " (aucun)" : ""}`);
+  const holders = ((await get(`/cosmos/bank/v1beta1/denom_owners/${encodeURIComponent(t.denom)}?pagination.limit=100`)) ?? (await get(`/cosmos/bank/v1beta1/denom_owners_by_query?denom=${encodeURIComponent(t.denom)}&pagination.limit=100`)))?.denom_owners ?? [];
+  const pick = [own, ...holders.map((h: any) => h.address).filter((a: string) => a.length < 50).sort(() => Math.random() - 0.5).slice(0, 5)].filter((a: string) => a && a.length < 50 && !done.has(a));
+  for (const a of pick) { done.add(a); n++; const k = new CosmosConnector(c, fetch as never, undefined, N); k.archiveEndpoints = new Set(["https://api.cosmoshub-4-archive.citizenweb3.com"]); k.ordinaryEndpoints = N;
+    try { const r = await k.sync({ walletId: "w", address: a, cursor: String(head - 130000), ownedAddresses: new Map([[a, "w"]]), currency: "EUR" } as never); const sum = new Map<string, any>(), odd: string[] = []; const add = (id: string, q: any) => sum.set(id, (sum.get(id) ?? Dec.ZERO).add(q));
+      for (const x of r.transactions) { const lst = /^tf:/.test(x.asset) || /^tf:/.test(x.counterAsset ?? ""); if (lst) kinds[x.type] = (kinds[x.type] ?? 0) + 1; if (["SWAP", "TRANSFER_OUT", "FEE", "SELL"].includes(x.type)) add(x.asset, Dec.ZERO.sub(x.quantity)); if (x.type === "SWAP") add(x.counterAsset!, x.counterQuantity!); if (["TRANSFER_IN", "STAKING_REWARD"].includes(x.type)) add(x.asset, x.quantity); if (lst && /TRANSFER/.test(x.type)) odd.push(x.type); }
+      for (const m of list) { const id = factoryAssetId(m.denom), on = Dec.from(r.balances.find((y: any) => y.assetId === id)?.liquid ?? "0"), cal = sum.get(id) ?? Dec.ZERO; if (on.isZero() && cal.isZero()) continue; const good = on.sub(cal).abs().lte("0.000001"); good ? ok++ : ko++; if (!good) console.log(`compte ${n} ${lstOfDenom(m.denom)!.symbol} : ÉCART ${on.isZero() ? "solde nul" : cal.div(on).mul("100").toFixed(1) + " % expliqué"}, ${r.transactions.length} op., ${r.historyError ?? "historique ok"}, trous ${k.gaps.length}`); }
+      if (odd.length) { const h = [...new Set(r.transactions.filter((x: any) => /^tf:/.test(x.asset) && /TRANSFER/.test(x.type)).map((x: any) => x.txHash))].slice(0, 3); for (const y of h) { const j = await get(`/cosmos/tx/v1beta1/txs/${y}`); console.log(`  compte ${n} ${odd.join()} : ${(j?.tx?.body?.messages ?? []).map((m: any) => m["@type"].split(".").pop() + (m.msg ? `{${Object.keys(m.msg)}}` : "")).join("+")}`); } }
+    } catch (e) { console.log(`compte ${n} : ERREUR ${String((e as Error).message).replace(/cosmos1[0-9a-z]+/g, "…").slice(0, 120)}`); } }
+}
+console.log(`BILAN : ${n} comptes, soldes exacts ${ok}, écarts ${ko}, types ${JSON.stringify(kinds)}`); process.exit(0);
