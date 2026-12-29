@@ -1313,7 +1313,7 @@ export class PortfolioApp {
    * Token de staking liquide à taux de change (hATOM de Hydro) — PAS un vault : ce que valent tes
    * tokens en ATOM, ce qu'ils ont gagné depuis l'achat (hausse du taux), rendement annuel observé.
    */
-  async lstPerformance(asset: string): Promise<{ symbol: string; underlying: string; underSymbol: string; rate: Dec; held: Dec; worth: Dec; gained: Dec; gainedPct: Dec | null; apr: Dec | null; since: string | null; contract: string; underPrice: Dec | null; /** durée couverte par les relevés du taux */ aprDays: number; /** qui émet ce token */ issuer: LstIssuer | null; /** dont bloqués dans l'engagement du créateur */ locked: Dec } | null> {
+  async lstPerformance(asset: string): Promise<{ symbol: string; underlying: string; underSymbol: string; rate: Dec; held: Dec; worth: Dec; gained: Dec; gainedPct: Dec | null; apr: Dec | null; since: string | null; contract: string; underPrice: Dec | null; /** durée couverte par les relevés du taux */ aprDays: number; /** qui émet ce token */ issuer: LstIssuer | null; name: string | null; /** dont bloqués dans l'engagement du créateur */ locked: Dec } | null> {
     const s = await this.settings();
     const raw = s[`vault_meta:${asset}`];
     if (!raw || !raw.includes('"kind":"lst"')) return null;
@@ -1338,7 +1338,8 @@ export class PortfolioApp {
     const first = txs.filter((t) => t.counterAsset === asset || (t.asset === asset && t.type === "TRANSFER_IN")).map((t) => t.timestamp).sort()[0] ?? null;
     const wallets = new Set((await this.repos.wallets.all()).map((w) => w.id));
     const locked = Dec.sum(Object.entries(s).filter(([k, v]) => v && k.startsWith("lst_locked:") && wallets.has(k.slice(11))).flatMap(([, v]) => (JSON.parse(v!) as [string, string][]).filter(([a]) => a === asset).map(([, q]) => Dec.from(q))));
-    return { issuer: lstOfAsset(asset)?.issuer ?? null, locked, aprDays, symbol: d.symbols.get(asset) ?? asset, underlying: m.depositAsset, underSymbol: d.symbols.get(m.depositAsset) ?? m.depositAsset.toUpperCase(), rate, held, worth, gained, gainedPct: base.isPos() ? gained.div(base) : null, apr, since: first, contract: m.contract, underPrice: d.prices.get(m.depositAsset)?.price ?? null };
+    const row = lstOfAsset(asset) ? (await this.repos.assets.all()).find((a) => a.id === asset) : undefined;
+    return { issuer: lstOfAsset(asset)?.issuer ?? null, name: row ? simplifyTokenName(row).name : null, locked, aprDays, symbol: d.symbols.get(asset) ?? asset, underlying: m.depositAsset, underSymbol: d.symbols.get(m.depositAsset) ?? m.depositAsset.toUpperCase(), rate, held, worth, gained, gainedPct: base.isPos() ? gained.div(base) : null, apr, since: first, contract: m.contract, underPrice: d.prices.get(m.depositAsset)?.price ?? null };
   }
 
   /**

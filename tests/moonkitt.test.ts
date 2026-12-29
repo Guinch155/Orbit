@@ -50,12 +50,13 @@ test("conversion d'un LST en un autre par le routeur", () => {
 });
 test("créateur : création = frais, engagement = toujours à lui, prime et part du créateur = rewards, abonnement = frais", () => {
   assert.deepEqual(read(tx(F, { create_lsd: { symbol: "ggATOM" } }, [...move(ME, F, "25000000uatom"), wasm(F, "create_lsd"), ...move(F, ECON, "5000000uatom")])), [["FEE", "atom", "25", null, null, null], ["FEE", "atom", "0.005", null, null, null]]);
+  assert.deepEqual(read(tx(F, { create_lsd: { symbol: "ggATOM", bond: "8000000" } }, [...move(ME, F, "33000000uatom"), ["wasm", { _contract_address: F, action: "create_lsd", denom: GG }], ["wasm", { _contract_address: ECON, action: "initial_commit", bond_units: "8000000" }]])), [["SWAP", "atom", "8", GGID, "8", "0.005"], ["FEE", "atom", "25", null, null, null]], "engagement versé à la création");
   assert.deepEqual(read(SHAPES.bond()), [["DELEGATE", GGID, "4", null, null, "0.005"]]);
   assert.deepEqual(read(SHAPES.bond(), false), [["DELEGATE", GGID, "4", null, null, "0.005"]], "même sans la liste des contrats");
   assert.deepEqual(read(tx(ECON, { claim: {} }, [wasm(ECON, "claim"), ...move(ECON, ME, `4000000${GG}`)])), [["UNDELEGATE", GGID, "4", null, null, "0.005"]]);
   assert.deepEqual(read(tx(ECON, { top_up: {} }, [...move(ME, ECON, "3000000uatom")])).map((x) => x.slice(0, 3)), [["FEE", "atom", "3"], ["FEE", "atom", "0.005"]]);
   assert.deepEqual(read(tx(TOKEN, { compound: {} }, [wasm(TOKEN, "compound"), ...move(TOKEN, ME, "88uatom"), wasm(ECON, "on_compound"), ...move(ECON, ME, "9000uatom")])).map((x) => x.slice(0, 3)), [["STAKING_REWARD", "atom", "0.009088"], ["FEE", "atom", "0.005"]]);
-  assert.deepEqual(read(tx(TOKEN, { compound: {} }, [wasm(TOKEN, "compound"), ...move(POOL, TOKEN, `264${GG}`), ...move(TOKEN, ME, `264${GG}`)], { sender: addr(9) })).map((x) => x.slice(0, 3)), [["STAKING_REWARD", GGID, "0.000264"]]);
+  assert.deepEqual(read(tx(TOKEN, { compound: {} }, [wasm(TOKEN, "compound"), ...move(POOL, ME, `264${GG}`), ["tf_mint", { mint_to_address: ME, amount: `264${GG}` }]], { sender: addr(9) })).map((x) => x.slice(0, 3)), [["STAKING_REWARD", GGID, "0.000264"]]);
 });
 test("envoi d'un ggATOM à quelqu'un, arrivée d'un autre compte : inchangé, jamais un échange inventé", () => {
   const send = (from: string, to: string) => tx("", {}, move(from, to, `1000000${GG}`), { sender: from, msgs: [{ "@type": "/cosmos.bank.v1beta1.MsgSend", from_address: from, to_address: to }] });

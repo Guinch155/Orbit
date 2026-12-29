@@ -527,8 +527,13 @@ export function parseCosmosTx(r: TxResponse, ctx: ParseContext): ParsedCosmosTx 
     const made = calls.find((m) => MOONKITT_FACTORIES.includes(m.contract ?? "") && m.msg.create_lsd);
     const paid = delta.get("uatom") ?? 0n;
     if (made && paid < 0n && sent(made.contract, "uatom")) {
-      const symbol = String((made.msg.create_lsd as { symbol?: unknown }).symbol ?? "").slice(0, 24);
-      out.push(base("FEE", { denom: "uatom", amount: (-paid).toString() }, { feeKind: "OTHER", notes: `Création du token ${symbol} sur Moonkitt (frais et abonnement)` }));
+      const order = made.msg.create_lsd as { symbol?: unknown; bond?: unknown }, symbol = String(order.symbol ?? "").slice(0, 24);
+      // engagement versé dès la création : ces ATOM deviennent des tokens bloqués, toujours à lui — pas des frais
+      const int = (x: unknown) => (/^\d+$/.test(String(x ?? "")) ? BigInt(String(x)) : 0n);
+      const bonded = int(order.bond), units = int(wasm.find((a) => a.action === "initial_commit")?.bond_units), denom = wasm.find((a) => a.action === "create_lsd")?.denom ?? "";
+      const kept = bonded > 0n && units > 0n && bonded <= -paid && lstOfDenom(denom) ? bonded : 0n;
+      if (kept) { const g = toDisplay({ denom, amount: units.toString() }); out.push(base("SWAP", { denom: "uatom", amount: kept.toString() }, { counterAsset: g.asset, counterQuantity: g.qty, notes: "Staking liquide : engagement versé à la création, bloqué dans le contrat, toujours à toi" })); }
+      if (-paid > kept) out.push(base("FEE", { denom: "uatom", amount: (-paid - kept).toString() }, { feeKind: "OTHER", notes: `Création du token ${symbol} sur Moonkitt (frais et abonnement)` }));
       delta.delete("uatom");
       return;
     }
@@ -548,7 +553,9 @@ export function parseCosmosTx(r: TxResponse, ctx: ParseContext): ParsedCosmosTx 
     // réinvestissement des rewards d'un LST : prime de celui qui l'a lancé, ou part du créateur
     if (wasm.some((a) => a.action === "compound") && ![...delta.values()].some((v) => v < 0n)) {
       for (const [d, v] of [...delta]) {
-        if (v <= 0n || !(d === "uatom" || lstOfDenom(d)) || !from(d).length || !from(d).every((a) => contracts.has(a))) continue;
+        // la part du créateur est fabriquée directement sur son adresse (tf_mint) : l'expéditeur est alors un module de la chaîne
+        const minted = !!lstOfDenom(d) && events.some((e) => e.type === "tf_mint" && e.attrs.some((a) => a.mint_to_address === me && parseCoins(a.amount).some((c) => c.denom === d)));
+        if (v <= 0n || !(d === "uatom" || lstOfDenom(d)) || !(minted || (from(d).length && from(d).every((a) => contracts.has(a))))) continue;
         out.push(base("STAKING_REWARD", { denom: d, amount: v.toString() }, { notes: isSigner ? "Prime de réinvestissement (staking liquide)" : "Part du créateur (staking liquide)" }));
         delta.delete(d);
       }
