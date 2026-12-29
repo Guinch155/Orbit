@@ -14,27 +14,23 @@ const describe = async (name: string, c: string, all = true) => {
   const out: Record<string, any> = {}; for (const q of v) { const r = await smart(c, { [q]: {} }); if (r.ok) { out[q] = r.j.data; if (all) show(`  ${q} =`, r.j.data, 900); } else if (all) show(`  ${q} ✗`, err(r), 220); await wait(120); }
   seen.set(c, out); return { v, out, info };
 };
-const F = "cosmos1vhkk8tjffvkct34drdzvm666rrp7qazaxm0c24gh0d3z8wvjts2syqrlj5", L = "cosmos1t4cw09zjaxh27q7cqaamy9exgw4302nj2esp37pj3sc7y3pwwcdqp6xd69", R = "cosmos1tps3zfmnl0kfme4saw3p0ks8h8tugm802m0sy8kq097h3s9pswxs2auqmv";
-await describe("Factory", F); await describe("Lens", L); const rt = await describe("Router", R);
-const byCode = async (id: number) => (await get(`/cosmwasm/wasm/v1/code/${id}/contracts?pagination.limit=200`)).j?.contracts ?? [];
-for (const id of [914, 920, 921, 922]) show(`code ${id} :`, await byCode(id), 4000);
-const long = (o: unknown) => [...new Set([...JSON.stringify(o ?? {}).matchAll(/cosmos1[0-9a-z]{58}/g)].map((m) => m[0]))];
-const adapters = [...new Set<string>([...long(rt.out), ...(await byCode(920)), ...(await byCode(921)), ...(await byCode(922))])].filter((x) => ![F, L, R].includes(x));
-for (const a of adapters) await describe("Adaptateur ou LST", a);
-const ext = [...new Set(adapters.flatMap((a) => long(seen.get(a))))].filter((x) => ![F, L, R, ...adapters].includes(x)); for (const x of ext) await describe("LST externe", x);
-const tokens: string[] = await byCode(914); let first = true;
-for (const c of tokens) {
-  const d = await describe("Token Moonkitt", c, first); if (!first) for (const [k, x] of Object.entries(d.out)) if (/rate|config|state|info|denom|meta/.test(k)) show(`  ${k} =`, x, 700); first = false;
-  const den = (await get(`/osmosis/tokenfactory/v1beta1/denoms_from_creator/${c}`)).j ?? (await get(`/cosmos/tokenfactory/v1beta1/denoms_from_creator/${c}`)).j; show("  denoms", den ?? "?");
+const all: { denom: string; amount: string }[] = []; let key = "", pages = 0;
+do { const r = await get(`/cosmos/bank/v1beta1/supply?pagination.limit=1000${key ? `&pagination.key=${encodeURIComponent(key)}` : ""}`); all.push(...(r?.j?.supply ?? [])); key = r?.j?.pagination?.next_key ?? ""; pages++; if (!r?.ok) { console.log("arrêt", err(r)); break; } } while (key && pages < 60);
+const fac = all.filter((x) => /^factory\/cosmos1[0-9a-z]{58}\//.test(x.denom)); console.log(`#### Factory inventaire : ${all.length} dénominations, ${fac.length} créées par un contrat`);
+const by = new Map<string, string[]>(); for (const x of fac) { const [, c, ...r] = x.denom.split("/"); by.set(c!, [...(by.get(c!) ?? []), r.join("/")]); }
+const like: string[] = []; const fam = new Map<string, string[]>();
+for (const [c, subs] of by) { const info = (await get(`/cosmwasm/wasm/v1/contract/${c}`))?.j?.contract_info; const k = `${info?.code_id} ${info?.label}`; if (/atom/i.test(subs.join()) || /mkultra|lsd|lst|liquid|moon/i.test(k)) like.push(c); show("contrat", `${c} code ${info?.code_id} « ${info?.label} » : ${subs.slice(0, 6).join(", ")}`, 260); }
+for (const c of like) {
+  const d = await describe("Candidat", c, false); for (const [k, x] of Object.entries(d.out)) if (/^rate$|exchange_rate|config|^state$|^info$|token|meta/.test(k)) show(`  ${k} =`, x, 800);
+  for (const sub of by.get(c)!) { const dn = `factory/${c}/${sub}`; const m = await get(`/cosmos/bank/v1beta1/denoms_metadata_by_query_string?denom=${encodeURIComponent(dn)}`); show(`  méta ${sub}`, m?.j?.metadata ?? err(m), 600); }
 }
-for (const c of [...tokens.slice(0, 12), ...ext]) {
-  const o = seen.get(c), ds = [...new Set([...JSON.stringify(o).matchAll(/factory\/cosmos1[0-9a-z]+\/[A-Za-z0-9._-]+/g)].map((m) => m[0]))]; for (const d of ds) { const m = await get(`/cosmos/bank/v1beta1/denoms_metadata_by_query_string?denom=${encodeURIComponent(d)}`); show(`méta ${d}`, m.j?.metadata ?? err(m), 700); const s = await get(`/cosmos/bank/v1beta1/supply/by_denom?denom=${encodeURIComponent(d)}`); show("  offre", s.j?.amount ?? "?"); }
-}
-const kinds = new Set<string>();
-for (const c of [R, ...tokens.slice(0, 15), ...ext]) {
-  const r = await get(`/cosmos/tx/v1beta1/txs?query=${encodeURIComponent(`wasm._contract_address='${c}'`)}&order_by=ORDER_BY_DESC&page=1&limit=20`); show(`\nopérations ${c} :`, `${r.j?.tx_responses?.length ?? err(r)}`);
-  for (const t of r.j?.tx_responses ?? []) { const ms = (t.tx?.body?.messages ?? []).map((m: any) => `${m["@type"].split(".").pop()}${m.msg ? `{${Object.keys(m.msg).join()}}` : ""}`), k = c === R ? "R" + ms.join("+") : ms.join("+"); if (t.code || kinds.has(k)) continue; kinds.add(k);
-    show(`== ${k}`, (t.tx.body.messages as any[]).map((m) => ({ type: m["@type"], msg: m.msg, funds: m.funds, amount: m.amount })), 1400);
-    const me = t.tx.body.messages[0]?.sender ?? t.tx.body.messages[0]?.delegator_address; const line: string[] = []; for (const e of t.events ?? []) { const a = Object.fromEntries((e.attributes ?? []).map((x: any) => [x.key, x.value])); if (/coin_spent|coin_received|tf_mint|tf_burn|coinbase|^burn$|tokenize|redeem|delegate|wasm/.test(e.type)) line.push(`${e.type}${Object.entries(a).filter(([q]) => q !== "msg_index").map(([q, v]) => ` ${q}=${v === me ? "MOI" : String(v).slice(0, 110)}`).join("")}`); } show("   ", line.join("\n    "), 7000); }
+const facs = [...new Set(like.flatMap((c) => long2(seen.get(c))))]; for (const f of facs) { const info = (await get(`/cosmwasm/wasm/v1/contract/${f}`))?.j?.contract_info; if (/factory/i.test(info?.label ?? "")) { await describe("Usine liée", f, false); show("  list_lsds =", seen.get(f)?.list_lsds ?? "?", 5000); } }
+function long2(o: unknown) { return [...JSON.stringify(o ?? {}).matchAll(/cosmos1[0-9a-z]{58}/g)].map((m) => m[0]); }
+const mask = (s: string) => s.replace(/\d{4,}(?=u?[a-z]|"|,|$|\s)/g, (n) => "#".repeat(n.length)), kinds = new Set<string>();
+for (const c of like) {
+  const r = await get(`/cosmos/tx/v1beta1/txs?query=${encodeURIComponent(`wasm._contract_address='${c}'`)}&order_by=ORDER_BY_DESC&page=1&limit=40`); show(`\nopérations ${c} :`, `${r?.j?.tx_responses?.length ?? err(r)}`);
+  for (const t of r?.j?.tx_responses ?? []) { const ms = (t.tx?.body?.messages ?? []).map((m: any) => `${m["@type"].split(".").pop()}${m.msg ? `{${Object.keys(m.msg).join()}}` : ""}`), k = ms.join("+"); if (t.code || kinds.has(k)) continue; kinds.add(k);
+    show(`== ${k}`, mask(JSON.stringify((t.tx.body.messages as any[]).map((m) => ({ type: m["@type"], msg: m.msg, funds: m.funds, amount: m.amount })))), 1000);
+    const me = t.tx.body.messages[0]?.sender ?? t.tx.body.messages[0]?.delegator_address; const line: string[] = []; for (const e of t.events ?? []) { const a = Object.fromEntries((e.attributes ?? []).map((x: any) => [x.key, x.value])); if (/coin_spent|coin_received|tf_mint|tf_burn|coinbase|^burn$|tokenize|redeem|^delegate|wasm/.test(e.type)) line.push(`${e.type}${Object.entries(a).filter(([q]) => q !== "msg_index").map(([q, v]) => ` ${q}=${v === me ? "MOI" : mask(String(v).slice(0, 110))}`).join("")}`); } show("   ", line.join("\n    "), 5000); }
 }
 process.exit(0);
