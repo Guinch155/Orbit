@@ -1,6 +1,6 @@
 # Changelog
 
-## À venir
+## V1.44.0 — Tokens de staking liquide Moonkitt (29/12/2026)
 
 ### Nouveautés
 
