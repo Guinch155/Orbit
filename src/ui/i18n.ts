@@ -107,6 +107,7 @@ const FRAGMENTS: [RegExp, string][] = [
   [/Lecture des soldes (\S+) et des tokens…/g, "Reading $1 balances and tokens…"],
   [/ : historique indisponible, lecture des soldes…/g, ": history unavailable, reading balances…"],
   [/ : lecture des soldes…/g, ": reading balances…"],
+  [/ : recherche de la création du compte…/g, ": finding when the account was created…"],
   [/ : le serveur demande de ralentir, pause…/g, ": the server asks to slow down, pausing…"],
   [/ : transactions envoyées/g, ": sent transactions"],
   [/ : transactions reçues/g, ": received transactions"],

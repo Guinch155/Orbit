@@ -15,6 +15,7 @@ const templates: Template[] = [
   ["{0} : le serveur d'archive ne répond plus vers le bloc {1}, nouvel essai dans {2} s ({3}/4)…", "{0}: the archive server stopped responding around block {1}, retrying in {2} s ({3}/4)…", block],
   ["{0} : le serveur d'archive ne répond plus vers le bloc {1} — la suite de l'historique sera lue à la prochaine synchro", "{0}: the archive server stopped responding around block {1} — the rest of the history will be read at the next sync", block],
   ["{0} : historique lu jusqu'au bloc {1}, enregistrement…", "{0}: history read through block {1}, saving…", block],
+  ["{0} : recherche de la création du compte…", "{0}: finding when the account was created…"],
   ["{0} : reprise de l'historique ancien (avant le bloc {1})", "{0}: resuming old history (before block {1})", block],
   ["{0} : blocs {1} → {2} illisibles pour l'instant, réessayés plus tard", "{0}: blocks {1} → {2} unreadable for now, retried later", block],
   ["{0} : bloc {1} illisible sur ce serveur (ancien type de transaction), sauté", "{0}: block {1} unreadable on this server (old transaction type), skipped", block],

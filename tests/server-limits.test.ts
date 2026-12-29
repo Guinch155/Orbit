@@ -7,14 +7,19 @@ import { rankEndpoints } from "../src/blockchain/cosmos/node-scout";
 const ME = "cosmos1sk7h3cvpp0kdj63kczf0xmaf7k6ul8vut6dcxn", HEAD = 34_000_000, DAY = 14_400;
 const ARCH = "https://api.cosmoshub-4-archive.citizenweb3.com", CLOSED = "https://cosmos-rest.publicnode.com", OFF = "https://ferme.example", SHORT = "https://court.example", LONG = "https://long.example";
 /** mes opérations : bloc → identifiant */
-type Net = { mine: number[]; index: Record<string, number>; asked: { host: string; lo: number; hi: number; mine: boolean }[]; down?: Set<string>; quiet?: boolean };
+type Net = { mine: number[]; index: Record<string, number>; asked: { host: string; lo: number; hi: number; mine: boolean }[]; down?: Set<string>; quiet?: boolean; born?: number | "panne"; states?: number };
 const j = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status });
-const net = (n: Partial<Net>): Net & { fetch: (u: string) => Promise<Response> } => {
+const net = (n: Partial<Net>): Net & { fetch: (u: string, i?: RequestInit) => Promise<Response> } => {
   const s: Net = { mine: [], index: { [ARCH]: 5_200_791, [SHORT]: HEAD - 8 * DAY, [LONG]: HEAD - 90 * DAY }, asked: [], ...n };
-  return Object.assign(s, { fetch: async (url: string) => {
+  return Object.assign(s, { fetch: async (url: string, init?: RequestInit) => {
     const u = new URL(url), base = u.origin;
     if (s.down?.has(base)) return j({}, 503);
     if (u.pathname.endsWith("/blocks/latest")) return j({ block: { header: { height: String(HEAD) } } });
+    if (u.pathname.includes("/auth/v1beta1/accounts/")) {
+      s.states = (s.states ?? 0) + 1; const at = Number((init?.headers as Record<string, string>)["x-cosmos-block-height"]);
+      if (s.born === "panne") return j({}, 500);
+      return at >= (s.born ?? 0) ? j({ account: { address: ME } }) : j({ code: 5, message: `account ${ME} not found` }, 404);
+    }
     if (u.pathname !== "/cosmos/tx/v1beta1/txs") return j({}, 404);
     const q = u.searchParams.get("query") ?? "", lo = Number(/tx\.height>=(\d+)/.exec(q)?.[1]), hi = Number(/tx\.height<=(\d+)/.exec(q)?.[1]), mine = q.includes(ME);
     if (base === OFF) return new Response("tx search is disabled on the public endpoint", { status: 403 });
@@ -67,4 +72,16 @@ test("classement : recherche fermée écartée, archive à tranches limitées ga
   const r = await rankEndpoints(net({ mine: [HEAD - 100] }).fetch as never, [ARCH, CLOSED, OFF, LONG], ME, Date.now(), new Set([ARCH]));
   const ok = (b: string) => r.probes.find((p) => p.base === b)!.ok;
   assert.deepEqual([ok(ARCH), ok(CLOSED), ok(OFF), ok(LONG)], [true, false, false, true]);
+});
+test("première lecture : l'archive s'arrête à la création du compte, sans rien manquer", async () => {
+  knownServerLimits();
+  const born = HEAD - 300_000, mine = [HEAD - 5, HEAD - 150_000, born], n = net({ mine, born });
+  const { got, c } = await read(n, [ARCH, SHORT], 0);
+  assert.deepEqual(got, [...mine].reverse()); assert.equal(c.deepStop, null);
+  const low = Math.min(...n.asked.filter((a) => a.host === ARCH).map((a) => a.lo)); assert.ok(low <= born && low > born - 30_000, String(born - low)); assert.ok(n.states! < 20);
+});
+test("création du compte introuvable : tout l'historique de l'archive est lu", async () => {
+  knownServerLimits();
+  const n = net({ mine: [5_300_000], born: "panne" });
+  assert.deepEqual((await read(n, [ARCH], 0)).got, [5_300_000]); assert.equal(Math.min(...n.asked.map((a) => a.lo)), 5_200_791);
 });

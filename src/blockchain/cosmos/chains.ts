@@ -135,6 +135,9 @@ export const ARCHIVE_REST: Record<string, string[]> = {
 /** Archives qui limitent chaque recherche à N blocs (relevé fin décembre 2026). */
 export const ARCHIVE_SPAN: Record<string, number> = { "https://api.cosmoshub-4-archive.citizenweb3.com": 10_000 };
 
+/** Premier bloc gardé par ces archives : rien à demander en dessous. */
+export const ARCHIVE_START: Record<string, number> = { "https://api.cosmoshub-4-archive.citizenweb3.com": 5_200_791 };
+
 /** Anciennes archives dont la recherche d'historique est fermée : un classement mémorisé ne les remet pas en tête. */
 export const CLOSED_ARCHIVES = new Set(["https://rest.cosmoshub-main.ccvalidators.com"]);
 

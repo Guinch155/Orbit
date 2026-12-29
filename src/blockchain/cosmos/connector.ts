@@ -17,7 +17,7 @@ import {
 } from "../common/connector";
 import { isValidCosmosAddress } from "./bech32";
 import { readNolusLeases, leaseAssetId, debtAssetId, type NolusLease } from "./nolus";
-import { ARCHIVE_REST, ARCHIVE_SPAN, BASE_DENOMS, SOLANA_MINTS, COSMOS_CHAINS, HOME_CHAIN, parseCoins, type CosmosChain, type Coin } from "./chains";
+import { ARCHIVE_REST, ARCHIVE_SPAN, ARCHIVE_START, BASE_DENOMS, SOLANA_MINTS, COSMOS_CHAINS, HOME_CHAIN, parseCoins, type CosmosChain, type Coin } from "./chains";
 import { parseCosmosTx, decodeEvents, type DenomInfo, type TxResponse } from "./tx-parser";
 import { readInjectiveHistory } from "./injective-explorer";
 import { readDydx, DYDX_INTERNAL_MSGS } from "./dydx-indexer";
@@ -697,6 +697,12 @@ export class CosmosConnector implements BlockchainConnector {
     let floor = recentOnly ? Math.max(1, floor0, latest - this.recentBlocks) : Math.max(1, floor0);
     let hi = Math.min(top ?? latest, latest);
     const hiStart = hi;
+    // archive à petites tranches : l'ancien historique s'arrête à la création du compte (des années vides en moins)
+    if (floor === 1 && SPAN_LIMIT.has(base) && hi > SPAN_LIMIT.get(base)! * 4) {
+      const address = /'([^']+)'/.exec(q)?.[1];
+      if (address) ctx?.onProgress?.(`${this.chain.displayName} : recherche de la création du compte…`);
+      floor = Math.min(hi, Math.max(ARCHIVE_START[base] ?? 1, address ? await this.bornAfter(base, address, latest, ctx?.signal) : 1));
+    }
     // serveur ordinaire : son index descend-il vraiment jusque-là ? Sinon il est lu jusqu'où il va, et le reste ailleurs.
     let short = false;
     const want = floor0 > 1 ? floor0 : floor;
@@ -814,6 +820,39 @@ export class CosmosConnector implements BlockchainConnector {
     if (hi >= floor) return hi; // limite de fenêtres atteinte, jamais « complet »
     if (short) throw new ShortIndex("index trop court", Math.min(hiStart, floor - 1), latest);
     return recentOnly && floor > Math.max(1, floor0) ? Math.min(hiStart, floor - 1) : null;
+  }
+
+  private births = new Map<string, Promise<number>>();
+  /**
+   * Bloc avant lequel le compte n'existait pas encore : aucune opération possible en dessous (un compte naît à sa première
+   * réception). L'archive garde l'état ancien : « ce compte existe-t-il au bloc N ? », par moitiés. Réponse douteuse : 1.
+   */
+  private bornAfter(base: string, address: string, latest: number, signal?: AbortSignal): Promise<number> {
+    const key = `${base}|${address}`, hit = this.births.get(key);
+    if (hit) return hit;
+    const exists = async (height: number): Promise<boolean> => {
+      for (let n = 0; ; n++) {
+        if (signal?.aborted) throw new ConnectorError("lecture annulée", true);
+        await myTurn(base);
+        const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 20000);
+        try {
+          const r = await this.fetchFn(`${base}/cosmos/auth/v1beta1/accounts/${address}`, { signal: ctrl.signal, headers: { "x-cosmos-block-height": String(height) } });
+          if (r.ok && ((await r.json()) as { account?: unknown }).account) return true;
+          if (r.status === 404 && /account .* not found/i.test(await r.text())) return false;
+          if (r.status !== 429 || n >= 5) throw new ConnectorError(`HTTP ${r.status}`, false);
+        } finally { clearTimeout(timer); }
+        await sleep(inTests ? 1 : 3000 * (n + 1));
+      }
+    };
+    const job = (async () => {
+      let lo = ARCHIVE_START[base] ?? 1, hi = latest - 20;
+      if (!await exists(hi)) return 1; // jamais vu : on ne conclut pas
+      if (await exists(lo + 10)) return lo;
+      while (hi - lo > 20_000) { const mid = Math.floor((lo + hi) / 2); if (await exists(mid)) hi = mid; else lo = mid; }
+      return lo;
+    })().catch(() => { this.births.delete(key); return 1; });
+    this.births.set(key, job);
+    return job;
   }
 
   private starts = new Map<string, Promise<number | null>>();
