@@ -1,6 +1,6 @@
 # Changelog
 
-## À venir
+## V1.44.1 — Projection des tokens de staking liquide récents (29/12/2026)
 
 ### Corrections
 
