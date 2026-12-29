@@ -304,7 +304,7 @@ export function AssetPage({ id }: { id: string }) {
         <div className="panel"><Stat k={tr("Gain/perte en cours")} hint={tr("Si tu vendais aujourd'hui : valeur − prix payé")} v={<Money v={knownGain(p, missAsset.data?.get(id)).pnl} currency={currency} sign colored />} s={pct(knownGain(p, missAsset.data?.get(id)).pct)} /></div>
         <div className="panel"><Stat k={tr("Gains encaissés")} v={<Money v={p.realizedPnl} currency={currency} sign colored />} s={p.feeCost.isPos() ? tr("frais {0}", money(p.feeCost, currency)) : undefined} /></div>
       </div>
-      {missAsset.data?.get(id)?.isPos() && !vault.data && <MissingCostPanel id={id} symbol={sym(id)} />}
+      {missAsset.data?.get(id)?.isPos() && !vault.data && <MissingCostPanel id={id} symbol={sym(id)} quantity={missAsset.data.get(id)!} sym={sym} />}
       {vault.data && <VaultPanel id={id} v={vault.data} onChange={() => vault.reload()} />}
       {lst.data && <LstPanel l={lst.data} />}
       <LstCombinedPanel id={id} />

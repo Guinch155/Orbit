@@ -8,9 +8,16 @@
 - **Dépôts, sorties et conversions** : une seule ligne claire (ATOM → ggATOM, ggATOM → ATOM, ggATOM → hATOM), même quand l'opération passe par des parts de staking de plusieurs validateurs. Ton prix d'achat suit.
 - **Créateur d'un token** : les frais de création sont comptés comme des frais, les tokens bloqués dans ton engagement restent dans ton total, et ta part sur les rewards est classée en rewards.
 
+### Corrections
+
+- **Échange d'un token à prix d'achat inconnu** : le token reçu paraissait en partie gratuit et son prix de revient était trop bas. La part inconnue suit maintenant l'échange, et la page du token dit d'où elle vient.
+- **Plusieurs opérations dans une même transaction du Cosmos Hub** : un dépôt et un envoi sans rapport ne sont plus réunis en un seul échange.
+- **Faux tokens** : un token qui imite le nom d'un token de staking liquide n'en prend plus ni le taux, ni la valeur.
+
 ### À savoir
 
-- Les opérations déjà lues sont corrigées à la prochaine synchro du Cosmos Hub. Tes modifications sont gardées.
+- Les opérations déjà lues sont corrigées à la prochaine synchro du Cosmos Hub. Celles que tu as modifiées, exclues ou qualifiées pour les impôts restent telles quelles.
+- Si le contrat d'engagement ne répond pas, Orbit garde le dernier montant bloqué connu et le signale.
 - Ces tokens n'ont pas de cours de marché : leur valeur est le taux du contrat multiplié par le cours de l'ATOM.
 - vATOM et liATOM : une sortie avec délai apparaît encore comme un envoi, puis une réception.
 
@@ -19,7 +26,10 @@
 - **Moonkitt liquid staking tokens**: ggATOM, hsATOM, crATOM, ibsATOM, ATOMH3, and every token Moonkitt creates later. Orbit shows their real name, their ATOM rate read on-chain, their value and what they have earned. vATOM and liATOM are recognised too.
 - **Deposits, exits and conversions**: one clear line (ATOM → ggATOM, ggATOM → ATOM, ggATOM → hATOM), even when the operation goes through staking shares of several validators. Your purchase cost follows.
 - **Token creators**: creation fees count as fees, tokens locked in your commitment stay in your total, and your share of the rewards is filed as rewards.
-- **Good to know**: operations already read are corrected at the next Cosmos Hub sync; your edits are kept. These tokens have no market price: their value is the contract rate times the ATOM price. For vATOM and liATOM, a delayed exit still shows as a send, then a receipt.
+- **Swapping a token with an unknown purchase price**: the token received looked partly free and its average cost was too low. The unknown part now follows the swap, and the token's page says where it comes from.
+- **Several operations in one Cosmos Hub transaction**: a deposit and an unrelated send are no longer merged into one swap.
+- **Fake tokens**: a token copying the name of a liquid staking token no longer takes its rate or value.
+- **Good to know**: operations already read are corrected at the next Cosmos Hub sync; those you edited, excluded or classified for tax stay as they are. If the commitment contract does not answer, Orbit keeps the last known locked amount and says so. These tokens have no market price: their value is the contract rate times the ATOM price. For vATOM and liATOM, a delayed exit still shows as a send, then a receipt.
 
 ## V1.43.1 — Historique Cosmos : serveurs publics qui ont changé leurs règles (29/12/2026)
 

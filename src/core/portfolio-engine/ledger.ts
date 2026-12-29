@@ -490,13 +490,18 @@ export class PortfolioLedger {
         // (ex. des euros) suit la règle normale et reprend le coût de ce qui est déposé
         const until = tx.counterAsset ? this.rewardFunded.get(tx.counterAsset) : undefined;
         const funded = until !== undefined && (until === "" || tx.timestamp <= until);
+        const unknownBefore = s.unknown;
         const { basis } = funded ? this.disposeAsRewards(s, qty, proceeds, tx.walletId, tx) : this.dispose(s, qty, proceeds, tx.walletId, tx, this.rewardsFirst.has(s.asset));
         const pnl = value && !funded ? value.sub(basis) : Dec.ZERO;
         s.realizedPnl = s.realizedPnl.add(pnl);
         const newCost = funded ? Dec.ZERO : value ?? basis;
         const r = this.state(tx.counterAsset, tx.timestamp);
         r.txCount++;
+        const heldBefore = Dec.max(r.pool.quantity(), Dec.ZERO);
         this.acquire(r, received, newCost, tx.counterWalletId ?? tx.walletId, tx.timestamp);
+        // coût reporté : la part à coût inconnu suit aussi, sinon le token reçu paraîtrait en partie gratuit
+        const unknownSpent = Dec.min(Dec.max(unknownBefore.sub(s.unknown), Dec.ZERO), qty);
+        if (!value && !funded && unknownSpent.isPos()) r.unknown = r.unknown.add(Dec.max(Dec.max(r.pool.quantity(), Dec.ZERO).sub(heldBefore), Dec.ZERO).mul(unknownSpent).div(qty));
         effect.realizedPnl = pnl;
         effect.costBasisDelta = effect.costBasisDelta.sub(basis).add(newCost);
         this.feeAsExpense(tx, effect);

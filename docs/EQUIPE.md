@@ -35,7 +35,7 @@ Les relectures et les questions passent par la **demande d'intégration (pull re
 
 | Sujet | Responsable | Branche | État | À vérifier ensuite |
 | --- | --- | --- | --- | --- |
-| Staking liquide Moonkitt | Claude, audité par Codex | `claude/suite` | Codé, à auditer | Consignes dans la PR n° 1 |
+| Staking liquide Moonkitt | Claude, audité par Codex | `claude/suite` | Audit de Codex traité (8 points), attend le « go » | Réponse point par point dans la PR n° 1 |
 | Effet de chaque opération sur le prix de revient (page Transactions) | Codex, relu par Claude | intégré dans `claude/suite` | Relu, corrigé, intégré ; attend le « go » | Retour du propriétaire sur téléphone |
 | Triage parcours e2e | Codex | `codex/e2e-triage` depuis `7b9bfc1` | À relire (lot partiel) | Correction update vérifiée en unitaire; navigateur absent, triage restant |
 | V1.35.0 : versements, fiscalité, imports Binance et Bitvavo | Codex + Claude | `main` | Intégrée, builds lancés | — |

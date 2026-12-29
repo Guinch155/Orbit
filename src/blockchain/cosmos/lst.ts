@@ -32,7 +32,7 @@ const generic = (sub: string): LstInfo => { const symbol = sub.replace(/atom/i, 
 
 /** Usine et nom court d'un token Moonkitt, ou null. */
 export function moonkittDenom(denom: string): { factory: string; sub: string } | null {
-  const m = /^factory\/(cosmos1[a-z0-9]{58})\/([A-Za-z0-9._-]{1,44})$/.exec(denom);
+  const m = /^factory\/(cosmos1[a-z0-9]{58})\/([a-z0-9._-]{1,44})$/.exec(denom);
   return m && MOONKITT_FACTORIES.includes(m[1]!) ? { factory: m[1]!, sub: m[2]! } : null;
 }
 export function lstOfDenom(denom: string): LstInfo | null {
@@ -46,6 +46,8 @@ export function lstOfAsset(id: string): (LstInfo & { exact: boolean }) | null {
   const m = /^tf:([^:]+):([a-z0-9]{6})$/.exec(id);
   return m && MK_ENDS.has(m[2]!) ? { ...generic(m[1]!), exact: false } : null;
 }
+/** LST dont le contrat est aussi le créateur du denom (hATOM, vATOM, liATOM). */
+export const KNOWN_LST_CONTRACTS: readonly MoonkittToken[] = Object.keys(KNOWN).filter((d) => !d.startsWith(`factory/${MK}/`)).map((denom) => ({ denom, token: denom.split("/")[1]!, econ: null }));
 /** Part de staking tokenisée (module LSM du Hub) : 1 part ≈ 1 ATOM. */
 export const isStakeShare = (denom: string) => /^cosmosvaloper1[02-9ac-hj-np-z]{38,}\/\d+$/.test(denom);
 
@@ -56,20 +58,45 @@ const registry = new Map<string, { at: number; list: MoonkittToken[] }>();
 export const resetMoonkitt = () => registry.clear();
 
 /** Tous les tokens d'une usine Moonkitt, avec leurs contrats (relu au plus une fois par heure). Lecture incomplète : erreur. */
-export async function moonkittTokens(smart: Smart, factory: string, now = Date.now()): Promise<MoonkittToken[]> {
+export async function moonkittTokens(smart: Smart, factory: string, need: Iterable<string> = [], now = Date.now()): Promise<MoonkittToken[]> {
   const hit = registry.get(factory);
-  if (hit && now - hit.at < 3600_000) return hit.list;
+  // un token créé depuis la dernière lecture n'y est pas : relu (au plus une fois par minute)
+  if (hit && now - hit.at < 3600_000 && (now - hit.at < 60_000 || [...need].every((d) => hit.list.some((t) => t.denom === d)))) return hit.list;
   const list: MoonkittToken[] = [];
   let after: string | undefined;
   for (let page = 0; page < 100; page++) {
     const r = await smart(factory, { list_lsds: { limit: 30, ...(after ? { start_after: after } : {}) } });
     if (!r.ok) throw new Error(`Liste des tokens Moonkitt illisible (${r.error.slice(0, 80)})`);
-    const rows = (Array.isArray(r.data) ? r.data : []) as { address?: string; subdenom?: string; denom?: string; econ?: string | null }[];
-    for (const x of rows) if (x.address && x.denom) list.push({ denom: x.denom, token: x.address, econ: x.econ ?? null });
-    const last = rows.at(-1)?.subdenom;
-    if (!last || last === after || !rows.length) break;
+    // réponse d'une autre forme : jamais prise pour « aucun token »
+    if (!Array.isArray(r.data)) throw new Error("Liste des tokens Moonkitt : réponse inattendue");
+    const rows = r.data as { address?: unknown; subdenom?: unknown; denom?: unknown; econ?: unknown }[];
+    if (!rows.length) { registry.set(factory, { at: now, list }); return list; }
+    for (const x of rows) {
+      if (typeof x?.address !== "string" || typeof x.subdenom !== "string" || x.denom !== `factory/${factory}/${x.subdenom}` || (x.econ != null && typeof x.econ !== "string")) throw new Error("Liste des tokens Moonkitt : réponse inattendue");
+      list.push({ denom: x.denom as string, token: x.address, econ: (x.econ as string | null) ?? null });
+    }
+    const last = rows.at(-1)!.subdenom as string;
+    if (last === after) throw new Error("Liste des tokens Moonkitt : pages illisibles");
     after = last;
   }
-  registry.set(factory, { at: now, list });
-  return list;
+  throw new Error("Liste des tokens Moonkitt trop longue");
+}
+
+/**
+ * Tokens d'un créateur dans le contrat d'engagement : engagés, plus ceux en déblocage. Le contrat ne dit pas si `units` contient
+ * encore les seconds : le stock réel du contrat (`stock`) comparé au total engagé (`total`) le prouve à chaque lecture.
+ * null = réponse inattendue ou preuve impossible : jamais un zéro ni un total supposé.
+ */
+export async function bondedUnits(data: unknown, proof: () => Promise<{ stock: bigint; total: bigint } | null>): Promise<bigint | null> {
+  const int = (x: unknown) => (typeof x === "string" && /^\d+$/.test(x) ? BigInt(x) : null);
+  const row = data as { units?: unknown; unlocking?: unknown } | null, units = int(row?.units);
+  if (units === null) return null;
+  const list = row!.unlocking == null ? [] : Array.isArray(row!.unlocking) ? row!.unlocking : [row!.unlocking];
+  let leaving = 0n;
+  for (const x of list) { const u = int((x as { units?: unknown } | null)?.units); if (u === null) return null; leaving += u; }
+  if (leaving === 0n) return units;
+  const p = await proof();
+  if (!p) return null;
+  if (p.stock >= p.total + leaving) return units + leaving; // en plus du total engagé
+  return p.stock === p.total && units >= leaving ? units : null; // déjà dedans
 }

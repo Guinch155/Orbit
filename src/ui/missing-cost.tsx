@@ -7,14 +7,25 @@ import { qty, date } from "./format";
 import { tr } from "./i18n";
 
 /** Page d'un token : pourquoi une partie n'a pas de prix d'achat, sur quel compte, et le bon bouton pour chaque cas. */
-export function MissingCostPanel({ id, symbol }: { id: string; symbol: string }) {
+export function MissingCostPanel({ id, symbol, quantity, sym }: { id: string; symbol: string; quantity: Dec; sym: (id: string) => string }) {
   const { app, navigate, toast, demo } = useApp();
   const syncing = useSyncing();
   const where = useData(() => app.missingCostWhere(id), [id]);
+  const from = useData(() => app.missingCostFrom(id), [id]);
   const wallets = useData(() => app.repos.wallets.all());
   const [buy, setBuy] = useState<{ walletId: string | null; quantity: string } | null>(null);
   const rows = where.data ?? [];
-  if (!rows.length) return null;
+  if (!rows.length) {
+    // rien reçu sans origine : le coût inconnu vient du token donné en échange
+    if (!from.data?.length) return null;
+    return (
+      <section className="panel missing-cost" style={{ marginBottom: 16 }}>
+        <h2 className="panel-title">{tr("{0} {1} sans prix d'achat connu", qty(quantity), symbol)}</h2>
+        <p className="muted" style={{ margin: "0 0 10px" }}>{tr("Obtenus en échange de {0}, dont une partie n'a pas de prix d'achat. Indique ce prix sur sa page : celui de {1} suivra.", from.data.map(sym).join(", "), symbol)}</p>
+        <div className="btn-row">{from.data.slice(0, 4).map((a) => <button key={a} className="btn" onClick={() => navigate("asset/" + encodeURIComponent(a))}>{tr("Voir {0}", sym(a))}</button>)}</div>
+      </section>
+    );
+  }
   const history = [...new Set(rows.filter((r) => r.kind === "history").map((r) => r.walletId!))];
   const why = (r: (typeof rows)[number]) => r.kind === "received" ? tr("Reçus le {0}, sans achat retrouvé.", date(r.date))
     : r.kind === "other" ? tr("Origine inconnue : ancienne réception, ou adresse que tu n'as pas ajoutée.")

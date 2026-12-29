@@ -73,6 +73,8 @@ export interface SyncContext {
   known?: ReadonlySet<string>;
   /** Tranches de blocs que l'archive a refusées lors des lectures précédentes : réessayées. */
   gaps?: [number, number][];
+  /** Tokens Moonkitt de CE wallet : vus dans son historique, et derniers montants bloqués connus (denom → quantité brute). */
+  moonkitt?: { seen: readonly string[]; locked: Readonly<Record<string, string>> };
 }
 
 export interface SyncResult {

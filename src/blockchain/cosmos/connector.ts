@@ -1,4 +1,4 @@
-import { lstOfDenom, moonkittDenom, moonkittTokens } from "./lst";
+import { bondedUnits, factoryAssetId, lstOfAsset, lstOfDenom, MOONKITT_FACTORIES, moonkittDenom, moonkittTokens, type MoonkittToken } from "./lst";
 import { CosmwasmVaultClient } from "./vaults";
 import { latestHeight, WINDOW_START, WINDOW_MAX, WINDOW_MIN } from "./node-scout";
 import { orRecord } from "../../services/errors";
@@ -210,10 +210,8 @@ export class CosmosConnector implements BlockchainConnector {
    * Origine invérifiable (chaîne inconnue, nœud injoignable) : on ne conclut
    * pas au faux — mieux vaut afficher un vrai token que le cacher.
    */
-  private async notCanonical(base: string, channels: string[]): Promise<DenomInfo | null> {
-    const home = HOME_CHAIN[base];
-    if (!home) return null;
-    const known = BASE_DENOMS[base]!;
+  private async notCanonical(base: string, channels: string[], home = HOME_CHAIN[base], known: DenomInfo | undefined = BASE_DENOMS[base]): Promise<DenomInfo | null> {
+    if (!home || !known) return null;
     const fake = (why: string): DenomInfo => ({
       assetId: `fake:${known.assetId}:${(channels.join("-") || "x").replace(/channel-/g, "c")}`,
       exponent: known.exponent,
@@ -255,8 +253,12 @@ export class CosmosConnector implements BlockchainConnector {
     const guessedExp = knownFactoryExponent(denom) ?? 6;
     const lst = lstOfDenom(denom); // nom officiel gardé tel quel (« ggATOM »)
     const symbol = lst ? (meta?.symbol || lst.symbol).slice(0, 24) : (meta?.symbol || sub).toUpperCase().slice(0, 24);
+    // identifiant court : nom + fin du créateur. Déjà pris par un autre créateur, ou celui d'un LST reconnu sans en être un
+    // (ces 6 caractères peuvent être imités) : identifiant long, jamais le nom, le taux ou la valeur de l'autre.
+    let assetId = factoryAssetId(denom);
+    if ((lstOfAsset(assetId) && !lst) || [...(await this.cache())].some(([d, i]) => d !== denom && d.startsWith("factory/") && i?.assetId === assetId)) assetId = `tf:${sub.toLowerCase()}:${creator.slice(-24)}`;
     return {
-      assetId: `tf:${sub.toLowerCase()}:${creator.slice(-6)}`,
+      assetId,
       exponent: knownFactoryExponent(denom) ?? (meta ? meta.exponent : guessedExp),
       symbol,
       uncertain: !meta,
@@ -306,7 +308,11 @@ export class CosmosConnector implements BlockchainConnector {
         const fake = BASE_DENOMS[base] ? await this.notCanonical(base, channels) : null;
         if (fake) info = fake;
         else if (BASE_DENOMS[base]) info = BASE_DENOMS[base]!;
-        else if (base.startsWith("factory/")) info = await this.factoryInfo(base);
+        else if (base.startsWith("factory/")) {
+          info = await this.factoryInfo(base);
+          // un vrai LST du Hub n'arrive ailleurs que du Hub : sinon, faux token qui reprend son nom
+          if (lstOfDenom(base)) info = (await this.notCanonical(base, channels, COSMOS_CHAINS.cosmoshub!.chainId, info)) ?? info;
+        }
         else if (base.startsWith("cw20:")) info = await this.cw20Info(base.slice(5));
         else {
           const meta = await this.denomMetadata(denom).catch(orRecord("connector.ts:248", null));
@@ -341,7 +347,7 @@ export class CosmosConnector implements BlockchainConnector {
   /** Dénominations de spam écartées lors de la dernière synchro (pour information). */
   ignoredDenoms = new Set<string>();
 
-  async getBalances(address: string, opts: { trackUnsolicited?: boolean; acted?: Set<string> } = {}): Promise<OnChainBalance[]> {
+  async getBalances(address: string, opts: { trackUnsolicited?: boolean; acted?: Set<string>; moonkitt?: SyncContext["moonkitt"] } = {}): Promise<OnChainBalance[]> {
     const [bank, dels, unb, rew] = await Promise.all([
       this.get<{ balances: Coin[] }>(`/cosmos/bank/v1beta1/balances/${address}?pagination.limit=500`),
       this.get<{ delegation_responses: Array<{ balance: Coin }> }>(`/cosmos/staking/v1beta1/delegations/${address}`).catch(
@@ -367,7 +373,7 @@ export class CosmosConnector implements BlockchainConnector {
       ...(rew.total ?? []).map((c) => c.denom),
     ]);
     await mapLimit([...all], 6, (d) => this.resolveDenom(d).catch(orRecord("connector.ts:303", null)));
-    const locked = await this.moonkittBonds(address, cache);
+    const locked = await this.moonkittBonds(address, [...(bank.balances ?? []).map((c) => c.denom), ...(opts.acted ?? []), ...(opts.moonkitt?.seen ?? []), ...Object.keys(opts.moonkitt?.locked ?? {})], opts.moonkitt?.locked, opts.acted);
     const rows = new Map<string, { liquid: Dec; staked: Dec; unbonding: Dec; pending: Dec; assetId: string | null; locked?: Dec; entries?: { quantity: string; until: string | null }[] }>();
     const row = async (c: Coin) => {
       const d = await this.displayAmount(c);
@@ -415,29 +421,55 @@ export class CosmosConnector implements BlockchainConnector {
 
   private smart = (contract: string, msg: unknown) => new CosmwasmVaultClient(this.fetchFn, [...(this.ordinaryEndpoints ?? this.endpoints)].slice(0, 5)).smart(contract, msg);
 
-  /** Contrats d'engagement des usines Moonkitt dont un token est cité. */
-  private async bondContracts(denoms: Iterable<string>): Promise<Set<string>> {
-    const out = new Set<string>();
-    for (const f of new Set([...denoms].map((d) => moonkittDenom(d)?.factory).filter((x): x is string => !!x))) for (const t of await moonkittTokens(this.smart, f)) if (t.econ) out.add(t.econ);
+  /** Note de la dernière lecture : engagement non relu, dernier montant connu gardé. */
+  private bondNote: string | undefined;
+  /** Montants bloqués lus (denom → unités), zéros compris : gardés pour la synchro suivante. */
+  bonds: Record<string, string> | undefined;
+
+  /** Contrats des tokens Moonkitt cités par ces transactions (denom → contrats). Rien n'est demandé sinon. Illisible : erreur. */
+  private async moonkittContracts(denoms: Iterable<string>, raw: readonly TxResponse[]): Promise<Map<string, MoonkittToken>> {
+    const factories = new Set([...denoms].map((d) => moonkittDenom(d)?.factory).filter((x): x is string => !!x));
+    // abonnement ou prime : des ATOM seulement, aucun token cité — c'est le contrat appelé qui le dit
+    const cites = this.network === "cosmoshub" && raw.some((t) => (t.tx?.body?.messages ?? []).some((m) => /MsgExec(uteContract)?$/.test(m["@type"]) && /"(fund_subscription|set_subscription|compound)":/.test(JSON.stringify(m))));
+    if (cites) factories.add(MOONKITT_FACTORIES[0]!);
+    const out = new Map<string, MoonkittToken>(), need = [...denoms].filter((d) => moonkittDenom(d));
+    for (const f of factories) for (const t of await moonkittTokens(this.smart, f, need.filter((d) => moonkittDenom(d)!.factory === f)).catch((e: Error) => { throw new ConnectorError(e.message, true); })) out.set(t.denom, t);
     return out;
   }
 
   /**
-   * Tokens Moonkitt bloqués dans l'engagement de leur créateur (« bond »), y compris en cours de déblocage. Demandé
-   * seulement pour les tokens déjà connus d'Orbit. Illisible : erreur — un solde incomplet passerait pour une sortie.
+   * Tokens Moonkitt bloqués dans l'engagement de leur créateur, déblocage en cours compris. Demandé seulement pour les tokens
+   * vus sur CE wallet. Illisible : le dernier montant connu est gardé et c'est dit ; s'il vient de changer, ou s'il n'a jamais
+   * été lu, la synchro échoue — un solde incomplet passerait pour une sortie.
    */
-  private async moonkittBonds(address: string, known: ReadonlyMap<string, unknown>): Promise<Coin[]> {
-    if (this.network !== "cosmoshub") return [];
-    const mine = [...known.keys()].filter((d) => moonkittDenom(d));
-    if (!mine.length) return [];
-    const all = (await Promise.all([...new Set(mine.map((d) => moonkittDenom(d)!.factory))].map((f) => moonkittTokens(this.smart, f).catch((e: Error) => { throw new ConnectorError(e.message, true); })))).flat();
-    const units = (x: unknown): bigint => (x && typeof x === "object" ? (Array.isArray(x) ? x.reduce((a: bigint, y) => a + units(y), 0n) : /^\d+$/.test(String((x as { units?: unknown }).units ?? "")) ? BigInt(String((x as { units: unknown }).units)) : 0n) : 0n);
-    return (await mapLimit(all.filter((t) => t.econ && mine.includes(t.denom)), 5, async (t) => {
-      const r = await this.smart(t.econ!, { bond: { address } });
-      if (!r.ok) throw new ConnectorError(`Engagement Moonkitt illisible (${r.error.slice(0, 80)})`, true);
-      const total = units(r.data) + units((r.data as { unlocking?: unknown } | null)?.unlocking);
-      return { denom: t.denom, amount: total.toString() };
-    })).filter((c) => c.amount !== "0");
+  private async moonkittBonds(address: string, seen: Iterable<string>, last: Readonly<Record<string, string>> = {}, moved: ReadonlySet<string> = new Set()): Promise<Coin[]> {
+    this.bonds = undefined; this.bondNote = undefined;
+    const mine = [...new Set(seen)].filter((d) => moonkittDenom(d));
+    if (this.network !== "cosmoshub" || !mine.length) return [];
+    const out = await mapLimit(mine, 5, async (denom): Promise<Coin> => {
+      try {
+        const t = (await moonkittTokens(this.smart, moonkittDenom(denom)!.factory, [denom])).find((x) => x.denom === denom);
+        // retiré du registre (token fermé : l'engagement revient à son créateur)
+        if (!t && (moved.has(denom) || !Number(last[denom] ?? 0))) return { denom, amount: "0" };
+        if (!t) throw new Error("token absent du registre");
+        if (!t.econ) return { denom, amount: "0" };
+        const r = await this.smart(t.econ, { bond: { address } });
+        if (!r.ok) throw new Error(r.error.slice(0, 80));
+        const units = await bondedUnits(r.data, async () => {
+          const [e, b] = await Promise.all([this.smart(t.econ!, { economics: {} }), this.get<{ balances?: Coin[] }>(`/cosmos/bank/v1beta1/balances/${t.econ}?pagination.limit=500`)]);
+          const total = e.ok ? (e.data as { commitment?: { bond_units?: unknown } } | null)?.commitment?.bond_units : null;
+          return typeof total === "string" && /^\d+$/.test(total) && b.balances ? { stock: BigInt(b.balances.find((c) => c.denom === denom)?.amount ?? "0"), total: BigInt(total) } : null;
+        });
+        if (units === null) throw new Error("réponse inattendue");
+        return { denom, amount: units.toString() };
+      } catch (e) {
+        if (last[denom] === undefined || moved.has(denom)) throw new ConnectorError(`Engagement Moonkitt illisible (${(e as Error).message})`, true);
+        this.bondNote = "engagement Moonkitt non relu : dernier montant connu gardé";
+        return { denom, amount: last[denom]! };
+      }
+    });
+    this.bonds = Object.fromEntries(out.map((c) => [c.denom, c.amount]));
+    return out.filter((c) => c.amount !== "0");
   }
 
   /** Transactions précises, relues avec les règles actuelles. Introuvable sur ces serveurs : absente du résultat. */
@@ -1004,7 +1036,7 @@ export class CosmosConnector implements BlockchainConnector {
       ctx.onProgress?.(`Identification des tokens ${++done}/${denoms.size}`);
     });
 
-    const bondContracts = await this.bondContracts([...denoms, ...known.keys()]).catch(orRecord("connector.ts:moonkitt", new Set<string>()));
+    const moonkitt = await this.moonkittContracts(denoms, raw);
     const transactions: Transaction[] = [];
     const unknown = new Set<string>();
     for (const t of raw) {
@@ -1014,7 +1046,7 @@ export class CosmosConnector implements BlockchainConnector {
         address: ctx.address,
         currency: ctx.currency,
         ownedAccounts: ctx.ownedAddresses,
-        bondContracts,
+        moonkitt,
         resolveDenom: (d) => resolved.get(d) ?? BASE_DENOMS[d] ?? null,
       });
       // les transactions qui ne portent QUE sur des tokens ignorés (spam) ne sont pas gardées
@@ -1059,7 +1091,8 @@ export class CosmosConnector implements BlockchainConnector {
 
     const { transactions, unknown, acted } = await this.parseRaw(raw, ctx);
     ctx.onProgress?.(`${this.chain.displayName} : lecture des soldes…`);
-    const balances = await this.getBalances(ctx.address, { trackUnsolicited: ctx.trackUnsolicited, acted });
+    const balances = await this.getBalances(ctx.address, { trackUnsolicited: ctx.trackUnsolicited, acted, moonkitt: ctx.moonkitt });
+    if (this.bondNote) partialError = this.bondNote;
     const maxHeight = raw.reduce((m, t) => Math.max(m, Number(t.height)), since);
     // Historique en échec : on ne fait pas avancer le curseur (nouvel essai la prochaine fois)
     // dYdX : comptes de trading (sous-comptes) lus via l'indexer public

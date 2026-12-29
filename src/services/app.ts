@@ -2,7 +2,7 @@ import { taxDay, taxEur, taxFee } from "../core/tax/values";
 import { taxDoc, type DocLang } from "./tax-lang";
 import { HYDRO_MARK, HATOM_LOGO } from "./hydro-logo";
 import { lstLogo } from "./lst-logo";
-import { lstOfAsset, MOONKITT_FACTORIES, type LstIssuer } from "../blockchain/cosmos/lst";
+import { lstOfAsset, MOONKITT_FACTORIES, moonkittDenom, type LstIssuer } from "../blockchain/cosmos/lst";
 import { orRecord, recentErrors, recordError } from "./errors";
 import { Dec } from "../core/decimal/decimal";
 import { computePortfolio, replay, valuate, type PortfolioReport } from "../core/portfolio-engine/valuation";
@@ -1390,33 +1390,52 @@ export class PortfolioApp {
    * envoi et une réception, création d'un token vue comme un envoi…) : relues une fois, par leur hash. Tes corrections restent.
    */
   private async rereadLst(w: Wallet, c: CosmosConnector, ctx: import("../blockchain/common/connector").SyncContext): Promise<void> {
-    const s = await this.settings(), key = `lst_reread_v1:${w.id}`;
+    const s = await this.settings(), key = `lst_reread_v1:${w.id}`, source = `sync:${w.network}`;
     if (w.network !== "cosmoshub" || s[key] === "1") return;
-    const rows = (await this.repos.transactions.all()).filter((t) => t.walletId === w.id && t.source === `sync:${w.network}` && t.txHash);
+    await this.settled();
     await this.recLoad();
-    const orig = (t: Transaction) => this.recOrig![t.id] ?? t;
+    const every = await this.repos.transactions.all(), orig = (t: Transaction) => this.recOrig![t.id] ?? t;
     const hit = (t: Transaction) => [t.asset, t.counterAsset].some((a) => a && lstOfAsset(a)) || MOONKITT_FACTORIES.some((f) => (t.notes ?? "").includes(f));
-    const hashes = [...new Set(rows.filter((t) => hit(orig(t)) || hit(t)).map((t) => t.txHash!))].filter((h) => !rows.some((t) => t.txHash === h && s[`tx_override:${t.id}`]));
-    if (hashes.length) {
-      const read = await c.readHashes(hashes, ctx);
-      const found = new Set(read.map((t) => t.txHash!));
+    const hashes = [...new Set(every.filter((t) => t.walletId === w.id && t.source === source && t.txHash && (hit(orig(t)) || hit(t))).map((t) => t.txHash!))];
+    // Transaction dont une ligne porte une décision de ta part (correction, nature fiscale, prix, exclusion, suppression) ou vient
+    // aussi d'un fichier : laissée telle quelle — ses lignes changeraient de sens sous ta décision.
+    const decided = Object.keys(s).filter((k) => s[k] && !k.startsWith("absorbed:"));
+    const free = hashes.filter((h) => !decided.some((k) => k.includes(`:${h}:`)) && !every.some((t) => t.txHash === h && (t.excluded || !t.source.startsWith("sync:"))));
+    if (free.length) {
+      const read = await c.readHashes(free, ctx), found = new Set(read.map((t) => t.txHash!)), stored = await this.repos.transactions.existingExternalIds(source);
+      let changed = false;
       for (const h of found) {
-        const now = read.filter((t) => t.txHash === h), ids = new Set(now.map((t) => t.id)), old = rows.filter((t) => t.txHash === h);
-        for (const t of old) {
-          delete this.recOrig![t.id]; this.recDeleted!.delete(t.id);
-          if (!ids.has(t.id)) await this.repos.transactions.softDelete(t.id);
-        }
+        const now = read.filter((t) => t.txHash === h), absorbed = [...this.recDeleted!].filter((id) => id.includes(`:${h}:`));
+        for (const id of absorbed) { await this.repos.transactions.restore(id); this.recDeleted!.delete(id); changed = true; }
+        const old = (absorbed.length ? await this.repos.transactions.all() : every).filter((t) => t.txHash === h && t.walletId === w.id && t.source === source);
+        const same = (t: Transaction) => old.find((x) => x.externalId === t.externalId);
+        if (now.some((t) => !same(t) && stored.has(t.externalId!))) continue; // ligne que tu as supprimée
         for (const t of now) {
           await this.repos.assets.ensure(t.asset); if (t.counterAsset) await this.repos.assets.ensure(t.counterAsset);
-          const o = old.find((x) => x.id === t.id);
-          if (o) await this.repos.transactions.update({ ...t, excluded: o.excluded }); else await this.repos.transactions.insertMany([{ ...t, excluded: old.some((x) => x.excluded) }]);
+          const o = same(t);
+          if (o) await this.repos.transactions.update({ ...t, id: o.id }); else await this.repos.transactions.insertMany([t]);
         }
+        for (const t of old) {
+          delete this.recOrig![t.id];
+          if (!now.some((x) => x.externalId === t.externalId)) await this.repos.transactions.softDelete(t.id); // en dernier : interrompue, la relecture recommence
+        }
+        changed = true;
       }
-      await this.recSave();
-      this.changed();
-      if (found.size < hashes.length) return; // le reste : à la prochaine synchro
+      if (changed) { await this.recSave(); this.changed(); await this.rebuildReconciliation(); }
+      // introuvables sur ces serveurs : réessayées, cinq synchros au plus
+      const tries = Number(/^try:(\d+)$/.exec(s[key] ?? "")?.[1] ?? 0) + 1;
+      if (found.size < free.length && tries < 5) { await this.repos.settings.set(key, `try:${tries}`); return; }
     }
     await this.repos.settings.set(key, "1");
+  }
+  /** Tokens Moonkitt vus dans l'historique de ce wallet, et derniers montants bloqués lus : ce que la synchro doit redemander. */
+  private async moonkittOf(w: Wallet, s: Record<string, string | undefined>): Promise<import("../blockchain/common/connector").SyncContext["moonkitt"]> {
+    if (w.network !== "cosmoshub") return undefined;
+    const locked = (() => { try { return JSON.parse(s[`lst_bonds:${w.id}`] || "{}") as Record<string, string>; } catch { return {}; } })();
+    const mine = [...(await this.repos.assets.denoms(w.network))].filter(([d]) => moonkittDenom(d));
+    if (!mine.length) return { seen: [], locked };
+    const ids = new Set((await this.repos.transactions.all()).filter((t) => t.walletId === w.id).flatMap((t) => [t.asset, t.counterAsset]));
+    return { seen: mine.filter(([, i]) => ids.has(i.assetId)).map(([d]) => d), locked };
   }
 
   /** Relevés du taux de change d'un token de staking liquide (hATOM) : un par heure au plus. */
@@ -1450,7 +1469,8 @@ export class PortfolioApp {
     const seg = pts.slice(startIdx).filter((p) => p[0] <= to);
     const mine = txs.filter((t) => t.asset === assetId || t.counterAsset === assetId || t.feeAsset === assetId).map((t) => {
       let q = Dec.ZERO;
-      if (t.asset === assetId) q = ["TRANSFER_IN", "BUY", "STAKING_REWARD", "AIRDROP", "INCOME", "DEPOSIT"].includes(t.type) ? q.add(t.quantity) : q.sub(t.quantity);
+      // engagé, débloqué, déplacé entre tes wallets : toujours à toi
+      if (t.asset === assetId && !["DELEGATE", "UNDELEGATE", "REDELEGATE", "INTERNAL_TRANSFER"].includes(t.type)) q = ["TRANSFER_IN", "BUY", "STAKING_REWARD", "AIRDROP", "INCOME", "DEPOSIT"].includes(t.type) ? q.add(t.quantity) : q.sub(t.quantity);
       if (t.counterAsset === assetId && t.counterQuantity) q = q.add(t.counterQuantity);
       if (t.feeAsset === assetId && t.feeAmount) q = q.sub(t.feeAmount);
       return { at: Date.parse(t.timestamp), q };
@@ -3168,6 +3188,15 @@ export class PortfolioApp {
       })
       .sort((a, b) => b.quantity.cmp(a.quantity));
   }
+  /** Tokens échangés contre celui-ci alors qu'ils avaient, eux ou ce qui les a payés, un prix d'achat inconnu. */
+  async missingCostFrom(asset: string): Promise<string[]> {
+    const d = await this.dashboard(), unknown = new Set<string>(), from = new Set<string>();
+    for (const t of [...(await this.activeTransactions()), ...d.adjustments].sort((a, b) => (a.timestamp < b.timestamp ? -1 : a.timestamp > b.timestamp ? 1 : 0))) {
+      if ((t.type === "TRANSFER_IN" || t.type === "DEPOSIT") && (t.notes ?? "").includes("[coût manquant]")) unknown.add(t.asset);
+      else if (t.type === "SWAP" && t.counterAsset && unknown.has(t.asset)) { unknown.add(t.counterAsset); if (t.counterAsset === asset && t.asset !== asset) from.add(t.asset); }
+    }
+    return [...from];
+  }
   /** Relit l'ancien historique de ces wallets (téléchargement d'abord, remplacement ensuite). */
   async rereadWallets(ids: readonly string[]): Promise<void> {
     for (const id of ids) await this.repos.settings.set(`archive_reread:${id}`, "1");
@@ -3225,7 +3254,7 @@ export class PortfolioApp {
   async deleteWallet(id: string): Promise<void> {
     await this.repos.wallets.delete(id);
     const s = await this.settings();
-    for (const k of Object.keys(s)) if (k.endsWith(`:${id}`) && /^(sync_status|unbonding|ledger_account|perp_hist_at|verify|import_wallet)/.test(k)) await this.repos.settings.set(k, "");
+    for (const k of Object.keys(s)) if (k.endsWith(`:${id}`) && /^(sync_status|unbonding|ledger_account|perp_hist_at|verify|import_wallet|lst_(locked|bonds|reread))/.test(k)) await this.repos.settings.set(k, "");
     this.changed();
     await this.rebuildReconciliation().catch(orRecord("app.ts:1101", 0));
   }
@@ -3472,7 +3501,7 @@ export class PortfolioApp {
     const holeKey = `solana_hole:${w.id}`, relist = w.network === "solana" && !wipe && s[holeKey] === "1" && !!w.syncCursor?.includes("|A") && !/\|H/.test(w.syncCursor);
     const from = wipe ? null : relist ? `${w.syncCursor}|H` : w.syncCursor;
     const known = w.network === "solana" && from?.includes("|H") ? new Set((await this.repos.transactions.all()).filter((t) => t.walletId === w.id && t.txHash).map((t) => t.txHash!)) : undefined;
-    const res = await c.sync({ walletId: w.id, address: w.address, cursor: from, known, ownedAddresses: owned, currency: s.currency as FiatCurrency, onProgress, signal, trackUnsolicited: s.track_unsolicited === "1", perpHistory, perpSince: w.network === "dydx" && !wipe ? (await this.repos.transactions.all()).filter((t) => t.walletId === w.id && t.source === "dydx:pnl").reduce<string | null>((m, t) => (!m || t.timestamp > m ? t.timestamp : m), null) : null, deepFrom, gaps, deepBudgetMs: archiveOnly ? 2 * 3600_000 : wipe && w.network === "solana" && w.syncCursor ? 40 * 60_000 : this.deepStageMs, patientDeep: !!chain && (firstRead || archiveOnly || resuming), nextStep: resuming });
+    const res = await c.sync({ walletId: w.id, address: w.address, cursor: from, known, ownedAddresses: owned, currency: s.currency as FiatCurrency, onProgress, signal, moonkitt: await this.moonkittOf(w, s), trackUnsolicited: s.track_unsolicited === "1", perpHistory, perpSince: w.network === "dydx" && !wipe ? (await this.repos.transactions.all()).filter((t) => t.walletId === w.id && t.source === "dydx:pnl").reduce<string | null>((m, t) => (!m || t.timestamp > m ? t.timestamp : m), null) : null, deepFrom, gaps, deepBudgetMs: archiveOnly ? 2 * 3600_000 : wipe && w.network === "solana" && w.syncCursor ? 40 * 60_000 : this.deepStageMs, patientDeep: !!chain && (firstRead || archiveOnly || resuming), nextStep: resuming });
     // arrêtée pendant la lecture : rien n'est enregistré (ni transactions ni curseur) — la synchro
     // suivante reprendra au même point
     if (signal?.aborted) throw new Error("Synchronisation arrêtée");
@@ -3552,6 +3581,7 @@ export class PortfolioApp {
     if (w.network === "injective" && res.fullHistory) await this.repos.settings.set(`inj_full:${w.id}`, "1");
     if (res.ownedAddresses?.length) await this.repos.settings.set(`btc_addresses:${w.id}`, JSON.stringify(res.ownedAddresses));
     if (c instanceof CosmosConnector) await this.rereadLst(w, c, { walletId: w.id, address: w.address, cursor: null, ownedAddresses: owned, currency: s.currency as FiatCurrency, signal, trackUnsolicited: s.track_unsolicited === "1" }).catch(orRecord("app.ts:rereadLst", undefined));
+    if (c instanceof CosmosConnector && c.bonds && !keepBalances) await this.repos.settings.set(`lst_bonds:${w.id}`, JSON.stringify(c.bonds));
     if (w.network === "cosmoshub" && !keepBalances) { const lock = res.balances.filter((b) => b.assetId && b.locked).map((b) => [b.assetId, b.locked]); if (lock.length || s[`lst_locked:${w.id}`]) await this.repos.settings.set(`lst_locked:${w.id}`, lock.length ? JSON.stringify(lock) : ""); }
     await this.applyTokenMeta(w.network, res.balances);
     if (res.tokens?.length) await this.applyHistoryTokens(w.network, res.tokens);

@@ -2359,6 +2359,8 @@ export const EN: Record<string, string> = {
   "Saisir l'achat": "Enter the purchase",
   "Tokens masqués : ils ne comptent plus nulle part.": "Tokens hidden: they no longer count anywhere.",
   "{0} {1} sans origine connue": "{0} {1} of unknown origin",
+  "{0} {1} sans prix d'achat connu": "{0} {1} with no known purchase price",
+  "Obtenus en échange de {0}, dont une partie n'a pas de prix d'achat. Indique ce prix sur sa page : celui de {1} suivra.": "Obtained in exchange for {0}, part of which has no purchase price. Enter that price on its page: the one for {1} will follow.",
   "Ces tokens sont bien à toi : ton solde est juste. Il manque seulement la transaction qui les a fait arriver, donc leur prix d'achat.": "These tokens are yours: your balance is right. Only the transaction that brought them in is missing, and so their purchase price.",
   "Reçus le {0}, sans achat retrouvé.": "Received on {0}, no purchase found.",
   "Origine inconnue : ancienne réception, ou adresse que tu n'as pas ajoutée.": "Unknown origin: an old receipt, or an address you haven't added.",

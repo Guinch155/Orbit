@@ -29,3 +29,10 @@ test("« payé avec mes rewards » : les tokens gratuits partent d'abord, la par
 test("entrée à coût inconnu qui comble un découvert : seule la part détenue est inconnue", () => {
   const p = at([op("SELL", 30, 0, { fiatValue: "60" }), lost(100, 1)]); eqDec(p.quantity, 70); eqDec(p.unknownQuantity, 70); assert.equal(p.revient, null);
 });
+test("échange : la part inconnue suit le token reçu, jamais comptée comme gratuite", () => {
+  const x = (ts: Transaction[]) => { const p = computePortfolio(ts, new Map(), { swapMode: "carryover" }).positions.find((y) => y.asset === "osmo")!; return [p.unknownQuantity.toString(), costSplit(p, p.unknownQuantity).revient?.toString()]; };
+  const swap = (q: number, extra: Partial<Transaction> = {}) => op("SWAP", q, 2, { counterAsset: "osmo", counterQuantity: "100", ...extra });
+  assert.deepEqual(x([op("BUY", 100, 0, { fiatValue: "200" }), lost(100, 1), swap(200)]), ["50", "4"]);
+  assert.deepEqual(x([lost(100, 0), swap(100), tx("BUY", "osmo", 100, { timestamp: day(3), fiatValue: "200" })]), ["100", "2"]);
+  assert.deepEqual(x([op("BUY", 100, 0, { fiatValue: "200" }), swap(100)]), ["0", "2"]);
+});

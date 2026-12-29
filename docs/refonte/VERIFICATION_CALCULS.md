@@ -163,3 +163,15 @@ Après : la quantité inconnue baisse au même prorata que le coût, donc une ve
 | 100 inconnus, 100 vendus, 50 achetés à 2 € | — | 2 € |
 
 Le gain en cours d'un token (lots connus seulement) suit la même correction. Valeur totale, résultat global, versements et impôt : inchangés (`reference.snapshot.json` identique).
+
+### 29/12/2026 — Coût inconnu transmis dans un échange
+
+Avant : en échangeant un token à coût inconnu, le token reçu reprenait le coût connu réparti sur TOUTE la quantité reçue ; la part inconnue disparaissait.
+Après : la part inconnue suit au même prorata (échange sans valeur propre, coût reporté). Un échange à valeur connue, ou payé avec tes rewards, ne change pas.
+
+| Exemple inventé | Avant | Après |
+|---|---|---|
+| 100 connus à 2 € + 100 inconnus, tout échangé contre 100 X | X à 2 € (200 € ÷ 100), aucun inconnu | X à 4 € (200 € ÷ 50 connus), 50 à coût inconnu |
+| 100 inconnus échangés contre 100 X, puis 100 X achetés à 2 € | X à 1 € | X à 2 €, 100 à coût inconnu |
+
+Valeur, coût total, versements et impôt : inchangés (`reference.snapshot.json` identique). Contrôle : `tests/moonkitt.test.ts` (audit 6).

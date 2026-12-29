@@ -2,7 +2,7 @@ import { Dec } from "../../core/decimal/decimal";
 import type { FiatCurrency, Transaction, TxType } from "../../domain/types";
 import { accountKey } from "./bech32";
 import { parseCoins, BASE_DENOMS, type Coin } from "./chains";
-import { isStakeShare, lstOfDenom, MOONKITT_FACTORIES } from "./lst";
+import { isStakeShare, KNOWN_LST_CONTRACTS, lstOfDenom, MOONKITT_FACTORIES, type MoonkittToken } from "./lst";
 
 /**
  * Parseur de transactions Cosmos SDK (format REST /cosmos/tx/v1beta1/txs).
@@ -48,8 +48,8 @@ export interface ParseContext {
   resolveDenom: (denom: string) => DenomInfo | null;
   /** adresse exacte → walletId des wallets possédés (tous réseaux) */
   ownedAccounts: ReadonlyMap<string, string>;
-  /** Contrats d'engagement Moonkitt : ce que le créateur d'un token y bloque reste à lui. */
-  bondContracts?: ReadonlySet<string>;
+  /** Contrats des tokens Moonkitt cités (denom → token, engagement) : ce que le créateur y bloque reste à lui. */
+  moonkitt?: ReadonlyMap<string, MoonkittToken>;
 }
 
 type Attr = Record<string, string>;
@@ -382,6 +382,7 @@ export function parseCosmosTx(r: TxResponse, ctx: ParseContext): ParsedCosmosTx 
     }
   }
 
+  const hadLst = [...delta].some(([d, v]) => v !== 0n && lstOfDenom(d));
   liquidStaking();
 
   // ── Résiduel : transferts, IBC, swaps ─────────────────────────────────
@@ -420,7 +421,9 @@ export function parseCosmosTx(r: TxResponse, ctx: ParseContext): ParsedCosmosTx 
   const sameKeyHint = (addr: string | null) =>
     addr && myKey && accountKey(addr) === myKey ? " Cette adresse utilise la même clé que ce wallet : ajoute-la dans Wallets pour que le transfert soit reconnu comme interne." : "";
 
+  // plusieurs messages et un token de staking liquide : l'échange a été cherché message par message, le reste n'en est pas un
   const looksLikeSwap =
+    !(hadLst && msgs.length > 1) &&
     outs.length === 1 &&
     ins.length === 1 &&
     msgs.some((m) => /swap|MsgSwap|poolmanager|gamm|execute_contract|MsgExecuteContract/i.test(m["@type"]));
@@ -511,79 +514,126 @@ export function parseCosmosTx(r: TxResponse, ctx: ParseContext): ParsedCosmosTx 
   }
 
   /**
-   * Staking liquide du Hub (Moonkitt, hATOM…). Un dépôt ou une sortie passe par des parts de staking, parfois de plusieurs
-   * validateurs à la fois : tout ce qui est ATOM (liquide, parts, staking) est additionné, et l'opération devient UN échange.
+   * Staking liquide du Hub (Moonkitt, hATOM…), message par message : une transaction peut contenir un dépôt ET un envoi sans
+   * rapport. Un dépôt ou une sortie passe par des parts de staking, parfois de plusieurs validateurs : dans SON message, tout ce
+   * qui est ATOM est additionné, et l'opération devient UN échange. Ce qui n'est pas prouvé reste aux règles générales.
    */
   function liquidStaking() {
-    const lsts = [...delta].filter(([d, v]) => v !== 0n && lstOfDenom(d));
-    const wasm = events.filter((e) => e.type === "wasm").flatMap((e) => e.attrs);
-    const contracts = new Set(wasm.map((a) => a._contract_address).filter(Boolean));
-    const sent = (to: string | undefined, denom: string) => events.some((e) => e.type === "transfer" && e.attrs.some((a) => a.sender === me && a.recipient === to && parseCoins(a.amount).some((c) => c.denom === denom)));
-    const from = (denom: string) => events.filter((e) => e.type === "transfer").flatMap((e) => e.attrs).filter((a) => a.recipient === me && parseCoins(a.amount).some((c) => c.denom === denom)).map((a) => a.sender!);
-    const calls = msgs.filter((m) => m.sender === me && m.msg && typeof m.msg === "object") as unknown as Array<Record<string, unknown> & { msg: Record<string, unknown>; contract?: string }>;
-    const bond = (c?: string) => !!c && !!ctx.bondContracts?.has(c);
-
-    // création d'un token : frais de création et abonnement payés d'avance
-    const made = calls.find((m) => MOONKITT_FACTORIES.includes(m.contract ?? "") && m.msg.create_lsd);
-    const paid = delta.get("uatom") ?? 0n;
-    if (made && paid < 0n && sent(made.contract, "uatom")) {
-      const order = made.msg.create_lsd as { symbol?: unknown; bond?: unknown }, symbol = String(order.symbol ?? "").slice(0, 24);
-      // engagement versé dès la création : ces ATOM deviennent des tokens bloqués, toujours à lui — pas des frais
-      const int = (x: unknown) => (/^\d+$/.test(String(x ?? "")) ? BigInt(String(x)) : 0n);
-      const bonded = int(order.bond), units = int(wasm.find((a) => a.action === "initial_commit")?.bond_units), denom = wasm.find((a) => a.action === "create_lsd")?.denom ?? "";
-      const kept = bonded > 0n && units > 0n && bonded <= -paid && lstOfDenom(denom) ? bonded : 0n;
-      if (kept) { const g = toDisplay({ denom, amount: units.toString() }); out.push(base("SWAP", { denom: "uatom", amount: kept.toString() }, { counterAsset: g.asset, counterQuantity: g.qty, notes: "Staking liquide : engagement versé à la création, bloqué dans le contrat, toujours à toi" })); }
-      if (-paid > kept) out.push(base("FEE", { denom: "uatom", amount: (-paid - kept).toString() }, { feeKind: "OTHER", notes: `Création du token ${symbol} sur Moonkitt (frais et abonnement)` }));
-      delta.delete("uatom");
-      return;
+    if (ctx.network !== "cosmoshub") return;
+    type Msg = Record<string, unknown> & { "@type": string; msg?: Record<string, unknown>; contract?: string; sender?: string };
+    const WASM = "/cosmwasm.wasm.v1.MsgExecuteContract", isShareMsg = (m: Msg) => /\.Msg(TokenizeShares|RedeemTokensForShares)$/.test(m["@type"]);
+    // un message = ses événements (msg_index, et authz_msg_index dans une exécution par autorisation)
+    const parts: { m: Msg; ev: typeof events }[] = [];
+    const pick = (i: number, k?: number) => events.map((e) => ({ type: e.type, attrs: e.attrs.filter((a) => a.msg_index === String(i) && (k === undefined || a.authz_msg_index === String(k))) })).filter((e) => e.attrs.length);
+    const top = rawMsgs as unknown as Msg[], indexed = events.some((e) => e.attrs.some((a) => a.msg_index !== undefined));
+    for (const [i, m] of top.entries()) {
+      const inner = m["@type"] === MSG.exec && Array.isArray(m.msgs) ? (m.msgs as Msg[]) : null;
+      if (inner && inner.length > 1) for (const [k, x] of inner.entries()) parts.push({ m: x, ev: pick(i, k) });
+      else parts.push({ m: inner?.[0] ?? m, ev: indexed ? pick(i) : top.length === 1 ? events.filter((e) => e.type !== "tx") : [] });
     }
-    // engagement du créateur : bloqué dans un contrat à part, toujours à lui (comme une délégation)
-    for (const [d, v] of lsts) {
-      const lock = v < 0n && calls.some((m) => (m.msg.add_bond !== undefined || bond(m.contract)) && sent(m.contract, d)), back = v > 0n && from(d).length > 0 && from(d).every(bond) && !wasm.some((a) => a.action === "compound");
-      if (!lock && !back) continue;
-      out.push(base(lock ? "DELEGATE" : "UNDELEGATE", { denom: d, amount: (lock ? -v : v).toString() }, { notes: lock ? "Engagement Moonkitt : bloqués dans le contrat, toujours à toi" : "Engagement Moonkitt : débloqués" }));
-      delta.delete(d);
-    }
-    // abonnement réglé au contrat d'engagement
-    if (paid < 0n && !lsts.length && calls.some((m) => bond(m.contract) && sent(m.contract, "uatom"))) {
-      out.push(base("FEE", { denom: "uatom", amount: (-paid).toString() }, { feeKind: "OTHER", notes: "Abonnement Moonkitt" }));
-      delta.delete("uatom");
-      return;
-    }
-    // réinvestissement des rewards d'un LST : prime de celui qui l'a lancé, ou part du créateur
-    if (wasm.some((a) => a.action === "compound") && ![...delta.values()].some((v) => v < 0n)) {
-      for (const [d, v] of [...delta]) {
-        // la part du créateur est fabriquée directement sur son adresse (tf_mint) : l'expéditeur est alors un module de la chaîne
-        const minted = !!lstOfDenom(d) && events.some((e) => e.type === "tf_mint" && e.attrs.some((a) => a.mint_to_address === me && parseCoins(a.amount).some((c) => c.denom === d)));
-        if (v <= 0n || !(d === "uatom" || lstOfDenom(d)) || !(minted || (from(d).length && from(d).every((a) => contracts.has(a))))) continue;
-        out.push(base("STAKING_REWARD", { denom: d, amount: v.toString() }, { notes: isSigner ? "Prime de réinvestissement (staking liquide)" : "Part du créateur (staking liquide)" }));
-        delta.delete(d);
+    const feeOf = (ev: typeof events) => (indexed || !iPayFee ? [] : myFee).filter((f) => ev.some((e) => e.type === "coin_spent" && e.attrs.some((a) => a.spender === me && a.amount === `${f.amount}${f.denom}`)));
+    /** Variation de ton solde due à ce seul message, frais et rewards déjà comptés mis à part. */
+    const own = (ev: typeof events) => {
+      const d = new Map<string, bigint>();
+      for (const e of ev) for (const a of e.attrs) {
+        if (e.type === "coin_received" && a.receiver === me) for (const c of parseCoins(a.amount)) addTo(d, c.denom, BigInt(c.amount));
+        if (e.type === "coin_spent" && a.spender === me) for (const c of parseCoins(a.amount)) addTo(d, c.denom, -BigInt(c.amount));
+        if (e.type === "withdraw_rewards" && (a.delegator ? a.delegator === me : isSigner)) for (const c of parseCoins(a.amount)) addTo(d, c.denom, -BigInt(c.amount));
+        if (e.type === "withdraw_tokenize_share_reward" && a.withdraw_address === me) for (const c of parseCoins(a.amount)) addTo(d, c.denom, -BigInt(c.amount));
       }
-      return;
-    }
-    const moves = [...delta].filter(([d, v]) => v !== 0n && lstOfDenom(d));
-    if (!moves.length || moves.length > 2) return;
-    const family = [...delta].filter(([d]) => d === "uatom" || isStakeShare(d));
-    let atom = family.reduce((a, [, v]) => a + v, 0n);
-    // parts créées depuis TON staking, ou rendues à ton staking : elles étaient, ou restent, à toi
-    for (const e of events) for (const a of e.attrs) if (a.delegator === me) {
-      if (e.type === "tokenize_shares") for (const c of parseCoins(a.tokenized_shares)) if (isStakeShare(c.denom)) atom -= BigInt(c.amount);
-      if (e.type === "redeem_shares") for (const c of parseCoins(a.amount)) if (isStakeShare(c.denom)) atom += BigInt(c.amount);
-    }
-    const swap = (give: Coin, get: Coin) => { const g = toDisplay(get); out.push(base("SWAP", give, { counterAsset: g.asset, counterQuantity: g.qty, notes: "Staking liquide" })); };
+      for (const f of feeOf(ev)) addTo(d, f.denom, BigInt(f.amount));
+      return d;
+    };
+    const take = (d: string, v: bigint) => { const left = (delta.get(d) ?? 0n) - v; if (left === 0n) delta.delete(d); else delta.set(d, left); };
     const abs = (v: bigint) => (v < 0n ? -v : v).toString();
-    if (moves.length === 1) {
-      const [d, v] = moves[0]!;
-      if (atom === 0n || atom < 0n === v < 0n) return;
-      if (v > 0n) swap({ denom: "uatom", amount: abs(atom) }, { denom: d, amount: abs(v) }); else swap({ denom: d, amount: abs(v) }, { denom: "uatom", amount: abs(atom) });
-      atom = 0n;
-    } else {
-      const [give, get] = moves[0]![1] < 0n ? [moves[0]!, moves[1]!] : [moves[1]!, moves[0]!];
-      if (give[1] > 0n || get[1] < 0n) return;
-      swap({ denom: give[0], amount: abs(give[1]) }, { denom: get[0], amount: abs(get[1]) });
+    const registry = [...(ctx.moonkitt?.values() ?? [])];
+    let converted = false;
+
+    for (const { m, ev } of parts) {
+      if (m["@type"] !== WASM || !ev.length) continue;
+      const mine = own(ev), wasm = ev.filter((e) => e.type === "wasm").flatMap((e) => e.attrs), moved = ev.filter((e) => e.type === "transfer").flatMap((e) => e.attrs);
+      const call = m.sender === me && m.msg && typeof m.msg === "object" ? m.msg : null;
+      const from = (d: string) => moved.filter((a) => a.recipient === me && parseCoins(a.amount).some((c) => c.denom === d)).map((a) => a.sender!);
+      const atomLeft = mine.get("uatom") ?? 0n, lsts = [...mine].filter(([d, v]) => v !== 0n && lstOfDenom(d));
+
+      // création d'un token : frais de création et abonnement payés d'avance
+      if (call?.create_lsd && MOONKITT_FACTORIES.includes(m.contract ?? "") && atomLeft < 0n && !lsts.length) {
+        const order = call.create_lsd as { symbol?: unknown; bond?: unknown }, symbol = String(order.symbol ?? "").slice(0, 24);
+        // engagement versé dès la création : ces ATOM deviennent des tokens bloqués, toujours à lui — pas des frais
+        const int = (x: unknown) => (/^\d+$/.test(String(x ?? "")) ? BigInt(String(x)) : 0n);
+        const bonded = int(order.bond), units = int(wasm.find((a) => a.action === "initial_commit")?.bond_units), denom = wasm.find((a) => a.action === "create_lsd" && a._contract_address === m.contract)?.denom ?? "";
+        const kept = bonded > 0n && units > 0n && bonded <= -atomLeft && lstOfDenom(denom) ? bonded : 0n;
+        if (kept) { const g = toDisplay({ denom, amount: units.toString() }); out.push(base("SWAP", { denom: "uatom", amount: kept.toString() }, { counterAsset: g.asset, counterQuantity: g.qty, notes: "Staking liquide : engagement versé à la création, bloqué dans le contrat, toujours à toi" })); }
+        if (-atomLeft > kept) out.push(base("FEE", { denom: "uatom", amount: (-atomLeft - kept).toString() }, { feeKind: "OTHER", notes: `Création du token ${symbol} sur Moonkitt (frais et abonnement)` }));
+        take("uatom", atomLeft);
+        continue;
+      }
+      // engagement du créateur : bloqué dans le contrat de CE token, toujours à lui (comme une délégation)
+      let bond = false;
+      for (const [d, v] of lsts) {
+        const econ = ctx.moonkitt?.get(d)?.econ;
+        const lock = v < 0n && !!econ && !!call?.add_bond && m.contract === econ, back = v > 0n && !!econ && from(d).length > 0 && from(d).every((a) => a === econ) && !wasm.some((a) => a.action === "compound");
+        if (!lock && !back) continue;
+        out.push(base(lock ? "DELEGATE" : "UNDELEGATE", { denom: d, amount: abs(v) }, { notes: lock ? "Engagement Moonkitt : bloqués dans le contrat, toujours à toi" : "Engagement Moonkitt : débloqués" }));
+        take(d, v); bond = true;
+      }
+      if (bond) continue;
+      // abonnement réglé au contrat d'engagement
+      if (atomLeft < 0n && !lsts.length && (call?.fund_subscription || call?.set_subscription) && registry.some((t) => t.econ === m.contract)) {
+        out.push(base("FEE", { denom: "uatom", amount: abs(atomLeft) }, { feeKind: "OTHER", notes: "Abonnement Moonkitt" }));
+        take("uatom", atomLeft);
+        continue;
+      }
+      // réinvestissement des rewards d'un LST reconnu : prime de celui qui l'a lancé, ou part du créateur
+      const by = new Set(wasm.filter((a) => a.action === "compound").map((a) => a._contract_address));
+      const known = [...registry, ...KNOWN_LST_CONTRACTS].filter((t) => by.has(t.token));
+      if (known.length && ![...mine.values()].some((v) => v < 0n)) {
+        for (const [d, v] of mine) {
+          const sources = known.filter((t) => d === "uatom" || d === t.denom);
+          // la part du créateur est fabriquée directement sur son adresse (tf_mint) : l'expéditeur est alors un module de la chaîne
+          const minted = sources.some((t) => t.denom === d) && ev.some((e) => e.type === "tf_mint" && e.attrs.some((a) => a.mint_to_address === me && parseCoins(a.amount).some((c) => c.denom === d)));
+          if (v <= 0n || !(minted || (from(d).length && from(d).every((a) => sources.some((t) => a === t.token || a === t.econ))))) continue;
+          out.push(base("STAKING_REWARD", { denom: d, amount: v.toString() }, { notes: isSigner ? "Prime de réinvestissement (staking liquide)" : "Part du créateur (staking liquide)" }));
+          take(d, v);
+        }
+        continue;
+      }
+      // dépôt, sortie, conversion : seulement si ce message te prend l'un et te rend l'autre
+      if (!lsts.length || lsts.length > 2) continue;
+      const family = [...mine].filter(([d]) => d === "uatom" || isStakeShare(d));
+      if (mine.size && [...mine].some(([d, v]) => v !== 0n && !lstOfDenom(d) && d !== "uatom" && !isStakeShare(d))) continue; // autre token en jeu
+      let atom = family.reduce((a, [, v]) => a + v, 0n);
+      const shares = stakeShares(ev); atom += shares;
+      const swap = (give: Coin, get: Coin) => { const g = toDisplay(get); out.push(base("SWAP", give, { counterAsset: g.asset, counterQuantity: g.qty, notes: "Staking liquide" })); };
+      if (lsts.length === 1) {
+        const [d, v] = lsts[0]!;
+        if (atom === 0n || atom < 0n === v < 0n) continue;
+        if (v > 0n) swap({ denom: "uatom", amount: abs(atom) }, { denom: d, amount: abs(v) }); else swap({ denom: d, amount: abs(v) }, { denom: "uatom", amount: abs(atom) });
+        atom = 0n;
+      } else {
+        const [give, get] = lsts[0]![1] < 0n ? [lsts[0]!, lsts[1]!] : [lsts[1]!, lsts[0]!];
+        // contrepartie supplémentaire en ATOM : pas un échange simple (miettes rendues par la conversion admises)
+        if (give[1] > 0n || get[1] < 0n || atom < 0n || atom > 10_000n) continue;
+        swap({ denom: give[0], amount: abs(give[1]) }, { denom: get[0], amount: abs(get[1]) });
+      }
+      for (const [d, v] of [...lsts, ...family]) take(d, v);
+      if (atom !== 0n) addTo(delta, "uatom", atom); // miettes : expliquées plus bas
+      converted = true;
     }
-    for (const [d] of [...moves, ...family]) delta.delete(d);
-    if (atom !== 0n) delta.set("uatom", atom); // reste éventuel, expliqué plus bas
+    // parts de staking créées ou rendues à côté d'un dépôt ou d'une sortie : tes ATOM changent de forme, rien de plus
+    if (converted) for (const { m, ev } of parts) if (isShareMsg(m)) {
+      const d = own(ev), net = [...d].filter(([x]) => isStakeShare(x)).reduce((a, [, v]) => a + v, 0n) + stakeShares(ev);
+      if (net === 0n) for (const [x, v] of d) if (isStakeShare(x)) take(x, v);
+    }
+  }
+  /** Parts créées depuis TON staking (−) ou rendues à ton staking (+) : elles étaient, ou restent, à toi. */
+  function stakeShares(ev: typeof events): bigint {
+    let n = 0n;
+    for (const e of ev) for (const a of e.attrs) if (a.delegator === me) {
+      if (e.type === "tokenize_shares") for (const c of parseCoins(a.tokenized_shares)) if (isStakeShare(c.denom)) n -= BigInt(c.amount);
+      if (e.type === "redeem_shares") for (const c of parseCoins(a.amount)) if (isStakeShare(c.denom)) n += BigInt(c.amount);
+    }
+    return n;
   }
 
   // ── Rattachement des frais ────────────────────────────────────────────
