@@ -1,6 +1,6 @@
 # Changelog
 
-## À venir
+## V1.45.0 — Feuillets de wallets (30/12/2026)
 
 ### Nouveautés
 

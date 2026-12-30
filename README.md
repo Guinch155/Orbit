@@ -265,7 +265,7 @@ Si une valeur manque pour une cession, Orbit nomme le token et la date, bloque l
 | Famille | Réseaux |
 |---|---|
 | **Cosmos** | Cosmos Hub, Osmosis, Injective, Celestia, dYdX, Neutron, Stride, Nolus, Akash, AtomOne, Juno, Noble, Axelar, Saga, Sommelier, Kujira, Sei, Regen, Archway, Migaloo, Quicksilver, Dymension, Canto, Terra, Secret, Kava, Cronos POS, Band, Agoric, Persistence |
-| **EVM** | Ethereum, Arbitrum, Base, Arc |
+| **EVM** | Ethereum, Arc ; Arbitrum, Base, Optimism, Scroll et Unichain avec une clé gratuite |
 | **Bitcoin** | Adresses et clés publiques de compte (xpub, ypub, zpub) |
 | **Solana** | SOL, tokens, staking et échanges |
 | **Bittensor** | TAO, staking et jetons des sous-réseaux ; historique depuis mars 2023 |
