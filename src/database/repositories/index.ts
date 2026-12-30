@@ -153,6 +153,8 @@ export interface TxFilter {
   status?: TxStatus;
   /** Tokens à ne pas afficher (spam masqué) */
   excludeAssets?: string[];
+  /** Wallets suivis sans appartenir à l'utilisateur : hors de la vue globale. */
+  excludeWallets?: string[];
   /** Monnaie des montants (ex. « USD » : achats et ventes non comptés dans « Tu as versé ») */
   currency?: string;
   /** Recherche : hash de transaction ou token */
@@ -188,6 +190,7 @@ export class TransactionRepository {
     if (f.currency) (where.push("t.currency = ?"), p.push(f.currency));
     if (f.types?.length) (where.push(`t.type IN (${f.types.map(() => "?").join(",")})`), p.push(...f.types));
     if (f.sources?.length) (where.push(`t.source IN (${f.sources.map(() => "?").join(",")})`), p.push(...f.sources));
+    if (f.excludeWallets?.length) (where.push(`(t.wallet_id IS NULL OR t.wallet_id NOT IN (${f.excludeWallets.map(() => "?").join(",")}))`), p.push(...f.excludeWallets));
     if (f.excludeAssets?.length) (where.push(`t.asset_id NOT IN (${f.excludeAssets.map(() => "?").join(",")})`), p.push(...f.excludeAssets));
     const w = where.join(" AND ");
     const join = "FROM transactions t LEFT JOIN wallets w ON w.id = t.wallet_id";

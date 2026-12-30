@@ -1,0 +1,49 @@
+// Feuillets : créer, remplir (groupe entier, wallet, exclusion), renommer, déplacer (souris et doigt), Dashboard limité au feuillet. Données inventées.
+import { chromium } from "playwright";
+const url = new URL("../../dist-single/Orbit.html", import.meta.url).href;
+let bad = 0; const ok = (c, m) => { console.log((c ? "ok " : "✗ ") + m); if (!c) bad++; };
+const b = await chromium.launch(process.env.PW_EXEC ? { executablePath: process.env.PW_EXEC } : {});
+for (const [mode, width] of [["doigt", 360], ["souris", 1280]]) {
+  const ctx = await b.newContext({ locale: "fr-FR", viewport: { width, height: 800 }, hasTouch: mode === "doigt", isMobile: mode === "doigt" }); await ctx.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
+  const page = await ctx.newPage(); page.on("pageerror", (e) => ok(false, "erreur : " + e.message)); page.on("dialog", (d) => d.accept());
+  await page.goto(url + "#/dashboard"); await page.waitForTimeout(1500);
+  await page.evaluate(async () => {
+    const { app, repos: r } = window.__portfoliox, now = new Date().toISOString();
+    for (const [k, v] of [["onboarding_done", "1"], ["onboarding_active", ""], ["welcome_seen", "1"]]) await app.setSetting(k, v);
+    await r.assets.ensure("atom"); await r.assets.ensure("osmo"); await r.prices.save([{ asset_id: "atom", timestamp: now, price: "10", currency: "EUR", source: "mock" }, { asset_id: "osmo", timestamp: now, price: "2", currency: "EUR", source: "mock" }]);
+    for (const [id, name, isOwned, asset, q] of [["a", "Keplr", true, "atom", "10"], ["l", "Ledger", true, "osmo", "20"], ["k", "Autre à moi", true, "atom", "3"], ["x", "Wallet d'un ami", false, "atom", "500"]]) {
+      await r.wallets.insert({ id, name, network: "cosmoshub", address: "cosmos1invente" + id + "0".repeat(20), isOwned, createdAt: now, lastSync: now, syncCursor: "1" });
+      await r.transactions.insertMany([{ id: "t" + id, externalId: "t" + id, currency: "EUR", status: "OK", walletId: id, timestamp: "2026-01-02T10:00:00Z", type: "BUY", asset, quantity: q, fiatValue: "20", source: "sync:cosmoshub" }]);
+      await r.balances.replaceForWallet(id, [{ asset_id: asset, liquid: q, staked: "0", unbonding: "0", pending_rewards: "0" }]);
+    }
+    await app.setWalletsGroup(["a", "l"], { name: "Principaux" }); await window.__portfoliox.flush?.();
+  });
+  await page.goto(url + "#/wallets"); await page.reload(); await page.waitForTimeout(3500);
+  const tabs = () => page.locator(".sheet-tab[data-sheet]").allInnerTexts(), wal = () => page.locator("[data-wallet]").evaluateAll((l) => l.map((x) => x.dataset.wallet).sort().join("")), box = (n) => page.locator(".sheet-pick label", { hasText: n }).locator("input");
+  const make = async (name, picks) => { await page.locator(".sheet-add").click(); await page.waitForTimeout(300); await page.locator(".modal input.input").fill(name); for (const p of picks) await box(p).click(); if (process.env.SHOTS && name === "Essentiel") await page.screenshot({ path: `/tmp/sheet_edit_${width}.png` }); await page.getByRole("button", { name: "Enregistrer" }).click(); await page.waitForTimeout(150); };
+  await make("Essentiel", ["Principaux", "Ledger"]); ok(await wal() === "a", `${mode} : groupe entier sauf un wallet exclu (${await wal()})`);
+  await make("Amis", ["Wallet d'un ami"]); ok(await wal() === "x", `${mode} : feuillet d'un wallet qui n'est pas à moi`);
+  await make("Tout à moi", ["Principaux", "Autre à moi"]); ok(await wal() === "akl", `${mode} : le même wallet dans deux feuillets (${await wal()})`);
+  if (process.env.SHOTS) await page.screenshot({ path: `/tmp/sheet_wallets_${width}.png` });
+  // déplacer « Tout à moi » en premier
+  const t = page.locator(".sheet-tab", { hasText: "Tout à moi" }), first = page.locator(".sheet-tab", { hasText: "Essentiel" });
+  await page.locator(".sheets").evaluate((el) => { el.scrollLeft = 0; }); const p1 = await t.boundingBox(), p0 = await first.boundingBox(), y = p1.y + p1.height / 2, x1 = Math.min(p1.x + 20, width - 45), x0 = p0.x - 4;
+  if (mode === "souris") { await page.mouse.move(x1, y); await page.mouse.down(); for (let i = 1; i <= 10; i++) await page.mouse.move(x1 + (x0 - p1.x) * i / 10, y); await page.waitForTimeout(80); await page.mouse.up(); }
+  else { const c = await ctx.newCDPSession(page), send = (type, x) => c.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] }); await send("touchStart", x1); await page.waitForTimeout(500); for (let i = 1; i <= 12; i++) { await send("touchMove", Math.max(6, x1 + (x0 - p1.x) * i / 12)); await page.waitForTimeout(16); } await page.waitForTimeout(80); await send("touchEnd", 0); }
+  await page.waitForTimeout(500); ok((await tabs()).join("|") === "Tout à moi|Essentiel|Amis", `${mode} : feuillet déplacé (${(await tabs()).join("|")})`);
+  await page.evaluate(() => window.__portfoliox.flush?.()); await page.waitForTimeout(300); await page.reload(); await page.waitForTimeout(3500); ok((await tabs())[0] === "Tout à moi", `${mode} : ordre retenu`); ok(await page.locator('.sheet-tab[aria-selected="true"]').innerText() === "Tout", `${mode} : Orbit s'ouvre sur « Tout »`);
+  // renommer
+  await page.locator(".sheet-tab", { hasText: "Amis" }).click(); await page.waitForTimeout(300); await page.locator(".sheet-tab", { hasText: "Amis" }).click(); await page.waitForTimeout(300); await page.locator(".modal input.input").fill("Copains"); await page.getByRole("button", { name: "Enregistrer" }).click(); await page.waitForTimeout(500); ok((await tabs()).includes("Copains"), `${mode} : renommé`);
+  // Dashboard
+  await page.goto(url + "#/dashboard"); await page.waitForTimeout(2500); const txt = async (s) => (await page.locator(s).first().innerText()).replace(/\s/g, " ");
+  ok(/5 000,00/.test(await txt(".hero-value")), `${mode} : Dashboard de « Copains » (${await txt(".hero-value")})`);
+  await page.locator(".sheet-tab", { hasText: "Essentiel" }).click(); await page.waitForTimeout(700); ok(/^100,00/.test(await txt(".hero-value")), `${mode} : Dashboard de « Essentiel » (${await txt(".hero-value")})`);
+  if (process.env.SHOTS) await page.screenshot({ path: `/tmp/sheet_dash_${width}.png` });
+  ok(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)), `${mode} : rien ne déborde`);
+  await page.locator(".sheet-tab", { hasText: /^Tout$/ }).click(); await page.waitForTimeout(900); ok(/^170,00/.test(await txt(".hero-value")), `${mode} : « Tout » = mes wallets seulement (${await txt(".hero-value")})`);
+  // supprimer
+  await page.locator(".sheet-tab", { hasText: "Copains" }).click(); await page.waitForTimeout(300); await page.locator(".sheet-tab", { hasText: "Copains" }).click(); await page.waitForTimeout(300); await page.getByRole("button", { name: "Supprimer le feuillet" }).click(); await page.waitForTimeout(500);
+  ok((await tabs()).length === 2 && (await page.evaluate(async () => (await window.__portfoliox.repos.wallets.all()).length)) === 4, `${mode} : supprimé, wallets intacts`);
+  await ctx.close();
+}
+await b.close(); process.exit(bad ? 1 : 0);

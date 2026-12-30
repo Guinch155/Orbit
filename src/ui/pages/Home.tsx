@@ -5,6 +5,7 @@ import { useApp, useData } from "../context";
 import { PageSkeleton } from "../components";
 import { useReorder } from "../reorder";
 import { StakingStatus } from "../staking-status";
+import { SheetBoard, SheetTabs, useSheets } from "../sheets";
 import { DashKpis, DashEvolution, DashAllocation, DashEmpty } from "./Dashboard";
 import { Portfolio } from "./Portfolio";
 import { RewardsChart } from "./Performance";
@@ -72,14 +73,17 @@ export function Home({ focus }: { focus?: string } = {}) {
   // (avant tout « return » : un hook ne doit jamais être sauté)
   const stakingMerged = useUiPref("portfolio_view", (st.data as Record<string, string | undefined> | null)?.portfolio_view) === "staking";
   useEffect(() => { if (preview && !ro.dragId && st.data?.home_order === preview.join(",")) setPreview(null); }, [st.data, preview, ro.dragId]);
+  const sheets = useSheets();
   if (!st.data) return <PageSkeleton />;
   if (dash.error) return <div className="page"><div className="notice error">{tr(dash.error.message)}</div></div>;
+  if (sheets.sheet && sheets.ids) return <div className="page dash-page"><h1 className="sr-only">{sheets.sheet.name}</h1><SheetTabs /><SheetBoard sheet={sheets.sheet} ids={sheets.ids} /></div>;
   // vue « Staking » de « Tes tokens » : « Ton staking » y est déjà, intégré — pas de doublon
   const order = (preview ?? homeOrder(st.data?.home_order, extra)).filter((id) => !(stakingMerged && id === "staking"));
   return (
     <div className="page dash-page">
       {/* pas de titre : l'état des prix est en haut, près de la synchro (PriceDot) */}
       <h1 className="sr-only">{tr("Ton portefeuille")}</h1>
+      {dash.data && dash.data.report.positions.length > 0 && <SheetTabs />}
       {dash.data && dash.data.report.positions.length === 0 && !st.data.contributions ? <DashEmpty /> : (
         <div className={"home-widgets" + (TOUCH ? " touch" : "")} data-reorder>
           {order.map((id) => {

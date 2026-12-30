@@ -2256,3 +2256,26 @@ body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #ma
   .main .explorer-table:not(.one-wallet) .tx-cost { width: max-content; max-width: calc(100vw - 88px); } /* rien à sa droite : toute la largeur, puis retour à la ligne */
   .main .explorer-table td.tx-amt, .main .explorer-table td.tx-val { align-self: start; }
 }
+
+/* Feuillets (Wallets, Dashboard) : une bande qui défile à l'horizontale, comme en bas d'un tableur. */
+.sheets { position: relative; scroll-padding-right: 52px; display: flex; gap: 4px; margin: 0 0 14px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--border); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.sheets::-webkit-scrollbar { display: none; }
+.sheet-tab { flex: none; max-width: 210px; min-height: 40px; padding: 8px 14px; border: 1px solid transparent; border-bottom: 0; border-radius: 9px 9px 0 0; background: none; color: var(--muted); font: inherit; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: transform .16s ease; }
+.sheet-tab[aria-selected="true"] { background: var(--raised); border-color: var(--border); color: var(--text); font-weight: 600; }
+.sheet-tab.lifted { position: relative; z-index: 2; transition: none; background: color-mix(in srgb, var(--accent) 22%, var(--surface)); color: var(--text); cursor: grabbing; }
+.sheet-add { color: var(--accent); position: sticky; right: 0; z-index: 1; padding: 8px 12px; background: var(--bg); } /* toujours à portée, même avec beaucoup de feuillets */
+.sheet-pick { display: grid; gap: 12px; }
+.sheet-pick fieldset { border: 1px solid var(--border); border-radius: 10px; margin: 0; padding: 4px 12px; min-width: 0; }
+.sheet-pick label { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; min-width: 0; }
+.sheet-pick label > strong, .sheet-pick label > span:first-of-type { overflow-wrap: anywhere; min-width: 0; }
+.sheet-pick label > .faint { margin-left: auto; font-size: 12.5px; white-space: nowrap; }
+.sheet-wallet { padding-left: 22px; border-top: 1px solid var(--border); }
+.sheet-board .dash-kpis { grid-template-columns: 1fr 1fr; }
+.sheet-board { display: grid; gap: 16px; min-width: 0; }
+.sheet-rows { list-style: none; margin: 0 0 10px; padding: 0; }
+.sheet-rows li + li { border-top: 1px solid var(--border); }
+.sheet-rows button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px 2px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.sheet-row-id, .sheet-row-val { display: grid; gap: 1px; min-width: 0; font-size: 14px; } .sheet-row-id { flex: 1; } .sheet-row-val { text-align: right; font-variant-numeric: tabular-nums; }
+.sheet-row-id > span, .sheet-row-val > span { font-size: 12.5px; }
+/* fenêtres : des boutons nombreux passent à la ligne au lieu de sortir du cadre */
+@media (max-width: 700px) { .modal-foot { flex-wrap: wrap; } }

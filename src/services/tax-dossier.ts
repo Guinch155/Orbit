@@ -254,7 +254,8 @@ export async function buildTaxDossier(app: PortfolioApp, year: number, opts: Dos
   const recus = (n: number) => recusIn(f, n);
   const { start, end } = yearBounds(year);
   const inYear = (t: { timestamp: string }) => t.timestamp >= start && t.timestamp < end;
-  const [report, all, wallets, d, settings] = await Promise.all([app.taxReport(year), app.activeTransactions(), app.repos.wallets.all(), app.dashboard(), app.settings()]);
+  const [report, all, everyWallet, d, settings, foreign] = await Promise.all([app.taxReport(year), app.activeTransactions(), app.repos.wallets.all(), app.dashboard(), app.settings(), app.foreignWallets()]);
+  const wallets = everyWallet.filter((w) => w.isOwned !== false); // un wallet seulement suivi n'est pas à déclarer
   requireCompleteTax(report);
   const W = new Map(wallets.map((w) => [w.id, w]));
   const sym = (a: string | null | undefined) => (a ? d.symbols.get(a) ?? a.toUpperCase() : "");
@@ -360,7 +361,7 @@ export async function buildTaxDossier(app: PortfolioApp, year: number, opts: Dos
   // dette des leases Nolus encore ouverts au 31/12 (capital emprunté, au cours de ce jour-là)
   let yeDebt = Dec.ZERO;
   for (const [k, v] of Object.entries(settings)) {
-    if (!k.startsWith("nolus_leases:")) continue;
+    if (!k.startsWith("nolus_leases:") || foreign.has(k.slice(13))) continue;
     let leases: NolusLease[] = [];
     try { leases = JSON.parse(v || "[]") as NolusLease[]; } catch { /* illisible */ }
     for (const l of leases) {

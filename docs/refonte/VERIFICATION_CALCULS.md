@@ -175,3 +175,9 @@ Après : la part inconnue suit au même prorata (échange sans valeur propre, co
 | 100 inconnus échangés contre 100 X, puis 100 X achetés à 2 € | X à 1 € | X à 2 €, 100 à coût inconnu |
 
 Valeur, coût total, versements et impôt : inchangés (`reference.snapshot.json` identique). Contrôle : `tests/moonkitt.test.ts` (audit 6).
+
+### 30/12/2026 — Wallet suivi qui n'appartient pas à l'utilisateur
+
+Avant : la case « Ce wallet m'appartient » décochée ne changeait que la reconnaissance des transferts ; le wallet comptait dans le total, le prix de revient, les gains, le staking et l'impôt.
+Après : il en est exclu partout. Un envoi vers lui est un envoi à l'extérieur. Exemple inventé : 70 ATOM à toi et 415 ATOM suivis → total 485 avant, 70 après. Rien ne change si toutes les cases sont cochées (`reference.snapshot.json` identique).
+

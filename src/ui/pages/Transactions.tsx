@@ -2,6 +2,7 @@ import { ContributionsModal } from "../contributions";
 import { destinationOf, isPerpPnl, sourceOf } from "../../services/app";
 import { useEffect, useState, type ReactNode } from "react";
 import { Dec } from "../../core/decimal/decimal";
+import { mineOnly } from "../../core/ownership";
 import { type Transaction, type TxType } from "../../domain/types";
 import type { TxFilter } from "../../database/repositories";
 import type { Wallet } from "../../domain/types";
@@ -56,6 +57,9 @@ export function Transactions({ reviewOnly }: { reviewOnly?: boolean }) {
       for (const w of [t.walletId ?? NO_WALLET, t.counterWalletId].filter(Boolean) as string[]) m.set(w, (m.get(w) ?? 0) + 1);
       m.set(ALL, (m.get(ALL) ?? 0) + 1);
     }
+    // wallets seulement suivis : leur onglet, jamais dans « Tous les wallets »
+    const foreign = await app.foreignWallets();
+    if (foreign.size) for (const t of await app.transactions()) if (t.walletId && foreign.has(t.walletId) && (showAll || !noPrice.has(t.asset))) m.set(t.walletId, (m.get(t.walletId) ?? 0) + 1);
     return m;
   });
   const [walletSel, setWalletSel] = useState<string | null>(null);
@@ -115,7 +119,9 @@ export function Transactions({ reviewOnly }: { reviewOnly?: boolean }) {
   const page = useData(async () => {
     if (!current) return { rows: [] as Transaction[], total: 0 };
     const exclude = [...(await app.hiddenAssets()), ...(showUnpriced || curFilter || linked ? [] : unpriced)];
-    const r = await app.repos.transactions.page({ ...filter, excludeAssets: exclude, limit: current === NO_WALLET ? 1_000_000 : pageSize, offset: current === NO_WALLET ? 0 : offset });
+    const foreign = await app.foreignWallets(), own = foreign.size && !foreign.has(current);
+    const r = await app.repos.transactions.page({ ...filter, excludeWallets: own ? [...foreign] : undefined, excludeAssets: exclude, limit: current === NO_WALLET ? 1_000_000 : pageSize, offset: current === NO_WALLET ? 0 : offset });
+    if (own) r.rows = mineOnly(r.rows, foreign); // transfert vers un wallet qui n'est pas à toi : un envoi
     if (current !== NO_WALLET) return r;
     const rows = r.rows.filter((t) => !t.walletId);
     return { rows: rows.slice(offset, offset + pageSize), total: rows.length };

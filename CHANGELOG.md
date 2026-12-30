@@ -1,5 +1,31 @@
 # Changelog
 
+## À venir
+
+### Nouveautés
+
+- **Feuillets**, comme dans un tableur, en haut de Wallets et du tableau de bord. Un feuillet est ton propre tri : des groupes entiers, des wallets un par un, avec des exclusions. Un wallet peut être dans plusieurs feuillets. Déplace-les en glissant (appui long au doigt), touche une seconde fois le feuillet affiché pour le renommer ou changer son contenu.
+- **Tableau de bord par feuillet** : valeur, variation sur 24 h, gain en cours, répartition et tokens de ces seuls wallets.
+- **Relevé par wallet** : toutes ses opérations dans un fichier CSV (Wallets, ouvre le wallet, « Relevé (CSV) »).
+
+### Corrections
+
+- **« Ce wallet m'appartient »** : un wallet dont la case est décochée comptait quand même dans ton total, tes gains et ta fiscalité. Il est maintenant suivi à part : visible avec sa valeur, mais hors de tous tes calculs et de ton dossier fiscal.
+- **Répartition avec un seul token** : l'anneau se dessinait de travers.
+
+### À savoir
+
+- Les feuillets ne changent aucun calcul : « Tout » reste ton total réel, et Orbit s'ouvre toujours dessus. Le prix de revient est le coût moyen sur tous tes wallets, partagé selon les quantités.
+- L'impôt français se calcule sur l'ensemble de tes wallets : le relevé d'un wallet sert à vérifier, ce n'est pas un document fiscal.
+
+### English
+
+- **Sheets**, as in a spreadsheet, at the top of Wallets and the dashboard. A sheet is your own sorting: whole groups, single wallets, with exclusions. A wallet can be in several sheets. Drag to move them (press and hold on touch screens); tap the displayed sheet again to rename it or change its content.
+- **Dashboard per sheet**: value, 24-hour change, unrealised gain, allocation and tokens of those wallets only.
+- **Statement per wallet**: all its operations in a CSV file.
+- **“This wallet is mine”**: an unticked wallet was still counted in your total, gains and taxes. It is now tracked separately: visible with its value, but outside all your calculations and your tax file.
+- **Allocation with a single token**: the ring was drawn incorrectly.
+
 ## V1.44.1 — Projection des tokens de staking liquide récents (29/12/2026)
 
 ### Corrections

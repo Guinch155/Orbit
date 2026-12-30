@@ -6,6 +6,8 @@ import { isMoonkittLogo, lstLogo, moonkittLogos } from "./lst-logo";
 import { factoryAssetId, lstOfAsset, MOONKITT_FACTORIES, moonkittDenom, moonkittTokens, type LstIssuer } from "../blockchain/cosmos/lst";
 import { orRecord, recentErrors, recordError } from "./errors";
 import { Dec } from "../core/decimal/decimal";
+import { mineOnly } from "../core/ownership";
+import { readSheets, sheetPositions, type WalletSheet } from "../core/sheet";
 import { computePortfolio, replay, valuate, type PortfolioReport } from "../core/portfolio-engine/valuation";
 import { dailyPoints, historySteps, rangeStart, timeWeightedReturn, type HistoryPoint, type Range } from "../core/performance-engine/performance";
 import type { CostBasisMethod } from "../core/cost-basis-engine/cost-basis";
@@ -439,7 +441,7 @@ export class PortfolioApp {
     }));
     return out.filter((x): x is string => !!x);
   }
-  private static UI_ONLY = /^(rewards_view|rewards_token|home_order|wallet_order|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all(:.*)?|wallet_sort|wallet_groups|wallet_view|wallet_fold|welcome_seen|lock_wanted|update_check|tax_tmi|platforms_3916_at|tax_guide:.*|contribution_mode|contribution_base|contributions|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*|theme|wallpaper_custom|wallpaper_dim|wallpaper_tf)$/;
+  private static UI_ONLY = /^(rewards_view|rewards_token|home_order|wallet_order|wallet_sheets|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all(:.*)?|wallet_sort|wallet_groups|wallet_view|wallet_fold|welcome_seen|lock_wanted|update_check|tax_tmi|platforms_3916_at|tax_guide:.*|contribution_mode|contribution_base|contributions|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*|theme|wallpaper_custom|wallpaper_dim|wallpaper_tf)$/;
   /** `silent` : l'écran qui enregistre affiche déjà la nouvelle valeur, inutile de prévenir les autres. */
   async setSetting(key: string, value: string, opts: { silent?: boolean } = {}) {
     await this.repos.settings.set(key, value);
@@ -555,6 +557,17 @@ export class PortfolioApp {
     // blocs de chaque page) ; chaque appelant reçoit sa propre copie.
     return (await this.memo("tx:active", () => this.activeTransactionsImpl())).slice();
   }
+  /** Wallets suivis sans t'appartenir (archivés compris) : hors du total, du prix de revient, des gains et de l'impôt. */
+  async foreignWallets(): Promise<ReadonlySet<string>> {
+    return this.memo("tx:foreign", async () => new Set([...(await this.repos.wallets.all()), ...(await this.repos.wallets.archived())].filter((w) => w.isOwned === false).map((w) => w.id)));
+  }
+  /** Soldes de TES wallets : à utiliser dans tout calcul (`repos.balances.all()` contient aussi les wallets seulement suivis). */
+  private async myBalances() {
+    const foreign = await this.foreignWallets(), all = await this.repos.balances.all();
+    return foreign.size ? all.filter((b) => !foreign.has(b.wallet_id)) : all;
+  }
+  private async myWallets(): Promise<Wallet[]> { return (await this.repos.wallets.all()).filter((w) => w.isOwned !== false); }
+
   private async activeTransactionsImpl(): Promise<Transaction[]> {
     const hidden = await this.hiddenAssets();
     // Ordre DÉTERMINISTE (date, puis identifiant d'origine) : quand plusieurs
@@ -562,7 +575,7 @@ export class PortfolioApp {
     // La clé de tri est construite UNE fois par transaction (pas à chaque comparaison).
     const keyed = (await this.allTransactions()).filter((t) => !t.excluded).map((t) => ({ t, k: `${t.timestamp}|${t.source}|${t.externalId ?? ""}|${t.type}|${t.asset}|${t.quantity}` }));
     keyed.sort((x, y) => (x.k < y.k ? -1 : x.k > y.k ? 1 : 0));
-    let txs = withoutSettledLoans(keyed.map((x) => x.t));
+    let txs = withoutSettledLoans(mineOnly(keyed.map((x) => x.t), await this.foreignWallets()));
     // Wallet de tips : une réception venue de l'extérieur est un revenu (don reçu) — prix de
     // revient = sa valeur le jour de la réception, jamais de l'« argent versé ». Les transferts
     // entre tes wallets restent internes (déjà reliés par les rapprochements).
@@ -816,6 +829,40 @@ export class PortfolioApp {
     return { current: vaultLabel(s, assetId), custom: !!s[`vault_name:${assetId}`], choices: HYDRO_VAULTS[shareToken(assetId) ?? ""] ?? [] };
   }
 
+  /** Dettes de ces wallets : Aave et Nolus lues sur la blockchain, emprunts d'exchange encore dus. */
+  private debtsOf(balances: readonly { asset_id: string; liquid: string }[], loans: readonly Transaction[], priceMap: ReadonlyMap<string, Dec | null>, s: Record<string, string | undefined>) {
+    const debts: { asset: string; underlying: string; quantity: Dec; value: Dec | null }[] = [];
+    // + dettes des leases Nolus (capital restant + intérêts dus, lus sur le contrat)
+    for (const b of balances) {
+      const a = aaveOfAsset(b.asset_id);
+      const underlying = a?.kind === "debt" ? a.underlying : isNolusDebt(b.asset_id) ? nolusUnderlying(b.asset_id) : null;
+      if (!underlying) continue;
+      const q = Dec.from(b.liquid || "0");
+      if (!q.isPos()) continue;
+      const p = priceMap.get(b.asset_id) ?? priceMap.get(underlying);
+      const prev = debts.find((x) => x.asset === b.asset_id);
+      if (prev) { prev.quantity = prev.quantity.add(q); prev.value = p ? prev.quantity.mul(p) : null; }
+      else debts.push({ asset: b.asset_id, underlying, quantity: q, value: p ? q.mul(p) : null });
+    }
+    // + emprunts encore dus sur un compte d'exchange actif : emprunté − remboursé, sur TOUTES les opérations
+    // importées (indépendant du nombre de relevés, de leur ordre et d'un réimport ; un import annulé ne compte plus)
+    {
+      const owed = new Map<string, Dec>();
+      for (const t of loans) {
+        const sign = exchangeLoan(t);
+        if (!sign || !t.walletId || s[`exchange_active:${t.walletId}`] !== "1") continue;
+        const k = `${t.walletId}|${t.asset}`;
+        owed.set(k, (owed.get(k) ?? Dec.ZERO).add(sign > 0 ? Dec.from(t.quantity) : Dec.from(t.quantity).neg()));
+      }
+      for (const [k, q] of owed) {
+        if (!q.isPos()) continue; // remboursé plus qu'emprunté = emprunt antérieur au relevé : rien à déduire
+        const asset = k.slice(k.indexOf("|") + 1), p = priceMap.get(asset);
+        debts.push({ asset: `loan:${k}`, underlying: asset, quantity: q, value: p ? q.mul(p) : null });
+      }
+    }
+    return debts;
+  }
+
   /**
    * Valorise les parts de vaults CosmWasm détenues (tokens factory créés par
    * un contrat) : valeur de rachat d'une part × prix du token déposé.
@@ -989,35 +1036,7 @@ export class PortfolioApp {
     const versed = fiatIn.sub(fiatOut);
     const outOfScope = this.outOfScopeCost({ adjustments: rc.adjustments, report: rep });
     // Emprunts Aave (jetons de dette lus on-chain, intérêts compris) : déduits de ta valeur
-    const debts: { asset: string; underlying: string; quantity: Dec; value: Dec | null }[] = [];
-    // + dettes des leases Nolus (capital restant + intérêts dus, lus sur le contrat)
-    for (const b of await this.repos.balances.all()) {
-      const a = aaveOfAsset(b.asset_id);
-      const underlying = a?.kind === "debt" ? a.underlying : isNolusDebt(b.asset_id) ? nolusUnderlying(b.asset_id) : null;
-      if (!underlying) continue;
-      const q = Dec.from(b.liquid || "0");
-      if (!q.isPos()) continue;
-      const p = priceMap.get(b.asset_id) ?? priceMap.get(underlying);
-      const prev = debts.find((x) => x.asset === b.asset_id);
-      if (prev) { prev.quantity = prev.quantity.add(q); prev.value = p ? prev.quantity.mul(p) : null; }
-      else debts.push({ asset: b.asset_id, underlying, quantity: q, value: p ? q.mul(p) : null });
-    }
-    // + emprunts encore dus sur un compte d'exchange actif : emprunté − remboursé, sur TOUTES les opérations
-    // importées (indépendant du nombre de relevés, de leur ordre et d'un réimport ; un import annulé ne compte plus)
-    {
-      const owed = new Map<string, Dec>();
-      for (const t of facts.loans) {
-        const sign = exchangeLoan(t);
-        if (!sign || !t.walletId || s[`exchange_active:${t.walletId}`] !== "1") continue;
-        const k = `${t.walletId}|${t.asset}`;
-        owed.set(k, (owed.get(k) ?? Dec.ZERO).add(sign > 0 ? Dec.from(t.quantity) : Dec.from(t.quantity).neg()));
-      }
-      for (const [k, q] of owed) {
-        if (!q.isPos()) continue; // remboursé plus qu'emprunté = emprunt antérieur au relevé : rien à déduire
-        const asset = k.slice(k.indexOf("|") + 1), p = priceMap.get(asset);
-        debts.push({ asset: `loan:${k}`, underlying: asset, quantity: q, value: p ? q.mul(p) : null });
-      }
-    }
+    const debts = this.debtsOf(await this.myBalances(), facts.loans, priceMap, s);
     const debt = Dec.sum(debts.map((x) => x.value ?? Dec.ZERO));
     const netValue = rep.summary.currentValue.sub(debt);
     // Résultat certain : ce que valent tes adresses (dettes déduites) − ce que tu as versé. Stable : il
@@ -1089,8 +1108,8 @@ export class PortfolioApp {
 
   /** Leases Nolus de tous les wallets (ouverts et fermés), tels qu'enregistrés. */
   private async allNolusLeases(): Promise<NolusLease[]> {
-    const s = await this.settings();
-    return Object.entries(s).filter(([k]) => k.startsWith("nolus_leases:")).flatMap(([, v]) => { try { return JSON.parse(v || "[]") as NolusLease[]; } catch { return []; } });
+    const s = await this.settings(), foreign = await this.foreignWallets();
+    return Object.entries(s).filter(([k]) => k.startsWith("nolus_leases:") && !foreign.has(k.slice(13))).flatMap(([, v]) => { try { return JSON.parse(v || "[]") as NolusLease[]; } catch { return []; } });
   }
 
   /**
@@ -1101,11 +1120,12 @@ export class PortfolioApp {
    * résultat du Dashboard. Les leases ouverts sont déjà comptés (ajustement d'après le solde).
    */
   async closedLeaseEntries(): Promise<Transaction[]> {
-    const s = await this.settings();
+    const s = await this.settings(), foreign = await this.foreignWallets();
     const out: Transaction[] = [];
     for (const [k, v] of Object.entries(s)) {
       if (!k.startsWith("nolus_leases:")) continue;
       const walletId = k.slice("nolus_leases:".length);
+      if (foreign.has(walletId)) continue;
       let leases: NolusLease[] = [];
       try { leases = JSON.parse(v || "[]") as NolusLease[]; } catch { continue; }
       for (const l of leases) {
@@ -1268,7 +1288,7 @@ export class PortfolioApp {
     return this.memo(`stakingLive`, () => this.stakingLiveImpl());
   }
   private async stakingLiveImpl() {
-    const [balances, wallets, d, inc, all] = await Promise.all([this.repos.balances.all(), this.repos.wallets.all(), this.dashboard(), this.stakingIncome(), this.activeTransactions()]);
+    const [balances, wallets, d, inc, all] = await Promise.all([this.myBalances(), this.repos.wallets.all(), this.dashboard(), this.stakingIncome(), this.activeTransactions()]);
     const W = new Map(wallets.map((w) => [w.id, w]));
     const price = (a: string) => d.prices.get(a)?.price ?? null;
     const apr = new Map(inc.perAsset.map((r) => [r.asset, r.apr]));
@@ -1338,7 +1358,7 @@ export class PortfolioApp {
       if (days >= 2 && g > 0) apr = Dec.from((g ** (365 / days) - 1).toFixed(6));
     }
     const first = txs.filter((t) => t.counterAsset === asset || (t.asset === asset && t.type === "TRANSFER_IN")).map((t) => t.timestamp).sort()[0] ?? null;
-    const wallets = new Set((await this.repos.wallets.all()).map((w) => w.id));
+    const wallets = new Set((await this.myWallets()).map((w) => w.id));
     const locked = Dec.sum(Object.entries(s).filter(([k, v]) => v && k.startsWith("lst_locked:") && wallets.has(k.slice(11))).flatMap(([, v]) => (JSON.parse(v!) as [string, string][]).filter(([a]) => a === asset).map(([, q]) => Dec.from(q))));
     const row = lstOfAsset(asset) ? (await this.repos.assets.all()).find((a) => a.id === asset) : undefined;
     return { issuer: lstOfAsset(asset)?.issuer ?? null, name: row ? simplifyTokenName(row).name : null, locked, aprDays, symbol: d.symbols.get(asset) ?? asset, underlying: m.depositAsset, underSymbol: d.symbols.get(m.depositAsset) ?? m.depositAsset.toUpperCase(), rate, held, worth, gained, gainedPct: base.isPos() ? gained.div(base) : null, apr, since: first, contract: m.contract, underPrice: d.prices.get(m.depositAsset)?.price ?? null };
@@ -1521,14 +1541,14 @@ export class PortfolioApp {
   /** Relevé des rewards à réclamer, tous wallets confondus (pour « gagnés ce mois-ci »). */
   private async logPending(): Promise<void> {
     const pending = new Map<string, Dec>();
-    for (const b of await this.repos.balances.all()) { const q = Dec.from(b.pending_rewards || "0"); if (q.isPos()) pending.set(b.asset_id, (pending.get(b.asset_id) ?? Dec.ZERO).add(q)); }
+    for (const b of await this.myBalances()) { const q = Dec.from(b.pending_rewards || "0"); if (q.isPos()) pending.set(b.asset_id, (pending.get(b.asset_id) ?? Dec.ZERO).add(q)); }
     let log: PendingLog = [];
     try { log = JSON.parse((await this.repos.settings.all()).pending_log ?? "[]") as PendingLog; } catch { /* illisible : on repart */ }
     await this.repos.settings.set("pending_log", JSON.stringify(appendPendingLog(log, this.now(), pending)));
   }
 
   private async stakingIncomeImpl() {
-    const [transactions, balances, d] = await Promise.all([this.activeTransactions(), this.repos.balances.all(), this.dashboard()]);
+    const [transactions, balances, d] = await Promise.all([this.activeTransactions(), this.myBalances(), this.dashboard()]);
     await this.screenFirst();
     const x = aggregateStakingIncome({ transactions, balances, now: this.now(), rebasing: REBASING });
     const { pendingQuantities, ...rest } = x;
@@ -1853,6 +1873,31 @@ export class PortfolioApp {
   }
 
   // ─────────────── Groupes de wallets et comptes clôturés (affichage) ───────────────
+  /** Contenu lu des wallets suivis qui ne sont pas à toi (jamais dans tes calculs) : pour l'afficher seulement. */
+  async foreignHoldings(): Promise<{ walletId: string; asset: string; quantity: Dec; price: Dec | null }[]> {
+    const foreign = await this.foreignWallets();
+    if (!foreign.size) return [];
+    const d = await this.dashboard();
+    return (await this.repos.balances.all()).filter((b) => foreign.has(b.wallet_id) && aaveOfAsset(b.asset_id)?.kind !== "debt" && !isNolusDebt(b.asset_id))
+      .map((b) => ({ walletId: b.wallet_id, asset: b.asset_id, quantity: Dec.from(b.liquid).add(b.staked).add(b.unbonding), price: d.prices.get(b.asset_id)?.price ?? null }));
+  }
+  /** Un feuillet du Dashboard : valeur, dettes, coût et gain en cours de ces seuls wallets. */
+  async sheetReport(walletIds: readonly string[]) {
+    const ids = new Set(walletIds), [d, facts, s, all, hidden] = await Promise.all([this.dashboard(), this.txFacts(), this.settings(), this.repos.balances.all(), this.hiddenAssets()]);
+    const x = sheetPositions(d.report.positions, (id) => ids.has(id), (await this.foreignHoldings()).filter((h) => ids.has(h.walletId) && !hidden.has(h.asset)));
+    const debts = this.debtsOf(all.filter((b) => ids.has(b.wallet_id)), facts.loans.filter((t) => t.walletId && ids.has(t.walletId)), new Map([...d.prices].map(([k, v]) => [k, v?.price ?? null])), s);
+    const debt = Dec.sum(debts.map((y) => y.value ?? Dec.ZERO));
+    let change24 = Dec.ZERO;
+    for (const r of x.rows) { const ch = d.prices.get(r.asset)?.change24h; if (ch && r.value?.isPos()) change24 = change24.add(r.value.mul(ch).div(Dec.from(100).add(ch))); }
+    return { ...x, debt, net: x.value.sub(debt), change24, symbols: d.symbols };
+  }
+  /**
+   * Feuillets : ton tri à toi, indépendant des groupes (réglage `wallet_sheets`, dans l'ordre affiché). `groups` : groupes entiers
+   * (`__none__` = sans groupe), wallets futurs compris ; `wallets` : ajoutés un par un ; `except` : exclus d'un groupe coché.
+   */
+  async walletSheets(): Promise<WalletSheet[]> { return readSheets((await this.settings()).wallet_sheets); }
+  async saveWalletSheets(list: readonly WalletSheet[]): Promise<void> { await this.setSetting("wallet_sheets", JSON.stringify(list)); }
+
   /** Groupes de wallets (nom libre) et appartenance : réglage `wallet_groups`. */
   async walletGroups(): Promise<{ groups: { id: string; name: string }[]; of: Record<string, string> }> {
     try { const g = JSON.parse((await this.settings()).wallet_groups || "{}"); return { groups: g.groups ?? [], of: g.of ?? {} }; } catch { return { groups: [], of: {} }; }
@@ -1923,8 +1968,11 @@ export class PortfolioApp {
   }
 
   async renameWallet(id: string, name: string, isOwned: boolean) {
+    const before = (await this.repos.wallets.all()).find((w) => w.id === id)?.isOwned;
     await this.repos.wallets.rename(id, name, isOwned);
     this.changed();
+    // à toi ou non : les transferts entre wallets sont relus avec la nouvelle réponse
+    if ((before !== false) !== isOwned) await this.rebuildReconciliation();
   }
 
   /**
@@ -1999,7 +2047,7 @@ export class PortfolioApp {
    * REStake est actif sur l'un de tes wallets de ce réseau, sinon APR. Mémorisé 12 h.
    */
   async networkApy(force = false): Promise<Map<string, NetworkApy & { network: string; compounded: boolean }>> {
-    const [wallets, balances, st, restake] = await Promise.all([this.repos.wallets.all(), this.repos.balances.all(), this.settings(), this.restakeByWallet()]);
+    const [wallets, balances, st, restake] = await Promise.all([this.repos.wallets.all(), this.myBalances(), this.settings(), this.restakeByWallet()]);
     const out = new Map<string, NetworkApy & { network: string; compounded: boolean }>();
     const nets = new Map<string, { asset: string; addrs: string[]; compounded: boolean }>();
     for (const b of balances) {
@@ -2044,7 +2092,7 @@ export class PortfolioApp {
     growth?: { symbol: string; worth: Dec; price: Dec | null; apr: number | null; days: number };
     /** le token prend de la valeur par rapport à son sous-jacent, mais Orbit ne connaît pas son taux */
     unknownGrowth?: boolean }> {
-    const [d, missing, balances, inc, net] = await Promise.all([this.dashboard(), this.missingCost(), this.repos.balances.all(), this.stakingIncome(), this.networkApy().catch(() => new Map<string, NetworkApy & { network: string; compounded: boolean }>())]);
+    const [d, missing, balances, inc, net] = await Promise.all([this.dashboard(), this.missingCost(), this.myBalances(), this.stakingIncome(), this.networkApy().catch(() => new Map<string, NetworkApy & { network: string; compounded: boolean }>())]);
     const p = d.report.positions.find((x) => x.asset === asset);
     const quantity = p?.quantity.isPos() ? p.quantity : Dec.ZERO;
     const costBasis = p?.costBasis ?? Dec.ZERO, known = Dec.max(quantity.sub(missing.get(asset) ?? Dec.ZERO), Dec.ZERO), averageCost = known.isPos() ? costBasis.div(known) : null;
@@ -2346,7 +2394,7 @@ export class PortfolioApp {
       if (stop.signal.aborted) return Promise.reject(new Error("Lecture des NFT arrêtée"));
       return this.deps.fetchFn(url, { ...(init ?? {}), signal: init?.signal ?? stop.signal });
     };
-    const wallets = (await this.repos.wallets.all()).filter((w) => w.address && w.isOwned);
+    const wallets = (await this.repos.wallets.all()).filter((w) => w.address && w.isOwned !== false);
     const st = await this.settings();
     // adresses à lire, par chaîne Cosmos : celles des wallets, et celles déduites de la même
     // clé (Keplr, Leap, Ledger : cosmos1… → osmo1…, stars1…, juno1… ; 0x… → inj1…)
@@ -3091,7 +3139,7 @@ export class PortfolioApp {
   async exchangeCash(): Promise<{ total: Dec; accounts: { name: string; amount: Dec }[]; atYearEnd: (year: number) => Dec }> {
     const s = await this.settings();
     const undone = new Set((await this.repos.imports.all()).filter((b) => b.undone_at).map((b) => b.id));
-    const wallets = await this.repos.wallets.all();
+    const wallets = await this.myWallets();
     type Cash = { batch: string; currency: string; total: string; first: string; last: string; byYearEnd: Record<string, string> };
     const per: { name: string; batches: Cash[] }[] = [];
     for (const w of wallets) {
@@ -3263,7 +3311,7 @@ export class PortfolioApp {
   /** Leases Nolus de tous les wallets (dernière lecture). */
   async nolusLeases(): Promise<(NolusLease & { walletId: string; walletName: string })[]> {
     const s = await this.settings();
-    const ws = new Map((await this.repos.wallets.all()).map((w) => [w.id, w]));
+    const ws = new Map((await this.myWallets()).map((w) => [w.id, w]));
     const out: (NolusLease & { walletId: string; walletName: string })[] = [];
     for (const [k, v] of Object.entries(s)) {
       if (!k.startsWith("nolus_leases:") || !v) continue;
@@ -3303,7 +3351,7 @@ export class PortfolioApp {
     const m = new Map<string, string>();
     const st = await this.settings();
     for (const w of await this.repos.wallets.all()) {
-      if (!w.isOwned || !w.address) continue;
+      if (w.isOwned === false || !w.address) continue;
       m.set(w.address, w.id);
       // compte Bitcoin par clé (xpub…) : toutes ses adresses utilisées sont aussi « à toi » — un envoi entre
       // deux comptes Ledger est alors reconnu comme transfert interne, pas comme une vente
@@ -4151,7 +4199,7 @@ export class PortfolioApp {
    * observé on-chain. Un écart signale un historique incomplet.
    */
   async reconciliation(report: PortfolioReport) {
-    const balances = await this.repos.balances.all();
+    const balances = await this.myBalances();
     const out: { walletId: string; asset: string; onChain: Dec; computed: Dec; gap: Dec }[] = [];
     for (const b of balances) {
       const onChain = Dec.from(b.liquid).add(b.staked).add(b.unbonding);
@@ -4584,11 +4632,11 @@ export class PortfolioApp {
     //    ton cosmos1…) non suivie ou archivée : les tokens restent à toi (en transit)
     {
       const core = (a: string) => { const i = a.lastIndexOf("1"); return i > 0 && a.length - i > 20 ? a.slice(i + 1, -6).toLowerCase() : null; };
-      const all = [...(await this.repos.wallets.all()), ...(await this.repos.wallets.archived())];
-      const tracked = new Set((await this.repos.wallets.all()).filter((w) => w.address).map((w) => w.address!.toLowerCase()));
+      const all = [...(await this.repos.wallets.all()), ...(await this.repos.wallets.archived())].filter((w) => w.isOwned !== false);
+      const tracked = new Set((await this.myWallets()).filter((w) => w.address).map((w) => w.address!.toLowerCase()));
       const mine = new Map<string, string | null>(); // cœur d'adresse → wallet archivé éventuel
       for (const w of all) { const c = w.address ? core(w.address) : null; if (c && !mine.has(c)) mine.set(c, null); }
-      for (const w of await this.repos.wallets.archived()) if (w.address) mine.set(`${core(w.address)}|${w.address.split("1")[0]}`, w.id);
+      for (const w of await this.repos.wallets.archived()) if (w.address && w.isOwned !== false) mine.set(`${core(w.address)}|${w.address.split("1")[0]}`, w.id);
       let n = 0;
       for (const t of await this.activeTransactions()) {
         if ((t.type !== "TRANSFER_IN" && t.type !== "TRANSFER_OUT") || t.counterWalletId || !t.walletId) continue;
@@ -4622,7 +4670,7 @@ export class PortfolioApp {
     //     ne note pas l'arrivée (« déjà représentée »), et l'envoi restait compté comme une sortie. Même
     //     réseau seulement : dans une même transaction, l'arrivée est certaine.
     {
-      const own = new Map((await this.repos.wallets.all()).filter((w) => w.address).map((w) => [`${w.network}|${w.address!.toLowerCase()}`, w.id]));
+      const own = new Map((await this.myWallets()).filter((w) => w.address).map((w) => [`${w.network}|${w.address!.toLowerCase()}`, w.id]));
       const net = new Map((await this.repos.wallets.all()).map((w) => [w.id, w.network]));
       const act = await this.activeTransactions();
       const legs = new Set(act.filter((t) => t.txHash && t.walletId && (t.type === "TRANSFER_IN" || t.type === "TRANSFER_OUT" || t.type === "INTERNAL_TRANSFER")).map((t) => `${t.txHash}|${t.walletId}|${t.asset}`));
@@ -4681,7 +4729,7 @@ export class PortfolioApp {
       // arrivée sur une adresse EVM que tu ne suis pas (ex. ton adresse Ethereum Keplr), ou échange
       // échoué à l'arrivée (USDC rendus au lieu du stETH) : Skip dit ce que tu as réellement reçu
       // → enregistré comme échange, tokens « sans wallet » en attendant que l'adresse soit ajoutée
-      const allW = await this.repos.wallets.all();
+      const allW = await this.myWallets();
       const walletAt = new Map(allW.filter((w) => w.address).map((w) => [w.address!.toLowerCase(), w.id]));
       for (const o of (await this.activeTransactions()).filter((t) => t.type === "TRANSFER_OUT" && t.txHash && st[`skip_route:${t.txHash.toUpperCase()}`]?.startsWith("{"))) {
         let route: SkipRoute | null = null;
@@ -4743,7 +4791,7 @@ export class PortfolioApp {
       this.changed();
     }
     // 2c) swap Keplr sans réception visible depuis plus de 2 h : enregistré comme swap (quantité minimale)
-    const wallets = await this.repos.wallets.all();
+    const wallets = await this.myWallets();
     const st2 = await this.settings();
     for (const o of (await this.activeTransactions()).filter((t) => t.type === "TRANSFER_OUT" && (t.notes ?? "").includes("[swap-ibc]") && this.now() - Date.parse(t.timestamp) > 2 * 3600_000)) {
       const intent = readIntent(o.notes);
@@ -4905,7 +4953,7 @@ export class PortfolioApp {
    * tes swaps. Les ajouter rend ces swaps visibles.
    */
   async untrackedOwnDestinations(): Promise<{ network: string; label: string; address: string; count: number }[]> {
-    const wallets = await this.repos.wallets.all();
+    const wallets = await this.myWallets();
     const tracked = new Set(wallets.map((w) => w.address).filter(Boolean) as string[]);
     const derived = new Map<string, { network: string; label: string }>();
     for (const w of wallets.filter((x) => x.network === "cosmoshub" && x.address)) {
@@ -5577,11 +5625,11 @@ export class PortfolioApp {
     const hidden = await this.hiddenAssets();
     // wallets archivés compris : leur historique est figé, mais leur dernier solde lu fait foi
     // (sinon un historique incomplet les laisse en négatif dans « Où sont tes … »)
-    const synced = new Map([...(await this.repos.wallets.all()), ...(await this.repos.wallets.archived())].filter((w) => w.lastSync && w.address).map((w) => [w.id, w]));
+    const synced = new Map([...(await this.repos.wallets.all()), ...(await this.repos.wallets.archived())].filter((w) => w.lastSync && w.address && w.isOwned !== false).map((w) => [w.id, w]));
     const s = await this.settings();
     const now = new Date(this.now()).toISOString();
     const out: Transaction[] = [];
-    const balances = await this.repos.balances.all();
+    const balances = await this.myBalances();
     // Tous les couples (wallet synchronisé, token) connus : solde lu OU quantité reconstruite
     const keys = new Set<string>(balances.filter((b) => synced.has(b.wallet_id)).map((b) => `${b.wallet_id}|${b.asset_id}`));
     for (const p of report.positions) for (const bw of p.byWallet) if (synced.has(bw.walletId)) keys.add(`${bw.walletId}|${p.asset}`);
@@ -6104,8 +6152,9 @@ export class PortfolioApp {
     // Une qualification explicite sur un mouvement masqué / hors calcul ne doit pas disparaître
     // silencieusement. Pas de double compte : l'utilisateur doit lever cette contradiction.
     if (Object.keys(s).some(k => k.startsWith("tax_operation:") && s[k])) {
+      const foreign = await this.foreignWallets();
       for (const t of await this.allTransactions()) {
-        if (yearOf(t.timestamp) <= year && !actual.has(t.id) && readTaxOperation(s[`tax_operation:${t.id}`])) {
+        if (yearOf(t.timestamp) <= year && !actual.has(t.id) && !foreign.has(t.walletId ?? "") && readTaxOperation(s[`tax_operation:${t.id}`])) {
           issue(t, "Mouvement fiscal qualifié mais hors calcul");
         }
       }
@@ -6252,7 +6301,7 @@ export class PortfolioApp {
       estimate: (tmi: number) => (rewardsMode === "income" ? taxableBase.mul(Dec.from(tmi).div(100).add(ratesFor(year).ps)).round(2) : Dec.ZERO),
     };
     await this.screenFirst();
-    const wallets = [...await this.repos.wallets.all(), ...await this.repos.wallets.archived()];
+    const wallets = [...await this.repos.wallets.all(), ...await this.repos.wallets.archived()].filter((w) => w.isOwned !== false);
     const platforms = platformList(s.platforms_3916);
     // Comptes de plateformes : la réponse de l'utilisateur d'abord, sinon le classement du catalogue (société de l'année)
     const firstOf = new Map<string, string>();
@@ -7333,7 +7382,7 @@ export class PortfolioApp {
    * rewards à réclamer — d'après les soldes lus sur la blockchain.
    */
   async stakingStatus() {
-    const [balances, wallets, d, s] = await Promise.all([this.repos.balances.all(), this.repos.wallets.all(), this.dashboard(), this.settings()]);
+    const [balances, wallets, d, s] = await Promise.all([this.myBalances(), this.repos.wallets.all(), this.dashboard(), this.settings()]);
     const W = new Map(wallets.map((w) => [w.id, w]));
     const price = (a: string) => d.prices.get(a)?.price ?? null;
     type Row = { asset: string; liquid: Dec; staked: Dec; unbonding: Dec; pending: Dec; liquidStaking: boolean; byWallet: { wallet: string; liquid: Dec; staked: Dec; unbonding: Dec; pending: Dec }[]; returns: { wallet: string; quantity: Dec; until: string | null }[] };

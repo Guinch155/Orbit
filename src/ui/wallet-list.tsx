@@ -35,7 +35,7 @@ const Row = memo(function Row({ w, open, picking, picked, value, step, failed, n
         <span className="wl-id">
           <span className="wl-name"><strong>{w.name}</strong> <RestakeChip walletId={w.id} />{closed && <span className="closed-chip" title={tr("Compte clôturé : plus synchronisé, son historique reste")}>{tr("clôturé le ")}{new Date(closed).toLocaleDateString(locale())}</span>}</span>
           <span className="wl-sub">
-            {net}{!w.isOwned ? tr(" · externe") : ""}
+            {w.isOwned === false ? tr("Pas à toi, hors calculs · ") : ""}{net}
             {w.address && <span className="wl-addr"> · </span>}{w.address && <span className="wl-addr mono copyable" title={tr("Cliquer pour copier l'adresse")} onClick={(e) => { if (picking) return; e.stopPropagation(); on("copy", w); }}>{w.address.slice(0, 8)}…{w.address.slice(-4)}</span>}
             {" · "}
             {running ? <span className="wl-step" title={tr(step!.step)}><Spinner /> {tr(step!.step)}</span>
@@ -85,6 +85,7 @@ export function WalletList(props: {
   progress: (id: string) => Step | undefined;
   onRetire: (network: string) => Promise<void>;
   onEdit: (w: Wallet) => void;
+  onExport: (w: Wallet) => void;
   onDelete: (w: Wallet) => Promise<void>;
   /** showAll : « tous les tokens » coché pour la section du wallet */
   detail: (w: Wallet, showAll: boolean) => ReactNode;
@@ -139,7 +140,8 @@ export function WalletList(props: {
     out.push({ id: "__closed__", name: tr("Comptes clôturés"), kind: "closed", ws: list.filter((w) => closedAt(w.id)) });
     return out.filter((s) => s.ws.length);
   }, [props.wallets, props.values, order, of, gs, sort, view, st.data]);
-  const total = (ws: Wallet[]) => ws.reduce((a, w) => a.add(props.values.get(w.id) ?? Dec.ZERO), Dec.ZERO);
+  // un wallet qui n'est pas à toi garde sa valeur sur sa ligne, jamais dans un total
+  const total = (ws: Wallet[]) => ws.filter((w) => w.isOwned !== false).reduce((a, w) => a.add(props.values.get(w.id) ?? Dec.ZERO), Dec.ZERO);
 
   // ── Cocher ────────────────────────────────────────────────────────────
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -264,6 +266,7 @@ export function WalletList(props: {
                       <div className="wl-actions">
                         {props.progress(w.id)?.status === "error" && nets.get(w.network)?.family === "cosmos" && <button className="btn btn-sm btn-ghost" title={tr("Chaîne arrêtée ou injoignable : la retirer (plus de synchro ni d'erreur). Réversible : rajoute l'adresse.")} onClick={() => void props.onRetire(w.network)}>{tr("Retirer la chaîne")}</button>}
                         <button className="btn btn-sm" onClick={() => props.onEdit(w)}>{tr("Modifier")}</button>
+                        <button className="btn btn-sm btn-ghost" onClick={() => props.onExport(w)} title={tr("Toutes les opérations de ce wallet, pour vérifier ou archiver. Ce n'est pas un document fiscal : l'impôt se calcule sur l'ensemble de tes wallets.")}>{tr("Relevé (CSV)")}</button>
                         <button className="btn btn-sm btn-ghost btn-danger" onClick={() => void props.onDelete(w)} title={tr("Supprimer définitivement")} aria-label={tr("Supprimer définitivement {0}", w.name)}>{tr("Supprimer")}</button>
                       </div>
                     )}

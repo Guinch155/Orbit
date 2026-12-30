@@ -52,7 +52,7 @@ export function AllocationPanel({ dash, compact = false }: { dash: Dashboard; co
               <span className="dot" style={{ background: assetColor(p.asset) }} />
               <AssetBadge id={p.asset} symbol={sym(p.asset)} size={22} />
               <span className="grow"><strong>{sym(p.asset)}</strong></span>
-              <span className="muted" style={{ width: compact ? 48 : 60, textAlign: "right" }}>{pct(p.allocation, { sign: false })}</span>
+              <span className="muted" style={{ minWidth: compact ? 48 : 60, textAlign: "right", whiteSpace: "nowrap" }}>{pct(p.allocation, { sign: false })}</span>
               <span style={{ width: compact ? undefined : 110, textAlign: "right", whiteSpace: "nowrap" }}>{money(p.currentValue, currency)}</span>
             </div>
           ))}
@@ -68,7 +68,7 @@ export function AllocationPanel({ dash, compact = false }: { dash: Dashboard; co
               <span className="dot" style={{ background: assetColor(p.asset), opacity: 0.8 }} />
               <AssetBadge id={p.asset} symbol={sym(p.asset)} size={18} />
               <span className="grow">{sym(p.asset)}</span>
-              <span className="muted" style={{ width: compact ? 48 : 60, textAlign: "right" }}>{pct(p.allocation, { sign: false })}</span>
+              <span className="muted" style={{ minWidth: compact ? 48 : 60, textAlign: "right", whiteSpace: "nowrap" }}>{pct(p.allocation, { sign: false })}</span>
               <span style={{ width: compact ? undefined : 110, textAlign: "right", whiteSpace: "nowrap" }}>{money(p.currentValue, currency)}</span>
             </div>
           ))}

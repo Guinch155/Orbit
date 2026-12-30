@@ -147,6 +147,7 @@ export function createMemoryRepositories(seed: { assets?: Asset[]; settings?: Pa
               (!f.currency || t.currency === f.currency) &&
               (!f.types?.length || f.types.includes(t.type)) &&
               (!f.sources?.length || f.sources.includes(t.source)) &&
+              (!f.excludeWallets?.length || !t.walletId || !f.excludeWallets.includes(t.walletId)) &&
               (!f.excludeAssets?.length || !f.excludeAssets.includes(t.asset)) &&
               (!f.search?.trim() || [t.txHash ?? "", t.asset, t.counterAsset ?? ""].some((x) => x.toLowerCase().includes(f.search!.trim().toLowerCase()))),
           )

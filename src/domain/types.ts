@@ -104,6 +104,7 @@ export interface Wallet {
   name: string;
   network: string; // "cosmoshub" | "osmosis" | "ethereum" | "bitcoin" | "manual"
   address: string | null;
+  /** false seulement si la case « m'appartient » est décochée (absent dans d'anciennes données = à toi : tester `=== false`) */
   isOwned: boolean;
   createdAt: string;
   lastSync: string | null;

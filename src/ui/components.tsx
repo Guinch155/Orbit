@@ -504,7 +504,9 @@ export function Donut({ parts, size = 200, center, active, onHover }: {
   // arrondis, épaisseur 2·RC) lui rend sa taille avec des coins arrondis
   const sector = (from: number, to: number, grow = 0, dx = 0, dy = 0) => {
     const ro = R + SW / 2 - RC + grow, ri = R - SW / 2 + RC - grow / 2;
-    if (shown.length === 1) return `M ${pt(0, ro, dx, dy)} A ${ro} ${ro} 0 1 1 ${pt(-0.0001, ro, dx, dy)} Z M ${pt(0, ri, dx, dy)} A ${ri} ${ri} 0 1 0 ${pt(-0.0001, ri, dx, dy)} Z`;
+    // un seul token : anneau complet, en deux demi-tours (un tour entier d'un seul trait se dessinait de travers)
+    const ring = (r: number, turn: 0 | 1) => `M ${pt(0, r, dx, dy)} A ${r} ${r} 0 1 ${turn} ${pt(Math.PI, r, dx, dy)} A ${r} ${r} 0 1 ${turn} ${pt(0, r, dx, dy)} Z`;
+    if (shown.length === 1) return `${ring(ro, 1)} ${ring(ri, 0)}`;
     const dOut = Math.min((to - from) / 2.2, RC / ro), dIn = Math.min((to - from) / 2.2, RC / ri);
     const f1 = from + dOut, t1 = to - dOut, f2 = from + dIn, t2 = to - dIn;
     const large = t1 - f1 > Math.PI ? 1 : 0;

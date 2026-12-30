@@ -9,6 +9,7 @@ import { RestakeChip } from "../restake";
 import { TxForm } from "../tx-ui";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { WalletList } from "../wallet-list";
+import { SheetEmpty, SheetTabs, showSheet, useSheets } from "../sheets";
 import { EVM_CHAINS } from "../../blockchain/evm/connector";
 import { Dec } from "../../core/decimal/decimal";
 import type { Transaction, Wallet } from "../../domain/types";
@@ -20,7 +21,8 @@ import { COSMOS_CHAINS, CHAIN_DEFS } from "../../blockchain/cosmos/chains";
 import { AddressPill } from "../address";
 import { money, qty, relative, date, TYPE_LABELS } from "../format";
 import { reveal } from "../reveal";
-import { tr, locale, decimalInput } from "../i18n";
+import { tr, lang, locale, decimalInput } from "../i18n";
+import { saveFile } from "../save-file";
 
 /** focus : wallet à ouvrir et à montrer (notification) ; focusAsset : écart de ce token à expliquer ; addAddress : fenêtre d'ajout préremplie */
 export function Wallets({ diagnostic, focus, focusAsset, addAddress }: { diagnostic?: boolean; focus?: string; focusAsset?: string; addAddress?: string }) {
@@ -31,6 +33,9 @@ export function Wallets({ diagnostic, focus, focusAsset, addAddress }: { diagnos
   });
   const wallets = useData(() => app.repos.wallets.all());
   const balances = useData(() => app.repos.balances.all());
+  const sheets = useSheets();
+  // une notification mène à un wallet absent du feuillet affiché : retour à « Tout »
+  useEffect(() => { if (focus && sheets.ids && !sheets.ids.has(focus)) showSheet(""); }, [focus]);
   const [adding, setAdding] = useState(false);
   const [keys, setKeys] = useState(false);
   const settings = useData(() => app.settings());
@@ -41,6 +46,8 @@ export function Wallets({ diagnostic, focus, focusAsset, addAddress }: { diagnos
       if (!p.price) continue;
       for (const b of p.byWallet) if (b.quantity.isPos()) m.set(b.walletId, (m.get(b.walletId) ?? Dec.ZERO).add(b.quantity.mul(p.price)));
     }
+    // wallets seulement suivis : absents du portefeuille, valeur d'après le solde lu
+    for (const h of await app.foreignHoldings()) if (h.price) m.set(h.walletId, (m.get(h.walletId) ?? Dec.ZERO).add(h.quantity.mul(h.price)));
     return m;
   });
   const [editing, setEditing] = useState<Wallet | null>(null);
@@ -100,19 +107,23 @@ export function Wallets({ diagnostic, focus, focusAsset, addAddress }: { diagnos
         );
       })()}
 
-      <Unassigned />
-      <Duplicates />
+      {!!wallets.data?.length && <SheetTabs />}
+      {!sheets.sheet && <><Unassigned /><Duplicates /></>}
 
       {!wallets.data ? (
         <div className="grid">{[0, 1].map((i) => <div className="panel" key={i}><Skeleton w="30%" /><Skeleton w="60%" h={12} style={{ margin: "12px 0" }} />{[0, 1, 2].map((j) => <Skeleton key={j} h={20} style={{ margin: "8px 0" }} />)}</div>)}</div>
       ) : wallets.data.length === 0 ? (
         <div className="panel"><Empty title={tr("Aucun wallet")}>{tr("Ajoute une adresse Cosmos (cosmos1…), Osmosis, Bitcoin ou EVM.")}</Empty></div>
-      ) : (
+      ) : sheets.sheet && !sheets.ids?.size ? <SheetEmpty sheet={sheets.sheet} /> : (
         <WalletList focus={focus}
           version={listVersion}
-          wallets={wallets.data ?? []}
+          wallets={sheets.ids ? (wallets.data ?? []).filter((w) => sheets.ids!.has(w.id)) : wallets.data ?? []}
           order={(settings.data?.wallet_order ?? "").split(",").filter(Boolean)}
-          onOrder={async (ids) => { await app.setSetting("wallet_order", ids.join(",")); }}
+          onOrder={async (ids) => {
+            // dans un feuillet, seuls ses wallets changent de place ; les autres gardent la leur
+            const rank = (settings.data?.wallet_order ?? "").split(",").filter(Boolean), all = [...(wallets.data ?? [])].sort((a, b) => (rank.indexOf(a.id) + 1 || 1e6) - (rank.indexOf(b.id) + 1 || 1e6) || a.createdAt.localeCompare(b.createdAt)).map((w) => w.id), next = [...ids];
+            await app.setSetting("wallet_order", (sheets.ids ? all.map((id) => (ids.includes(id) ? next.shift()! : id)) : ids).join(","));
+          }}
           values={walletValues.data ?? new Map()}
           statuses={statuses.data ?? {}}
           busy={busy}
@@ -121,6 +132,7 @@ export function Wallets({ diagnostic, focus, focusAsset, addAddress }: { diagnos
           progress={wp}
           onRetire={async (net) => { const n = await app.retireNetwork(net); toast(tr("{0} wallet{1} retiré{2} : cette chaîne ne sera plus synchronisée", n, n > 1 ? "s" : "", n > 1 ? "s" : "")); wallets.reload(); }}
           onEdit={(w) => setEditing(w)}
+          onExport={async (w) => { try { await saveFile(new Blob(["\ufeff" + (await app.exportCsv(w.id, lang()))], { type: "text/csv;charset=utf-8" }), `Orbit-${w.name.replace(/[^\p{L}\p{N}_-]+/gu, "-") || "wallet"}-${new Date().toISOString().slice(0, 10)}.csv`); } catch (e) { toast(tr((e as Error).message), true); } }}
           onDelete={async (w) => {
             const f = await app.walletFootprint(w.id);
             const parts = [f.synced ? tr("{0} transaction{1} lue{2} sur la blockchain", f.synced, f.synced > 1 ? "s" : "", f.synced > 1 ? "s" : "") : "", f.imported ? tr("{0} importée{1} depuis un fichier", f.imported, f.imported > 1 ? "s" : "") : "", f.manual ? tr("{0} saisie{1} à la main", f.manual, f.manual > 1 ? "s" : "") : ""].filter(Boolean);
@@ -594,6 +606,7 @@ function AddWallet({ onClose, initial = "" }: { onClose: () => void; initial?: s
             <div className="aw-foot">
               <label className="field"><span>{tr("Nom (facultatif)")}</span><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={tr("Keplr, Ledger, MetaMask…")} /></label>
               <label className="btn-row" style={{ fontSize: 13 }}><input type="checkbox" checked={owned} onChange={(e) => setOwned(e.target.checked)} />{tr(" Ce wallet m'appartient (les transferts entre mes wallets sont internes)")}</label>
+              {!owned && <p className="muted" style={{ fontSize: 13, margin: 0 }}>{tr(NOT_MINE)}</p>}
             </div>
           )}
         </>
@@ -603,10 +616,13 @@ function AddWallet({ onClose, initial = "" }: { onClose: () => void; initial?: s
   );
 }
 
+/** Case « m'appartient » décochée : ce que ça change. */
+const NOT_MINE = "Suivi seulement : tu vois ses tokens et ses opérations, mais il ne compte ni dans ton total, ni dans tes gains, ni dans ta fiscalité.";
+
 function EditWallet({ w, onClose }: { w: Wallet; onClose: () => void }) {
   const { app, toast } = useApp();
   const [name, setName] = useState(w.name);
-  const [owned, setOwned] = useState(w.isOwned);
+  const [owned, setOwned] = useState(w.isOwned !== false);
   const groups = useData(() => app.walletGroups());
   const st = useData(() => app.settings());
   const [group, setGroup] = useState<string | null>(null); // id, "" = aucun, "new" = nouveau
@@ -666,6 +682,7 @@ function EditWallet({ w, onClose }: { w: Wallet; onClose: () => void }) {
       <div className="grid">
         <label className="field"><span>{tr("Nom")}</span><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></label>
         <label className="btn-row"><input type="checkbox" checked={owned} onChange={(e) => setOwned(e.target.checked)} />{tr(" Ce wallet m'appartient")}</label>
+        {!owned && <p className="muted" style={{ fontSize: 13, margin: 0 }}>{tr(NOT_MINE)}</p>}
         <label className="field"><span>{tr("Groupe")}</span>
           <select className="input" value={group ?? curGroup} onChange={(e) => setGroup(e.target.value)}>
             <option value="">{tr("Aucun")}</option>
