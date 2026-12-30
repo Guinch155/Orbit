@@ -111,6 +111,9 @@ Pas à pas détaillé : [GUIDE-INSTALLATION.md](GUIDE-INSTALLATION.md).
 - **Comptes d'exchange** : leur contenu est calculé d'après tes relevés et tes saisies, puis comparé au solde que tu recopies.
 - **Comprendre l'écart** : si les deux diffèrent, Orbit liste chaque mouvement du token, son origine et les doublons probables.
 - **Groupes**, noms personnalisés, ordre au choix, comptes clôturés rangés à part.
+- **Feuillets**, comme dans un tableur : ton propre tri de wallets (groupes entiers, wallets un par un, exclusions), à déplacer et renommer. Chaque feuillet a son tableau de bord, et tu choisis celui sur lequel Orbit s'ouvre.
+- **Suivre un wallet qui n'est pas à toi** : décoche « Ce wallet m'appartient ». Tu vois sa valeur, mais il ne compte ni dans ton total, ni dans tes gains, ni dans ta fiscalité.
+- **Relevé par wallet** : toutes ses opérations dans un fichier CSV.
 - **Collection** : tes NFT sur les réseaux Cosmos (dont les collections Stargaze migrées sur le Cosmos Hub), Ethereum, Base et Arbitrum. Ils ne comptent jamais dans la valeur du portefeuille.
 
 ### 🔄 Synchronisation
@@ -145,6 +148,7 @@ Orbit relie les opérations entre elles pour ne pas confondre un déplacement av
 - **Effet sur ton prix de revient** : les rewards entrent à 0 €, ce que tu as payé se répartit sur plus de tokens.
 - **Restake automatique** : Orbit signale l'autorisation REStake active et sa date d'expiration.
 - **Staking liquide** : stETH, wstETH, rETH, stATOM, hATOM… avec la hausse de leur valeur.
+- **Tokens Moonkitt** du Cosmos Hub, présents et futurs : nom, logo, taux lu sur la blockchain, gains et engagement du créateur.
 
 ### 🏦 DeFi
 
@@ -287,7 +291,7 @@ La profondeur de l'historique dépend des serveurs publics de chaque réseau. In
 
 - **Lecture seule** : Orbit ne demande jamais de clé privée, de phrase secrète ni de signature. Il ne peut rien envoyer depuis tes wallets.
 - **Local** : pas de compte et pas de serveur Orbit. Tes données restent sur ton appareil.
-- **Services contactés** : blockchains, prix, suivi des échanges entre réseaux et GitHub. Pour lire un wallet, Orbit envoie son **adresse publique** au serveur interrogé, qui voit aussi ton adresse IP.
+- **Services contactés** : blockchains, prix, suivi des échanges entre réseaux, GitHub, et Moonkitt pour les logos si tu détiens un de ses tokens. Pour lire un wallet, Orbit envoie son **adresse publique** au serveur interrogé, qui voit aussi ton adresse IP.
 - **GitHub** : Orbit y charge les logos, les noms de tokens et la liste des serveurs des réseaux. La recherche automatique de mises à jour se désactive.
 - **Sauvegarde chiffrée** par mot de passe (AES-256-GCM), ou en clair si tu préfères. Elle se restaure sur PC comme sur téléphone. Un mot de passe oublié ne peut pas être récupéré.
 - **Accès au disque limité** : l'application de bureau n'ouvre que ses dossiers et les fichiers que tu choisis.

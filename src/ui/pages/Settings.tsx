@@ -14,6 +14,7 @@ import { CapitalBefore, ResetUndo } from "./Performance";
 import { useApp, useData } from "../context";
 import { Segmented, Spinner } from "../components";
 import { DustToggle } from "../dust";
+import { useSheets } from "../sheets";
 import { relative } from "../format";
 import { tr, locale, applyLang, lang } from "../i18n";
 import { applyTheme, dimOf, imageToDataUrl, tfOf, type ThemeSettings } from "../theme";
@@ -32,6 +33,7 @@ export function Settings({ focus }: { focus?: string } = {}) {
   useEffect(() => (focus && /^[a-z]+$/.test(focus) ? reveal(`#set-${focus}`) : undefined), [focus]);
   const { app, toast, demo, setCurrency, navigate } = useApp();
   const s = useData(() => app.settings());
+  const { sheets } = useSheets();
   const [key, setKey] = useState<string | null>(null);
   // thème personnalisé : appliqué tout de suite (réglage d'affichage seul, sans recalcul)
   const [themeLive, setThemeLive] = useState<ThemeSettings | null>(null);
@@ -108,6 +110,14 @@ export function Settings({ focus }: { focus?: string } = {}) {
           )}
           <small>{tr("Personnalisé : ton image en fond d'écran, sous l'interface sombre. « Ajuster » pour la déplacer, la zoomer ou la tourner ; le voile garde les chiffres lisibles.")}</small>
         </div>
+        <label className="field" style={{ marginTop: 14 }}>
+          <span>{tr("Ouvrir Orbit sur le feuillet")}</span>
+          <select className="input" value={sheets.some((x) => x.id === s.data!.start_sheet) ? s.data.start_sheet : ""} disabled={!sheets.length} onChange={(e) => void set("start_sheet", e.target.value)}>
+            <option value="">{tr("Tout")}</option>
+            {sheets.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+          <small>{sheets.length ? tr("Au prochain lancement, Wallets et le tableau de bord s'ouvrent sur ce feuillet. « Tout » reste à un appui.") : tr("Crée d'abord un feuillet avec « + » dans Wallets ou sur le tableau de bord.")}</small>
+        </label>
         <div className="field" style={{ marginTop: 14 }}>
           <span>{tr("Petits montants")}</span>
           <DustToggle />

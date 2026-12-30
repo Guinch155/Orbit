@@ -11,22 +11,28 @@ import { money, pct, qty } from "./format";
 import { tr } from "./i18n";
 import { attachSheetDrag } from "./sheet-drag";
 
-/** Feuillet affiché : le même dans Wallets et sur le Dashboard. Jamais retenu à la fermeture : Orbit s'ouvre toujours sur « Tout ». */
-let shown = "";
+/** Feuillet affiché : le même dans Wallets et sur le Dashboard. Jamais retenu à la fermeture : Orbit s'ouvre sur « Tout », ou sur le feuillet choisi dans Réglages (`start_sheet`). */
+let shown = "", started = false;
 const listeners = new Set<() => void>();
-export const showSheet = (id: string) => { if (id !== shown) { shown = id; for (const f of listeners) f(); } };
+export const showSheet = (id: string) => { started = true; if (id !== shown) { shown = id; for (const f of listeners) f(); } };
 const useShown = () => useSyncExternalStore((f) => { listeners.add(f); return () => listeners.delete(f); }, () => shown);
 
 /** Feuillets que tu viens de changer : affichés tout de suite, l'enregistrement suit (jamais « Tout » un instant entre les deux). */
 let local: WalletSheet[] | null = null;
 async function saveSheets(app: PortfolioApp, list: WalletSheet[], show?: string) {
-  local = list; if (show !== undefined) shown = show;
+  started = true; local = list; if (show !== undefined) shown = show;
   for (const f of listeners) f();
   await app.saveWalletSheets(list);
 }
 const NONE: WalletSheet[] = [];
 /** Liste enregistrée ; dès qu'elle a rattrapé tes changements, la copie d'écran n'est plus utile. */
-async function readSaved(app: PortfolioApp) { const s = await app.walletSheets(); if (local && JSON.stringify(local) === JSON.stringify(s)) local = null; return s; }
+async function readSaved(app: PortfolioApp) {
+  const s = await app.walletSheets();
+  // premier affichage : feuillet d'ouverture, sauf si un lien ou toi avez déjà choisi ; supprimé entre-temps = « Tout »
+  if (!started) { const id = (await app.settings()).start_sheet; if (!started && id && s.some((x) => x.id === id)) { shown = id; for (const f of listeners) f(); } started = true; }
+  if (local && JSON.stringify(local) === JSON.stringify(s)) local = null;
+  return s;
+}
 const useLocal = () => useSyncExternalStore((f) => { listeners.add(f); return () => listeners.delete(f); }, () => local);
 
 /** Feuillets, et wallets de celui qui est affiché (null = « Tout »). */
@@ -40,7 +46,7 @@ export function useSheets() {
     const known = new Set(data.data.groups.groups.map((g) => g.id));
     return new Set(data.data.wallets.filter((w) => inSheet(sheet, w.id, data.data!.groups.of, known)).map((w) => w.id));
   }, [sheet, data.data]);
-  return { sheets, sheet, ids };
+  return { sheets, sheet, ids, ready: !!data.data };
 }
 
 /** Bande de feuillets : toucher = afficher ; toucher celui qui est affiché = modifier ; glisser = déplacer (appui long au doigt). */

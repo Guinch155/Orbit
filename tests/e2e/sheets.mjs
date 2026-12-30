@@ -16,7 +16,8 @@ for (const [mode, width] of [["doigt", 360], ["souris", 1280]]) {
       await r.transactions.insertMany([{ id: "t" + id, externalId: "t" + id, currency: "EUR", status: "OK", walletId: id, timestamp: "2026-01-02T10:00:00Z", type: "BUY", asset, quantity: q, fiatValue: "20", source: "sync:cosmoshub" }]);
       await r.balances.replaceForWallet(id, [{ asset_id: asset, liquid: q, staked: "0", unbonding: "0", pending_rewards: "0" }]);
     }
-    await app.setWalletsGroup(["a", "l"], { name: "Principaux" }); await window.__portfoliox.flush?.();
+    await app.setWalletsGroup(["a", "l"], { name: "Principaux" }); await new Promise((f) => setTimeout(f, 800)); await app.setSetting("onboarding_active", ""); await app.setSetting("onboarding_done", "1"); // le guide du premier lancement peut démarrer entre-temps
+    await window.__portfoliox.flush?.();
   });
   await page.goto(url + "#/wallets"); await page.reload(); await page.waitForTimeout(3500);
   const tabs = () => page.locator(".sheet-tab[data-sheet]").allInnerTexts(), wal = () => page.locator("[data-wallet]").evaluateAll((l) => l.map((x) => x.dataset.wallet).sort().join("")), box = (n) => page.locator(".sheet-pick label", { hasText: n }).locator("input");
@@ -41,9 +42,17 @@ for (const [mode, width] of [["doigt", 360], ["souris", 1280]]) {
   if (process.env.SHOTS) await page.screenshot({ path: `/tmp/sheet_dash_${width}.png` });
   ok(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)), `${mode} : rien ne déborde`);
   await page.locator(".sheet-tab", { hasText: /^Tout$/ }).click(); await page.waitForTimeout(900); ok(/^170,00/.test(await txt(".hero-value")), `${mode} : « Tout » = mes wallets seulement (${await txt(".hero-value")})`);
+  // feuillet d'ouverture choisi dans Réglages ; « Tout » n'apparaît jamais avant lui ; un feuillet supprimé rend « Tout »
+  await page.goto(url + "#/settings"); await page.waitForTimeout(1500); const pickStart = page.locator("select", { has: page.locator("option", { hasText: "Essentiel" }) }); await pickStart.selectOption({ label: "Essentiel" }); await page.waitForTimeout(300);
+  if (process.env.SHOTS) { await pickStart.scrollIntoViewIfNeeded(); await page.screenshot({ path: `/tmp/sheet_set_${width}.png` }); }
+  await page.evaluate(() => window.__portfoliox.flush?.()); await page.goto(url + "#/dashboard");
+  await page.addInitScript(() => { window.__seen = []; const f = () => { const v = document.querySelector(".hero-value")?.textContent; if (v && window.__seen.at(-1) !== v) window.__seen.push(v); requestAnimationFrame(f); }; f(); });
+  await page.reload(); await page.waitForTimeout(4000); const seen = (await page.evaluate(() => window.__seen)).map((x) => x.replace(/\s/g, " "));
+  ok(await page.locator('.sheet-tab[aria-selected="true"]').innerText() === "Essentiel" && seen.length > 0 && seen.every((x) => /^100,00/.test(x)), `${mode} : ouvert directement sur « Essentiel » (${seen.join(" puis ")})`);
   // supprimer
   await page.locator(".sheet-tab", { hasText: "Copains" }).click(); await page.waitForTimeout(300); await page.locator(".sheet-tab", { hasText: "Copains" }).click(); await page.waitForTimeout(300); await page.getByRole("button", { name: "Supprimer le feuillet" }).click(); await page.waitForTimeout(500);
   ok((await tabs()).length === 2 && (await page.evaluate(async () => (await window.__portfoliox.repos.wallets.all()).length)) === 4, `${mode} : supprimé, wallets intacts`);
+  await page.evaluate(async () => { const a = window.__portfoliox.app; await a.saveWalletSheets((await a.walletSheets()).filter((s) => s.name !== "Essentiel")); await window.__portfoliox.flush?.(); }); await page.reload(); await page.waitForTimeout(3500); ok(await page.locator('.sheet-tab[aria-selected="true"]').innerText() === "Tout", `${mode} : feuillet d'ouverture supprimé → « Tout »`);
   await ctx.close();
 }
 await b.close(); process.exit(bad ? 1 : 0);

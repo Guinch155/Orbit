@@ -35,7 +35,7 @@ export function Wallets({ diagnostic, focus, focusAsset, addAddress }: { diagnos
   const balances = useData(() => app.repos.balances.all());
   const sheets = useSheets();
   // une notification mène à un wallet absent du feuillet affiché : retour à « Tout »
-  useEffect(() => { if (focus && sheets.ids && !sheets.ids.has(focus)) showSheet(""); }, [focus]);
+  useEffect(() => { if (focus && !sheets.ids?.has(focus)) showSheet(""); }, [focus]);
   const [adding, setAdding] = useState(false);
   const [keys, setKeys] = useState(false);
   const settings = useData(() => app.settings());

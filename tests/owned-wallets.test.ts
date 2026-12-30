@@ -1,6 +1,6 @@
 /** Case « Ce wallet m'appartient » : un wallet seulement suivi ne compte ni dans le total, ni dans les gains, ni dans l'impôt. */
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { inSheet, NO_GROUP, readSheets, type WalletSheet } from "../src/core/sheet";
 import { mineOnly } from "../src/core/ownership";
 import { createMemoryRepositories } from "../src/database/memory";
@@ -8,6 +8,7 @@ import type { Transaction } from "../src/domain/types";
 import { PortfolioApp } from "../src/services/app";
 import { buildTaxDossier } from "../src/services/tax-dossier";
 
+mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-30T12:00:00Z") }); // le dossier (zip, PDF) porte l'heure de fabrication
 const day = (m: number, d = 10) => `2026-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}T10:00:00.000Z`, zero = { liquid: "0", staked: "0", unbonding: "0", pending_rewards: "0" };
 const tx = (id: string, walletId: string, type: string, quantity: string, x: object = {}) => ({ id, externalId: id, walletId, type, asset: "atom", quantity, currency: "EUR", status: "OK", source: "sync:cosmoshub", timestamp: day(2), ...x }) as unknown as Transaction;
 

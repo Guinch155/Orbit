@@ -16,6 +16,7 @@ for (const width of [360, 1280]) {
       await r.transactions.insertMany([{ id: "t" + id, externalId: "t" + id, currency: "EUR", status: "OK", walletId: id, timestamp: "2026-01-02T10:00:00Z", type: "BUY", asset: "atom", quantity: q, fiatValue: "50", source: "sync:cosmoshub" }]);
       await r.balances.replaceForWallet(id, [{ asset_id: "atom", liquid: q, ...z }]);
     }
+    await new Promise((f) => setTimeout(f, 800)); await app.setSetting("onboarding_active", ""); await app.setSetting("onboarding_done", "1"); // le guide du premier lancement peut démarrer entre-temps
     await window.__portfoliox.flush?.();
   });
   await page.goto(url + "#/wallets"); await page.reload(); await page.waitForTimeout(4000);

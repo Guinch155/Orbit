@@ -5,7 +5,7 @@ import { useApp, useData } from "../context";
 import { PageSkeleton } from "../components";
 import { useReorder } from "../reorder";
 import { StakingStatus } from "../staking-status";
-import { SheetBoard, SheetTabs, useSheets } from "../sheets";
+import { SheetBoard, SheetTabs, showSheet, useSheets } from "../sheets";
 import { DashKpis, DashEvolution, DashAllocation, DashEmpty } from "./Dashboard";
 import { Portfolio } from "./Portfolio";
 import { RewardsChart } from "./Performance";
@@ -74,7 +74,9 @@ export function Home({ focus }: { focus?: string } = {}) {
   const stakingMerged = useUiPref("portfolio_view", (st.data as Record<string, string | undefined> | null)?.portfolio_view) === "staking";
   useEffect(() => { if (preview && !ro.dragId && st.data?.home_order === preview.join(",")) setPreview(null); }, [st.data, preview, ro.dragId]);
   const sheets = useSheets();
-  if (!st.data) return <PageSkeleton />;
+  // lien vers un bloc du tableau de bord : il est dans « Tout »
+  useEffect(() => { if (focus && focus in WIDGETS) showSheet(""); }, [focus]);
+  if (!st.data || (st.data.start_sheet && !sheets.ready)) return <PageSkeleton />; // jamais « Tout » un instant avant le feuillet d'ouverture
   if (dash.error) return <div className="page"><div className="notice error">{tr(dash.error.message)}</div></div>;
   if (sheets.sheet && sheets.ids) return <div className="page dash-page"><h1 className="sr-only">{sheets.sheet.name}</h1><SheetTabs /><SheetBoard sheet={sheets.sheet} ids={sheets.ids} /></div>;
   // vue « Staking » de « Tes tokens » : « Ton staking » y est déjà, intégré — pas de doublon
