@@ -1,6 +1,6 @@
 # Changelog
 
-## À venir
+## V1.45.1 — Feuillets plus pratiques (31/12/2026)
 
 ### Améliorations
 
