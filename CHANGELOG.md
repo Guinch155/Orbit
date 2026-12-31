@@ -1,5 +1,17 @@
 # Changelog
 
+## À venir
+
+### Corrections
+
+- **Token ouvert depuis un feuillet** : sa page montrait tous tes tokens, tous wallets confondus. Elle montre maintenant ceux du feuillet : quantité, valeur, gain en cours, wallets et projection. Un bouton ouvre la page complète.
+- **Token détenu seulement par un wallet qui n'est pas à toi** : sa page disait « Actif introuvable ». Elle affiche maintenant la quantité et la valeur.
+
+### English
+
+- **Token opened from a sheet**: its page showed all your tokens, from every wallet. It now shows those of the sheet: quantity, value, unrealised gain, wallets and projection. A button opens the full page.
+- **Token held only by a wallet that is not yours**: its page said “Asset not found”. It now shows the quantity and value.
+
 ## V1.45.0 — Feuillets de wallets (30/12/2026)
 
 ### Nouveautés

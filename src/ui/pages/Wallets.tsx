@@ -9,7 +9,7 @@ import { RestakeChip } from "../restake";
 import { TxForm } from "../tx-ui";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { WalletList } from "../wallet-list";
-import { SheetEmpty, SheetTabs, showSheet, useSheets } from "../sheets";
+import { assetRoute, SheetEmpty, SheetTabs, showSheet, useSheets } from "../sheets";
 import { EVM_CHAINS } from "../../blockchain/evm/connector";
 import { Dec } from "../../core/decimal/decimal";
 import type { Transaction, Wallet } from "../../domain/types";
@@ -166,7 +166,7 @@ export function Wallets({ diagnostic, focus, focusAsset, addAddress }: { diagnos
                   {settings.data && keyClosed(settings.data, statuses.data?.[w.id]) && <button className="btn btn-sm btn-primary" style={{ marginTop: 8 }} onClick={() => openKeyDialog([{ kind: "alchemy", check: true, wallets: [w.id] }])}>{tr("Activer {0} sur ma clé", netLabel(w.network))}</button>}
                   {(() => { const need = settings.data && missingKey(w.network, settings.data), k = need || (settings.data && helpfulKey(w.network, settings.data, statuses.data?.[w.id])); return k ? <button className="btn btn-sm btn-primary" style={{ marginTop: 8 }} onClick={() => openKeyDialog([{ kind: k, wallets: [w.id], optional: need ? undefined : EVM_CHAINS[w.network]?.label ?? "Solana" }])}>{need ? tr("Obtenir la clé gratuite") : tr("Essayer avec une clé gratuite")}</button> : null; })()}
                 </WalletReading>
-                {!unread(w) && <WalletTokens walletId={w.id} network={w.network} address={w.address} bal={bal} showAll={showAll} />}
+                {!unread(w) && <WalletTokens walletId={w.id} network={w.network} address={w.address} bal={bal} showAll={showAll} sheet={sheets.sheet?.id} />}
                 {w.network === "bittensor" && !unread(w) && <ManualOperations walletId={w.id} />}
               </>
             );
@@ -208,7 +208,7 @@ function tokenGroup(network: string, assetId: string, denoms: string[]): TokenGr
   return CHAIN_DEFS.some((d) => d.asset === assetId && d.network !== network) ? "ibc" : "native";
 }
 
-function WalletTokens({ walletId, network, address, bal, showAll }: { walletId: string; network: string; address?: string | null; bal: { asset_id: string; liquid: string; staked: string; unbonding: string; pending_rewards: string; detail?: string | null }[]; showAll: boolean }) {
+function WalletTokens({ walletId, network, address, bal, showAll, sheet }: { sheet?: string; walletId: string; network: string; address?: string | null; bal: { asset_id: string; liquid: string; staked: string; unbonding: string; pending_rewards: string; detail?: string | null }[]; showAll: boolean }) {
   const { app, currency, navigate } = useApp();
   const dash = useData(() => app.dashboard());
   const info = useData(() => app.tokenInfo());
@@ -250,7 +250,7 @@ function WalletTokens({ walletId, network, address, bal, showAll }: { walletId: 
   const suspicious = (d: string) => d.startsWith("factory/") || d.startsWith("cw20:");
   const renderRow = (r: (typeof rows)[number], g: TokenGroup) => (
     <tr key={r.id}>
-      <td className="clickable" onClick={() => navigate(`asset/${r.id}`)} style={{ cursor: "pointer" }}>
+      <td className="clickable" onClick={() => navigate(assetRoute(r.id, sheet))} style={{ cursor: "pointer" }}>
         <div className="asset-cell">
           <AssetBadge id={r.id} symbol={sym(r.id)} size={26} />
           <div style={{ minWidth: 0, maxWidth: 320 }}>

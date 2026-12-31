@@ -11,7 +11,7 @@ import { tr } from "./i18n";
  * Répartition du portefeuille : anneau + légende (lignes de moins de 1 %
  * regroupées dans « Autres »). Petits montants masqués selon le réglage commun.
  */
-export function AllocationPanel({ dash, compact = false }: { dash: Dashboard; compact?: boolean }) {
+export function AllocationPanel({ dash, compact = false, sheet }: { dash: Dashboard; compact?: boolean; /** feuillet affiché : ses tokens ouvrent leur page dans ce feuillet */ sheet?: string }) {
   const { currency, navigate } = useApp();
   const dust = useDust();
   const { report, symbols } = dash;
@@ -48,7 +48,7 @@ export function AllocationPanel({ dash, compact = false }: { dash: Dashboard; co
         />
         <div className="rows" style={compact ? { width: "100%" } : { flex: 1, minWidth: 220 }}>
           {major.map((p) => (
-            <div className="row clickable" key={p.asset} style={{ cursor: "pointer", background: hover === p.asset ? "color-mix(in srgb, var(--accent) 8%, transparent)" : undefined }} onClick={() => navigate(`asset/${p.asset}`)} onMouseEnter={() => setHover(p.asset)} onMouseLeave={() => setHover(null)}>
+            <div className="row clickable" key={p.asset} style={{ cursor: "pointer", background: hover === p.asset ? "color-mix(in srgb, var(--accent) 8%, transparent)" : undefined }} onClick={() => navigate(`asset/${encodeURIComponent(p.asset)}${sheet ? "/" + encodeURIComponent(sheet) : ""}`)} onMouseEnter={() => setHover(p.asset)} onMouseLeave={() => setHover(null)}>
               <span className="dot" style={{ background: assetColor(p.asset) }} />
               <AssetBadge id={p.asset} symbol={sym(p.asset)} size={22} />
               <span className="grow"><strong>{sym(p.asset)}</strong></span>
@@ -64,7 +64,7 @@ export function AllocationPanel({ dash, compact = false }: { dash: Dashboard; co
             </div>
           )}
           {showMinor && minorList.map((p) => (
-            <div className="row clickable" key={p.asset} style={{ cursor: "pointer", paddingLeft: 18 }} onClick={() => navigate(`asset/${p.asset}`)}>
+            <div className="row clickable" key={p.asset} style={{ cursor: "pointer", paddingLeft: 18 }} onClick={() => navigate(`asset/${encodeURIComponent(p.asset)}${sheet ? "/" + encodeURIComponent(sheet) : ""}`)}>
               <span className="dot" style={{ background: assetColor(p.asset), opacity: 0.8 }} />
               <AssetBadge id={p.asset} symbol={sym(p.asset)} size={18} />
               <span className="grow">{sym(p.asset)}</span>

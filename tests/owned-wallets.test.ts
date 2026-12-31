@@ -86,3 +86,14 @@ test("donnée ancienne sans la case : le wallet reste à moi", async () => {
   const { app, repos } = await make(null); delete ((await repos.wallets.all())[0] as Partial<{ isOwned: boolean }>).isOwned;
   await app.setSetting("x", "1"); assert.equal((await app.foreignWallets()).size, 0); assert.equal((await app.dashboard()).global.value.toString(), "700");
 });
+
+test("projection d'un token dans un feuillet : ses wallets seulement, coût au prorata ; la somme des feuillets redonne le total", async () => {
+  const { app } = await make(true), all = await app.projectionInputs("atom"), a = await app.projectionInputs("atom", ["moi"]), b = await app.projectionInputs("atom", ["autre", "plateforme"]), report = await app.sheetReport(["moi"]);
+  assert.equal(a.quantity.toString(), "70"); assert.equal(a.staked.toString(), "30"); assert.equal(b.staked.toString(), "400");
+  assert.equal(a.quantity.add(b.quantity).toString(), all.quantity.toString());
+  for (const k of ["costBasis", "known"] as const) assert.ok(a[k].add(b[k]).sub(all[k]).abs().lt("0.000001"), k);
+  assert.ok(a.averageCost!.sub(all.averageCost!).abs().lt("0.000001"), "même prix de revient par token");
+  const row = report.rows.find((x) => x.asset === "atom")!; assert.equal(row.quantity.toString(), a.quantity.toString()); assert.ok(row.cost!.sub(a.costBasis).abs().lt("0.000001"));
+  const foreign = await make(false), other = (await foreign.app.sheetReport(["autre"])).rows.find((x) => x.asset === "atom")!;
+  assert.equal(other.others.toString(), other.quantity.toString()); assert.equal((await foreign.app.projectionInputs("atom", ["autre"])).quantity.toString(), "0");
+});

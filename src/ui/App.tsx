@@ -24,6 +24,7 @@ import { Wordmark, APP_NAME, LOGO_DATA_URI, WALLPAPER_DATA_URI, WALLPAPER_LIGHT_
 import { relative, isPrivate, setPrivate } from "./format";
 import { Home } from "./pages/Home";
 import { AssetPage } from "./pages/Portfolio";
+import { SheetAssetPage } from "./sheet-asset";
 import { Transactions } from "./pages/Transactions";
 import { Wallets } from "./pages/Wallets";
 import { Taxes } from "./pages/Taxes";
@@ -176,7 +177,7 @@ export function App({ toasts, closeToast }: { toasts: Toast[]; closeToast?: (id:
   const [page, arg] = route;
   let content;
   switch (page) {
-    case "asset": content = <AssetPage id={arg ?? ""} />; break;
+    case "asset": content = route[2] ? <SheetAssetPage key={arg + "/" + route[2]} id={arg ?? ""} sheetId={route[2]} /> : <AssetPage id={arg ?? ""} />; break;
     case "transactions": content = <Transactions reviewOnly={arg === "review"} />; break;
     case "wallets": content = <Wallets diagnostic={arg === "diagnostic"} focus={arg === "w" ? route[2] : undefined} focusAsset={arg === "w" ? route[3] : undefined} addAddress={arg === "add" ? route[2] : undefined} />; break;
     case "taxes": content = <Taxes />; break;

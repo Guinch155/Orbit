@@ -253,24 +253,11 @@ export function AssetPage({ id }: { id: string }) {
   const missAsset = useData(() => app.missingCost(), [id]);
   const vault = useData(() => app.vaultPerformance(id), [id], { heavy: true });
   const lst = useData(() => app.lstPerformance(id), [id], { heavy: true });
-  const range: Range = "ALL";
   const dash = useData(() => app.dashboard());
-  // cours déjà connus tout de suite, puis les cours manquants (anciens) récupérés en arrière-plan
-  const series = useData(() => app.assetPriceHistory(id, range, { fetchMissing: false }), [id, range]);
-  const [fetchingPrices, setFetchingPrices] = useState(true);
-  useEffect(() => {
-    let alive = true;
-    setFetchingPrices(true);
-    void app.assetPriceHistory(id, range).catch(() => []).finally(() => { if (alive) { setFetchingPrices(false); series.reload(); } });
-    return () => { alive = false; };
-  }, [id, range]);
-  const rateAt = useUnitRates((series.data ?? []).map((x) => x.timestamp), currency);
   const wallets = useData(() => app.repos.wallets.all());
   const balances = useData(() => app.repos.balances.all());
   const archivedW = useData(() => app.repos.wallets.archived());
   const st_ = useData(() => app.settings());
-  const allPts = series.data ?? [];
-  const period = usePeriodWindow(allPts.map((x) => x.timestamp), `asset:${id}`);
   if (!dash.data) return <PageSkeleton label={tr("Chargement…")} />;
   const { report, symbols } = dash.data;
   const sym = (a: string) => symbols.get(a) ?? a.toUpperCase();
@@ -278,9 +265,6 @@ export function AssetPage({ id }: { id: string }) {
   if (!p) return <div className="page"><Empty title={tr("Actif introuvable")} /></div>;
   const wname = (w: string) => wallets.data?.find((x) => x.id === w)?.name ?? (archivedW.data?.find((x) => x.id === w) ? tr("{0} (archivé)", archivedW.data.find((x) => x.id === w)!.name) : w === "__unassigned__" ? tr("Sans wallet") : w);
   const st = p.staking;
-  const [wa, wb] = [period.a, period.b];
-  const pts = allPts.slice(wa, wb + 1);
-  const rateOff = (i: number) => rateAt(i + wa);
 
   return (
     <div className="page">
@@ -334,29 +318,53 @@ export function AssetPage({ id }: { id: string }) {
       <VsBase id={id} symbol={sym(id)} />
       <CostChart id={id} />
 
-      <section className="panel" style={{ marginBottom: 16 }}>
-        <div className="panel-title">
-          <span title={tr("Clique et glisse sur le graphique pour zoomer")}>{tr("Prix ")}<small>{period.zoomed && pts.length ? `${date(pts[0]!.timestamp)} → ${date(pts[pts.length - 1]!.timestamp)}` : tr("en pointillés : le cours au-dessus duquel tu es gagnant")}</small></span>
-          {period.chips}
-        </div>
-        <LineChart
-          height={200}
-          loading={!series.data || (fetchingPrices && pts.length < 2)}
-          labels={pts.map((x) => date(x.timestamp))}
-          times={pts.map((x) => Date.parse(x.timestamp))}
-          onSelect={period.zoom}
-          format={(n) => formatUnit(n, currency, { precise: true })}
-          series={[
-            { name: tr("Prix"), color: "var(--accent)", area: true, values: pts.map((x, i) => x.price.toNumber() * rateOff(i)) },
-            ...(p.averageCost ? [{ name: tr("Prix moyen"), color: "var(--faint)", dashed: true, values: pts.map(() => p.averageCost!.toNumber() * (displayRate(currency) ?? 1)) }] : []),
-          ]}
-        />
-      </section>
+      <PricePanel id={id} average={p.averageCost} />
 
       <Projection id={id} symbol={sym(id)} />
       {(p.staking.totalQuantity.isPos() || p.airdrop.totalQuantity.isPos()) && <RewardsFirst id={id} symbol={sym(id)} />}
 
     </div>
+  );
+}
+
+/** Courbe du prix d'un token, avec ton prix moyen en pointillés. */
+export function PricePanel({ id, average }: { id: string; average: Dec | null }) {
+  const { app, currency } = useApp();
+  const range: Range = "ALL";
+  // cours déjà connus tout de suite, puis les cours manquants (anciens) récupérés en arrière-plan
+  const series = useData(() => app.assetPriceHistory(id, range, { fetchMissing: false }), [id, range]);
+  const [fetchingPrices, setFetchingPrices] = useState(true);
+  useEffect(() => {
+    let alive = true;
+    setFetchingPrices(true);
+    void app.assetPriceHistory(id, range).catch(() => []).finally(() => { if (alive) { setFetchingPrices(false); series.reload(); } });
+    return () => { alive = false; };
+  }, [id, range]);
+  const rateAt = useUnitRates((series.data ?? []).map((x) => x.timestamp), currency);
+  const allPts = series.data ?? [];
+  const period = usePeriodWindow(allPts.map((x) => x.timestamp), `asset:${id}`);
+  const [wa, wb] = [period.a, period.b];
+  const pts = allPts.slice(wa, wb + 1);
+  const rateOff = (i: number) => rateAt(i + wa);
+  return (
+    <section className="panel" style={{ marginBottom: 16 }}>
+      <div className="panel-title">
+        <span title={tr("Clique et glisse sur le graphique pour zoomer")}>{tr("Prix ")}<small>{period.zoomed && pts.length ? `${date(pts[0]!.timestamp)} → ${date(pts[pts.length - 1]!.timestamp)}` : tr("en pointillés : le cours au-dessus duquel tu es gagnant")}</small></span>
+        {period.chips}
+      </div>
+      <LineChart
+        height={200}
+        loading={!series.data || (fetchingPrices && pts.length < 2)}
+        labels={pts.map((x) => date(x.timestamp))}
+        times={pts.map((x) => Date.parse(x.timestamp))}
+        onSelect={period.zoom}
+        format={(n) => formatUnit(n, currency, { precise: true })}
+        series={[
+          { name: tr("Prix"), color: "var(--accent)", area: true, values: pts.map((x, i) => x.price.toNumber() * rateOff(i)) },
+          ...(average ? [{ name: tr("Prix moyen"), color: "var(--faint)", dashed: true, values: pts.map(() => average!.toNumber() * (displayRate(currency) ?? 1)) }] : []),
+        ]}
+      />
+    </section>
   );
 }
 
@@ -385,9 +393,9 @@ function durationLabel(years: number): string {
   return !y ? ms : !mo ? ys : tr("{0} et {1}", ys, ms);
 }
 
-function Projection({ id, symbol }: { id: string; symbol: string }) {
+export function Projection({ id, symbol, wallets }: { id: string; symbol: string; /** un feuillet : ces seuls wallets */ wallets?: readonly string[] }) {
   const { app, currency } = useApp();
-  const x = useData(() => app.projectionInputs(id), [id], { heavy: true }); // bas de page : après le reste
+  const x = useData(() => app.projectionInputs(id, wallets), [id, wallets?.join(",")], { heavy: true }); // bas de page : après le reste
   const [compound, setCompound] = useState<boolean | null>(null);
   const [priceIn, setPriceIn] = useState("");
   const [buyIn, setBuyIn] = useState(""), [buyPriceIn, setBuyPriceIn] = useState(""), [stakeBuy, setStakeBuy] = useState(true);
@@ -649,7 +657,7 @@ function two(d: Dec): string {
 }
 
 /** Staking liquide : pas un vault — taux de change, valeur en ATOM, gain, rendement. La page hATOM est le modèle voulu par le propriétaire : mêmes blocs pour tous. */
-function LstPanel({ l }: { l: NonNullable<Awaited<ReturnType<ReturnType<typeof useApp>["app"]["lstPerformance"]>>> }) {
+export function LstPanel({ l }: { l: NonNullable<Awaited<ReturnType<ReturnType<typeof useApp>["app"]["lstPerformance"]>>> }) {
   const { currency } = useApp();
   return (
     <section className="panel" style={{ marginBottom: 16 }}>

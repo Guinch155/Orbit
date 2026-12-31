@@ -35,10 +35,13 @@ async function readSaved(app: PortfolioApp) {
 }
 const useLocal = () => useSyncExternalStore((f) => { listeners.add(f); return () => listeners.delete(f); }, () => local);
 
-/** Feuillets, et wallets de celui qui est affiché (null = « Tout »). */
-export function useSheets() {
+/** Page d'un token : celle du feuillet d'où tu viens, sinon la page complète. */
+export const assetRoute = (asset: string, sheet?: string | null) => "asset/" + encodeURIComponent(asset) + (sheet ? "/" + encodeURIComponent(sheet) : "");
+
+/** Feuillets, et wallets de celui qui est affiché (null = « Tout »), ou du feuillet demandé. */
+export function useSheets(wanted?: string) {
   const { app } = useApp();
-  const id = useShown(), mine = useLocal();
+  const current = useShown(), id = wanted ?? current, mine = useLocal();
   const data = useData(async () => ({ sheets: await readSaved(app), groups: await app.walletGroups(), wallets: await app.repos.wallets.all() }));
   const sheets = mine ?? data.data?.sheets ?? NONE, sheet = sheets.find((s) => s.id === id) ?? null;
   const ids = useMemo(() => {
@@ -166,12 +169,12 @@ export function SheetBoard({ sheet, ids }: { sheet: WalletSheet; ids: ReadonlySe
           </> : <div className="muted" style={{ fontSize: 13 }}>{d.othersValue.isPos() ? tr("Aucun prix d'achat : ces wallets ne sont pas à toi.") : "—"}</div>}
         </section>
       </div>
-      {scoped && <AllocationPanel dash={scoped} compact={compact} />}
+      {scoped && <AllocationPanel dash={scoped} compact={compact} sheet={sheet.id} />}
       <section className="panel" aria-label={tr("Tokens du feuillet")}>
         <h2 className="panel-title">{tr("Tokens du feuillet")}</h2>
         <ul className="sheet-rows">
           {rows.map((r) => (
-            <li key={r.asset}><button type="button" onClick={() => navigate("asset/" + encodeURIComponent(r.asset))}>
+            <li key={r.asset}><button type="button" onClick={() => navigate(assetRoute(r.asset, sheet.id))}>
               <AssetBadge id={r.asset} symbol={sym(r.asset)} size={26} />
               <span className="sheet-row-id"><strong>{sym(r.asset)}</strong><span className="faint">{qty(r.quantity)}</span></span>
               <span className="sheet-row-val"><strong>{money(r.value!, currency)}</strong><span className={r.gain ? tone(r.gain) : "faint"}>{r.gain ? money(r.gain, currency, { sign: true }) : "—"}{r.allocation ? <span className="faint"> · {pct(r.allocation, { sign: false })}</span> : null}</span></span>

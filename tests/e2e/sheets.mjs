@@ -41,6 +41,16 @@ for (const [mode, width] of [["doigt", 360], ["souris", 1280]]) {
   await page.locator(".sheet-tab", { hasText: "Essentiel" }).click(); await page.waitForTimeout(700); ok(/^100,00/.test(await txt(".hero-value")), `${mode} : Dashboard de « Essentiel » (${await txt(".hero-value")})`);
   if (process.env.SHOTS) await page.screenshot({ path: `/tmp/sheet_dash_${width}.png` });
   ok(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)), `${mode} : rien ne déborde`);
+  // un token ouvert depuis un feuillet : la page de ce feuillet, jamais le total
+  const title = () => txt(".page-title"), back = async () => { await page.getByRole("button", { name: "Retour" }).click(); await page.waitForTimeout(900); };
+  await page.evaluate(() => { window.__titles = []; const f = () => { const v = document.querySelector(".page-title")?.textContent; if (v && window.__titles.at(-1) !== v) window.__titles.push(v); requestAnimationFrame(f); }; f(); });
+  await page.locator(".sheet-rows button").first().click(); await page.waitForTimeout(1500); ok(/^10 ATOM/.test(await title()) && (await page.evaluate(() => window.__titles)).every((x) => /^10\s/.test(x)), `${mode} : page ATOM de « Essentiel » (${await title()})`);
+  const body = (await page.locator(".sheet-asset").innerText()).replace(/\s/g, " "); ok(/100,00.*% de « Essentiel »/.test(body) && /Keplr/.test(body) && !/Autre à moi|Wallet d'un ami/.test(body) && /\+69,23/.test(body), `${mode} : valeur, gain et wallets du feuillet`);
+  if (process.env.SHOTS) await page.screenshot({ path: `/tmp/sheet_asset_${width}.png`, fullPage: true });
+  ok(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)), `${mode} : page du token, rien ne déborde`);
+  await page.getByRole("button", { name: /Voir tous tes ATOM/ }).first().click(); await page.waitForTimeout(1200); ok(/^13 ATOM/.test(await title()), `${mode} : page complète sur demande (${await title()})`); await back(); await back(); ok(await page.locator('.sheet-tab[aria-selected="true"]').innerText() === "Essentiel", `${mode} : retour au feuillet`);
+  await page.locator(".panel .row.clickable", { hasText: "ATOM" }).first().click(); await page.waitForTimeout(1200); ok(/^10 ATOM/.test(await title()), `${mode} : même page depuis la répartition`); await back();
+  await page.locator(".sheet-tab", { hasText: "Copains" }).click(); await page.waitForTimeout(700); await page.locator(".sheet-rows button").first().click(); await page.waitForTimeout(1200); ok(/^500 ATOM/.test(await title()) && /pas à toi/.test(await txt(".sheet-asset")) && !/gagnant au-dessus/.test(await txt(".page .grid")), `${mode} : token d'un wallet qui n'est pas à moi (${await title()})`); await back();
   await page.locator(".sheet-tab", { hasText: /^Tout$/ }).click(); await page.waitForTimeout(900); ok(/^170,00/.test(await txt(".hero-value")), `${mode} : « Tout » = mes wallets seulement (${await txt(".hero-value")})`);
   // feuillet d'ouverture choisi dans Réglages ; « Tout » n'apparaît jamais avant lui ; un feuillet supprimé rend « Tout »
   await page.goto(url + "#/settings"); await page.waitForTimeout(1500); const pickStart = page.locator("select", { has: page.locator("option", { hasText: "Essentiel" }) }); await pickStart.selectOption({ label: "Essentiel" }); await page.waitForTimeout(300);

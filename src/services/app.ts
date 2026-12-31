@@ -2083,7 +2083,7 @@ export class PortfolioApp {
    * Données de la projection d'un token (page du token) : quantité détenue, part stakée,
    * rendement (lu sur la chaîne, sinon mesuré sur tes rewards) et réinvestissement (REStake).
    */
-  async projectionInputs(asset: string): Promise<{ quantity: Dec; staked: Dec; price: Dec | null; apr: number | null; source: "chain" | "protocol" | "measured" | null; compound: boolean; averageCost: Dec | null;
+  async projectionInputs(asset: string, /** un feuillet : ces seuls wallets, coût au prorata */ walletIds?: readonly string[]): Promise<{ quantity: Dec; staked: Dec; price: Dec | null; apr: number | null; source: "chain" | "protocol" | "measured" | null; compound: boolean; averageCost: Dec | null;
     /** prix payé, et tokens détenus dont le coût est connu (les autres n'entrent pas dans le prix de revient) */
     costBasis: Dec; known: Dec;
     /** tout le solde rapporte (stETH) : un achat rapporte aussi, sans rien faire */
@@ -2094,11 +2094,13 @@ export class PortfolioApp {
     unknownGrowth?: boolean }> {
     const [d, missing, balances, inc, net] = await Promise.all([this.dashboard(), this.missingCost(), this.myBalances(), this.stakingIncome(), this.networkApy().catch(() => new Map<string, NetworkApy & { network: string; compounded: boolean }>())]);
     const p = d.report.positions.find((x) => x.asset === asset);
-    const quantity = p?.quantity.isPos() ? p.quantity : Dec.ZERO;
-    const costBasis = p?.costBasis ?? Dec.ZERO, known = Dec.max(quantity.sub(missing.get(asset) ?? Dec.ZERO), Dec.ZERO), averageCost = known.isPos() ? costBasis.div(known) : null;
+    const all = p?.quantity.isPos() ? p.quantity : Dec.ZERO, only = walletIds && new Set(walletIds);
+    const quantity = only ? Dec.max(Dec.sum((p?.byWallet ?? []).filter((w) => only.has(w.walletId)).map((w) => w.quantity)), Dec.ZERO) : all;
+    const share = (x: Dec) => (only && all.isPos() ? x.mul(quantity).div(all) : x);
+    const costBasis = share(p?.costBasis ?? Dec.ZERO), known = share(Dec.max(all.sub(missing.get(asset) ?? Dec.ZERO), Dec.ZERO)), averageCost = known.isPos() ? costBasis.div(known) : null;
     const cost = { costBasis, known, averageCost };
     let staked = Dec.ZERO;
-    for (const b of balances) if (b.asset_id === asset) staked = staked.add(Dec.from(b.staked || "0"));
+    for (const b of balances) if (b.asset_id === asset && (!only || only.has(b.wallet_id))) staked = staked.add(Dec.from(b.staked || "0"));
     const n = net.get(asset);
     const measured = inc.perAsset.find((r) => r.asset === asset)?.apr ?? null;
     // stETH : tout le solde rapporte (rebase quotidien, qui se capitalise), au rendement de Lido
@@ -2106,11 +2108,11 @@ export class PortfolioApp {
       const lido = asset === "steth" ? await this.lidoApr() : null;
       // sinon : mesuré sur tes rebases des 365 derniers jours (rewards ÷ quantité détenue)
       let mine: number | null = null;
-      if (lido == null && quantity.isPos()) {
+      if (lido == null && all.isPos()) {
         const since = new Date(this.now() - 365 * 86400_000).toISOString();
         let got = Dec.ZERO;
         for (const t of await this.activeTransactions()) if (t.asset === asset && t.type === "STAKING_REWARD" && t.timestamp >= since) got = got.add(Dec.from(t.quantity));
-        const r = got.div(quantity.sub(got).isPos() ? quantity.sub(got) : quantity).toNumber();
+        const r = got.div(all.sub(got).isPos() ? all.sub(got) : all).toNumber();
         if (r > 0.005 && r < 0.2) mine = r; // hors de cette plage : historique incomplet, pas une mesure
       }
       const apr = lido ?? mine ?? (measured && measured.isPos() ? measured.toNumber() : null);
