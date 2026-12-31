@@ -52,7 +52,7 @@ export function useSheets(wanted?: string) {
   return { sheets, sheet, ids, ready: !!data.data };
 }
 
-/** Bande de feuillets : toucher = afficher ; toucher celui qui est affiché = modifier ; glisser = déplacer (appui long au doigt). */
+/** Bande de feuillets : toucher = afficher ; appui long = renommer ou modifier ; glisser = déplacer (après l'appui long, au doigt). Souris : double-clic aussi. */
 export function SheetTabs() {
   const { app } = useApp();
   const { sheets, sheet } = useSheets();
@@ -62,7 +62,7 @@ export function SheetTabs() {
   useEffect(() => root.current ? attachSheetDrag(root.current, (ids) => {
     const by = new Map(latest.current.map((s) => [s.id, s]));
     void saveSheets(app, ids.map((i) => by.get(i)).filter((s): s is WalletSheet => !!s));
-  }) : undefined, [app]);
+  }, (id) => { const s = latest.current.find((y) => y.id === id); if (s) { showSheet(id); setEditing(s); } }) : undefined, [app]);
   useEffect(() => { root.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [sheet?.id]);
   const touch = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches;
   return (
@@ -70,8 +70,8 @@ export function SheetTabs() {
       <div className="sheets" role="tablist" aria-label={tr("Feuillets")} ref={root}>
         <button type="button" role="tab" className="sheet-tab" aria-selected={!sheet} onClick={() => showSheet("")}>{tr("Tout")}</button>
         {sheets.map((s) => (
-          <button type="button" role="tab" key={s.id} data-sheet={s.id} className="sheet-tab" aria-selected={sheet?.id === s.id} onClick={() => (sheet?.id === s.id ? setEditing(s) : showSheet(s.id))}
-            title={touch ? tr("Appui long puis glisse pour déplacer « {0} » ; touche-le encore pour le modifier", s.name) : tr("Glisse pour déplacer « {0} » ; double-clic pour le modifier", s.name)}>{s.name}</button>
+          <button type="button" role="tab" key={s.id} data-sheet={s.id} className="sheet-tab" aria-selected={sheet?.id === s.id} onClick={(e) => { if (sheet?.id !== s.id) showSheet(s.id); else if ((e.nativeEvent as PointerEvent).pointerType !== "touch") setEditing(s); }}
+            title={touch ? tr("Appui long sur « {0} » : le renommer ; en glissant : le déplacer", s.name) : tr("Glisse pour déplacer « {0} » ; double-clic pour le modifier", s.name)}>{s.name}</button>
         ))}
         <button type="button" className="sheet-tab sheet-add" onClick={() => setEditing("new")} aria-label={tr("Nouveau feuillet")} title={tr("Nouveau feuillet")}>＋{!sheets.length && <span>{" "}{tr("Nouveau feuillet")}</span>}</button>
       </div>
@@ -104,12 +104,8 @@ export function SheetEditor({ sheet, onClose }: { sheet: WalletSheet | null; onC
     await saveSheets(app, sheet ? all.map((s) => (s.id === sheet.id ? next : s)) : [...all, next], next.id);
   };
   return (
-    <Modal title={sheet ? tr("Modifier le feuillet") : tr("Nouveau feuillet")} onClose={onClose} foot={<>
-      {sheet && <button className="btn btn-ghost btn-danger" style={{ marginRight: "auto" }} onClick={async () => { if (!confirm(tr("Supprimer le feuillet « {0} » ? Tes wallets ne sont pas touchés.", sheet.name))) return; onClose(); await saveSheets(app, (local ?? await app.walletSheets()).filter((s) => s.id !== sheet.id), ""); }}>{tr("Supprimer le feuillet")}</button>}
-      <button className="btn" onClick={onClose}>{tr("Annuler")}</button>
-      <button className="btn btn-primary" disabled={!name.trim()} onClick={() => void save()}>{tr("Enregistrer")}</button>
-    </>}>
-      <label className="field"><span>{tr("Nom du feuillet")}</span><input className="input" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder={tr("Ex. Mes wallets, Famille, Long terme…")} /></label>
+    <Modal title={sheet ? tr("Modifier le feuillet") : tr("Nouveau feuillet")} onClose={onClose} action={<button className="btn btn-primary modal-act" disabled={!name.trim()} onClick={() => void save()}>{tr("Enregistrer")}</button>} foot={sheet && <button className="btn btn-ghost btn-danger" style={{ marginRight: "auto" }} onClick={async () => { if (!confirm(tr("Supprimer le feuillet « {0} » ? Tes wallets ne sont pas touchés.", sheet.name))) return; onClose(); await saveSheets(app, (local ?? await app.walletSheets()).filter((s) => s.id !== sheet.id), ""); }}>{tr("Supprimer le feuillet")}</button>}>
+      <label className="field"><span>{tr("Nom du feuillet")}</span><input className="input" value={name} maxLength={40} enterKeyHint="done" onFocus={(e) => sheet && name === sheet.name && e.target.select()} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void save(); } }} onChange={(e) => setName(e.target.value)} placeholder={tr("Ex. Mes wallets, Famille, Long terme…")} /></label>
       <p className="muted" style={{ fontSize: 13, margin: "14px 0 8px" }}>{tr("Coche ce que tu veux y voir : des groupes entiers, des wallets un par un. Un wallet peut être dans plusieurs feuillets.")}</p>
       <div className="sheet-pick">
         {sections.map((s) => {
@@ -122,6 +118,7 @@ export function SheetEditor({ sheet, onClose }: { sheet: WalletSheet | null; onC
           );
         })}
       </div>
+      <p className="faint" style={{ fontSize: 12.5, margin: "12px 0 0" }}>{tr("Appui long sur un feuillet : le renommer ou changer son contenu. En glissant : le déplacer.")}</p>
     </Modal>
   );
 }

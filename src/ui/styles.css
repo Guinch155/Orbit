@@ -1406,6 +1406,10 @@ html.app-android { --sat: max(env(safe-area-inset-top, 0px), 38px); --sab: max(e
 /* × de fermeture, en haut à droite de chaque fenêtre (grande zone tactile) */
 .modal { position: relative; }
 .modal > h2 { padding-right: 40px; }
+/* titre et bouton principal qui restent en haut : toujours sous la main, même clavier ouvert */
+.modal-top { position: sticky; top: -22px; z-index: 3; display: flex; align-items: center; gap: 8px; margin: -12px -14px 12px -24px; padding: 10px 0 10px 24px; background: var(--surface); }
+.modal-top > h2 { flex: 1; min-width: 0; margin: 0; }
+.modal-top > .modal-x { position: static; flex: none; }
 .modal-x { position: absolute; top: 8px; right: 8px; width: 40px; height: 40px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font-size: 26px; line-height: 1; cursor: pointer; display: grid; place-items: center; }
 .modal-x:hover, .modal-x:focus-visible { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
 

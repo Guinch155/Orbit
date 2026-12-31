@@ -2,6 +2,11 @@
 
 ## À venir
 
+### Améliorations
+
+- **Renommer un feuillet** : appui long sur son nom, puis relâche sans bouger. Le nom est déjà sélectionné : tape le nouveau. En glissant après l'appui long, tu le déplaces, comme avant. Un simple toucher ne fait plus qu'afficher le feuillet.
+- **« Enregistrer » en haut** de la fenêtre d'un feuillet, toujours visible, même avec le clavier ouvert.
+
 ### Corrections
 
 - **Token ouvert depuis un feuillet** : sa page montrait tous tes tokens, tous wallets confondus. Elle montre maintenant ceux du feuillet : quantité, valeur, gain en cours, wallets et projection. Un bouton ouvre la page complète.
@@ -9,6 +14,8 @@
 
 ### English
 
+- **Rename a sheet**: press and hold its name, then release without moving. Slide after the long press to move it, as before. A simple tap now only shows the sheet.
+- **“Save” at the top** of the sheet window, always visible, even with the keyboard open.
 - **Token opened from a sheet**: its page showed all your tokens, from every wallet. It now shows those of the sheet: quantity, value, unrealised gain, wallets and projection. A button opens the full page.
 - **Token held only by a wallet that is not yours**: its page said “Asset not found”. It now shows the quantity and value.
 

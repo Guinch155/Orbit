@@ -160,7 +160,7 @@ function backKeepingPage() {
   history.back();
 }
 
-export function Modal({ title, onClose, children, foot }: { title: string; onClose: () => void; children: ReactNode; foot?: ReactNode }) {
+export function Modal({ title, onClose, children, foot, action }: { title: string; onClose: () => void; children: ReactNode; foot?: ReactNode; /** bouton principal en haut, toujours visible (même clavier ouvert) */ action?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   // la fonction de fermeture la plus récente, sans relancer les effets à chaque affichage
   const closeRef = useRef(onClose);
@@ -170,7 +170,7 @@ export function Modal({ title, onClose, children, foot }: { title: string; onClo
   useEffect(() => {
     // le focus ne doit jamais faire défiler la fenêtre : une case à cocher en bas (fenêtre de
     // bienvenue) l'ouvrait directement en bas sur Android. On lit toujours depuis le début.
-    ref.current?.querySelector<HTMLElement>("input, select, button:not(.modal-x)")?.focus({ preventScroll: true });
+    ref.current?.querySelector<HTMLElement>("input, select, button:not(.modal-x, .modal-act)")?.focus({ preventScroll: true });
     const top = () => { for (const el of [ref.current, ...(ref.current?.querySelectorAll<HTMLElement>(".modal-body, .modal-content") ?? [])]) if (el) el.scrollTop = 0; };
     top(); requestAnimationFrame(top);
   }, []);
@@ -271,8 +271,9 @@ export function Modal({ title, onClose, children, foot }: { title: string; onClo
   return createPortal(
     <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && closeRef.current()}>
       <div className="modal" role="dialog" aria-modal="true" aria-label={title} ref={ref}>
-        <button type="button" className="modal-x" onClick={() => closeRef.current()} aria-label={tr("Fermer")} title={tr("Fermer")}>×</button>
-        <h2>{tr(title)}</h2>
+        {action ? <div className="modal-top"><h2>{tr(title)}</h2>{action}<button type="button" className="modal-x" onClick={() => closeRef.current()} aria-label={tr("Fermer")} title={tr("Fermer")}>×</button></div> : <>
+          <button type="button" className="modal-x" onClick={() => closeRef.current()} aria-label={tr("Fermer")} title={tr("Fermer")}>×</button>
+          <h2>{tr(title)}</h2></>}
         {children}
         {foot && <div className="modal-foot">{foot}</div>}
       </div>
