@@ -1,6 +1,6 @@
 # Changelog
 
-## À venir
+## V1.47.0 — NFT dans la fiscalité, vote de l'Atelier (02/01/2027)
 
 ### Nouveautés
 
