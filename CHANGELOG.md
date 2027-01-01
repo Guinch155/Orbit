@@ -1,6 +1,6 @@
 # Changelog
 
-## À venir
+## V1.46.0 — Atelier, fiscalité par pays (01/01/2027)
 
 ### Nouveautés
 
