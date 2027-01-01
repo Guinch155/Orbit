@@ -441,7 +441,7 @@ export class PortfolioApp {
     }));
     return out.filter((x): x is string => !!x);
   }
-  private static UI_ONLY = /^(rewards_view|rewards_token|home_order|wallet_order|wallet_sheets|start_sheet|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all(:.*)?|wallet_sort|wallet_groups|wallet_view|wallet_fold|welcome_seen|lock_wanted|update_check|tax_tmi|platforms_3916_at|tax_guide:.*|contribution_mode|contribution_base|contributions|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*|theme|wallpaper_custom|wallpaper_dim|wallpaper_tf)$/;
+  private static UI_ONLY = /^(rewards_view|rewards_token|home_order|wallet_order|wallet_sheets|start_sheet|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all(:.*)?|wallet_sort|wallet_groups|wallet_view|wallet_fold|welcome_seen|lock_wanted|update_check|tax_tmi|platforms_3916_at|workshop(_at|_seen)?|tax_guide:.*|contribution_mode|contribution_base|contributions|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*|theme|wallpaper_custom|wallpaper_dim|wallpaper_tf)$/;
   /** `silent` : l'écran qui enregistre affiche déjà la nouvelle valeur, inutile de prévenir les autres. */
   async setSetting(key: string, value: string, opts: { silent?: boolean } = {}) {
     await this.repos.settings.set(key, value);

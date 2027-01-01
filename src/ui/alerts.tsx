@@ -220,6 +220,8 @@ export function useAlerts() {
     // nouvelle version d'Orbit (vérifiée une fois par jour, réglable dans Réglages)
     const up = s.update_check !== "0" ? availableUpdate() : null;
     if (up) out.push({ id: `update:${up.latest}`, level: "info", pages: ["dashboard"], text: updateText(up), link: { label: "Voir", to: "settings/version" }, action: { label: tr("Voir et installer"), run: () => openUpdateDialog() } });
+    // page « Atelier » : signalée une seule fois, jamais à qui n'a encore rien dans Orbit
+    if (s.workshop_seen !== "1" && (await app.repos.wallets.all()).length) out.push({ id: "workshop:new", level: "info", pages: ["dashboard"], text: tr("Nouveau : l'Atelier montre ce qui arrive dans Orbit."), link: { label: "Voir", to: "atelier" } });
     // réseaux (L2) illisibles sans clé gratuite : une seule notification, la clé s'ajoute sans quitter Orbit
     {
       const need = new Map<KeyKind, Wallet[]>();

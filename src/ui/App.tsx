@@ -15,6 +15,7 @@ import { NotificationBell } from "./alerts";
 import { Guide, GuideBanner, GuideFooterGlobal, GUIDE_ALLOWED, guidePage } from "./pages/Guide";
 import { Methode } from "./pages/Methode";
 import { Liens } from "./pages/Liens";
+import { Atelier } from "./pages/Atelier";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useApp, useData, useProgress, type Toast } from "./context";
 import { SyncBar } from "./sync-progress";
@@ -45,6 +46,7 @@ const NAV = [
   ["settings", "Réglages", "settings"],
   ["liens", tr("Liens utiles"), "assets"],
   ["methode", tr("Comment ça marche"), "performance"],
+  ["atelier", "Atelier", "bulb"],
 ] as const;
 const FIRST_SETUP_ITEM = "wallets";
 
@@ -186,6 +188,7 @@ export function App({ toasts, closeToast }: { toasts: Toast[]; closeToast?: (id:
     case "guide": content = <Guide />; break;
     case "methode": content = <Methode />; break;
     case "liens": content = <Liens />; break;
+    case "atelier": content = <Atelier />; break;
     case "nft": content = <Collection />; break;
     // Portfolio et Performance font partie de l'accueil (anciens liens : même page)
     default: content = <Home focus={page === "portfolio" ? "tokens" : page === "performance" ? "rewards" : arg} />;

@@ -1,5 +1,15 @@
 # Changelog
 
+## À venir
+
+### Nouveautés
+
+- **Atelier** (menu) : ce qui arrive dans Orbit : ce qui est en cours, les idées à venir et ce qui est déjà livré. La liste se met à jour sans installer de nouvelle version, au plus une fois par jour et seulement quand tu ouvres la page. Un bouton permet de proposer une idée sur Telegram.
+
+### English
+
+- **Workshop** (menu): what's coming to Orbit: what's in progress, upcoming ideas and what's already delivered. The list updates without installing a new version, at most once a day and only when you open the page. A button lets you suggest an idea on Telegram.
+
 ## V1.45.1 — Feuillets plus pratiques (31/12/2026)
 
 ### Améliorations

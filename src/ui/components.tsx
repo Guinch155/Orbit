@@ -11,6 +11,16 @@ const PATHS: Record<string, string> = {
   nft: "M12 2.5l8.5 4.9v9.2L12 21.5l-8.5-4.9V7.4zM8 13.5l2.5-3 2 2.4 1.5-1.8 2 2.4",
   more: "M5 12h.01M12 12h.01M19 12h.01",
   link: "M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1",
+  phone: "M8 2.5h8a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 20V4A1.5 1.5 0 0 1 8 2.5zM9.5 7h5v4h-5zM11 18.5h2",
+  bell: "M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9M10 20a2 2 0 0 0 4 0",
+  globe: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9s1.2-6.4 3.7-9z",
+  target: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 12h.01",
+  star: "M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1.1 5.9L12 16.8l-5.3 2.9 1.1-5.9L3.5 9.7l5.9-.8z",
+  sheets: "M4 8h16v12H4zM4 8V5h5l1.5 3M10.5 8V5h5L17 8M4 13h16M10 13v7",
+  layers: "M12 3.5l8.5 4.5L12 12.5 3.5 8zM3.5 12l8.5 4.5 8.5-4.5M3.5 16l8.5 4.5 8.5-4.5",
+  check: "M5 12.5l4.5 4.5L19 7.5",
+  send: "M21 3.5L10.5 14M21 3.5l-6.5 17-4-6.5-6.5-4z",
+  bulb: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.7 10.7c.8.7 1.2 1.4 1.2 2.3h5c0-.9.4-1.6 1.2-2.3A6 6 0 0 0 12 3z",
   help: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01",
   dashboard: "M3 13h8V3H3zm10 8h8V11h-8zM3 21h8v-6H3zm10-18v6h8V3z",
   portfolio: "M4 7h16v12H4zM9 7V5h6v2",
@@ -29,6 +39,9 @@ const PATHS: Record<string, string> = {
   note: "M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h6",
   warn: "M12 9v4m0 4h.01M10.3 3.9L2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
 };
+
+/** Dessin connu de cette version d'Orbit ? (une liste publiée plus tard peut en citer un nouveau) */
+export const knownIcon = (name: string | undefined) => !!name && name in PATHS;
 
 export function Icon({ name, size = 18 }: { name: keyof typeof PATHS | string; size?: number }) {
   return (

@@ -1,0 +1,81 @@
+{
+ "format": 1,
+ "updated": "2027-01-01",
+ "items": [
+  {
+   "id": "widget-android",
+   "status": "idea",
+   "icon": "phone",
+   "title": "Widget Android",
+   "titleEn": "Android widget",
+   "text": "Ton portefeuille sur l'écran d'accueil du téléphone, sans ouvrir Orbit.",
+   "textEn": "Your portfolio on your phone's home screen, without opening Orbit."
+  },
+  {
+   "id": "alertes-prix",
+   "status": "idea",
+   "icon": "bell",
+   "title": "Alertes de prix",
+   "titleEn": "Price alerts",
+   "text": "Une notification quand un token atteint le prix que tu as choisi.",
+   "textEn": "A notification when a token reaches the price you chose."
+  },
+  {
+   "id": "fiscalite-pays",
+   "status": "idea",
+   "icon": "globe",
+   "title": "Fiscalité par pays",
+   "titleEn": "Taxes by country",
+   "text": "Choisis ton pays : d'abord un export pour ton comptable, puis le calcul, pays par pays. Aujourd'hui, seule la France est calculée.",
+   "textEn": "Choose your country: first an export for your accountant, then the calculation, country by country. Today, only France is calculated."
+  },
+  {
+   "id": "objectifs",
+   "status": "idea",
+   "icon": "target",
+   "title": "Objectifs",
+   "titleEn": "Goals",
+   "text": "Un nombre de tokens ou un revenu de staking à atteindre, avec ton avancement.",
+   "textEn": "A number of tokens or a staking income to reach, with your progress."
+  },
+  {
+   "id": "annee-crypto",
+   "status": "idea",
+   "icon": "star",
+   "title": "Ton année crypto",
+   "titleEn": "Your crypto year",
+   "text": "Ton bilan en une image à partager, sans aucun montant ni adresse.",
+   "textEn": "Your year in one image to share, with no amounts or addresses."
+  },
+  {
+   "id": "feuillets",
+   "status": "done",
+   "icon": "sheets",
+   "version": "1.45",
+   "title": "Feuillets de wallets",
+   "titleEn": "Wallet sheets",
+   "text": "Tes wallets triés à ta façon, avec un tableau de bord par feuillet.",
+   "textEn": "Your wallets sorted your way, with a dashboard for each sheet."
+  },
+  {
+   "id": "moonkitt",
+   "status": "done",
+   "icon": "layers",
+   "version": "1.44",
+   "title": "Tokens de staking liquide Moonkitt",
+   "titleEn": "Moonkitt liquid staking tokens",
+   "text": "Reconnus automatiquement, avec leur logo, leur taux et tes gains.",
+   "textEn": "Recognized automatically, with their logo, their rate and your gains."
+  },
+  {
+   "id": "effet-prix-revient",
+   "status": "done",
+   "icon": "performance",
+   "version": "1.43",
+   "title": "Effet de chaque opération sur ton prix de revient",
+   "titleEn": "Effect of each transaction on your cost",
+   "text": "Vois ce que change chaque achat, échange ou récompense.",
+   "textEn": "See what each purchase, swap or reward changes."
+  }
+ ]
+}
