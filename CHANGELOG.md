@@ -1,5 +1,15 @@
 # Changelog
 
+## À venir
+
+### Nouveautés
+
+- **Vote dans l'Atelier** : quand un vote est ouvert, les idées sont classées par voix, lues sur la blockchain. On vote avec un envoi minuscule fait depuis son propre wallet : Orbit ne s'y connecte pas et ne demande aucune clé.
+
+### English
+
+- **Voting in the Workshop**: when a vote is open, ideas are ranked by votes read on the blockchain. You vote with a tiny transfer made from your own wallet: Orbit doesn't connect to it and asks for no key.
+
 ## V1.46.0 — Atelier, fiscalité par pays (01/01/2027)
 
 ### Nouveautés

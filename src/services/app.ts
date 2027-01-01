@@ -566,6 +566,8 @@ export class PortfolioApp {
     const foreign = await this.foreignWallets(), all = await this.repos.balances.all();
     return foreign.size ? all.filter((b) => !foreign.has(b.wallet_id)) : all;
   }
+  /** Lecture publique pour l'interface (vote de l'Atelier) : même réseau que la synchro. */
+  fetchPublic(url: string, init?: RequestInit): Promise<Response> { return this.deps.fetchFn(url, init); }
   private async myWallets(): Promise<Wallet[]> { return (await this.repos.wallets.all()).filter((w) => w.isOwned !== false); }
 
   private async activeTransactionsImpl(): Promise<Transaction[]> {

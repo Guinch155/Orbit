@@ -4,6 +4,7 @@
  "items": [
   {
    "id": "widget-android",
+   "n": 1,
    "status": "idea",
    "icon": "phone",
    "title": "Widget Android",
@@ -13,6 +14,7 @@
   },
   {
    "id": "alertes-prix",
+   "n": 2,
    "status": "idea",
    "icon": "bell",
    "title": "Alertes de prix",
@@ -22,6 +24,7 @@
   },
   {
    "id": "fiscalite-pays",
+   "n": 3,
    "status": "idea",
    "icon": "globe",
    "title": "Fiscalité par pays",
@@ -31,6 +34,7 @@
   },
   {
    "id": "objectifs",
+   "n": 4,
    "status": "idea",
    "icon": "target",
    "title": "Objectifs",
@@ -40,6 +44,7 @@
   },
   {
    "id": "annee-crypto",
+   "n": 5,
    "status": "idea",
    "icon": "star",
    "title": "Ton année crypto",

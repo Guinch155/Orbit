@@ -7,12 +7,13 @@ import { lang, locale, tr } from "../i18n";
 import { openExternal } from "../open-external";
 import { SUPPORT_TELEGRAM } from "../tip";
 import { getFetch } from "../update-check";
+import { VoteBoard } from "../workshop-vote";
 
 /** ATELIER — ce qui arrive dans Orbit, lu dans la liste publique du dépôt (celle d'Orbit s'affiche tout de suite). */
 const HUES = ["#7c5cff", "#e0a52d", "#3c9ad6", "#22b8a0", "#d6409f", "#ff7b39"];
-const hueOf = (x: WorkshopItem) => HUES[[...x.id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 0) % HUES.length]!;
+export const hueOf = (x: WorkshopItem) => HUES[[...x.id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 0) % HUES.length]!;
 /** jamais « : » ou « ! » seul en début de ligne */
-const tie = (s: string) => s.replace(/ ([:;!?»])/g, "\u00a0$1");
+export const tie = (s: string) => s.replace(/ ([:;!?»])/g, "\u00a0$1").replace(/« /g, "«\u00a0");
 
 /** Décor de l'en-tête : un soleil et trois planètes sur leurs orbites, dessin fixe. */
 export const Orbits = () => (
@@ -43,10 +44,11 @@ export function Atelier() {
       <div><h3>{title(x)}</h3><p>{text(x)}</p></div>
     </li>
   );
-  const doing = of("doing"), ideas = of("idea"), done = of("done");
+  const vote = d?.vote, doing = of("doing"), ideas = of("idea").filter((x) => !vote || !x.n), done = of("done");
   return (
     <div className="page workshop">
-      <header className="ws-hero"><Orbits /><div><h1>{tr("Atelier")}</h1><p>{tr("Ce qui arrive dans Orbit.")}</p></div></header>
+      <header className="ws-hero"><Orbits /><div><h1>{tr("Atelier")}</h1><p>{vote ? tr("Les détenteurs de {0} choisissent la suite d'Orbit.", vote.symbol) : tr("Ce qui arrive dans Orbit.")}</p></div></header>
+      {vote && <VoteBoard key={vote.address + vote.opens} vote={vote} items={d!.items} />}
       {doing.length > 0 && <section className="ws-block" data-status="doing"><h2 className="ws-title">{tr("En cours")}</h2><ul className="ws-grid">{doing.map((x) => card(x, true))}</ul></section>}
       {ideas.length > 0 && <section className="ws-block" data-status="idea"><h2 className="ws-title">{tr("Idées à venir")} <span className="faint">{ideas.length}</span></h2><ul className="ws-grid">{ideas.map((x) => card(x))}</ul></section>}
       {done.length > 0 && <section className="ws-block" data-status="done"><h2 className="ws-title">{tr("Déjà dans Orbit")}</h2><ul className="ws-done">{done.map((x) => (
