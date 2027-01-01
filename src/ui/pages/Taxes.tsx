@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { IN_APP, lastSavedPath, saveFile } from "../save-file";
 import { Dec } from "../../core/decimal/decimal";
 import { type Platform3916 } from "../../core/tax/platforms";
-import { refreshPlatforms } from "../../services/platform-update";
+import { refreshPlatforms, refreshTaxRates } from "../../services/platform-update";
 import { getFetch } from "../update-check";
 import { TAX_ESTIMATE_LABELS, type TaxAccount } from "../../core/tax/operations";
 import { parseTaxPortfolioValue } from "../../core/tax/france";
@@ -106,8 +106,8 @@ function FranceTaxes({ tabs }: { tabs: ReactNode }) {
   const curMode = s.data?.tax_rewards_mode === "income" ? "income" : "zero";
   const other = useData(() => app.taxReport(year, { rewardsMode: curMode === "income" ? "zero" : "income" }), [year, curMode]);
   const missingCost = useData(() => app.missingCostRanked());
-  // sociétés des plateformes : liste vérifiée, relue en ligne au plus une fois par jour
-  useEffect(() => { if (!demo) void getFetch().then((f) => refreshPlatforms(app, f)).catch(() => {}); }, [app, demo]);
+  // taux d'impôt et sociétés des plateformes : listes vérifiées, relues en ligne au plus une fois par jour
+  useEffect(() => { if (!demo) void getFetch().then(async (f) => { await refreshTaxRates(app, f); await refreshPlatforms(app, f); }).catch(() => {}); }, [app, demo]);
 
   if (!r.data) return r.error ? <div className="page"><div className="notice error">{tr(r.error.message)}</div></div> : <PageSkeleton label={tr("Calcul de ta situation fiscale…")} />;
   const d = r.data;
@@ -158,6 +158,7 @@ function FranceTaxes({ tabs }: { tabs: ReactNode }) {
         {ready ? <div className={"big-number" + (total.isPos() ? "" : " gain")}>{money(total, currency)}</div> : <div className="big-number" style={{ fontSize: 24 }}>{tr("Il manque ta réponse")}</div>}
         <p>{ready ? <>{why}{d.income.mode === "income" && d.income.count > 0 && " " + tr("Tes rewards comptent pour {0} (tranche à {1} %).", money(d.income.estimate(tmi), currency), tmi)}</> : tr("Réponds ci-dessous : le montant s'affiche aussitôt.")}</p>
         {ready && <p className="muted tax-when">{tr(ph.label)}</p>}
+        {ready && d.rates.provisional && <p className="muted tax-when">{tr("Taux de {0} provisoire : la loi peut encore le changer. Orbit le vérifie en ligne.", year)}</p>}
         {cheaper && ready && <p className="tax-when">{tr("Au barème, tu paierais {0} (tranche à {1} %) : coche la case 3CN.", money(bareme, currency), tmi)}</p>}
         {ready && <div className="btn-row no-print">{ph.step > 0 && <button className="btn btn-primary" onClick={() => { setGuide(true); setTimeout(() => document.getElementById("tax-guide")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60); }}>{tr("Déclarer maintenant")}</button>}<PrintSummary year={year} main={ph.step === 0} /></div>}
       </section>

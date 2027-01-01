@@ -2056,6 +2056,7 @@ export const EN: Record<string, string> = {
   "En cours": "In progress",
   "Idées à venir": "Upcoming ideas",
   "Pays de déclaration": "Tax country",
+  "Taux de {0} provisoire : la loi peut encore le changer. Orbit le vérifie en ligne.": "{0} rate is provisional: the law can still change it. Orbit checks it online.",
   "Autres pays": "Other countries",
   "à venir": "coming",
   "Hors de France ?": "Outside France?",

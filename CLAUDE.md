@@ -30,6 +30,8 @@ Builds et publications : uniquement par Claude, depuis `main`, au « go » du pr
 3. Société changée : l'ancienne va dans `before` avec sa date de fin. Mettre à jour `PLATFORMS_3916_CHECKED`, lancer `npx tsx scripts/platforms-json.mts`, puis les tests `platform-list` et `tax-lot2`.
 4. Montrer les changements au propriétaire et attendre son accord, puis pousser `data/plateformes-3916.json` sur `main` avec [skip ci] : toutes les versions d'Orbit le lisent, sans build.
 
+**Taux de l'impôt** (`src/core/tax/rates.ts`) : début janvier (lois de finances et de financement de la Sécurité sociale promulguées), puis avant l'ouverture de la déclaration en avril (page officielle impots.gouv.fr). Mettre à jour `rates`, `checked` et `confirmed` (dernière année de revenus certaine : une loi de fin d'année peut changer l'année écoulée), lancer `npx tsx scripts/tax-rates-json.mts`, tests `tax-rates`, accord du propriétaire, puis pousser `data/fiscalite.json` sur `main` [skip ci] : aucun build. Vérifier aussi ce qui reste dans le code : seuil de 305 €, tranches, abattement de 34 %, noms des écrans et cases.
+
 ## Commandes
 - Tests : `tsx --test tests/*.test.ts` (réseau simulé ; > 5 min en un bloc : lancer en deux moitiés).
 - Typecheck : `tsc --noEmit -p tsconfig.json` et `tsc --noEmit -p tsconfig.core.json`.
@@ -48,7 +50,7 @@ Builds et publications : uniquement par Claude, depuis `main`, au « go » du pr
 - Dépôt passé en public pour un build : modifications → builds → journaux supprimés → l'utilisateur remet en privé.
 
 ## Architecture
-- `src/core/` : **domaine pur** (ni UI ni réseau). Décimal exact `Dec` (BigInt, 18 décimales) ; moteur de coût (`portfolio-engine`), fiscalité (`tax/france.ts`, taux datés dans `ratesFor`), dates à l'heure de Paris (`dates.ts`), PRU (`cost.ts`), origines du coût, revenus de staking, rewards estimés, données de la courbe, décomposition du résultat.
+- `src/core/` : **domaine pur** (ni UI ni réseau). Décimal exact `Dec` (BigInt, 18 décimales) ; moteur de coût (`portfolio-engine`), fiscalité (`tax/france.ts` ; taux datés et publiés : `tax/rates.ts`), dates à l'heure de Paris (`dates.ts`), PRU (`cost.ts`), origines du coût, revenus de staking, rewards estimés, données de la courbe, décomposition du résultat.
 - `src/blockchain/`, `src/prices/`, `src/database/` : données (nœuds, prix, SQLite / IndexedDB).
 - `src/services/app.ts` : orchestration (lit les données, appelle le domaine). `src/services/errors.ts` : erreurs non bloquantes consignées (jamais avalées).
 - `src/ui/` : interface. Aucun calcul financier dans les composants.

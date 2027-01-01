@@ -1,6 +1,7 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { computeFrenchTax, ratesFor } from "../src/core/tax/france";
+import { computeFrenchTax } from "../src/core/tax/france";
+import { ratesFor } from "../src/core/tax/rates";
 import { Dec } from "../src/core/index";
 import { eqDec } from "./helpers";
 

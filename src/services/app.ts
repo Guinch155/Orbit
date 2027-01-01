@@ -42,7 +42,7 @@ import { computeCostOrigins } from "../core/cost-origins";
 import { readNetworkApy, type NetworkApy } from "../blockchain/cosmos/staking-apy";
 import { readTaxOperation, readTaxAccount, taxAccountInYear, taxKinds, validTaxAccount, type TaxAccount, type TaxOperation, readTaxPrice, type TaxPriceAnswer, type TaxEstimate } from "../core/tax/operations";
 import { classifyAccount, isSelfCustody, platformList } from "../core/tax/platforms";
-import { computeFrenchTax, requireCompleteTax, ratesFor, parseTaxPortfolioValue, type TaxCessionInput } from "../core/tax/france";
+import { computeFrenchTax, requireCompleteTax, parseTaxPortfolioValue, type TaxCessionInput } from "../core/tax/france";
 import { BinanceKlinesProvider } from "../prices/binance-klines";
 import { DefiLlamaProvider } from "../prices/defillama";
 import { unmatchedCosmosEvents, readTwice, matchTransfers, toInternal, matchCrossChainSwaps, toCrossSwap, coveredReceptions, relinkParked, estimateSwapFromIntent, refineEstimatedSwaps, matchPurchaseDeliveries, matchValueSwaps, matchOrphanDeposits, exchangeLoan, withoutSettledLoans, detectClockShift } from "./reconcile";
@@ -441,7 +441,7 @@ export class PortfolioApp {
     }));
     return out.filter((x): x is string => !!x);
   }
-  private static UI_ONLY = /^(rewards_view|rewards_token|home_order|wallet_order|wallet_sheets|start_sheet|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all(:.*)?|wallet_sort|wallet_groups|wallet_view|wallet_fold|welcome_seen|lock_wanted|update_check|tax_tmi|tax_country|platforms_3916_at|workshop(_at|_seen)?|tax_guide:.*|contribution_mode|contribution_base|contributions|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*|theme|wallpaper_custom|wallpaper_dim|wallpaper_tf)$/;
+  private static UI_ONLY = /^(rewards_view|rewards_token|home_order|wallet_order|wallet_sheets|start_sheet|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all(:.*)?|wallet_sort|wallet_groups|wallet_view|wallet_fold|welcome_seen|lock_wanted|update_check|tax_tmi|tax_country|tax_rates_at|platforms_3916_at|workshop(_at|_seen)?|tax_guide:.*|contribution_mode|contribution_base|contributions|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*|theme|wallpaper_custom|wallpaper_dim|wallpaper_tf)$/;
   /** `silent` : l'écran qui enregistre affiche déjà la nouvelle valeur, inutile de prévenir les autres. */
   async setSetting(key: string, value: string, opts: { silent?: boolean } = {}) {
     await this.repos.settings.set(key, value);
@@ -6245,7 +6245,7 @@ export class PortfolioApp {
       : inputIssues.filter(i => operations.has(i.txId) || i.reason === "Mouvement fiscal qualifié mais hors calcul");
     const invalidFrom = blocking.map(i => i.date).sort()[0];
     await this.screenFirst();
-    const result = computeFrenchTax(acquisitions, cessions, year, invalidFrom);
+    const result = computeFrenchTax(acquisitions, cessions, year, invalidFrom, s.tax_rates);
     const symbols = new Map((await this.repos.assets.all()).map(a => [a.id, a.symbol]));
     const missingValuations = cessions.filter(c => (!c.portfolioValue?.isPos() || c.portfolioValue.lt(c.price)) && yearOf(c.date) <= year)
       .sort((a, b) => a.date.localeCompare(b.date))
@@ -6300,7 +6300,7 @@ export class PortfolioApp {
       // micro-BNC (art. 102 ter) : abattement de 34 %, avec un minimum de 305 € (jamais une base négative)
       taxableBase,
       /** estimation : base × (tranche marginale + prélèvements sociaux) */
-      estimate: (tmi: number) => (rewardsMode === "income" ? taxableBase.mul(Dec.from(tmi).div(100).add(ratesFor(year).ps)).round(2) : Dec.ZERO),
+      estimate: (tmi: number) => (rewardsMode === "income" ? taxableBase.mul(Dec.from(tmi).div(100).add(result.rates.ps)).round(2) : Dec.ZERO),
     };
     await this.screenFirst();
     const wallets = [...await this.repos.wallets.all(), ...await this.repos.wallets.archived()].filter((w) => w.isOwned !== false);

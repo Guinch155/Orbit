@@ -207,7 +207,8 @@ function onlyAlchemy(seen: string[], key = "k3") {
     return json({ result: res[b.method] });
   }) as never, async () => ({ alchemy: key }));
 }
-test("clé Alchemy : soldes et tokens lus sur chacun de ses réseaux quand tout le reste est en panne", async () => {
+test("clé Alchemy : soldes et tokens lus sur chacun de ses réseaux quand tout le reste est en panne", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-20T10:00:00Z") }); // avant la fin de Scroll chez Blockscout
   for (const [net, host] of [["ethereum", "eth"], ["base", "base"], ["arbitrum", "arb"], ["optimism", "opt"], ["scroll", "scroll"], ["unichain", "unichain"]] as const) {
     resetCircuitBreaker(); const seen: string[] = [];
     const r = await new EvmConnector(net, onlyAlchemy(seen)).sync(ctx("5"));

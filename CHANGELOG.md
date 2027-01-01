@@ -6,6 +6,7 @@
 
 - **Atelier** (menu) : ce qui arrive dans Orbit : ce qui est en cours, les idées à venir et ce qui est déjà livré. La liste se met à jour sans installer de nouvelle version, au plus une fois par jour et seulement quand tu ouvres la page. Un bouton permet de proposer une idée sur Telegram.
 - **Fiscalité par pays** : un onglet « France », avec tout ce qui existe déjà, et un onglet « Autres pays ». Celui-ci dit clairement que l'impôt français ne s'applique pas, donne un fichier de tes opérations pour ton comptable et permet de proposer ton pays. Ton choix est retenu.
+- **Taux d'impôt tenus à jour sans mise à jour** : ils sont lus dans une liste publique vérifiée, au plus une fois par jour quand tu ouvres Fiscalité. Tant qu'une loi peut encore changer le taux d'une année, Orbit le dit « provisoire ».
 
 ### Corrections
 
@@ -15,6 +16,7 @@
 
 - **Workshop** (menu): what's coming to Orbit: what's in progress, upcoming ideas and what's already delivered. The list updates without installing a new version, at most once a day and only when you open the page. A button lets you suggest an idea on Telegram.
 - **Taxes by country**: a “France” tab, with everything that already exists, and an “Other countries” tab. It clearly says that French taxes don't apply, gives a file of your transactions for your accountant and lets you suggest your country. Your choice is remembered.
+- **Tax rates kept up to date without an update**: they are read from a verified public list, at most once a day when you open Taxes. As long as a law can still change a year's rate, Orbit calls it “provisional”.
 - **Transactions file in Taxes**: it also contained those of wallets that are not yours. They are no longer included.
 
 ## V1.45.1 — Feuillets plus pratiques (31/12/2026)

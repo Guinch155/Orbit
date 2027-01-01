@@ -1,5 +1,6 @@
 import { yearOf } from "../dates";
 import { Dec } from "../decimal/decimal";
+import { ratesFor } from "./rates";
 
 /**
  * FISCALITÉ FRANÇAISE DES ACTIFS NUMÉRIQUES — particuliers (art. 150 VH bis CGI)
@@ -70,7 +71,7 @@ export interface TaxYearResult {
   net: Dec; // PV − MV de l'année
   firstMissingYear: number | null;
   complete: boolean; // toutes les valeurs de portefeuille connues
-  rates: { ir: Dec; ps: Dec; total: Dec };
+  rates: ReturnType<typeof ratesFor>;
   /** Impôt estimé au PFU (0 si exonéré ou moins-value) */
   pfu: Dec;
   /** Impôt estimé au barème pour une tranche marginale donnée (+ prélèvements sociaux) */
@@ -79,21 +80,7 @@ export interface TaxYearResult {
 
 export const EXEMPTION_THRESHOLD = Dec.from(305);
 
-/**
- * Taux applicables aux plus-values de cession d'actifs numériques réalisées l'année `year`
- * (déclarées l'année suivante) — source unique, datée :
- *  - impôt (PFU) : 12,8 % ;
- *  - prélèvements sociaux : 17,2 % jusqu'aux gains 2024 ; 18,6 % à partir des gains 2025
- *    (LFSS 2026 : CSG portée de 9,2 % à 10,6 % sur les revenus du patrimoine, applicable aux
- *    revenus de 2025 recouvrés par voie de rôle en 2026 — vérifié le 07/11/2026).
- */
-export function ratesFor(year: number) {
-  const ir = Dec.from("0.128");
-  const ps = year >= 2025 ? Dec.from("0.186") : Dec.from("0.172");
-  return { ir, ps, total: ir.add(ps) };
-}
-
-export function computeFrenchTax(acquisitions: readonly TaxAcquisition[], cessions: readonly TaxCessionInput[], year: number, invalidFrom?: string): TaxYearResult {
+export function computeFrenchTax(acquisitions: readonly TaxAcquisition[], cessions: readonly TaxCessionInput[], year: number, invalidFrom?: string, /** taux publiés (réglage `tax_rates`) ; absents ou douteux : ceux d'Orbit */ rawRates?: string): TaxYearResult {
   // L'historique complet compte : le prix total d'acquisition se construit depuis le début
   type Ev = { t: string; kind: 0 | 1; a?: TaxAcquisition; c?: TaxCessionInput };
   const evs: Ev[] = [
@@ -159,7 +146,7 @@ export function computeFrenchTax(acquisitions: readonly TaxAcquisition[], cessio
   const gains = Dec.sum(yearLines.map((l) => (l.l224 && l.l224.isPos() ? l.l224 : Dec.ZERO)));
   const losses = Dec.sum(yearLines.map((l) => (l.l224 && l.l224.isNeg() ? l.l224.neg() : Dec.ZERO)));
   const net = gains.sub(losses);
-  const rates = ratesFor(year);
+  const rates = ratesFor(year, rawRates);
   const taxable = exempt || !net.isPos() ? Dec.ZERO : net;
   return {
     year,

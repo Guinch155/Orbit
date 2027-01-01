@@ -8,7 +8,7 @@ import { isNolusLease, nolusUnderlying, type NolusLease } from "../blockchain/co
 import { explorerTxUrl } from "./explorers";
 import { makeZip, type ZipEntry } from "./zip";
 import { yearBounds, yearOf, monthKey } from "../core/dates";
-import { ratesFor, requireCompleteTax } from "../core/tax/france";
+import { requireCompleteTax } from "../core/tax/france";
 import { TAX_LABELS, TAX_ESTIMATE_LABELS } from "../core/tax/operations";
 import { PdfDoc } from "./pdf";
 
@@ -69,7 +69,7 @@ function taxPdf(x: Gathered): Uint8Array {
   // ── En résumé ──
   const taxable = report.exempt ? 0 : report.lines.length;
   const exempt = report.exempt && report.lines.length > 0;
-  const r = ratesFor(year);
+  const r = report.rates;
   const rateLabel = t`${(Number(r.total.mul(1000).toFixed(0)) / 10).toLocaleString(loc)} % (prélèvement forfaitaire unique : ${(Number(r.ir.mul(1000).toFixed(0)) / 10).toLocaleString(loc)} % d'impôt + ${(Number(r.ps.mul(1000).toFixed(0)) / 10).toLocaleString(loc)} % de prélèvements sociaux)`;
   const summary = [
     exempt ? t`Cessions exonérées : ligne 51 = ${eur(report.totalCessions)} (seuil de 305 €).` : taxable
@@ -221,7 +221,8 @@ function taxPdf(x: Gathered): Uint8Array {
   doc.p(t("Plus ou moins-value de chaque cession (méthode du portefeuille global) = prix de cession net de frais − [prix total d'acquisition net × prix de cession ÷ valeur globale du portefeuille juste avant la cession]. Le prix total d'acquisition est la somme des euros versés pour acquérir des actifs numériques (frais d'achat compris), diminuée des fractions déjà imputées lors des cessions précédentes (cases 220, 221, 223)."), { size: 9.5 });
   doc.p(t`Valeur globale du portefeuille (case 212) : quantités détenues sur tous tes wallets et comptes une seconde avant la cession × cours du marché à ce moment (sources : CoinGecko, DefiLlama, Binance, et les pools d'Osmosis pour les tokens Cosmos), sauf valeur saisie par toi (indiquée « saisie »). Elle ne peut pas être inférieure au prix de cession.`, { size: 9.5 });
   doc.p(t`Ne sont pas des cessions imposables : les échanges entre actifs numériques, stablecoins compris (sursis d'imposition), et les transferts entre tes propres wallets et comptes. Exonération si le total des cessions de l'année du foyer ne dépasse pas 305 €. Les contrats perpétuels (produits dérivés) sont présentés à part, hors annexe 2086. Rewards de staking : ${report.income.mode === "income" ? t("imposés à la réception (BNC, case 5KU) à leur valeur du jour ; cette valeur s'ajoute au prix d'acquisition") : t("comptés pour 0 € dans ce mode, qui s’écarte du traitement BNC retenu par l’administration")}.`, { size: 9.5 });
-  doc.p(t`Taux appliqués aux plus-values de ${Y} : ${dec((ratesFor(year).ir.toNumber() * 100).toFixed(1))} % d'impôt + ${dec((ratesFor(year).ps.toNumber() * 100).toFixed(1))} % de prélèvements sociaux (flat tax), ${year >= 2023 && !report.exempt ? t("ou barème progressif sur option (case 3CN).") : "."} Montants arrondis à l'euro sur la déclaration.`, { size: 9.5 });
+  doc.p(t`Taux appliqués aux plus-values de ${Y} : ${dec((report.rates.ir.toNumber() * 100).toFixed(1))} % d'impôt + ${dec((report.rates.ps.toNumber() * 100).toFixed(1))} % de prélèvements sociaux (flat tax), ${year >= 2023 && !report.exempt ? t("ou barème progressif sur option (case 3CN).") : "."} Montants arrondis à l'euro sur la déclaration.`, { size: 9.5 });
+  if (report.rates.provisional) doc.p(t`Taux de ${Y} provisoires : une loi peut encore les changer avant ta déclaration.`, { size: 9.5 });
   if (report.inputWarnings.length || report.nearbyPrices.length) doc.p(t`À vérifier : ${[report.inputWarnings.length ? t`${report.inputWarnings.length} opération(s) avec des frais ou une récompense sans cours en euros, non comptés` : "", report.nearbyPrices.length ? t`${report.nearbyPrices.length} cours pris au dernier jour connu (3 jours avant au plus), faute de cours le jour même` : ""].filter(Boolean).join(" ; ")}.`, { size: 9 });
   if (report.estimates.length) {
     doc.h2(t("Prix introuvables : tes estimations"));
