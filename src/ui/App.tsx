@@ -3,6 +3,8 @@ import { useSyncing } from "./sync-state";
 import { startWindowFit } from "./window-fit";
 import { UpdateDialog, useUpdateChecker } from "./update-ui";
 import { KeyDialog } from "./free-key";
+import { getFetch } from "./update-check";
+import { refreshWorkshop } from "../services/platform-update";
 import { lockNow, useLockConfig } from "./app-lock";
 import { PriceDot } from "./price-dot";
 import { useSwipeDrawer, afterHistorySettles } from "./swipe-drawer";
@@ -157,6 +159,7 @@ export function App({ toasts, closeToast }: { toasts: Toast[]; closeToast?: (id:
         () => app.recordSnapshot(),
         () => app.autoClassify(), // anciennes transactions « à vérifier »
         () => app.valueMissing(),
+        async () => { if (!demo && (await app.holdsMoonkitt())) await refreshWorkshop(app, await getFetch()); }, // un vote ouvert le concerne
       ];
       for (const t of tasks) { await t().catch(orRecord("App.tsx:137", undefined)); await pause(); }
     })();

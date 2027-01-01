@@ -26,6 +26,8 @@ const KNOWN: Record<string, LstInfo> = {
 };
 /** Même identifiant que `factoryInfo` (connector.ts) : nom + 6 derniers caractères du créateur. */
 export const factoryAssetId = (denom: string) => { const [, creator = "", ...rest] = denom.split("/"); return `tf:${(rest.join("/") || "token").toLowerCase()}:${creator.slice(-6)}`; };
+/** Ce token Orbit est-il ce denom ? (identifiant court, ou long quand deux créateurs ont pris le même nom) */
+export const isFactoryAsset = (id: string, denom: string) => { const [, creator = "", ...rest] = denom.split("/"); return id === factoryAssetId(denom) || (!!creator && id === `tf:${rest.join("/").toLowerCase()}:${creator.slice(-24)}`); };
 const BY_ID = new Map(Object.entries(KNOWN).map(([d, i]) => [factoryAssetId(d), i]));
 const MK_ENDS = new Set(MOONKITT_FACTORIES.map((f) => f.slice(-6)));
 const generic = (sub: string): LstInfo => { const symbol = sub.replace(/atom/i, "ATOM"); return { symbol, name: `${symbol} (Moonkitt)`, issuer: "Moonkitt" }; };

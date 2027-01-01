@@ -5,6 +5,7 @@ import { money, pct, qty } from "./format";
 import { tr } from "./i18n";
 import { AssetPage, LstPanel, PricePanel, Projection } from "./pages/Portfolio";
 import { useSheets } from "./sheets";
+import { VoteHint } from "./workshop-vote";
 
 /** Page d'un token ouverte depuis un feuillet : quantité, valeur, gain, wallets et projection de ce seul feuillet. */
 export function SheetAssetPage({ id, sheetId }: { id: string; sheetId: string }) {
@@ -51,6 +52,7 @@ export function SheetAssetPage({ id, sheetId }: { id: string; sheetId: string })
             s={<>{r.gain && r.cost?.isPos() ? pct(r.gain.div(r.cost), { sign: true }) : null}{r.missing.gt("0.000001") && <span style={{ display: "block" }}>{tr("hors {0} {1} sans prix d'achat connu", qty(r.missing), symbol)}</span>}</>} /></div>
         </>}
       </div>
+      {id.startsWith("tf:") && <VoteHint asset={id} />}
       {whole && lst.data && <LstPanel l={lst.data} />}
       <section className="panel" style={{ marginBottom: 16 }}>
         <h2 className="panel-title">{tr("Dans quels wallets")}</h2>

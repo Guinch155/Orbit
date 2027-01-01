@@ -56,6 +56,13 @@ export function VoteBoard({ vote, items }: { vote: WorkshopVote; items: Workshop
   );
 }
 
+/** Page d'un token : rappel discret, seulement s'il donne des voix dans un vote ouvert (wallets à moi). */
+export function VoteHint({ asset }: { asset: string }) {
+  const { app, navigate } = useApp(), v = useData(() => app.workshopVoice());
+  if (!v.data?.assets.includes(asset)) return null;
+  return <section className="ws-hint"><div><strong>{tr("Tu as {0} voix", voices(v.data.votes))}</strong><p>{tr("Choisis la prochaine nouveauté d'Orbit, jusqu'au {0}.", day(v.data.closes))}</p></div><button className="btn btn-primary" onClick={() => navigate("atelier")}>{tr("Voter")}</button></section>;
+}
+
 function CopyLine({ value, label }: { value: string; label: string }) {
   const { toast } = useApp(), [ok, setOk] = useState(false);
   const copy = async () => { try { await navigator.clipboard.writeText(value); setOk(true); setTimeout(() => setOk(false), 1600); } catch { toast(tr("Copie impossible"), true); } };

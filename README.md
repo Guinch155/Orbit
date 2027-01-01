@@ -295,7 +295,7 @@ La profondeur de l'historique dépend des serveurs publics de chaque réseau. In
 - **Lecture seule** : Orbit ne demande jamais de clé privée, de phrase secrète ni de signature. Il ne peut rien envoyer depuis tes wallets.
 - **Local** : pas de compte et pas de serveur Orbit. Tes données restent sur ton appareil.
 - **Services contactés** : blockchains, prix, suivi des échanges entre réseaux, GitHub, et Moonkitt pour les logos si tu détiens un de ses tokens. Pour lire un wallet, Orbit envoie son **adresse publique** au serveur interrogé, qui voit aussi ton adresse IP.
-- **GitHub** : Orbit y charge les logos, les noms de tokens, la liste des serveurs des réseaux et, quand tu ouvres l'Atelier ou Fiscalité, leurs listes publiques. La recherche automatique de mises à jour se désactive.
+- **GitHub** : Orbit y charge les logos, les noms de tokens, la liste des serveurs des réseaux et, quand tu ouvres l'Atelier ou Fiscalité, leurs listes publiques (celle de l'Atelier aussi au lancement, au plus une fois par jour, si tu détiens un token Moonkitt). La recherche automatique de mises à jour se désactive.
 - **Sauvegarde chiffrée** par mot de passe (AES-256-GCM), ou en clair si tu préfères. Elle se restaure sur PC comme sur téléphone. Un mot de passe oublié ne peut pas être récupéré.
 - **Accès au disque limité** : l'application de bureau n'ouvre que ses dossiers et les fichiers que tu choisis.
 - **APK Android signé** avec une clé conservée hors du code, pour que les mises à jour viennent bien d'Orbit.

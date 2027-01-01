@@ -36,6 +36,8 @@ export function Atelier() {
     void app.setSetting("workshop_seen", "1").catch(() => {}); // la cloche n'en parle plus
     if (!demo) void getFetch().then((f) => refreshWorkshop(app, f)).catch(() => {});
   }, [app, demo]);
+  const opens = list.data?.vote?.opens;
+  useEffect(() => { if (opens) void app.setSetting("workshop_vote_seen", opens).catch(() => {}); }, [app, opens]);
   const d = list.data, en = lang() === "en", of = (s: WorkshopItem["status"]) => d?.items.filter((x) => x.status === s) ?? [];
   const title = (x: WorkshopItem) => tie(en ? x.titleEn : x.title), text = (x: WorkshopItem) => tie(en ? x.textEn : x.text);
   const card = (x: WorkshopItem, now = false) => (

@@ -2057,6 +2057,8 @@ export const EN: Record<string, string> = {
   "Idées à venir": "Upcoming ideas",
   "Les détenteurs de {0} choisissent la suite d'Orbit.": "{0} holders choose what comes next in Orbit.",
   "Classement": "Ranking",
+  "Tu détiens du {0} : choisis la prochaine nouveauté d'Orbit, jusqu'au {1}.": "You hold {0}: choose Orbit's next feature, until {1}.",
+  "Choisis la prochaine nouveauté d'Orbit, jusqu'au {0}.": "Choose Orbit's next feature, until {0}.",
   "{0} voix": "{0} votes",
   "Vote ouvert jusqu'au {0}": "Voting open until {0}",
   "Le vote ouvre le {0}": "Voting opens on {0}",

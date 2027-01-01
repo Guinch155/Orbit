@@ -4,11 +4,11 @@
 
 ### Nouveautés
 
-- **Vote dans l'Atelier** : quand un vote est ouvert, les idées sont classées par voix, lues sur la blockchain. On vote avec un envoi minuscule fait depuis son propre wallet : Orbit ne s'y connecte pas et ne demande aucune clé.
+- **Vote dans l'Atelier** : quand un vote est ouvert, les idées sont classées par voix, lues sur la blockchain. On vote avec un envoi minuscule fait depuis son propre wallet : Orbit ne s'y connecte pas et ne demande aucune clé. Le vote est proposé seulement à ceux dont un wallet « m'appartient » détient le token concerné : une fois dans la cloche, et sur la page du token.
 
 ### English
 
-- **Voting in the Workshop**: when a vote is open, ideas are ranked by votes read on the blockchain. You vote with a tiny transfer made from your own wallet: Orbit doesn't connect to it and asks for no key.
+- **Voting in the Workshop**: when a vote is open, ideas are ranked by votes read on the blockchain. You vote with a tiny transfer made from your own wallet: Orbit doesn't connect to it and asks for no key. Voting is suggested only to people whose own wallet holds the token: once in the bell, and on the token's page.
 
 ## V1.46.0 — Atelier, fiscalité par pays (01/01/2027)
 

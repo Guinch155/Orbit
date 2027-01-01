@@ -13,6 +13,7 @@ import { StakingStatus, type StakingIncomeRow, type StakingMerge, type StakingRo
 import { rewardKind } from "../../core/staking-income";
 import { HowLink } from "./Methode";
 import { setUiPref, useUiPref } from "../ui-prefs";
+import { VoteHint } from "../workshop-vote";
 import { parseAmount, projectCost, projectTokens, projectWorth, PROJECTION_YEARS } from "../../core/projection";
 import { tr, locale } from "../i18n";
 
@@ -290,6 +291,7 @@ export function AssetPage({ id }: { id: string }) {
       </div>
       {missAsset.data?.get(id)?.isPos() && !vault.data && <MissingCostPanel id={id} symbol={sym(id)} quantity={missAsset.data.get(id)!} sym={sym} />}
       {vault.data && <VaultPanel id={id} v={vault.data} onChange={() => vault.reload()} />}
+      {id.startsWith("tf:") && <VoteHint asset={id} />}
       {lst.data && <LstPanel l={lst.data} />}
       <LstCombinedPanel id={id} />
 

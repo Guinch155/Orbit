@@ -3,7 +3,7 @@ import { taxDoc, type DocLang } from "./tax-lang";
 import { HYDRO_MARK, HATOM_LOGO } from "./hydro-logo";
 import { pastRates } from "../blockchain/cosmos/lst-history";
 import { isMoonkittLogo, lstLogo, moonkittLogos } from "./lst-logo";
-import { factoryAssetId, lstOfAsset, MOONKITT_FACTORIES, moonkittDenom, moonkittTokens, type LstIssuer } from "../blockchain/cosmos/lst";
+import { factoryAssetId, isFactoryAsset, lstOfAsset, MOONKITT_FACTORIES, moonkittDenom, moonkittTokens, type LstIssuer } from "../blockchain/cosmos/lst";
 import { orRecord, recentErrors, recordError } from "./errors";
 import { Dec } from "../core/decimal/decimal";
 import { mineOnly } from "../core/ownership";
@@ -42,6 +42,7 @@ import { computeCostOrigins } from "../core/cost-origins";
 import { readNetworkApy, type NetworkApy } from "../blockchain/cosmos/staking-apy";
 import { readTaxOperation, readTaxAccount, taxAccountInYear, taxKinds, validTaxAccount, type TaxAccount, type TaxOperation, readTaxPrice, type TaxPriceAnswer, type TaxEstimate } from "../core/tax/operations";
 import { classifyAccount, isSelfCustody, platformList } from "../core/tax/platforms";
+import { currentWorkshop } from "../core/workshop";
 import { computeFrenchTax, requireCompleteTax, parseTaxPortfolioValue, type TaxCessionInput } from "../core/tax/france";
 import { BinanceKlinesProvider } from "../prices/binance-klines";
 import { DefiLlamaProvider } from "../prices/defillama";
@@ -441,7 +442,7 @@ export class PortfolioApp {
     }));
     return out.filter((x): x is string => !!x);
   }
-  private static UI_ONLY = /^(rewards_view|rewards_token|home_order|wallet_order|wallet_sheets|start_sheet|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all(:.*)?|wallet_sort|wallet_groups|wallet_view|wallet_fold|welcome_seen|lock_wanted|update_check|tax_tmi|tax_country|tax_rates_at|platforms_3916_at|workshop(_at|_seen)?|tax_guide:.*|contribution_mode|contribution_base|contributions|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*|theme|wallpaper_custom|wallpaper_dim|wallpaper_tf)$/;
+  private static UI_ONLY = /^(rewards_view|rewards_token|home_order|wallet_order|wallet_sheets|start_sheet|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all(:.*)?|wallet_sort|wallet_groups|wallet_view|wallet_fold|welcome_seen|lock_wanted|update_check|tax_tmi|tax_country|tax_rates_at|platforms_3916_at|workshop(_at|_seen|_vote_seen)?|tax_guide:.*|contribution_mode|contribution_base|contributions|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*|theme|wallpaper_custom|wallpaper_dim|wallpaper_tf)$/;
   /** `silent` : l'écran qui enregistre affiche déjà la nouvelle valeur, inutile de prévenir les autres. */
   async setSetting(key: string, value: string, opts: { silent?: boolean } = {}) {
     await this.repos.settings.set(key, value);
@@ -566,6 +567,15 @@ export class PortfolioApp {
     const foreign = await this.foreignWallets(), all = await this.repos.balances.all();
     return foreign.size ? all.filter((b) => !foreign.has(b.wallet_id)) : all;
   }
+  /** Vote de l'Atelier ouvert, et voix de MES wallets (soldes de la dernière synchro, aucune lecture réseau). null = rien à proposer. */
+  async workshopVoice(now = this.now()): Promise<{ symbol: string; opens: string; closes: string; votes: Dec; assets: string[] } | null> {
+    const v = currentWorkshop((await this.settings()).workshop).vote;
+    if (!v || v.result || now < Date.parse(v.opens) || now > Date.parse(v.closes)) return null;
+    const mine = (await this.myBalances()).filter((b) => isFactoryAsset(b.asset_id, v.denom) && Dec.from(b.liquid).isPos());
+    return mine.length ? { symbol: v.symbol, opens: v.opens, closes: v.closes, votes: Dec.sum(mine.map((b) => Dec.from(b.liquid))), assets: [...new Set(mine.map((b) => b.asset_id))] } : null;
+  }
+  /** Un token de staking liquide Moonkitt dans mes wallets : seul cas où la liste de l'Atelier est relue sans ouvrir la page. */
+  async holdsMoonkitt(): Promise<boolean> { return (await this.myBalances()).some((b) => lstOfAsset(b.asset_id)?.issuer === "Moonkitt" && Dec.from(b.liquid).isPos()); }
   /** Lecture publique pour l'interface (vote de l'Atelier) : même réseau que la synchro. */
   fetchPublic(url: string, init?: RequestInit): Promise<Response> { return this.deps.fetchFn(url, init); }
   private async myWallets(): Promise<Wallet[]> { return (await this.repos.wallets.all()).filter((w) => w.isOwned !== false); }

@@ -6,6 +6,9 @@ import { Dec } from "../src/core/decimal/decimal";
 import { BUILT_IN_WORKSHOP, parseWorkshop, workshopToJson, type WorkshopVote } from "../src/core/workshop";
 import { finalTally, readBallots, tallyVotes, voteNumber, type Ballot } from "../src/core/workshop-vote";
 import { readVote } from "../src/services/workshop-vote";
+import { factoryAssetId } from "../src/blockchain/cosmos/lst";
+import { createMemoryRepositories } from "../src/database/memory";
+import { PortfolioApp } from "../src/services/app";
 
 const W = (n: number) => bech32Encode("cosmos", Array.from({ length: 20 }, (_, i) => (n * 7 + i) % 256)), BOX = W(200), items = BUILT_IN_WORKSHOP.items;
 const DENOM = `factory/${bech32Encode("cosmos", Array.from({ length: 32 }, (_, i) => i))}/exemple`;
@@ -56,4 +59,20 @@ test("liste publiée : vote accepté seulement si tout est juste ; résultat fin
   for (const [why, v] of [["adresse mal recopiée", { address: typo }], ["autre réseau", { address: bech32Encode("osmo", Array(20).fill(1)) }], ["dates inversées", { closes: "2027-01-01T00:00:00Z" }], ["date floue", { closes: "bientôt" }], ["token douteux", { denom: "uatom" }], ["bloc", { fromHeight: 0 }], ["résultat d'une idée inconnue", { result: { rien: "1" } }], ["résultat négatif", { result: { "widget-android": "-1" } }]] as const) assert.equal(parseWorkshop(j({ ...vote, ...v })), null, why);
   assert.equal(parseWorkshop(j(vote, (x) => { x.items[1].n = 1; })), null, "deux idées au même numéro");
   const end = parseWorkshop(j({ ...vote, result: { "widget-android": "12.5", "alertes-prix": "87.5" } }))!; assert.equal(show(finalTally(end.vote!, end.items)), "alertes-prix:87.5 widget-android:12.5");
+});
+
+test("vote proposé : seulement si un wallet « m'appartient » détient le token et que le vote est ouvert, sans aucune lecture réseau", async () => {
+  const T = Date.parse("2027-02-05T10:00:00Z"), id = factoryAssetId(DENOM), raw = (v: object) => { const x = JSON.parse(JSON.stringify(workshopToJson())); x.vote = { ...vote, ...v }; return JSON.stringify(x); }; let calls = 0;
+  const make = async (isOwned: boolean | undefined, asset = id, liquid = "52") => {
+    const repos = createMemoryRepositories(), app = new PortfolioApp({ repos, priceProviders: () => [], fetchFn: async () => { calls++; return new Response("", { status: 503 }); }, now: () => T } as never);
+    await repos.wallets.insert({ id: "w", name: "Test", network: "cosmoshub", address: W(1), ...(isOwned === undefined ? {} : { isOwned }), createdAt: "2027-01-01T00:00:00Z", lastSync: "2027-02-01T00:00:00Z", syncCursor: "1" } as never);
+    await repos.assets.ensure(asset); await repos.balances.replaceForWallet("w", [{ asset_id: asset, liquid, staked: "0", unbonding: "0", pending_rewards: "0" }] as never); await app.setSetting("workshop", raw({})); return app;
+  };
+  const app = await make(true), v = await app.workshopVoice(T); assert.equal(v!.votes.toString(), "52"); assert.deepEqual(v!.assets, [id]);
+  assert.ok(await (await make(undefined)).workshopVoice(T), "anciens wallets sans la case : à moi"); assert.equal(await (await make(false)).workshopVoice(T), null, "case décochée");
+  assert.equal(await (await make(true, "atom")).workshopVoice(T), null, "autre token"); assert.equal(await (await make(true, id, "0")).workshopVoice(T), null, "plus rien");
+  assert.ok(await (await make(true, id.replace(/:[^:]+$/, ":" + DENOM.split("/")[1]!.slice(-24)))).workshopVoice(T), "identifiant long"); assert.equal(await (await make(true, id.replace(/:[^:]+$/, ":abcdef"))).workshopVoice(T), null, "même nom, autre créateur");
+  assert.equal(await app.workshopVoice(Date.parse("2027-01-20T00:00:00Z")), null, "pas encore ouvert"); assert.equal(await app.workshopVoice(Date.parse("2027-03-01T00:00:00Z")), null, "fermé");
+  await app.setSetting("workshop", raw({ result: { "widget-android": "1" } })); assert.equal(await app.workshopVoice(T), null, "résultat publié"); await app.setSetting("workshop", ""); assert.equal(await app.workshopVoice(T), null, "aucun vote");
+  await app.renameWallet("w", "Test", false); await app.setSetting("workshop", raw({})); assert.equal(await app.workshopVoice(T), null, "case décochée ensuite"); assert.equal(calls, 0);
 });
