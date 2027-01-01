@@ -1,5 +1,5 @@
 import { yearOf, monthKey } from "../../core/dates";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { IN_APP, lastSavedPath, saveFile } from "../save-file";
 import { Dec } from "../../core/decimal/decimal";
 import { type Platform3916 } from "../../core/tax/platforms";
@@ -8,7 +8,9 @@ import { getFetch } from "../update-check";
 import { TAX_ESTIMATE_LABELS, type TaxAccount } from "../../core/tax/operations";
 import { parseTaxPortfolioValue } from "../../core/tax/france";
 import { useApp, useData } from "../context";
-import { PageSkeleton, Spinner } from "../components";
+import { Icon, PageSkeleton, Spinner } from "../components";
+import { SUPPORT_TELEGRAM } from "../tip";
+import { Orbits } from "./Atelier";
 import { HowLink } from "./Methode";
 import { money, date, qty, formatUnit } from "../format";
 import { openExternal } from "../open-external";
@@ -44,7 +46,49 @@ function phase(year: number, now = new Date()): { step: 0 | 1 | 2 | 3; label: st
   return { step: 3, label: tr("Déclaration passée. Un oubli ? La correction en ligne ouvre en général d'août à décembre {0}.", year + 1) };
 }
 
-export function Taxes() {
+/** Fiscalité : un onglet par pays calculé (la France aujourd'hui), et un pour les autres. Le dernier choisi est retenu. */
+export function Taxes({ settings }: { /** déjà lus par App : les relire ici retardait la page */ settings: Record<string, string | undefined> | null }) {
+  const { app } = useApp();
+  const [picked, setPicked] = useState<"fr" | "other" | null>(null);
+  if (!settings) return <PageSkeleton label={tr("Calcul de ta situation fiscale…")} />;
+  const tab = picked ?? (settings.tax_country === "other" ? "other" : "fr");
+  const pick = (t: "fr" | "other") => { setPicked(t); void app.setSetting("tax_country", t); };
+  const tabs = (
+    <div className="sheets tax-tabs no-print" role="tablist" aria-label={tr("Pays de déclaration")}>
+      <button type="button" role="tab" className="sheet-tab" aria-selected={tab === "fr"} onClick={() => pick("fr")}>{tr("France")}</button>
+      <button type="button" role="tab" className="sheet-tab" aria-selected={tab === "other"} onClick={() => pick("other")}>{tr("Autres pays")} <span className="soon">{tr("à venir")}</span></button>
+    </div>
+  );
+  return tab === "fr" ? <FranceTaxes tabs={tabs} /> : <OtherCountries tabs={tabs} />;
+}
+
+/** Aucun calcul ici, et aucun chiffre français : seulement ce qui vaut dans tous les pays. */
+function OtherCountries({ tabs }: { tabs: ReactNode }) {
+  const { app, toast, navigate } = useApp();
+  const csv = async () => {
+    try { const ok = await saveFile(new Blob([await app.exportCsv(undefined, lang(), true)], { type: "text/csv" }), tr("Orbit-{0}-{1}.csv", "transactions", new Date().toISOString().slice(0, 10))); if (ok) toast(tr("Export CSV enregistré")); } catch (e) { toast((e as Error).message, true); }
+  };
+  return (
+    <div className="page tax-page">
+      <div className="page-head"><h1 className="page-title">{tr("Fiscalité")}</h1></div>
+      {tabs}
+      <div className="tax-other">
+        <section className="ws-hero"><Orbits /><div><h2>{nb(tr("Hors de France ?"))}</h2><p>{tr("Ton impôt n'est pas encore calculé. Les montants de l'onglet France ne valent pas pour toi.")}</p></div></section>
+        <section className="ws-ask">
+          <div><h2>{tr("Donne tes opérations à ton comptable")}</h2><p>{tr("Achats, ventes, échanges, rewards et transferts, dans un fichier CSV.")}</p></div>
+          <button className="btn" onClick={() => void csv()}><Icon name="download" size={18} />{tr("Télécharger")}</button>
+        </section>
+        <section className="ws-ask">
+          <div><h2>{nb(tr("Quel pays te manque ?"))}</h2><p>{tr("Dis-le-moi sur Telegram. Pour un calcul exact, il me faut quelqu'un qui le compare à sa vraie déclaration.")}</p></div>
+          <button className="btn btn-primary" onClick={() => void openExternal(`https://t.me/${SUPPORT_TELEGRAM}`)}><Icon name="send" size={18} />{tr("Proposer mon pays")}</button>
+        </section>
+        <button className="linklike" onClick={() => navigate("atelier")}>{tr("Voir ce qui arrive dans Orbit")}</button>
+      </div>
+    </div>
+  );
+}
+
+function FranceTaxes({ tabs }: { tabs: ReactNode }) {
   const { app, toast, navigate, demo } = useApp();
   // La fiscalité française se déclare en euros, quelle que soit l'unité d'affichage
   const currency = "EUR";
@@ -106,6 +150,7 @@ export function Taxes() {
           {years.map((y) => <option key={y} value={y}>{tr("Revenus ")}{y}</option>)}
         </select>
       </div>
+      {tabs}
 
       <div className="two-cols"><div>
       <section className="panel hero tax-hero">
@@ -222,7 +267,7 @@ export function Taxes() {
           </ul>
         </Row>}
         {ready && <Row title={tr("Documents")} value={tr("PDF, dossier complet")}><DossierPanel year={year} />
-          <button className="btn btn-sm" onClick={() => void save(tr("orbit-transactions-{0}.csv", new Date().toISOString().slice(0, 10)), () => app.exportCsv(undefined, lang()))}>{tr("Exporter mes transactions (CSV)")}</button></Row>}
+          <button className="btn btn-sm" onClick={() => void save(tr("orbit-transactions-{0}.csv", new Date().toISOString().slice(0, 10)), () => app.exportCsv(undefined, lang(), true))}>{tr("Exporter mes transactions (CSV)")}</button></Row>}
       </div></div>
 
       <p className="faint tax-foot">{tr("Règles françaises. Estimation, pas un conseil fiscal.")} <HowLink to="fiscalite" /> · <HowLink to="attention" label="Les points à surveiller" /> · <a href={LINKS.faq} onClick={(e) => { e.preventDefault(); void openExternal(LINKS.faq); }}>{tr("page officielle")}</a></p>

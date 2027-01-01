@@ -441,7 +441,7 @@ export class PortfolioApp {
     }));
     return out.filter((x): x is string => !!x);
   }
-  private static UI_ONLY = /^(rewards_view|rewards_token|home_order|wallet_order|wallet_sheets|start_sheet|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all(:.*)?|wallet_sort|wallet_groups|wallet_view|wallet_fold|welcome_seen|lock_wanted|update_check|tax_tmi|platforms_3916_at|workshop(_at|_seen)?|tax_guide:.*|contribution_mode|contribution_base|contributions|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*|theme|wallpaper_custom|wallpaper_dim|wallpaper_tf)$/;
+  private static UI_ONLY = /^(rewards_view|rewards_token|home_order|wallet_order|wallet_sheets|start_sheet|portfolio_view|portfolio_show_unpriced|tx_show_unpriced|wallets_show_all(:.*)?|wallet_sort|wallet_groups|wallet_view|wallet_fold|welcome_seen|lock_wanted|update_check|tax_tmi|tax_country|platforms_3916_at|workshop(_at|_seen)?|tax_guide:.*|contribution_mode|contribution_base|contributions|onboarding_(step|active|done)|useful_links|backup_keep|tax_todo:.*|guide_later:.*|theme|wallpaper_custom|wallpaper_dim|wallpaper_tf)$/;
   /** `silent` : l'écran qui enregistre affiche déjà la nouvelle valeur, inutile de prévenir les autres. */
   async setSetting(key: string, value: string, opts: { silent?: boolean } = {}) {
     await this.repos.settings.set(key, value);
@@ -7538,10 +7538,11 @@ export class PortfolioApp {
    * Transactions en CSV : toutes, ou celles d'UN wallet (adresse par adresse : ce qui part de lui
    * ou y arrive). Colonnes « symbol » et « wallet_name » lisibles en plus des identifiants.
    */
-  async exportCsv(walletId?: string | null, lang: CsvLang = "en"): Promise<string> {
+  async exportCsv(walletId?: string | null, lang: CsvLang = "en", /** pour un comptable : sans les wallets qui ne sont pas à toi */ mine = false): Promise<string> {
     const { report, symbols } = await this.dashboard();
     const names = new Map((await this.repos.wallets.all()).map((w) => [w.id, w.name]));
-    const txs = (await this.allTransactions()).filter(t => walletId === undefined || (walletId === null ? t.walletId === null && !t.counterWalletId : t.walletId === walletId || t.counterWalletId === walletId));
+    const all = await this.allTransactions();
+    const txs = (mine ? mineOnly(all, await this.foreignWallets()) : all).filter(t => walletId === undefined || (walletId === null ? t.walletId === null && !t.counterWalletId : t.walletId === walletId || t.counterWalletId === walletId));
     return writeOrbitCsv(txs, lang, names, symbols, report.effects);
   }
 

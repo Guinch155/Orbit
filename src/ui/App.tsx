@@ -182,7 +182,7 @@ export function App({ toasts, closeToast }: { toasts: Toast[]; closeToast?: (id:
     case "asset": content = route[2] ? <SheetAssetPage key={arg + "/" + route[2]} id={arg ?? ""} sheetId={route[2]} /> : <AssetPage id={arg ?? ""} />; break;
     case "transactions": content = <Transactions reviewOnly={arg === "review"} />; break;
     case "wallets": content = <Wallets diagnostic={arg === "diagnostic"} focus={arg === "w" ? route[2] : undefined} focusAsset={arg === "w" ? route[3] : undefined} addAddress={arg === "add" ? route[2] : undefined} />; break;
-    case "taxes": content = <Taxes />; break;
+    case "taxes": content = <Taxes settings={settings.data} />; break;
     case "import": content = <Import />; break;
     case "settings": content = <Settings focus={arg} />; break;
     case "guide": content = <Guide />; break;

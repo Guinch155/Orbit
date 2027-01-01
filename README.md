@@ -203,6 +203,8 @@ Un gain ou une perte à effet de levier n'est jamais confondu avec un achat ou u
 
 ### 🇫🇷 Fiscalité française
 
+Orbit ne calcule que l'impôt français. Ailleurs, l'onglet « Autres pays » donne un fichier de tes opérations pour ton comptable.
+
 **Calcul**
 
 - Plus-values selon l'**article 150 VH bis**, avec la méthode du portefeuille global.

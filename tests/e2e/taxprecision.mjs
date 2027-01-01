@@ -4,7 +4,7 @@ import { rmSync } from "node:fs";
 rmSync("/tmp/pxtp", { recursive: true, force: true });
 const ctx = await chromium.launchPersistentContext("/tmp/pxtp", { locale: "fr-FR", viewport: { width: Number(process.env.WIDTH ?? 390), height: 860 } });
 await ctx.route(/^https:\/\//, (r) => { const u = new URL(r.request().url()); return u.pathname.includes("/simple/price") ? r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ cosmos: { eur: 8 }, osmosis: { eur: 0.5 } }) }) : r.fulfill({ status: 503, body: "" }); });
-const page = await ctx.newPage(), errs = []; page.on("pageerror", (e) => errs.push(e.message));
+const page = await ctx.newPage(), errs = []; await page.clock.setFixedTime(new Date("2026-12-20T12:00:00Z")); page.on("pageerror", (e) => errs.push(e.message));
 const url = new URL("../../", import.meta.url).href + "dist-single/Orbit.html";
 await page.goto(url + "#/dashboard"); await page.waitForTimeout(1500);
 const add = (waiting) => page.evaluate(async (waiting) => {

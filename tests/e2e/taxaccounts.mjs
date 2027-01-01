@@ -1,7 +1,8 @@
 // Fiscalité : comptes étrangers classés d'office, question seulement en cas de doute et paiement en crypto qualifié sur un envoi. Données INVENTÉES, format téléphone.
 import { chromium } from "playwright";
 const b = await chromium.launch(); const c = await b.newContext({ locale: "fr-FR", viewport: { width: 390, height: 844 } }); await c.route(/^https:\/\//, (r) => r.fulfill({ status: 503, body: "" }));
-const p = await c.newPage(), errs = []; p.on("pageerror", (e) => errs.push(e.message)); let ok = true;
+const p = await c.newPage(), errs = []; await p.clock.setFixedTime(new Date("2026-12-20T12:00:00Z")); // sociétés et année par défaut : celles de 2026, quel que soit le jour du test
+ p.on("pageerror", (e) => errs.push(e.message)); let ok = true;
 const check = (l, v) => { console.log(v ? "✓" : "✗", l); if (!v) ok = false; };
 const fits = () => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 await p.goto(new URL("../../dist-single/Orbit.html", import.meta.url).href); await p.waitForTimeout(2000);
@@ -13,7 +14,7 @@ await p.evaluate(async () => {
   await a.repos.transactions.insertMany([t("inv-1", "BUY", 1, "100", "800"), t("inv-2", "TRANSFER_OUT", 2, "50", null)]); await window.__portfoliox.flush?.();
 });
 await p.reload(); await p.waitForTimeout(2500);
-const taxes = async () => { await p.evaluate(() => { location.hash = "#/taxes"; }); await p.waitForTimeout(3500); const y = String(new Date().getFullYear()), s = p.locator("select").first(); if ((await s.inputValue()) !== y) { await s.selectOption(y); await p.waitForTimeout(2500); } };
+const taxes = async () => { await p.evaluate(() => { location.hash = "#/taxes"; }); await p.waitForTimeout(3500); const y = "2026", s = p.locator("select").first(); if ((await s.inputValue()) !== y) { await s.selectOption(y); await p.waitForTimeout(2500); } };
 await taxes();
 const ask = p.locator(".tax-ask"), panel = p.locator(".tax-row", { hasText: "Comptes étrangers" }).first();
 check("une seule question : Binance", (await ask.locator(".tax-account").count()) === 1 && await ask.getByRole("button", { name: "Binance France SAS" }).count() === 1);

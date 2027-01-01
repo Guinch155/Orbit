@@ -2292,6 +2292,7 @@ body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #ma
 .ws-hero > svg { position: absolute; right: -34px; top: 50%; width: 250px; height: 250px; margin-top: -125px; pointer-events: none; }
 .ws-hero > div { position: relative; max-width: 58%; }
 .ws-hero h1 { margin: 0 0 6px; font: 650 32px/1.1 var(--font-display); letter-spacing: -0.02em; }
+.ws-hero h2 { margin: 0 0 8px; font: 650 24px/1.2 var(--font-display); letter-spacing: -0.015em; }
 .ws-hero p { margin: 0; color: var(--muted); font-size: 16px; line-height: 1.45; }
 .ws-title { display: flex; align-items: center; gap: 8px; margin: 0 0 12px 2px; font-size: 17px; font-weight: 600; }
 .ws-title .faint { font-size: 14px; font-weight: 500; }
@@ -2324,3 +2325,10 @@ body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #ma
   .ws-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; } .ws-card { padding: 16px; } .ws-block { margin-bottom: 26px; }
   .ws-ask { flex-direction: column; align-items: stretch; }
 }
+
+/* Fiscalité : onglets par pays */
+.tax-page > .page-head { align-items: center; min-height: 37px; } @media (max-width: 760px) { .tax-page > .page-head { min-height: 44px; } }
+.tax-tabs { margin-bottom: 18px; }
+.tax-tabs .soon { margin-left: 5px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--muted); background: var(--raised); }
+.tax-tabs [aria-selected="true"] .soon { background: var(--surface); }
+.tax-other { max-width: 820px; } .tax-other .ws-hero { margin-bottom: 12px; } .tax-other .ws-ask { margin-bottom: 12px; } .tax-other > .linklike { margin: 8px 4px; min-height: 40px; }

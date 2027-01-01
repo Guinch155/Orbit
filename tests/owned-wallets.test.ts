@@ -97,3 +97,11 @@ test("projection d'un token dans un feuillet : ses wallets seulement, coût au p
   const foreign = await make(false), other = (await foreign.app.sheetReport(["autre"])).rows.find((x) => x.asset === "atom")!;
   assert.equal(other.others.toString(), other.quantity.toString()); assert.equal((await foreign.app.projectionInputs("atom", ["autre"])).quantity.toString(), "0");
 });
+
+test("fichier pour un comptable : sans les opérations des wallets qui ne sont pas à moi ; l'export complet, lui, garde tout", async () => {
+  const { app } = await make(false), lines = async (mine: boolean) => (await app.exportCsv(undefined, "fr", mine)).trim().split("\n").slice(1);
+  const all = await lines(false), mine = await lines(true), name = (await app.repos.wallets.all()).find((w) => w.id === "autre")!.name, owned = (await make(true)).app;
+  assert.ok(mine.length > 0 && mine.length < all.length, `${mine.length} / ${all.length}`);
+  assert.ok(all.some((l) => l.includes(name)) && !mine.some((l) => l.includes(name)));
+  assert.equal((await owned.exportCsv(undefined, "fr", true)).trim().split("\n").length, (await owned.exportCsv(undefined, "fr")).trim().split("\n").length, "tous à moi : même nombre de lignes");
+});

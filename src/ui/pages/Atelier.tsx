@@ -15,7 +15,7 @@ const hueOf = (x: WorkshopItem) => HUES[[...x.id].reduce((n, c) => (n * 31 + c.c
 const tie = (s: string) => s.replace(/ ([:;!?»])/g, "\u00a0$1");
 
 /** Décor de l'en-tête : un soleil et trois planètes sur leurs orbites, dessin fixe. */
-const Orbits = () => (
+export const Orbits = () => (
   <svg viewBox="0 0 250 250" fill="none" aria-hidden="true">
     <defs>
       <radialGradient id="ws-sun" cx=".35" cy=".3"><stop stopColor="#fff" /><stop offset=".45" stopColor="#b9a6ff" /><stop offset="1" stopColor="#5b3fe0" /></radialGradient>
