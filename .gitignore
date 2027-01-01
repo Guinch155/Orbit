@@ -21,3 +21,6 @@ tests/local/
 Orbit-donnees-*.json
 Orbit-sauvegarde-*.json
 private/
+
+# Partie fiscale : dépôt privé séparé, déposé ici à la construction (docs/FISCALITE-PRIVEE.md). Jamais dans ce dépôt.
+/src/fiscal/

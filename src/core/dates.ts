@@ -75,3 +75,14 @@ export function yearBounds(year: number): { start: string; end: string } {
 export function yearEnd(year: number): string {
   return new Date(parisMidnight(year + 1, 1) - 1000).toISOString();
 }
+
+/** Jour civil à Paris, indépendamment du fuseau de l'appareil. */
+const parisDayFormat = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" });
+const dayOfHour = new Map<number, string>();
+/** Mémorisé par heure (le décalage de Paris ne change qu'à l'heure pile) : des dizaines de milliers de cours à dater. */
+export const parisDay = (iso: string | number) => {
+  const ms = typeof iso === "number" ? iso : Date.parse(iso), h = Math.floor(ms / 3600_000);
+  let d = dayOfHour.get(h);
+  if (d === undefined) { if (dayOfHour.size > 50_000) dayOfHour.clear(); dayOfHour.set(h, (d = parisDayFormat.format(new Date(ms)))); }
+  return d;
+};

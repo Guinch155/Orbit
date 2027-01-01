@@ -1,0 +1,30 @@
+# Dépose la partie fiscale (dépôt privé) dans src/fiscal, à la version exacte écrite dans fiscal.ref.
+# Une application officielle n'est JAMAIS construite sans elle : tout manque arrête la construction.
+# Rien de son contenu n'est écrit dans le journal (public) : seulement « réussi » ou le nombre d'échecs.
+name: Partie fiscale
+description: Récupère la partie fiscale privée
+inputs:
+  key:
+    description: clé de lecture seule du dépôt privé (secret FISCAL_DEPLOY_KEY)
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: ref
+      shell: bash
+      env:
+        KEY: ${{ inputs.key }}
+      run: |
+        [ -n "$KEY" ] || { echo "::error::Secret FISCAL_DEPLOY_KEY absent"; exit 1; }
+        R=$(tr -d '[:space:]' < fiscal.ref)
+        echo "$R" | grep -qE '^[0-9a-f]{40}$' || { echo "::error::fiscal.ref ne contient pas une version valide"; exit 1; }
+        echo "ref=$R" >> "$GITHUB_OUTPUT"
+    - uses: actions/checkout@v4
+      with:
+        repository: Guinch155/Orbit-fiscalite
+        ref: ${{ steps.ref.outputs.ref }}
+        ssh-key: ${{ inputs.key }}
+        path: src/fiscal
+        persist-credentials: false
+    - shell: bash
+      run: test -f src/fiscal/index.ts || { echo "::error::Partie fiscale introuvable"; exit 1; }

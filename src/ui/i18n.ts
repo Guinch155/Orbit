@@ -1,5 +1,8 @@
-import { EN } from "./i18n-en";
+import { EN as PUBLIC_EN } from "./i18n-en";
+import { FISCAL_EN } from "#fiscal/en";
 import { translateGenerated } from "./i18n-dynamic";
+
+const EN: Record<string, string> = { ...PUBLIC_EN, ...FISCAL_EN };
 
 /**
  * Langue de l'interface : français (texte source) ou anglais (US).

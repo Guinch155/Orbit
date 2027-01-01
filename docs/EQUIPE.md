@@ -80,6 +80,8 @@ Codex : branche `codex/imports`, partie du dernier `main`. Une plateforme = un c
 
 ## Journal (le plus récent en haut, une ligne par passage)
 
+- 02/01/2027 · Claude : fiscalité sortie dans un dépôt privé (`src/fiscal/`, ignoré ici ; `docs/FISCALITE-PRIVEE.md`). Codex : ne plus travailler sur la fiscalité depuis ce dépôt, ni y remettre `src/fiscal`.
+- 01/01/2027 · Claude : NFT dans la fiscalité (règle de 2026), contrôle de l'historique avant déclaration, rapport PDF corrigé, cas à faire relire par un professionnel (`scripts/expert-case.mts`). Sur `claude/suite`, non publié.
 - 29/12/2026 · Claude : serveurs Cosmos relevés sur GitHub (comptes au hasard). PublicNode refuse la recherche par blocs sur toutes les chaînes ; CryptoCrew l'a fermée ; Citizen Web3 (archive du Hub) : 10 000 blocs par demande, 1 demande par seconde, état ancien lisible (`x-cosmos-block-height`). Ne répondaient à aucun serveur testé ce jour-là : Stride, Kujira, Migaloo, Quicksilver, Canto (à revoir avant de les déclarer arrêtées). À faire : première lecture du Hub, blocs récents sur les serveurs rapides avant l'archive.
 
 - 27/12/2026 · Claude : tokens à coût inconnu suivis par le moteur (`AssetState.unknown`, `Position.unknownQuantity`), réduits au prorata à chaque sortie ; `missingCost` et `cost-steps` lisent cette valeur. Contrôle : 1 410 achats simulés identiques à de vrais achats (150 portefeuilles inventés). À faire ensuite : transmettre la part inconnue au token reçu dans un échange (aujourd'hui coût trop bas).

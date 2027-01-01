@@ -16,6 +16,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # la fiscalité vient d'un dépôt privé (docs/FISCALITE-PRIVEE.md)
+      - uses: ./.github/actions/fiscal
+        with:
+          key: ${{ secrets.FISCAL_DEPLOY_KEY }}
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -36,6 +41,7 @@ jobs:
         run: |
           npm run typecheck
           npm test
+          npm run test:fiscal
 
       - name: Construction de l'installeur (.exe et .msi)
         run: npm run app:build

@@ -1,4 +1,5 @@
 /** Un nouveau cours : mêmes chiffres qu'un calcul complet, sans relire l'historique ni interroger tous les vaults. Données INVENTÉES. */
+import { FISCAL } from "./helpers/fiscal";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PortfolioApp } from "../src/services/app";
@@ -33,7 +34,7 @@ test("nouveau cours : résultats égaux à ceux d'un Orbit rouvert, historique l
   const rows = []; for (let i = 0; i < 400 * 6; i++) for (const a of ["atom", "btc"]) rows.push(row(a, NOW - 400 * D + i * 4 * H, (a === "atom" ? 5 : 30000) + (i % 50) / 10));
   await repos.prices.save(rows as any);
   for (let i = 0; i < 60; i++) await app.addTransaction({ type: i % 7 === 6 ? "SELL" : i % 3 === 2 ? "STAKING_REWARD" : "BUY", asset: i % 2 ? "atom" : "btc", quantity: i % 7 === 6 ? "0.01" : "0.5", fiatValue: String(10 + i), currency: "EUR", timestamp: iso(NOW - (380 - i * 6) * D) });
-  const results = async (a: any) => flat([(await a.dashboard()).report.positions, (await a.dashboard()).global, await a.history("ALL"), await a.stakingIncome(), await a.taxReport(2029), await a.findDuplicateWallets()]);
+  const results = async (a: any) => flat([(await a.dashboard()).report.positions, (await a.dashboard()).global, await a.history("ALL"), await a.stakingIncome(), FISCAL ? await a.taxReport(2029) : null, await a.findDuplicateWallets()]);
   const before = await results(app);
   const costBefore = await app.transactionCostSteps();
   const gone = await app.thinPricesDaily();

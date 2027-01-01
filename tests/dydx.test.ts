@@ -1,3 +1,4 @@
+import { FISCAL } from "./helpers/fiscal";
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { readDydx } from "../src/blockchain/cosmos/dydx-indexer";
@@ -51,6 +52,7 @@ describe("dYdX : comptes de trading", () => {
     (app as unknown as { changed(): void }).changed();
     const d = await app.dashboard();
     eqDec(d.report.summary.realizedPnl.round(2), Dec.from("-6711.48").mul(6500).div(7000).round(2).toString(), "perte en € au coût des USDC");
+    if (!FISCAL) return;
     const tax2025 = await app.taxReport(2025);
     assert.equal(tax2025.lines.length, 0, "pas une vente de crypto (2086)");
     eqDec(tax2025.derivatives.net, "-6711.48");

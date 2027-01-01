@@ -1782,6 +1782,8 @@ html { -webkit-tap-highlight-color: transparent; }
 @keyframes price-pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .price-dot.busy .dot { animation: none; } }
 @media (max-width: 760px) { .price-dot { height: 34px; padding: 0 12px; font-size: 13px; } }
+/* petit téléphone : le point seul (un appui dit l'âge des prix), sinon le texte touche le logo */
+@media (max-width: 400px) { .sidebar-foot .price-dot .lbl { display: none; } .sidebar-foot .price-dot { padding: 0 14px; height: 40px; } }
 /* « Tes tokens » : la QUANTITÉ aussi visible que la valeur en euros (symbole seulement sur téléphone) */
 .qty-sym { display: none; }
 @media (max-width: 760px) {
@@ -2123,7 +2125,7 @@ body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #ma
 .tax-row-body { padding: 0 16px 16px; display: grid; gap: 12px; }
 .tax-row-body > * { min-width: 0; margin: 0 !important; }
 .tax-row-body > p { font-size: 14px; }
-.tax-row-body > .btn { justify-self: start; }
+.tax-row-body > .btn, .tax-row-body > .linklike { justify-self: start; text-align: left; }
 .tax-row-body > ul { padding-left: 18px; display: grid; gap: 8px; font-size: 14px; }
 .tax-row-body > .panel { padding: 0; border: 0; background: none; box-shadow: none; }
 .tax-row-body > .panel > .panel-title { display: none; }
@@ -2138,6 +2140,7 @@ body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #ma
 .tax-2086 > summary { cursor: pointer; font-size: 13px; }
 .tax-q { display: grid; gap: 6px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; }
 .tax-q > strong { font-size: 15px; }
+.tax-nft { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 6px 0; }
 .tax-ask > .panel-title + .tax-q, .tax-ask > .panel-title + .tax-block { padding-top: 0; border: 0; }
 .tax-ask > .tax-account { padding-top: 14px; border-top: 1px solid var(--line); }
 .tax-ask > .panel-title + .tax-account { padding-top: 0; border: 0; }

@@ -16,6 +16,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # la fiscalité vient d'un dépôt privé (docs/FISCALITE-PRIVEE.md)
+      - uses: ./.github/actions/fiscal
+        with:
+          key: ${{ secrets.FISCAL_DEPLOY_KEY }}
+
       - name: Bibliothèques système (WebKitGTK…)
         run: |
           sudo apt-get update
@@ -38,6 +43,7 @@ jobs:
         run: |
           npm run typecheck
           npm test
+          npm run test:fiscal
 
       - name: Construction (AppImage et .deb)
         run: npm run app:build -- --bundles appimage,deb

@@ -5,6 +5,7 @@
  * mettant à jour l'instantané ET en documentant « avant → après » dans
  * docs/refonte/VERIFICATION_CALCULS.md.
  */
+import { FISCAL } from "./helpers/fiscal";
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -14,6 +15,7 @@ import "./helpers";
 describe("Caractérisation : jeu de référence", () => {
   test("résultats identiques à l'instantané figé", async () => {
     const expected = JSON.parse(readFileSync(new URL("./fixtures/reference.snapshot.json", import.meta.url), "utf8"));
+    if (!FISCAL) delete expected.tax2023;
     const actual = JSON.parse(JSON.stringify(await captureReference()));
     assert.deepEqual(actual, expected);
   });

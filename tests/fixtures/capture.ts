@@ -1,4 +1,5 @@
 /** Capture des résultats actuels d'Orbit sur le jeu de référence (caractérisation). */
+import { FISCAL } from "../helpers/fiscal";
 import { buildReferenceApp } from "./reference";
 import { costSplit } from "../../src/core/cost";
 
@@ -17,14 +18,14 @@ export async function captureReference() {
       }];
     }),
   );
-  const tax = await app.taxReport(2023);
+  const tax = FISCAL ? await app.taxReport(2023) : null;
   const inc = await app.stakingIncome();
   return {
     global: { value: s(d.global.value, 4), versed: s(d.global.versed, 4), result: s(d.global.result, 4) },
     positions,
     adjustments: d.adjustments.map((t) => `${t.type} ${t.asset} ${t.quantity}${t.costBasisOverride !== undefined && t.costBasisOverride !== null ? ` coût=${t.costBasisOverride}` : ""}`).sort(),
     activeTypes: (await app.activeTransactions()).map((t) => `${t.timestamp.slice(0, 10)} ${t.type} ${t.asset}${t.counterAsset ? "→" + t.counterAsset : ""} ${t.quantity}`).sort(),
-    tax2023: { complete: tax.complete, lines: tax.lines.map((l) => ({ C: s(l.l213, 2), V: s(l.l212, 2), PTA: s(l.l223, 2), PV: s(l.l224, 2) })), net: tax.complete ? s(tax.net, 2) : null },
+    ...(tax && { tax2023: { complete: tax.complete, lines: tax.lines.map((l) => ({ C: s(l.l213, 2), V: s(l.l212, 2), PTA: s(l.l223, 2), PV: s(l.l224, 2) })), net: tax.complete ? s(tax.net, 2) : null } }),
     staking: { count: inc.count, total: s(inc.allTime, 2), last12: s(inc.last12, 2), unpriced: inc.unpriced },
   };
 }

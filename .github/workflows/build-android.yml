@@ -20,6 +20,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # la fiscalité vient d'un dépôt privé (docs/FISCALITE-PRIVEE.md)
+      - uses: ./.github/actions/fiscal
+        with:
+          key: ${{ secrets.FISCAL_DEPLOY_KEY }}
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -49,7 +54,7 @@ jobs:
         run: npm install
 
       - name: Tests du moteur financier
-        run: npm test
+        run: npm test && npm run test:fiscal
 
       - name: Préparation du projet Android
         env:

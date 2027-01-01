@@ -1,3 +1,4 @@
+import { FISCAL } from "./helpers/fiscal";
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { parseCsv } from "../src/services/import/importer";
@@ -172,6 +173,7 @@ describe("Futures : les maths restent cohérentes", () => {
     assert.ok((await app.repos.wallets.all()).some((w) => w.name === "Bybit" && !w.address));
     const again = await app.importDerivatives("bybit-closed-pnl.csv", parseCsv(BYBIT_CLOSED));
     assert.equal(again.inserted, 0, "même fichier importé deux fois : rien de compté deux fois");
+    if (!FISCAL) return;
     const t = await app.taxReport(2025);
     assert.equal(t.derivatives.byPlatform.find((p) => p.asset === "USDT")!.net.toFixed(2), (9.85 - 25.4 - 301.2).toFixed(2));
     assert.equal(t.derivatives.net.toFixed(2), (9.85 - 25.4 - 301.2).toFixed(2), "le total en dollars n'additionne pas les BTC");

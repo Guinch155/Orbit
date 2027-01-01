@@ -286,7 +286,7 @@ La profondeur de l'historique dépend des serveurs publics de chaque réseau. In
 - **Bittensor** : première lecture de 20 secondes à 2 minutes, bien plus si l'adresse est très active ; les échanges de TAO faits avant mars 2023 n'existent plus sur la blockchain.
 - **Solana** : le suivi est récent et testé avec des réponses simulées. Un achat par carte n'y apparaît que comme une réception : importe le relevé ou saisis le prix payé.
 - **Historique ancien** : il peut manquer si aucun serveur public ne l'a conservé.
-- **Produits dérivés et NFT** : leur régime fiscal est particulier, à valider avec un professionnel.
+- **Produits dérivés et revente de NFT** : leur régime fiscal est particulier, Orbit ne le calcule pas ; à valider avec un professionnel. L'achat d'un NFT payé en crypto, lui, est compté comme une vente depuis 2026.
 
 <a id="confidentialite"></a>
 
@@ -356,7 +356,7 @@ Détails : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/FINANCIAL_ENGIN
 
 **[Licence d'Orbit 1.0](LICENSE.md)** : PolyForm Noncommercial 1.0.0, avec des conditions supplémentaires à partir de la version 1.39.2.
 
-- 🔍 **Code public et vérifiable** : tout le monde peut lire le code, y compris celui des calculs et de la fiscalité.
+- 🔍 **Code du suivi public et vérifiable** : lecture des blockchains, prix de revient, staking, performance et confidentialité. La partie fiscale n'est pas publiée ; chaque calcul est expliqué dans l'application (« Comment c'est calculé ? »).
 - ✅ **Gratuit pour un usage non commercial** : lire, utiliser, compiler, modifier et partager Orbit pour toi, ta famille, tes amis, une association, la recherche ou l'enseignement — en gardant les lignes « Required Notice » et le texte de la licence.
 - ❌ **Usage commercial uniquement avec accord** : vendre Orbit ou une version modifiée, l'intégrer à un produit ou service payant… demande une licence commerciale séparée. Contact : Telegram **@Guinch_Roze**.
 - ❌ **Pas de copie débloquée** : si une fonction devient payante un jour, il est interdit de diffuser une version d'Orbit où elle est débloquée, ou un outil pour la débloquer. Aujourd'hui, Orbit n'a aucune fonction payante.

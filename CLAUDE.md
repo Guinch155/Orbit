@@ -9,6 +9,9 @@ Suivi de portefeuille crypto personnel (Tauri 2 + React 19 + TypeScript strict).
 ## Équipe
 Claude (leader) et Codex travaillent ensemble : lire et mettre à jour `docs/EQUIPE.md` à chaque session (sujets réservés, relecture croisée, `main` intégré par Claude seulement).
 
+## Deux dépôts : suivi public, fiscalité privée
+`Orbit` (public) contient tout le suivi ; `Orbit-fiscalite` (privé) contient `src/fiscal/`, ignoré par git ici. Porte unique : `#fiscal` (calculs ajoutés à `PortfolioApp`), `#fiscal/ui` (page, bloc « Paiement, NFT ou don ? »), `#fiscal/en` (textes anglais) ; sans le dossier, `src/fiscal-absent/` prend la place (`tsconfig.json` paths, `scripts/fiscal-path.mjs`). **Jamais de code fiscal dans ce dépôt, ni `git add -f src/fiscal`.** Version utilisée par les builds : `fiscal.ref`. Détail et livraison : `docs/FISCALITE-PRIVEE.md`. Les chemins `core/tax/…`, `services/tax-…`, `ui/pages/Taxes.tsx` cités plus bas sont maintenant sous `src/fiscal/`.
+
 ## Les trois priorités d’Orbit
 
 1. **Calculs fiables** — relier chaque résultat à ses opérations, expliquer les écarts et signaler les données manquantes.
@@ -27,13 +30,13 @@ Builds et publications : uniquement par Claude, depuis `main`, au « go » du pr
 **Sociétés des plateformes pour le formulaire 3916-bis**, mi-décembre, avant les déclarations du printemps (dernière vérification : 23/12/2026) :
 1. Liste officielle du cadre 4.2 : dernier formulaire n° 3916-3916 bis sur impots.gouv.fr (codes et noms).
 2. Chaque plateforme de `src/core/tax/platforms.ts` : société qui sert les résidents français, adresse, pays (conditions générales ou mentions légales d'abord, registre ESMA ensuite ; jamais un simple blog). Nouvelles plateformes ; adresses manquantes (Bitget, Nexo, BitMEX).
-3. Société changée : l'ancienne va dans `before` avec sa date de fin. Mettre à jour `PLATFORMS_3916_CHECKED`, lancer `npx tsx scripts/platforms-json.mts`, puis les tests `platform-list` et `tax-lot2`.
+3. Société changée : l'ancienne va dans `before` avec sa date de fin. Mettre à jour `PLATFORMS_3916_CHECKED`, lancer `npx tsx src/fiscal/scripts/platforms-json.mts`, puis les tests `platform-list` et `tax-lot2`.
 4. Montrer les changements au propriétaire et attendre son accord, puis pousser `data/plateformes-3916.json` sur `main` avec [skip ci] : toutes les versions d'Orbit le lisent, sans build.
 
-**Taux de l'impôt** (`src/core/tax/rates.ts`) : début janvier (lois de finances et de financement de la Sécurité sociale promulguées), puis avant l'ouverture de la déclaration en avril (page officielle impots.gouv.fr). Mettre à jour `rates`, `checked` et `confirmed` (dernière année de revenus certaine : une loi de fin d'année peut changer l'année écoulée), lancer `npx tsx scripts/tax-rates-json.mts`, tests `tax-rates`, accord du propriétaire, puis pousser `data/fiscalite.json` sur `main` [skip ci] : aucun build. Vérifier aussi ce qui reste dans le code : seuil de 305 €, tranches, abattement de 34 %, noms des écrans et cases.
+**Taux de l'impôt** (`src/core/tax/rates.ts`) : début janvier (lois de finances et de financement de la Sécurité sociale promulguées), puis avant l'ouverture de la déclaration en avril (page officielle impots.gouv.fr). Mettre à jour `rates`, `checked` et `confirmed` (dernière année de revenus certaine : une loi de fin d'année peut changer l'année écoulée), lancer `npx tsx src/fiscal/scripts/tax-rates-json.mts`, tests `tax-rates`, accord du propriétaire, puis pousser `data/fiscalite.json` sur `main` [skip ci] : aucun build. Vérifier aussi ce qui reste dans le code : seuil de 305 €, tranches, abattement de 34 %, noms des écrans et cases.
 
 ## Commandes
-- Tests : `tsx --test tests/*.test.ts` (réseau simulé ; > 5 min en un bloc : lancer en deux moitiés).
+- Tests : `tsx --test tests/*.test.ts` et `npm run test:fiscal` (réseau simulé ; > 5 min en un bloc : lancer en deux moitiés).
 - Typecheck : `tsc --noEmit -p tsconfig.json` et `tsc --noEmit -p tsconfig.core.json`.
 - Version HTML **abandonnée** pour les utilisateurs (22/12/2026, jamais publiée) ; le build HTML ne sert plus qu'aux tests e2e : `node scripts/build-single.mjs` → `dist-single/Orbit.html`.
 - Parcours navigateur : `node tests/e2e/<nom>.mjs` après le build (home, guide, dupui, miss, nft, nfthub, nftui, tokencharts, version, charts, backupzip, liens, mobile, visualdiff…) ; `Orbit-app-sim.html` : `SIM_APP=1 node scripts/build-single.mjs`.

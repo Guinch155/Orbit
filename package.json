@@ -13,6 +13,7 @@
     "app:dev": "tauri dev",
     "app:build": "tauri build",
     "test": "tsx --test \"tests/*.test.ts\"",
+    "test:fiscal": "node scripts/test-fiscal.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.core.json",
     "bench": "tsx tests/bench/engine.bench.ts",
     "demo:summary": "tsx scripts/demo-summary.mts",

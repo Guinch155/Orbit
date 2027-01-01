@@ -26,13 +26,16 @@ const SECTIONS: { id: string; title: string; body: ReactNode }[] = [
         </ul>
         <h4>{tr("Pour tes impôts en France")}</h4>
         <ul className="methode-list">
-          <li><strong>{tr("Payer en crypto compte comme une vente.")}</strong>{tr(" Orbit ne peut pas deviner qu'un envoi est un paiement : sans indication, il le traite comme un simple transfert, sans impôt. Ouvre la transaction, puis « Paiement ou don ? ».")}</li>
+          <li><strong>{tr("Payer en crypto compte comme une vente.")}</strong>{tr(" Orbit ne peut pas deviner qu'un envoi est un paiement : sans indication, il le traite comme un simple transfert, sans impôt. Ouvre la transaction, puis « Paiement, NFT ou don ? ».")}</li>
           <li><strong>{tr("Signale aussi les dons, faits ou reçus.")}</strong>{tr(" Un don fait réduit ton prix d'achat total, un don reçu l'augmente. Oublier un don fait te ferait déclarer trop peu.")}</li>
           <li><strong>{tr("Échanger une crypto contre une autre n'est pas imposable,")}</strong>{tr(" même contre un stablecoin. Revenir en euros l'est.")}</li>
+          <li><strong>{tr("Acheter un NFT en crypto compte comme une vente depuis 2026.")}</strong>{tr(" Le revendre se déclare à part, selon ce qu'il représente. Orbit te propose les achats qu'il reconnaît ; les autres s'indiquent dans la transaction.")}</li>
+          <li><strong>{tr("Actions en jetons, prêts et garanties : vérifie.")}</strong>{tr(" Échanger une crypto contre une action en jeton est imposable. Prêter ou mettre en garantie des cryptos peut l'être aussi, si elles changent de propriétaire. Orbit les traite comme des échanges entre cryptos.")}</li>
           <li><strong>{tr("Le seuil de 305 € vaut pour tout le foyer.")}</strong>{tr(" Orbit ne connaît que tes comptes : si ton conjoint vend aussi, additionnez vos ventes.")}</li>
           <li><strong>{tr("Déclare tes comptes ouverts à l'étranger,")}</strong>{tr(" même sans vente et même clos dans l'année (formulaire 3916-bis). Vérifie la société dans tes conditions générales.")}</li>
           <li><strong>{tr("Choisis comment compter ton staking.")}</strong>{tr(" L'administration le classe en revenus à la réception. L'autre choix d'Orbit, un prix d'achat de 0 €, s'en écarte.")}</li>
-          <li><strong>{tr("Les futures se déclarent à part,")}</strong>{tr(" selon des règles qui dépendent de ta situation. Les ventes de NFT aussi sont à vérifier avec un professionnel.")}</li>
+          <li><strong>{tr("Les futures se déclarent à part,")}</strong>{tr(" selon des règles qui dépendent de ta situation.")}</li>
+          <li><strong>{tr("Un oubli les années passées ?")}</strong>{tr(" Un guichet des impôts est ouvert du 1er janvier au 31 décembre 2027 pour régulariser, avec des pénalités réduites. L'impôt reste dû.")}</li>
           <li><strong>{tr("Relis avant de déclarer.")}</strong>{tr(" Orbit t'aide et te donne des justificatifs, mais ne remplace pas un conseil fiscal.")}</li>
         </ul>
       </>

@@ -1,4 +1,5 @@
 /** Case « Ce wallet m'appartient » : un wallet seulement suivi ne compte ni dans le total, ni dans les gains, ni dans l'impôt. */
+import { FISCAL } from "./helpers/fiscal";
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import { inSheet, NO_GROUP, readSheets, type WalletSheet } from "../src/core/sheet";
@@ -6,7 +7,6 @@ import { mineOnly } from "../src/core/ownership";
 import { createMemoryRepositories } from "../src/database/memory";
 import type { Transaction } from "../src/domain/types";
 import { PortfolioApp } from "../src/services/app";
-import { buildTaxDossier } from "../src/services/tax-dossier";
 
 mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-30T12:00:00Z") }); // le dossier (zip, PDF) porte l'heure de fabrication
 const day = (m: number, d = 10) => `2026-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}T10:00:00.000Z`, zero = { liquid: "0", staked: "0", unbonding: "0", pending_rewards: "0" };
@@ -38,9 +38,9 @@ async function make(other: boolean | null) {
 const dump = (x: any): string => (x instanceof Uint8Array ? Buffer.from(x).toString("utf8") : typeof x === "string" ? x : Array.isArray(x) ? x.map(dump).join("\n") : x && typeof x === "object" ? Object.values(x).map(dump).join("\n") : "").replace(/\d{1,2}[/:h]\d{2}[^\n;]{0,12}/g, "");
 /** Tout ce que l'utilisateur lit sur lui-même. */
 const picture = async (app: PortfolioApp) => {
-  const d = await app.dashboard(), p = d.report.positions.find((x) => x.asset === "atom")!, t = await app.taxReport(2026) as any, files = (await buildTaxDossier(app, 2026)) as any;
+  const d = await app.dashboard(), p = d.report.positions.find((x) => x.asset === "atom")!, t = FISCAL ? await app.taxReport(2026) as any : null, files = FISCAL ? (await (await import("../src/fiscal/services/tax-dossier")).buildTaxDossier(app, 2026)) as any : null;
   return JSON.stringify({ qty: p.quantity.toString(), cost: p.costBasis.toString(), realized: p.realizedPnl.toString(), wallets: p.byWallet.map((w) => [w.walletId, w.quantity.toString()]), adj: d.adjustments.map((x) => [x.walletId, x.type, x.quantity]),
-    net: t.net.toString(), total: t.totalCessions.toString(), acq: t.acquisitionTotal.toString(), lines: t.lines.length, accounts: [...t.exchanges, ...t.unclassifiedAccounts].map((x: any) => x.id),
+    ...(t && { net: t.net.toString(), total: t.totalCessions.toString(), acq: t.acquisitionTotal.toString(), lines: t.lines.length, accounts: [...t.exchanges, ...t.unclassifiedAccounts].map((x: any) => x.id) }),
     income: (await app.stakingIncome()).perAsset.map((x: any) => [x.asset, String(x.quantity ?? "")]), staked: (await app.stakingStatus()).map((x) => [x.asset, x.staked.toString(), x.pending.toString()]),
     active: (await app.activeTransactions()).map((x) => [x.id, x.type, x.walletId, x.counterWalletId ?? null]), history: (await app.history("all" as never)).points.map((x: any) => [x.timestamp.slice(0, 10), String(x.value)]),
     dossier: dump(files) });
@@ -48,8 +48,8 @@ const picture = async (app: PortfolioApp) => {
 
 test("suivre le wallet d'un autre ne change RIEN à mes chiffres : total, prix de revient, gains, staking, impôt, dossier", async () => {
   const alone = await picture((await make(null)).app), followed = await picture((await make(false)).app), mine = await picture((await make(true)).app);
-  assert.ok(mine.includes("Suivi-autre") && !followed.includes("Suivi-autre")); assert.equal(followed, alone); assert.notEqual(mine, alone);
-  assert.equal(JSON.parse(alone).qty, "70"); assert.equal(JSON.parse(alone).lines, 1);
+  if (FISCAL) assert.ok(mine.includes("Suivi-autre")); assert.ok(!followed.includes("Suivi-autre")); assert.equal(followed, alone); assert.notEqual(mine, alone);
+  assert.equal(JSON.parse(alone).qty, "70"); if (FISCAL) assert.equal(JSON.parse(alone).lines, 1);
 });
 test("la case changée après coup : même résultat que si elle avait été réglée dès le début, dans les deux sens", async () => {
   const no = await picture((await make(false)).app), yes = await picture((await make(true)).app), { app } = await make(true);

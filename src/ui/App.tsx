@@ -30,7 +30,7 @@ import { AssetPage } from "./pages/Portfolio";
 import { SheetAssetPage } from "./sheet-asset";
 import { Transactions } from "./pages/Transactions";
 import { Wallets } from "./pages/Wallets";
-import { Taxes } from "./pages/Taxes";
+import { Taxes } from "#fiscal/ui";
 import { Import } from "./pages/Import";
 import { Settings } from "./pages/Settings";
 import { BusyVeil } from "./busy";

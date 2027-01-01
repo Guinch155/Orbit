@@ -2,10 +2,12 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { readFileSync } from "node:fs";
 import { releaseNotes } from "./scripts/release-notes.mjs";
+import { FISCAL_ALIAS } from "./scripts/fiscal-path.mjs";
 
 // Configuration recommandée par Tauri 2
 export default defineConfig({
   plugins: [react()],
+  resolve: { alias: FISCAL_ALIAS },
   clearScreen: false,
   server: { port: 1420, strictPort: true },
   envPrefix: ["VITE_", "TAURI_ENV_*"],
@@ -17,7 +19,8 @@ export default defineConfig({
   },
   build: {
     target: "es2022",
-    minify: !process.env.TAURI_ENV_DEBUG ? "esbuild" : false,
-    sourcemap: !!process.env.TAURI_ENV_DEBUG,
+    // l'APK est construit en « --debug » (signature) : toujours réduit et sans carte des sources, comme sur ordinateur
+    minify: "esbuild",
+    sourcemap: false,
   },
 });

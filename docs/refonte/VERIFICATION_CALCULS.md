@@ -180,4 +180,3 @@ Valeur, coût total, versements et impôt : inchangés (`reference.snapshot.json
 
 Avant : la case « Ce wallet m'appartient » décochée ne changeait que la reconnaissance des transferts ; le wallet comptait dans le total, le prix de revient, les gains, le staking et l'impôt.
 Après : il en est exclu partout. Un envoi vers lui est un envoi à l'extérieur. Exemple inventé : 70 ATOM à toi et 415 ATOM suivis → total 485 avant, 70 après. Rien ne change si toutes les cases sont cochées (`reference.snapshot.json` identique).
-

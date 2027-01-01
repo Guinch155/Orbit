@@ -11,7 +11,12 @@
     "skipLibCheck": true,
     "isolatedModules": true,
     "resolveJsonModule": true,
-    "types": ["node"]
+    "types": ["node"],
+    "paths": {
+      "#fiscal": ["./src/fiscal/index.ts", "./src/fiscal-absent/index.ts"],
+      "#fiscal/ui": ["./src/fiscal/ui/index.ts", "./src/fiscal-absent/ui.tsx"],
+      "#fiscal/en": ["./src/fiscal/ui/en.ts", "./src/fiscal-absent/en.ts"]
+    }
   },
   "include": ["src", "tests"]
 }

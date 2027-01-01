@@ -5,10 +5,28 @@
 ### Nouveautés
 
 - **Vote dans l'Atelier** : quand un vote est ouvert, les idées sont classées par voix, lues sur la blockchain. On vote avec un envoi minuscule fait depuis son propre wallet : Orbit ne s'y connecte pas et ne demande aucune clé. Le vote est proposé seulement à ceux dont un wallet « m'appartient » détient le token concerné : une fois dans la cloche, et sur la page du token.
+- **NFT dans la fiscalité** : depuis 2026, payer un NFT en crypto compte comme une vente de cette crypto. Orbit reconnaît les achats dont il a lu le prix sur la blockchain et te demande de confirmer d'un appui. Les autres s'indiquent dans la transaction (« Paiement, NFT ou don ? »), sans valeur à saisir. La crypto reçue en vendant un NFT entre à sa valeur du jour. Le gain sur le NFT lui-même se déclare à part : Orbit ne le calcule pas et le dit.
+- **Historique complet avant de déclarer** : Fiscalité signale les wallets pas synchronisés depuis le 31 décembre, ceux dont l'ancien historique n'est pas fini de lire, et les comptes de plateforme dont les opérations s'arrêtent avant la fin de l'année.
+- **Points à surveiller complétés** : NFT, actions en jetons, prêts et garanties, et guichet de régularisation ouvert en 2027. Un lien mène au document officiel de décembre 2026.
+
+### Corrections
+
+- **Rapport fiscal (PDF)** : il pouvait écrire « Aucun échange cette année » juste sous la liste de tes échanges. Textes coupés et dates corrigés aussi.
+- **Petit téléphone** : l'indicateur des prix ne recouvre plus le logo. Un appui donne toujours l'âge des prix.
+
+### À savoir
+
+- **Code** : le suivi (blockchains, prix de revient, staking, performance) reste public et vérifiable. La partie fiscale n'est plus publiée ; ses calculs restent expliqués dans l'application.
 
 ### English
 
 - **Voting in the Workshop**: when a vote is open, ideas are ranked by votes read on the blockchain. You vote with a tiny transfer made from your own wallet: Orbit doesn't connect to it and asks for no key. Voting is suggested only to people whose own wallet holds the token: once in the bell, and on the token's page.
+- **NFTs in Taxes**: since 2026, paying for an NFT in crypto counts as a sale of that crypto. Orbit recognizes purchases whose price it read on the blockchain and asks you to confirm with one tap. Mark the others in the transaction (“Payment, NFT or gift?”), with no value to enter. Crypto received for selling an NFT comes in at its value that day. The gain on the NFT itself is reported separately: Orbit doesn't calculate it and says so.
+- **Complete history before filing**: Taxes flags wallets not synced since December 31, those whose older history isn't fully read, and platform accounts whose transactions stop before year end.
+- **More points to watch**: NFTs, tokenized stocks, loans and collateral, and the 2027 correction desk. A link opens the official December 2026 document.
+- **Tax report (PDF)**: it could say “No swaps this year” right under your list of swaps. Cut-off text and dates are fixed too.
+- **Small phones**: the price indicator no longer covers the logo. A tap still shows how old the prices are.
+- **Code**: tracking (blockchains, cost basis, staking, performance) stays public and verifiable. The tax part is no longer published; its calculations are still explained in the app.
 
 ## V1.46.0 — Atelier, fiscalité par pays (01/01/2027)
 

@@ -1,3 +1,4 @@
+import { FISCAL } from "./helpers/fiscal";
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { PortfolioApp } from "../src/services/app";
@@ -57,7 +58,7 @@ describe("Wallet de tips (dons reçus)", () => {
 });
 
 describe("Tips reçus et annexe 2086", () => {
-  test("la valeur à réception des tips entre dans le prix total d'acquisition (ligne 220)", async () => {
+  test("la valeur à réception des tips entre dans le prix total d'acquisition (ligne 220)", { skip: !FISCAL }, async () => {
     const { app, w } = await setup();
     await app.setTipWallet(w.id, true);
     // vente de 1 ATOM contre 12 € en 2028, après les deux tips (18 € en 2027, 11 € en 2028)
@@ -67,7 +68,7 @@ describe("Tips reçus et annexe 2086", () => {
     assert.equal(r.lines.length, 1);
     assert.equal(r.lines[0]!.l220.toFixed(2), "29.00", "18 + 11 € de tips");
   });
-  test("sans l'option : réceptions hors prix d'acquisition (comme avant)", async () => {
+  test("sans l'option : réceptions hors prix d'acquisition (comme avant)", { skip: !FISCAL }, async () => {
     const { app, w } = await setup();
     await app.repos.transactions.insertMany([{ ...tx("SELL", "atom", "1", { walletId: w.id, timestamp: "2028-07-01T10:00:00.000Z", fiatValue: "12" }), source: "manual", externalId: "v" }]);
     (app as unknown as { changed(): void }).changed();
