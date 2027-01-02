@@ -1,6 +1,7 @@
 # Changelog
 
-## À venir
+## V1.47.1 — Total juste, rewards et impôt expliqués (02/01/2027)
+
 ### Corrections
 - **Tableau de bord : des tokens manquaient au total.** Quand un achat ne figure pas dans les relevés importés, le compte d'où les tokens sont partis devenait négatif, et ce négatif était retiré des tokens bien présents sur tes autres wallets (ex. 2 ETH sur un Ledger, affichés 0,1). Le total est maintenant toujours celui de tes wallets. Le prix d'achat qui manque est signalé, jamais inventé.
 - **Ethereum et L2** : quand la liste des tokens est illisible, l'ETH et les tokens déjà connus sont quand même relus. Avant, ils restaient tous sur leur ancien solde.
