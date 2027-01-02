@@ -1,5 +1,12 @@
 # Changelog
 
+## À venir
+### Corrections
+- **Fiscalité** : « détail(s) à vérifier » comptait chaque reward sans cours un par un (des milliers). Il compte maintenant une ligne par sujet.
+
+### English
+- **Taxes**: “detail(s) to check” counted every reward without a price one by one (thousands). It now counts one line per topic.
+
 ## V1.47.1 — Total juste, rewards et impôt expliqués (02/01/2027)
 
 ### Corrections
