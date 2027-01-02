@@ -2369,4 +2369,5 @@ body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #ma
 .rw-years li.late .rw-year > span:first-child small { color: var(--warn); } .rw-years li.done .rw-year > span:first-child small { color: var(--gain); } .rw-years li.past { opacity: .62; }
 .rw-done { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; color: var(--muted); font-size: 13.5px; }
 .rw-sum { display: flex; justify-content: space-between; gap: 12px; margin: 6px 0 14px; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--warn) 10%, transparent); font-size: 14.5px; } .rw-sum strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rw-tip { margin: 0 0 12px; font-size: 13.5px; line-height: 1.45; }
 .rw-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; font-size: 14px; } .rw-foot .input { width: auto; } .rw-foot .btn { min-height: 44px; gap: 8px; } @media (max-width: 760px) { .rw-foot .btn { width: 100%; justify-content: center; } }

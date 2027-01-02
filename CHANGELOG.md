@@ -1,10 +1,19 @@
 # Changelog
 
-## À venir
+## V1.48.0 — Mes rewards, année par année (02/01/2027)
+
+### Nouveautés
+- **Mes rewards, année par année** (page Fiscalité) : pour chaque année, ce que tu as reçu en staking et airdrops, l'impôt estimé selon la règle de l'administration, et où tu en es (en cours, à déclarer au printemps, à régulariser, délai passé). Tu coches les années déjà déclarées.
+- **Un seul fichier pour toutes les années** : date, quantité, valeur du jour et wallet de chaque reward, à garder ou à montrer à un comptable. Aucune adresse dedans.
+- Ta tranche d'impôt est signalée comme une supposition tant que tu ne l'as pas choisie.
+
 ### Corrections
 - **Fiscalité** : « détail(s) à vérifier » comptait chaque reward sans cours un par un (des milliers). Il compte maintenant une ligne par sujet.
 
 ### English
+- **My rewards, year by year** (Taxes page): for each year, what you received from staking and airdrops, the estimated tax under the tax office's rule, and where you stand (in progress, to declare in spring, to correct, period over). Tick the years already declared.
+- **One file for all years**: date, quantity, value on the day and wallet of each reward, to keep or show an accountant. No address inside.
+- Your tax bracket is flagged as an assumption until you choose it.
 - **Taxes**: “detail(s) to check” counted every reward without a price one by one (thousands). It now counts one line per topic.
 
 ## V1.47.1 — Total juste, rewards et impôt expliqués (02/01/2027)

@@ -101,6 +101,7 @@ Builds et publications : uniquement par Claude, depuis `main`, au « go » du pr
 - Contrôle après import (`import-check.ts`) : doublons avec un autre import ou une saisie (même token, ±0,5 %, ±36 h). Fichier sans crypto (virements en euros) : `fiatOnlyFile` (Import.tsx) l'explique.
 - Mode discret : tout montant passe par `money` / `qty` / `formatUnit` (ou teste `isPrivate()`). Test : `tests/e2e/privscan.mjs` (toutes les pages, démo).
 - Dictionnaire anglais : clés SANS espace en bord (`tr` cherche le texte rogné) — test `tests/i18n-keys.test.ts`.
+- Rewards année par année (`services/rewards-years.ts`, `ui/rewards-years.tsx`) : un seul passage sur l'historique, mêmes montants que `taxReport().income` (test d'égalité) ; gardé par `taxDataKey` ; délai de trois ans (`yearState`) ; `tax_rewards_declared:<année>` ; fichier sans adresse. e2e `rewardsyears.mjs`.
 - Fiscalité : `taxReport` mémorisé (`taxCache`, clé données + cours passés|année|mode, 10 min), sauf simulation.
 - Synchro Cosmos ordinaire : `RECENT_BUDGET_MS` (75 s) pour les nouveautés ; au-delà, `addGap` et `budgetCut` (suite lue à la synchro suivante via `deep_gaps:<wallet>`). Première lecture : sans limite. Wallets marqués « tip » jamais « dormants » (ne pas le citer dans le CHANGELOG ni les notes de version).
 - Écran tactile : effets `:hover` des boutons et du menu sous `@media (hover: hover)` (sinon l'état reste collé après un appui).
