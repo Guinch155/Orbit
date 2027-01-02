@@ -73,6 +73,8 @@ export interface SyncContext {
   known?: ReadonlySet<string>;
   /** Tranches de blocs que l'archive a refusées lors des lectures précédentes : réessayées. */
   gaps?: [number, number][];
+  /** EVM : tokens déjà connus sur ce wallet, relus un par un sur la blockchain quand leur liste est illisible. */
+  heldTokens?: readonly { assetId: string; contract: string; decimals: number; symbol: string }[];
   /** Tokens Moonkitt de CE wallet : vus dans son historique, et derniers montants bloqués connus (denom → quantité brute). */
   moonkitt?: { seen: readonly string[]; locked: Readonly<Record<string, string>> };
 }
@@ -93,6 +95,8 @@ export interface SyncResult {
   balancesIncomplete?: boolean;
   /** Lecture partielle : seuls ces tokens gardent leur solde précédent, les autres soldes lus sont bons. */
   keepAssets?: string[];
+  /** Lecture partielle : tokens dont le solde a bien été lu (même à zéro) ; tous les autres gardent leur solde précédent. */
+  readAssets?: string[];
   /** Staking illisible cette fois : l'interface dit « pas encore lu », jamais « 0 staké ». */
   stakeUnread?: boolean;
   /** Staking trouvé en partie : affiché s'il dépasse ce qui était connu, avec l'avertissement. */
@@ -230,6 +234,8 @@ export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Attente entre deux essais (1 = normal). Réduite à 0 uniquement par les tests. */
 let retryDelayScale = 1;
+/** Attente entre deux demandes ; supprimée dans les tests par `setRetryDelayScale(0)`. */
+export const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms * retryDelayScale));
 export function setRetryDelayScale(scale: number): void {
   retryDelayScale = scale;
 }

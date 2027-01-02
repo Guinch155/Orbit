@@ -36,7 +36,7 @@ test("quatre premières lectures bloquées laissent un créneau pour une mise à
   app.syncWallet = async (id, _progress, signal) => {
     started.add(id);
     if (id !== "update") await new Promise<void>(resolve => signal?.addEventListener("abort", () => resolve(), { once: true }));
-    return { inserted: 0, skipped: 0, unpriced: 0, unknownDenoms: [], historyError: undefined, partialError: undefined, ignoredSpam: 0 };
+    return { inserted: 0, skipped: 0, unpriced: 0, unknownDenoms: [], historyError: undefined, partialError: undefined, ignoredSpam: 0, rescued: undefined };
   };
   const run = app.syncAll(undefined, undefined, first);
   const wait = async (predicate: () => boolean) => {

@@ -1,6 +1,6 @@
 import { Dec } from "../../core/decimal/decimal";
 import type { Transaction } from "../../domain/types";
-import { ConnectorError, type FetchFn, type SyncContext } from "../common/connector";
+import { ConnectorError, pause, type FetchFn, type SyncContext } from "../common/connector";
 import { knownToken, tokenAssetId } from "./connector";
 import { emitEvmTransactions, type TxGroups } from "./history";
 
@@ -33,7 +33,6 @@ const hex = (n: number) => "0x" + n.toString(16);
 const lc = (s?: string | null) => (s ?? "").toLowerCase();
 const topicOf = (a: string) => "0x" + lc(a).replace(/^0x/, "").padStart(64, "0");
 const addrOf = (t: string) => "0x" + lc(t).slice(26);
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Appel JSON-RPC ; « trop de requêtes » (fréquent sur le RPC public) → nouvel essai après une attente. */
 export async function rpcCall<T>(fetchFn: FetchFn, urls: readonly string[], method: string, params: unknown[], signal?: AbortSignal): Promise<T> {
@@ -48,21 +47,79 @@ export async function rpcCall<T>(fetchFn: FetchFn, urls: readonly string[], meth
     try {
       const r = await fetchFn(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: ctrl.signal });
       const j = (await r.json().catch(() => ({}))) as { result?: T; error?: { code?: number; message?: string } };
-      if (j.error?.code === -32005 || r.status === 429) { last = "trop de requêtes"; await sleep(300 * 2 ** Math.min(i, 4)); continue; }
+      if (j.error?.code === -32005 || r.status === 429) { last = "trop de requêtes"; await pause(300 * 2 ** Math.min(i, 4)); continue; }
       if (j.error) throw new ConnectorError(`${method} : ${j.error.message ?? j.error.code}`, false);
-      if (!r.ok) { last = `HTTP ${r.status}`; await sleep(500); continue; }
+      if (!r.ok) { last = `HTTP ${r.status}`; await pause(500); continue; }
       return j.result as T;
     } catch (e) {
       if (e instanceof ConnectorError) throw e;
       if (signal?.aborted) throw new ConnectorError("Synchronisation annulée", false);
       last = (e as Error).message || "injoignable";
-      await sleep(500);
+      await pause(500);
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener("abort", stop);
     }
   }
   throw new ConnectorError(`${method} : ${last}`, true);
+}
+
+/** Un serveur public et son rythme : espacé après un refus, resserré tant qu'il répond. */
+interface Pace { url: string; gap: number }
+type Span = [number, number];
+/** Tranches demandées d'un coup : assez pour occuper tous les serveurs, assez peu pour s'arrêter à l'heure. */
+const BATCH = 24;
+
+/**
+ * Journaux de plusieurs tranches, répartis entre les serveurs publics, chacun à son rythme (ils rendent les mêmes journaux ;
+ * ensemble ils lisent une dizaine de fois plus vite qu'un seul). Une tranche refusée par tous est coupée en deux (trop de
+ * journaux), puis rendue dans `failed` : jamais prise pour vide.
+ */
+async function readSpans(fetchFn: FetchFn, paces: readonly Pace[], me: string, spans: readonly Span[], stopAt: number, signal?: AbortSignal): Promise<{ logs: Log[]; failed: Span[] }> {
+  const logs: Log[] = [], failed: Span[] = [];
+  type Job = { span: Span; side: 0 | 1; refused: Set<string>; busy: number; state: { got: Log[]; left: number; dead: boolean } };
+  const queue: Job[] = [];
+  const add = (span: Span) => { const state = { got: [], left: 2, dead: false }; for (const side of [0, 1] as const) queue.push({ span, side, refused: new Set(), busy: 0, state }); };
+  spans.forEach(add);
+  let open = spans.length;
+  const close = (j: Job, again: boolean) => {
+    if (j.state.dead) return;
+    j.state.dead = true; open--;
+    const [lo, hi] = j.span;
+    if (again && hi - lo > 200) { const mid = (lo + hi) >> 1; open += 2; add([lo, mid]); add([mid + 1, hi]); } else failed.push(j.span);
+  };
+  const ask = async (url: string, j: Job): Promise<Log[] | "busy" | "refused"> => {
+    const ctrl = new AbortController(), stop = () => ctrl.abort(), timer = setTimeout(stop, 20_000);
+    signal?.addEventListener("abort", stop);
+    try {
+      const params = [{ fromBlock: hex(j.span[0]), toBlock: hex(j.span[1]), topics: j.side ? [TRANSFER, null, topicOf(me)] : [TRANSFER, topicOf(me)] }];
+      const r = await fetchFn(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_getLogs", params }), signal: ctrl.signal });
+      const body = (await r.json().catch(() => ({}))) as { result?: Log[]; error?: { code?: number; message?: string } };
+      if (Array.isArray(body.result)) return body.result;
+      return r.status === 429 || r.status >= 500 || !body.error || body.error.code === -32005 || /rate limit|too many/i.test(body.error.message ?? "") ? "busy" : "refused";
+    } catch { return "busy"; } finally { clearTimeout(timer); signal?.removeEventListener("abort", stop); }
+  };
+  await Promise.all(paces.map(async (pace) => {
+    while (open > 0) {
+      if (signal?.aborted) return;
+      if (Date.now() > stopAt) { for (const j of queue.splice(0)) close(j, false); return; }
+      const k = queue.findIndex((j) => !j.refused.has(pace.url)), j = k < 0 ? null : queue.splice(k, 1)[0]!;
+      if (!j) { await pause(25); continue; }
+      if (j.state.dead) continue;
+      const got = await ask(pace.url, j);
+      if (Array.isArray(got)) {
+        pace.gap = Math.max(40, pace.gap * 0.93); j.state.got.push(...got);
+        if (--j.state.left === 0 && !j.state.dead) { j.state.dead = true; open--; logs.push(...j.state.got); }
+      } else if (got === "refused") {
+        j.refused.add(pace.url); if (j.refused.size >= paces.length) close(j, true); else queue.unshift(j);
+      } else {
+        pace.gap = Math.min(2500, pace.gap * 1.8); if (++j.busy >= 12) close(j, false); else queue.unshift(j);
+      }
+      if (open > 0) await pause(pace.gap);
+    }
+  }));
+  if (signal?.aborted) throw new ConnectorError("Synchronisation annulée", false);
+  return { logs, failed };
 }
 
 export async function readLogHistory(
@@ -82,41 +139,34 @@ export async function readLogHistory(
 
   const logs: Log[] = [];
   const gaps: [number, number][] = [];
-  const read = async (lo: number, hi: number): Promise<boolean> => {
-    try {
-      const [outs, ins] = await Promise.all([
-        call<Log[]>("eth_getLogs", [{ fromBlock: hex(lo), toBlock: hex(hi), topics: [TRANSFER, topicOf(me)] }]),
-        call<Log[]>("eth_getLogs", [{ fromBlock: hex(lo), toBlock: hex(hi), topics: [TRANSFER, null, topicOf(me)] }]),
-      ]);
-      logs.push(...outs, ...ins);
-      return true;
-    } catch (e) {
-      if (ctx.signal?.aborted) throw e;
-      gaps.push([lo, hi]); // tranche refusée : réessayée à la prochaine synchro
-      return false;
-    }
+  const paces: Pace[] = [...new Set(rpc)].map((url) => ({ url, gap: 60 }));
+  const read = async (spans: readonly Span[]) => {
+    const r = await readSpans(fetchFn, paces, me, spans, Math.max(Date.now(), deadline) + 30_000, ctx.signal);
+    logs.push(...r.logs); gaps.push(...r.failed); // tranche refusée : réessayée à la prochaine synchro
   };
 
   // 1) tranches refusées lors des synchros précédentes
-  for (const [lo, hi] of ctx.gaps ?? []) if (Date.now() < deadline) await read(lo, hi); else gaps.push([lo, hi]);
+  const before = [...(ctx.gaps ?? [])];
+  while (before.length && Date.now() < deadline) await read(before.splice(0, BATCH));
+  gaps.push(...before);
 
   // 2) nouveaux blocs depuis la dernière synchro (le curseur n'avance que sur ce qui a été lu)
   const first = !ctx.cursor;
   let cursor = first ? latest : Number(ctx.cursor);
   while (cursor < latest && Date.now() < deadline) {
-    const hi = Math.min(latest, cursor + WINDOW);
-    ctx.onProgress?.(`Historique ${network === "arc" ? "Arc" : network} : nouveaux blocs (${when(hi)})…`);
-    await read(cursor + 1, hi);
-    cursor = hi;
+    const spans: Span[] = [];
+    while (cursor < latest && spans.length < BATCH) { const hi = Math.min(latest, cursor + WINDOW); spans.push([cursor + 1, hi]); cursor = hi; }
+    ctx.onProgress?.(`Historique ${network === "arc" ? "Arc" : network} : nouveaux blocs (${when(cursor)})…`);
+    await read(spans);
   }
 
   // 3) le passé, du plus récent au plus ancien, dans le temps restant
   let deep: number | null = first ? latest : ctx.deepFrom ?? null;
   while (deep !== null && deep > logsFrom && Date.now() < deadline) {
-    const lo = Math.max(logsFrom, deep - WINDOW + 1);
-    ctx.onProgress?.(`Historique Arc : remonte au ${when(lo)}…`);
-    await read(lo, deep);
-    deep = lo - 1;
+    const spans: Span[] = [];
+    while (deep > logsFrom && spans.length < BATCH) { const lo = Math.max(logsFrom, deep - WINDOW + 1); spans.push([lo, deep]); deep = lo - 1; }
+    ctx.onProgress?.(`Historique Arc : remonte au ${when(deep)}…`);
+    await read(spans);
   }
   if (deep !== null && deep <= logsFrom) deep = null;
 

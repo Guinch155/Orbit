@@ -55,7 +55,7 @@ export const EVM_CHAINS: Record<string, EvmChain> = {
   unichain: { label: "Unichain", chainId: 130, rpc: ["https://unichain-rpc.publicnode.com"], native: "eth", blockscout: "https://unichain.blockscout.com", platform: "unichain", explorer: "https://uniscan.xyz" },
   // Arc (Circle) : gaz payé en USDC ; explorateur derrière une protection anti-robot, donc RPC seul
   // (bloc 21 000 000 ≈ ouverture publique du 16/09/2026)
-  arc: { label: "Arc", chainId: 5042, rpc: ["https://rpc.mainnet.arc.io"], native: "usdc", blockscout: null, platform: "arc", explorer: "https://explorer.arc.io", logsFrom: 21_000_000 },
+  arc: { label: "Arc", chainId: 5042, rpc: ["https://rpc.mainnet.arc.io", "https://rpc.quicknode.mainnet.arc.io", "https://arc.gateway.tenderly.co"], native: "usdc", blockscout: null, platform: "arc", explorer: "https://explorer.arc.io", logsFrom: 21_000_000 },
 };
 
 /** Contrats officiels des principaux tokens sur Ethereum (adresses vérifiées). */
@@ -117,11 +117,14 @@ export class EvmConnector implements BlockchainConnector {
 
   /** L'indexeur n'a pas répondu à la dernière lecture : la liste des tokens est partielle. */
   private tokensUnread = false;
+  /** Liste illisible : tokens lus quand même, un par un, y compris ceux dont le solde est zéro. */
+  private readAssets = new Set<string>();
 
-  async getBalances(address: string): Promise<OnChainBalance[]> {
-    this.tokensUnread = false;
+  async getBalances(address: string, held: SyncContext["heldTokens"] = []): Promise<OnChainBalance[]> {
+    this.tokensUnread = false; this.readAssets = new Set();
     const cfg = EVM_CHAINS[this.network]!;
     const out: OnChainBalance[] = [];
+    this.readAssets.add(cfg.native);
     // 1) ETH natif — 18 décimales = échelle native de Dec
     const r = await this.rpc<{ result: string }>({ jsonrpc: "2.0", id: 1, method: "eth_getBalance", params: [address, "latest"] });
     out.push({ denom: "wei", assetId: cfg.native, liquid: Dec.fromRaw(BigInt(r.result)).toString(), staked: "0", unbonding: "0", pendingRewards: "0" });
@@ -179,7 +182,9 @@ export class EvmConnector implements BlockchainConnector {
         const res = await this.rpc<{ id: number; result?: string }[]>(todo.map(([c], i) => ({ jsonrpc: "2.0", id: i, method: "eth_call", params: [data(c), "latest"] })));
         for (const x of Array.isArray(res) ? res : []) {
           const [contract, k] = todo[x.id] ?? [];
-          if (!contract || !k || !x.result || /^0x0*$/.test(x.result)) continue;
+          if (!contract || !k || !x.result) continue;
+          if (/^0x[0-9a-f]{64}$/i.test(x.result)) this.readAssets.add(k.assetId);
+          if (/^0x0*$/.test(x.result)) continue;
           const raw = BigInt(x.result);
           if (raw === 0n) continue;
           out.push({
@@ -195,6 +200,23 @@ export class EvmConnector implements BlockchainConnector {
       } catch {
         /* RPC indisponible */
       }
+    }
+
+    // 4) Liste illisible : les tokens déjà connus de ce wallet sont relus un par un sur la blockchain. Seul un token
+    //    jamais vu peut manquer ; ni l'ETH ni les autres ne restent sur un ancien solde.
+    const again = this.tokensUnread ? held.filter((h) => /^0x[0-9a-fA-F]{40}$/.test(h.contract) && !this.readAssets.has(h.assetId)) : [];
+    for (let i = 0; i < again.length; i += 40) {
+      const part = again.slice(i, i + 40);
+      try {
+        const res = await this.rpc<{ id: number; result?: string }[]>(part.map((h, id) => ({ jsonrpc: "2.0", id, method: "eth_call", params: [{ to: h.contract, data: "0x70a08231" + address.toLowerCase().replace(/^0x/, "").padStart(64, "0") }, "latest"] })));
+        for (const x of Array.isArray(res) ? res : []) {
+          const h = part[x.id];
+          if (!h || !/^0x[0-9a-f]{64}$/i.test(x.result ?? "")) continue;
+          this.readAssets.add(h.assetId);
+          const raw = BigInt(x.result!);
+          if (raw > 0n) out.push({ denom: h.contract.toLowerCase(), assetId: h.assetId, liquid: Dec.from(raw).div(Dec.from(10n ** BigInt(h.decimals))).toString(), staked: "0", unbonding: "0", pendingRewards: "0" });
+        }
+      } catch { /* ces tokens gardent leur solde précédent */ }
     }
     return out;
   }
@@ -217,9 +239,9 @@ export class EvmConnector implements BlockchainConnector {
 
   async sync(ctx: SyncContext): Promise<SyncResult> {
     ctx.onProgress?.(`Lecture des soldes ${EVM_CHAINS[this.network]!.native.toUpperCase()} et des tokens…`);
-    const balances = await this.getBalances(ctx.address);
+    const balances = await this.getBalances(ctx.address, ctx.heldTokens);
     const cfg = EVM_CHAINS[this.network]!;
-    const partial = this.tokensUnread ? { balancesIncomplete: true, partialError: `${cfg.label} : liste des tokens illisible pour le moment` } : {};
+    const partial = this.tokensUnread ? { balancesIncomplete: true, readAssets: [...this.readAssets], partialError: `${cfg.label} : liste des tokens illisible pour le moment` } : {};
     if (cfg.logsFrom) {
       // pas d'indexeur : journaux du RPC (Arc)
       try {

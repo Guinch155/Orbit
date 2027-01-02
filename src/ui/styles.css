@@ -1782,8 +1782,8 @@ html { -webkit-tap-highlight-color: transparent; }
 @keyframes price-pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .price-dot.busy .dot { animation: none; } }
 @media (max-width: 760px) { .price-dot { height: 34px; padding: 0 12px; font-size: 13px; } }
-/* petit téléphone : le point seul (un appui dit l'âge des prix), sinon le texte touche le logo */
-@media (max-width: 400px) { .sidebar-foot .price-dot .lbl { display: none; } .sidebar-foot .price-dot { padding: 0 14px; height: 40px; } }
+/* téléphone : le point seul (un appui dit l'âge des prix), sinon le texte est coupé ou touche le logo */
+@media (max-width: 480px) { .sidebar-foot .price-dot .lbl { display: none; } .sidebar-foot .price-dot { padding: 0 14px; height: 40px; } }
 /* « Tes tokens » : la QUANTITÉ aussi visible que la valeur en euros (symbole seulement sur téléphone) */
 .qty-sym { display: none; }
 @media (max-width: 760px) {

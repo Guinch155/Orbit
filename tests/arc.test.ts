@@ -2,6 +2,7 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { EvmConnector, EVM_CHAINS } from "../src/blockchain/evm/connector";
 import { NETWORKS } from "../src/blockchain";
+import { setRetryDelayScale } from "../src/blockchain/common/connector";
 import { PortfolioApp } from "../src/services/app";
 import { memoryDb } from "./sqlite-driver";
 import { createRepositories } from "../src/database/repositories";
@@ -47,6 +48,7 @@ const fetchFn = async (_url: string, init?: RequestInit) => {
   return new Response("", { status: 500 });
 };
 
+setRetryDelayScale(0);
 describe("Arc (Circle) : soldes et historique par les journaux du RPC", () => {
   test("réseau proposé, avec historique, USDC natif", () => {
     assert.equal(EVM_CHAINS.arc!.chainId, 5042);
@@ -89,6 +91,27 @@ describe("Arc (Circle) : soldes et historique par les journaux du RPC", () => {
     assert.deepEqual(n.transactions.map((t) => [t.type, t.quantity, t.feeAsset, t.feeAmount]), [["TRANSFER_OUT", "1", "usdc", "0.00042"]]);
     assert.equal(n.cursor, String(LATEST + 25_000));
     assert.ok(calls - before < 20, "seulement les nouveaux blocs");
+  });
+
+  test("plusieurs serveurs : l'un plafonné, l'autre qui refuse les grandes tranches ; rien n'est oublié ni pris pour vide", async () => {
+    latest = LATEST;
+    const seen = new Set<string>(); let n = 0;
+    const many = async (url: string, init?: RequestInit) => {
+      const b = JSON.parse(String(init?.body));
+      if (b.method !== "eth_getLogs") return fetchFn(url, init);
+      seen.add(url); const size = parseInt(b.params[0].toBlock, 16) - parseInt(b.params[0].fromBlock, 16);
+      const covers = parseInt(b.params[0].fromBlock, 16) <= 22_000_000 && parseInt(b.params[0].toBlock, 16) >= 22_000_000;
+      if (covers && size > 3000) return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, error: { code: -32000, message: "query exceeds max results" } }));
+      if (url.includes("quicknode") && ++n % 3) return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, error: { code: -32005, message: "rate limit exceeded" } }));
+      return fetchFn(url, init);
+    };
+    const r = await new EvmConnector("arc", many as never).sync({ walletId: "w", address: ME, cursor: null, ownedAddresses: new Map(), currency: "EUR", deepBudgetMs: 600_000 });
+    assert.equal(seen.size, 3, "les trois serveurs travaillent ensemble"); assert.equal(r.deepFrom, null); assert.deepEqual(r.gaps, []);
+    assert.equal(r.transactions.filter((t) => t.asset === "eurc").length, 1, "tranche trop chargée : coupée en deux, puis lue");
+    // aucun serveur ne répond : la tranche est notée, jamais comptée comme vide
+    const down = async (url: string, init?: RequestInit) => (String(init?.body).includes("eth_getLogs") ? new Response(JSON.stringify({ error: { code: -32000, message: "pruned history unavailable" } })) : fetchFn(url, init));
+    const k = await new EvmConnector("arc", down as never).sync({ walletId: "w", address: ME, cursor: String(LATEST - 150), ownedAddresses: new Map(), currency: "EUR" });
+    assert.deepEqual(k.gaps, [[LATEST - 149, LATEST]]);
   });
 
   test("dans Orbit : wallet Arc synchronisé, passé lu en entier, rien en double à la synchro suivante", async () => {

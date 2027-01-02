@@ -4,6 +4,7 @@ export { isPerpPnl, isTip, perpPlatform } from "./app-parts";
 import { HYDRO_MARK, HATOM_LOGO } from "./hydro-logo";
 import { pastRates } from "../blockchain/cosmos/lst-history";
 import { isMoonkittLogo, lstLogo, moonkittLogos } from "./lst-logo";
+import { NEVER_ENTERED, shortfallDate } from "../core/missing-entries";
 import { factoryAssetId, isFactoryAsset, lstOfAsset, MOONKITT_FACTORIES, moonkittDenom, moonkittTokens, type LstIssuer } from "../blockchain/cosmos/lst";
 import { orRecord, recentErrors, recordError } from "./errors";
 import { Dec } from "../core/decimal/decimal";
@@ -3380,6 +3381,14 @@ export class PortfolioApp {
     return { ...priceStatus, refreshing: this.priceRefreshing };
   }
 
+  /** Tokens de ce réseau EVM déjà vus sur ce wallet, avec leur contrat : relus un par un si leur liste est illisible. */
+  private async heldTokens(walletId: string, network: string) {
+    const fiches = new Map((await this.repos.assets.all()).map((a) => [a.id, a]));
+    return (await this.repos.balances.all()).filter((b) => b.wallet_id === walletId).flatMap((b) => {
+      const a = fiches.get(b.asset_id);
+      return a?.contractAddress && a.network === network ? [{ assetId: a.id, contract: a.contractAddress, decimals: a.decimals, symbol: a.symbol }] : [];
+    });
+  }
   /** « Soldes précédents conservés » : le dire, plutôt que « soldes à jour ». */
   private balancesWord(e: string) { return /Soldes précédents conservés/.test(e) ? "soldes précédents conservés" : /Ancien solde SOL/.test(e) ? "tokens à jour, ancien solde SOL conservé" : "soldes à jour"; }
   private withoutKept(e: string) { return e.replace(/\s*(Soldes précédents conservés|Ancien solde SOL conservé)\.?/g, "").trim(); }
@@ -3590,7 +3599,8 @@ export class PortfolioApp {
     const holeKey = `solana_hole:${w.id}`, relist = w.network === "solana" && !wipe && s[holeKey] === "1" && !!w.syncCursor?.includes("|A") && !/\|H/.test(w.syncCursor);
     const from = wipe ? null : relist ? `${w.syncCursor}|H` : w.syncCursor;
     const known = w.network === "solana" && from?.includes("|H") ? new Set((await this.repos.transactions.all()).filter((t) => t.walletId === w.id && t.txHash).map((t) => t.txHash!)) : undefined;
-    const res = await c.sync({ walletId: w.id, address: w.address, cursor: from, known, ownedAddresses: owned, currency: s.currency as FiatCurrency, onProgress, signal, moonkitt: await this.moonkittOf(w, s), trackUnsolicited: s.track_unsolicited === "1", perpHistory, perpSince: w.network === "dydx" && !wipe ? (await this.repos.transactions.all()).filter((t) => t.walletId === w.id && t.source === "dydx:pnl").reduce<string | null>((m, t) => (!m || t.timestamp > m ? t.timestamp : m), null) : null, deepFrom, gaps, deepBudgetMs: archiveOnly ? 2 * 3600_000 : wipe && w.network === "solana" && w.syncCursor ? 40 * 60_000 : this.deepStageMs, patientDeep: !!chain && (firstRead || archiveOnly || resuming), nextStep: resuming });
+    const heldTokens = EVM_CHAINS[w.network] ? await this.heldTokens(w.id, w.network) : undefined;
+    const res = await c.sync({ walletId: w.id, address: w.address, cursor: from, known, heldTokens, ownedAddresses: owned, currency: s.currency as FiatCurrency, onProgress, signal, moonkitt: await this.moonkittOf(w, s), trackUnsolicited: s.track_unsolicited === "1", perpHistory, perpSince: w.network === "dydx" && !wipe ? (await this.repos.transactions.all()).filter((t) => t.walletId === w.id && t.source === "dydx:pnl").reduce<string | null>((m, t) => (!m || t.timestamp > m ? t.timestamp : m), null) : null, deepFrom, gaps, deepBudgetMs: archiveOnly ? 2 * 3600_000 : wipe && w.network === "solana" && w.syncCursor ? 40 * 60_000 : this.deepStageMs, patientDeep: !!chain && (firstRead || archiveOnly || resuming), nextStep: resuming });
     // arrêtée pendant la lecture : rien n'est enregistré (ni transactions ni curseur) — la synchro
     // suivante reprendra au même point
     if (signal?.aborted) throw new Error("Synchronisation arrêtée");
@@ -3602,11 +3612,13 @@ export class PortfolioApp {
     // déstakings en cours (quantité + date de retour), rangés à part pour le suivi du staking
     const before = res.balancesIncomplete ? (await this.repos.balances.all()).filter((b) => b.wallet_id === w.id) : [];
     // Une seule partie manque (staking Solana) : elle seule garde son solde précédent. Avant, les tokens bien lus étaient jetés avec.
+    // EVM : liste des tokens illisible, mais l'ETH et les tokens relus un par un sont bons : seuls les autres gardent leur solde.
+    if (before.length && res.readAssets && !res.keepAssets) res.keepAssets = before.map((b) => b.asset_id).filter((id) => !res.readAssets!.includes(id));
     const fresh = (id: string) => res.balances.filter((b) => b.assetId === id).reduce((a, b) => a.add(b.staked).add(b.unbonding), Dec.ZERO);
     // staking trouvé en partie : montré dès qu'il atteint ce qui était connu, jamais s'il ferait baisser le solde
     const held = res.keepAssets ? before.filter((b) => res.keepAssets!.includes(b.asset_id) && !(res.stakePart && fresh(b.asset_id).gte(Dec.from(b.staked).add(b.unbonding)))) : [];
     const keepBalances = before.length > 0 && !res.keepAssets;
-    if (held.length) res.historyError = [res.historyError, "Ancien solde SOL conservé."].filter(Boolean).join(" ");
+    if (held.length && w.network === "solana") res.historyError = [res.historyError, "Ancien solde SOL conservé."].filter(Boolean).join(" ");
     if (keepBalances) res.historyError = [res.historyError, "Soldes précédents conservés."].filter(Boolean).join(" ");
     if (!keepBalances && !held.length) await this.repos.settings.set(`unbonding:${w.id}`, JSON.stringify(res.balances.filter((b) => b.assetId && b.unbondingEntries?.length).flatMap((b) => b.unbondingEntries!.map((e) => ({ asset: b.assetId, ...e })))));
 
@@ -5080,12 +5092,24 @@ export class PortfolioApp {
    */
   private caughtUpAt = 0;
   /**
+   * Un cours introuvable n'est réessayé qu'après 1 h, 6 h, 1 jour puis 1 semaine. Si ce cours est arrivé entre-temps (courbe,
+   * autre opération du même jour), l'attente n'a plus de raison d'être : la valeur est inscrite tout de suite.
+   */
+  private async retryKnownPrices(): Promise<void> {
+    const late = new Set(Object.entries(await this.priceRetry()).filter(([, [, at]]) => at > this.now()).map(([id]) => id));
+    if (!late.size) return;
+    const pe = await this.priceEngine(), found: string[] = [];
+    for (const t of await this.activeTransactions()) if (late.has(t.id) && !t.fiatValue && await pe.cachedAt(t.asset, t.timestamp)) { found.push(t.id); await this.breathe(); }
+    await this.notePriceRetry([], found);
+  }
+  /**
    * Relancé à l'ouverture puis toutes les 10 minutes tant qu'il reste des
    * transactions sans prix (un service de prix peut refuser temporairement).
    */
   async valueMissing(): Promise<number> {
     if (this.valuation || this.now() - this.caughtUpAt < 30 * 60000) return 0;
     this.caughtUpAt = this.now();
+    await this.retryKnownPrices();
     const retry = await this.priceRetry();
     const need = (await this.activeTransactions()).filter((t) => !t.fiatValue && !t.priceAtTransaction && ["STAKING_REWARD", "AIRDROP", "SWAP", "TRANSFER_IN", "TRANSFER_OUT", "WITHDRAWAL", "DEPOSIT"].includes(t.type)
       && (retry[t.id]?.[1] ?? 0) <= this.now());
@@ -5862,6 +5886,18 @@ export class PortfolioApp {
             : { ...base, id: `adj:${walletId}:${asset}`, type: "TRANSFER_IN", quantity: rest.toString(), costBasisOverride: "0", notes: "[coût manquant] Ajustement : présent on-chain mais absent de l'historique (rewards ou airdrops anciens probables) — coût 0 €" }
           : { ...base, id: `adj:${walletId}:${asset}`, type: "WITHDRAWAL", quantity: (diff.isNeg() ? rest.abs() : diff.abs()).toString(), notes: "Ajustement : absent on-chain alors que l'historique le compte (sortie non retrouvée) — sorti au coût" },
       );
+    }
+    // Compte non lu sur la blockchain devenu négatif : l'entrée qui manque dans ses relevés est remise à sa date, à coût
+    // inconnu. Sans elle, ce négatif était retiré des tokens bien présents sur les autres wallets.
+    const txs = await this.activeTransactions();
+    for (const p of report.positions) for (const bw of p.byWallet) {
+      if (synced.has(bw.walletId) || !bw.quantity.lt("-0.000001") || hidden.has(p.asset) || !prices.get(p.asset)) continue;
+      const quantity = bw.quantity.neg(), free = bw.walletId === "__unassigned__";
+      out.push({
+        id: `${NEVER_ENTERED}${bw.walletId}:${p.asset}`, walletId: free ? null : bw.walletId, timestamp: shortfallDate({ walletId: bw.walletId, asset: p.asset, quantity }, txs, "__unassigned__") ?? now, type: "TRANSFER_IN", asset: p.asset,
+        quantity: quantity.toString(), costBasisOverride: "0", currency: s.currency as FiatCurrency, source: "adjust", status: "OK",
+        notes: "[coût manquant] Achat ou dépôt absent de tes relevés : ce compte a envoyé ou vendu ces tokens sans les avoir reçus. Importe son relevé complet pour retrouver leur prix d'achat",
+      });
     }
     return out;
   }

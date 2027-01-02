@@ -68,6 +68,7 @@ const FRAGMENTS: [RegExp, string][] = [
   [/Blockscout ne sert plus Scroll depuis le 6 janvier 2027 : historique arrêté à la dernière synchro réussie/g, "Blockscout no longer serves Scroll since January 6, 2027: history stopped at the last successful sync"],
   [/(\S+) demande une clé (\S+) gratuite \(Réglages → Clés gratuites\)/g, "$1 needs a free $2 key (Settings → Free keys)"],
   [/historique indisponible \(/g, "history unavailable ("],
+  [/Achat ou dépôt absent de tes relevés : ce compte a envoyé ou vendu ces tokens sans les avoir reçus\. Importe son relevé complet pour retrouver leur prix d'achat/g, "Purchase or deposit missing from your statements: this account sent or sold these tokens without ever receiving them. Import its full statement to recover their purchase price"],
   [/Soldes précédents conservés\./g, "Previous balances kept."],
   [/liste des tokens illisible pour le moment/g, "token list unreadable for now"],
   [/Rewards de staking Solana : (\d+) \/ (\d+) époques…/g, "Solana staking rewards: $1 / $2 epochs…"],

@@ -180,3 +180,14 @@ Valeur, coût total, versements et impôt : inchangés (`reference.snapshot.json
 
 Avant : la case « Ce wallet m'appartient » décochée ne changeait que la reconnaissance des transferts ; le wallet comptait dans le total, le prix de revient, les gains, le staking et l'impôt.
 Après : il en est exclu partout. Un envoi vers lui est un envoi à l'extérieur. Exemple inventé : 70 ATOM à toi et 415 ATOM suivis → total 485 avant, 70 après. Rien ne change si toutes les cases sont cochées (`reference.snapshot.json` identique).
+
+### 02/01/2027 — Achat absent d'un relevé : le compte négatif ne retire plus rien aux autres wallets
+
+Avant : un compte sans adresse (plateforme, saisie) ayant envoyé plus de tokens qu'il n'en avait reçu devenait négatif, et ce négatif était soustrait du total du token.
+Après : l'entrée manquante est remise juste avant la sortie qui a créé le manque, à coût inconnu (`core/missing-entries.ts`). Le total d'un token est toujours la somme des soldes lus et des comptes actifs.
+
+| Exemple inventé | Avant | Après |
+|---|---|---|
+| 0,1 ETH acheté (100 €), 2 ETH envoyés au coffre, 2 ETH lus sur le coffre | 0,1 ETH affiché | 2 ETH affichés, coût connu 100 €, 1,9 ETH à coût inconnu |
+
+Impôt : même règle pour la valeur globale du portefeuille au moment d'une vente et pour les soldes au 31 décembre. Contrôle : `tests/missing-entries.test.ts`.
