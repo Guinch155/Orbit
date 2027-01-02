@@ -2110,6 +2110,7 @@ body.drawer-open #main *, body.drawer-open #main *::before, body.drawer-open #ma
 .tax-hero .big-number { font-size: 34px; }
 .tax-hero p { margin: 0; }
 .tax-hero .tax-when { font-size: 13px; }
+.tax-left { display: grid; gap: 4px; justify-items: start; margin: 6px 0; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line)); border-radius: 12px; background: color-mix(in srgb, var(--warn) 9%, transparent); font-size: 14px; line-height: 1.45; } .tax-left .btn { margin-top: 6px; min-height: 40px; }
 .tax-hero .btn-row { margin-top: 8px; }
 .tax-ask { margin-bottom: 14px; display: grid; gap: 14px; border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
 .tax-ask .panel-title { margin: 0; }

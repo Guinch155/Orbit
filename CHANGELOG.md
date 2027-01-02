@@ -5,6 +5,7 @@
 - **Tableau de bord : des tokens manquaient au total.** Quand un achat ne figure pas dans les relevés importés, le compte d'où les tokens sont partis devenait négatif, et ce négatif était retiré des tokens bien présents sur tes autres wallets (ex. 2 ETH sur un Ledger, affichés 0,1). Le total est maintenant toujours celui de tes wallets. Le prix d'achat qui manque est signalé, jamais inventé.
 - **Ethereum et L2** : quand la liste des tokens est illisible, l'ETH et les tokens déjà connus sont quand même relus. Avant, ils restaient tous sur leur ancien solde.
 - **Fiscalité** : un reward dont le cours est connu n'est plus annoncé « sans cours ». Sa valeur manquait si la première recherche avait échoué.
+- **Fiscalité, rewards imposés « seulement à la vente »** : l'écran affichait 0 € et « rien à régler », alors que l'administration impose les rewards dès leur réception. Il dit maintenant que tes rewards ne sont pas comptés, et combien cela ajouterait.
 - **Fichier des rewards** (dossier fiscal) : total par wallet ajouté, en plus du détail par date, par mois et par token.
 - **Arc** : l'ancien historique se lit sur trois serveurs publics à la fois, en quelques synchros au lieu de plusieurs dizaines.
 - **Téléphone** : l'âge des prix n'est plus coupé en haut de l'écran.
@@ -13,6 +14,7 @@
 - **Dashboard: tokens were missing from the total.** When a purchase is absent from your imported statements, the account the tokens left went negative, and that negative amount was taken off tokens really held in your other wallets (e.g. 2 ETH on a Ledger shown as 0.1). The total now always matches your wallets. The missing purchase price is flagged, never made up.
 - **Ethereum and L2s**: when the token list can't be read, ETH and already known tokens are still refreshed. They used to stay on their old balance.
 - **Taxes**: a reward whose price is known is no longer listed as having no price.
+- **Taxes, rewards taxed “only when selling”**: the screen showed €0 and “nothing to fix”, although the tax office taxes rewards on receipt. It now says your rewards are not counted, and how much they would add.
 - **Rewards file** (tax folder): totals by wallet added, on top of the detail by date, month and token.
 - **Arc**: old history is now read from three public servers at once, in a few syncs instead of dozens.
 - **Phone**: the price age is no longer cut off at the top of the screen.
